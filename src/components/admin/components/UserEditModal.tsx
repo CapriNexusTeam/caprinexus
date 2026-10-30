@@ -141,6 +141,8 @@ export interface UserEditModalProps {
   user: AppUser | null;
   allUsers?: AppUser[];
   existingCargos?: string[];
+  initialSection?: 'dados' | 'permissoes' | 'completa';
+  defaultRoleForNewUser?: UserRole;
   onSave: (userData: any) => Promise<void>;
 }
 
@@ -199,6 +201,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   onClose,
   user,
   allUsers = [],
+  initialSection,
+  defaultRoleForNewUser,
   onSave,
 }) => {
   // Base de colaboradores do Firestore para vínculo cadastral
@@ -224,8 +228,10 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [permissions, setPermissions] = useState<UserPermissions>({});
   const [initialPermissions, setInitialPermissions] = useState<UserPermissions>({});
 
-  // Navegação e Filtros na Matriz Dinâmica Baseada no Menu Lateral
+  // Navegação por Seção do Modal e Filtros na Matriz Dinâmica
+  const [modalSection, setModalSection] = useState<'dados' | 'permissoes' | 'completa'>('completa');
   const [activeCategoryTab, setActiveCategoryTab] = useState<string>('TODOS');
+  const [permissionStatusFilter, setPermissionStatusFilter] = useState<'ALL' | 'GRANTED' | 'PARTIAL' | 'BLOCKED'>('ALL');
   const [searchModuleQuery, setSearchModuleQuery] = useState('');
   const [selectedTemplateUserId, setSelectedTemplateUserId] = useState<string>('');
   const [templateNotice, setTemplateNotice] = useState<string | null>(null);
@@ -306,7 +312,9 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
         setPermissions(initialPerms);
         setInitialPermissions(JSON.parse(JSON.stringify(initialPerms)));
+        setModalSection(initialSection || 'completa');
       } else {
+        const initRole = defaultRoleForNewUser || 'requester';
         setFullName('');
         setUsername('');
         setEmail('');
@@ -314,22 +322,24 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setDepartment('');
         setCargo('');
         setStatus('Ativo');
-        setRole('requester');
+        setRole(initRole);
         setPassword('000');
         setIsForceReset(true);
 
-        const def = getInitialPermissionsForRole('requester');
+        const def = getInitialPermissionsForRole(initRole);
         setPermissions(def);
         setInitialPermissions({});
+        setModalSection(initialSection || 'completa');
       }
       setActiveCategoryTab('TODOS');
+      setPermissionStatusFilter('ALL');
       setSearchModuleQuery('');
       setSelectedTemplateUserId('');
       setTemplateNotice(null);
       setExpandedNodeIds({});
       setShowSummaryModal(false);
     }
-  }, [isOpen, user]);
+  }, [isOpen, user, initialSection, defaultRoleForNewUser]);
 
   // Vínculo reativo com o catálogo de colaboradores
   const handleSelectCollaborator = (colabId: string) => {
@@ -440,12 +450,21 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     }
   };
 
-  // Categorias dinâmicas extraídas das Abas Principais do Menu Lateral
+  // Categorias dinâmicas extraídas das Abas Principais do Menu Lateral com contagem de ativos/total
   const dynamicCategories = useMemo(() => {
     const counts = new Map<string, number>();
+    const grantedCounts = new Map<string, number>();
+    let totalGranted = 0;
+
     dynamicPermissionTree.forEach(node => {
       counts.set(node.groupLabel, (counts.get(node.groupLabel) || 0) + 1);
+      const isGranted = getTreeNodePermissionState(permissions, node, node) !== 'NONE';
+      if (isGranted) {
+        totalGranted++;
+        grantedCounts.set(node.groupLabel, (grantedCounts.get(node.groupLabel) || 0) + 1);
+      }
     });
+
     const baseOrder = [
       'Gestão',
       'Operações Armazém',
@@ -456,18 +475,37 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     ];
     const extraGroups = Array.from(counts.keys()).filter(g => !baseOrder.includes(g));
     return [
-      { id: 'TODOS', label: 'Todos os Módulos', count: dynamicPermissionTree.length },
+      { id: 'TODOS', label: 'Todos os Módulos', count: dynamicPermissionTree.length, grantedCount: totalGranted },
       ...[...baseOrder, ...extraGroups]
         .filter(g => (counts.get(g) || 0) > 0)
-        .map(g => ({ id: g, label: g, count: counts.get(g) || 0 }))
+        .map(g => ({
+          id: g,
+          label: g,
+          count: counts.get(g) || 0,
+          grantedCount: grantedCounts.get(g) || 0
+        }))
     ];
-  }, [dynamicPermissionTree]);
+  }, [dynamicPermissionTree, permissions]);
 
-  // Contagem dinâmica de Abas Principais com acesso liberado (total ou parcial)
-  const grantedModulesCount = useMemo(() => {
-    return dynamicPermissionTree.filter(
-      rootNode => getTreeNodePermissionState(permissions, rootNode, rootNode) !== 'NONE'
-    ).length;
+  // Contagens dinâmicas por estado de permissão (Liberados, Parciais e Bloqueados)
+  const { grantedModulesCount, partialModulesCount, blockedModulesCount } = useMemo(() => {
+    let granted = 0;
+    let partial = 0;
+    let blocked = 0;
+    dynamicPermissionTree.forEach(rootNode => {
+      const state = getTreeNodePermissionState(permissions, rootNode, rootNode);
+      if (state === 'NONE') {
+        blocked++;
+      } else {
+        granted++;
+        if (state === 'PARTIAL') partial++;
+      }
+    });
+    return {
+      grantedModulesCount: granted,
+      partialModulesCount: partial,
+      blockedModulesCount: blocked
+    };
   }, [dynamicPermissionTree, permissions]);
 
   // Lista de outros usuários disponíveis para clonagem de permissão
@@ -490,11 +528,21 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     return false;
   };
 
-  // Módulos filtrados por Categoria da Barra Lateral e Busca (incluindo busca em subabas)
+  // Módulos filtrados por Categoria da Barra Lateral, Status de Acesso e Busca (incluindo busca em subabas)
   const displayedTreeNodes = useMemo(() => {
     let list = dynamicPermissionTree;
     if (activeCategoryTab !== 'TODOS') {
       list = list.filter(node => node.groupLabel === activeCategoryTab);
+    }
+
+    if (permissionStatusFilter !== 'ALL') {
+      list = list.filter(node => {
+        const state = getTreeNodePermissionState(permissions, node, node);
+        if (permissionStatusFilter === 'GRANTED') return state !== 'NONE';
+        if (permissionStatusFilter === 'PARTIAL') return state === 'PARTIAL';
+        if (permissionStatusFilter === 'BLOCKED') return state === 'NONE';
+        return true;
+      });
     }
 
     if (searchModuleQuery.trim()) {
@@ -503,7 +551,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     }
 
     return list;
-  }, [dynamicPermissionTree, activeCategoryTab, searchModuleQuery]);
+  }, [dynamicPermissionTree, activeCategoryTab, permissionStatusFilter, permissions, searchModuleQuery]);
 
   // Cálculo comparativo das permissões concedidas e revogadas antes de salvar
   const permissionChanges = useMemo(() => {
@@ -684,8 +732,69 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           </button>
         </div>
 
+        {/* Barra de Navegação Rápida Interna do Modal (Dados vs Permissões vs Visão Completa) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 bg-slate-950/70 border-b border-slate-800 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setModalSection('dados')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                modalSection === 'dados'
+                  ? 'bg-amber-400 text-slate-950 font-black shadow-xs'
+                  : 'bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800'
+              }`}
+            >
+              <UserCheck size={14} />
+              <span>1. Dados e Credenciais</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalSection('permissoes')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                modalSection === 'permissoes'
+                  ? 'bg-amber-400 text-slate-950 font-black shadow-xs'
+                  : 'bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800'
+              }`}
+            >
+              <Layers size={14} />
+              <span>2. Permissões de Acesso</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                  modalSection === 'permissoes'
+                    ? 'bg-slate-950/20 text-slate-950 font-black'
+                    : 'bg-emerald-500/20 text-emerald-300'
+                }`}
+              >
+                {grantedModulesCount}/{dynamicPermissionTree.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalSection('completa')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                modalSection === 'completa'
+                  ? 'bg-amber-400 text-slate-950 font-black shadow-xs'
+                  : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
+              }`}
+            >
+              <span>Visão Completa</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            <span>
+              Perfil Base: <strong className="text-amber-300">{ROLE_DISPLAY_NAMES[role] || role}</strong>
+            </span>
+            {partialModulesCount > 0 && (
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-[10px]">
+                {partialModulesCount} {partialModulesCount === 1 ? 'módulo parcial' : 'módulos parciais'}
+              </span>
+            )}
+          </div>
+        </div>
+
         {/* Formulário Principal com Scroll Customizado */}
-        <form onSubmit={handlePreSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 custom-scroll">
+        <form onSubmit={handlePreSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 custom-scroll">
 
           {/* Banner de Aprovação para Solicitações Pendentes */}
           {user && (user.status === 'pending' || user.status === 'AGUARDANDO_LIBERACAO' || user.status === 'Pendente') && (
@@ -701,12 +810,25 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           {/* ========================================================================= */}
           {/* SEÇÃO 1: DADOS CADASTRAIS E VÍNCULO COM O COLABORADOR */}
           {/* ========================================================================= */}
+          {(modalSection === 'dados' || modalSection === 'completa') && (
           <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-800/80">
-              <UserCheck size={18} className="text-amber-400" />
-              <h4 className="text-xs font-black text-white uppercase tracking-wider">
-                1. Identificação e Vínculo com Cadastro de Colaboradores
-              </h4>
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+              <div className="flex items-center gap-2">
+                <UserCheck size={18} className="text-amber-400" />
+                <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                  1. Identificação e Vínculo com Cadastro de Colaboradores
+                </h4>
+              </div>
+              {modalSection === 'dados' && (
+                <button
+                  type="button"
+                  onClick={() => setModalSection('permissoes')}
+                  className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Ir para Permissões</span>
+                  <ArrowRight size={13} />
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -815,16 +937,19 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               </p>
             </div>
           </div>
+          )}
 
           {/* ========================================================================= */}
           {/* SEÇÃO 2: PERFIL DE ACESSO BASE E CREDENCIAIS */}
           {/* ========================================================================= */}
           <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b border-slate-800/80">
-              <Shield size={18} className="text-amber-400" />
-              <h4 className="text-xs font-black text-white uppercase tracking-wider">
-                2. Perfil de Acesso Base e Credenciais
-              </h4>
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+              <div className="flex items-center gap-2">
+                <Shield size={18} className="text-amber-400" />
+                <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                  2. Perfil de Acesso Base {modalSection !== 'permissoes' ? 'e Credenciais' : 'e Clonagem Rápida'}
+                </h4>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -848,47 +973,74 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 </p>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                  {user ? 'Senha de Acesso (em branco = manter)' : 'Senha de Acesso Inicial *'}
-                </label>
-                <div className="space-y-1.5">
-                  <div className="relative">
-                    <input
-                      type="password"
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (e.target.value !== '000' && e.target.value !== '0000') setIsForceReset(false);
-                      }}
-                      placeholder={user ? '••••••••' : 'Defina uma senha ou use 000'}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
-                    />
-                    <Lock size={15} className="absolute right-3 top-2.5 text-slate-500" />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={handleSetTemporaryPassword}
-                      className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
-                    >
-                      <KeyRound size={12} />
-                      Definir "000" (Exige troca no login)
-                    </button>
-                    {(password === '000' || password === '0000' || isForceReset) && (
-                      <span className="text-[10px] text-amber-300 font-semibold animate-pulse">
-                        Exigirá nova senha no próximo login
-                      </span>
-                    )}
+              {modalSection !== 'permissoes' ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                    {user ? 'Senha de Acesso (em branco = manter)' : 'Senha de Acesso Inicial *'}
+                  </label>
+                  <div className="space-y-1.5">
+                    <div className="relative">
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (e.target.value !== '000' && e.target.value !== '0000') setIsForceReset(false);
+                        }}
+                        placeholder={user ? '••••••••' : 'Defina uma senha ou use 000'}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
+                      />
+                      <Lock size={15} className="absolute right-3 top-2.5 text-slate-500" />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSetTemporaryPassword}
+                        className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
+                      >
+                        <KeyRound size={12} />
+                        Definir "000" (Exige troca no login)
+                      </button>
+                      {(password === '000' || password === '0000' || isForceReset) && (
+                        <span className="text-[10px] text-amber-300 font-semibold animate-pulse">
+                          Exigirá nova senha no próximo login
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                    Copiar Permissões de um Usuário Modelo
+                  </label>
+                  <select
+                    value={selectedTemplateUserId}
+                    onChange={(e) => handleApplyTemplateUser(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-bold rounded-xl bg-slate-900 border border-amber-500/40 text-amber-300 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer"
+                  >
+                    <option value="">-- Selecionar Usuário Modelo --</option>
+                    {modelUsers.map((m) => {
+                      const count = Object.keys(m.permissions || {}).filter(k => (normalizeModuleActions(m.permissions?.[k])).length > 0).length;
+                      return (
+                        <option key={m.id} value={m.id} className="bg-slate-900 text-white">
+                          {m.username || m.email} ({count} módulos)
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Clona exclusivamente a matriz de permissões para revisão sem alterar dados pessoais.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
           {/* ========================================================================= */}
-          {/* SEÇÃO 3: CLONAGEM DE PERMISSÕES DE OUTRO USUÁRIO (ESTRITAMENTE PARA REVISÃO) */}
+          {/* SEÇÃO 3: CLONAGEM DE PERMISSÕES DE OUTRO USUÁRIO (NA VISÃO COMPLETA) */}
           {/* ========================================================================= */}
+          {modalSection === 'completa' && (
           <div className="bg-gradient-to-r from-amber-500/10 via-slate-900 to-slate-950 p-4 rounded-xl border border-amber-500/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-amber-400 text-slate-950 font-black shrink-0 shadow-md">
@@ -922,6 +1074,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               </select>
             </div>
           </div>
+          )}
 
           {templateNotice && (
             <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
@@ -930,9 +1083,28 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
             </div>
           )}
 
+          {/* Botão de avanço rápido quando estiver apenas na aba Dados */}
+          {modalSection === 'dados' && (
+            <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="text-xs text-slate-300">
+                Este colaborador possui atualmente <strong className="text-emerald-400">{grantedModulesCount} de {dynamicPermissionTree.length} módulos</strong> liberados.
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalSection('permissoes')}
+                className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-400 hover:bg-amber-300 text-slate-950 flex items-center gap-1.5 cursor-pointer transition-all"
+              >
+                <Layers size={14} />
+                <span>Gerenciar Permissões de Acesso</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
+
           {/* ========================================================================= */}
           {/* SEÇÃO 4: ÁRVORE HIERÁRQUICA DINÂMICA DE PERMISSÕES (SINCRONIZADA COM O MENU LATERAL) */}
           {/* ========================================================================= */}
+          {(modalSection === 'permissoes' || modalSection === 'completa') && (
           <div className="space-y-3.5">
 
             {/* Cabeçalho da Matriz + Legenda de Cores + Controles Gerais */}
@@ -1000,7 +1172,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 </div>
               </div>
 
-              {/* Barra Integrada: Busca + Legenda Visual (Verde / Amarelo / Cinza) */}
+              {/* Barra Integrada: Busca + Filtros Rápidos de Status (Todos / Liberados / Parciais / Bloqueados) */}
               <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pt-2 border-t border-slate-800/80">
                 <div className="relative flex-1">
                   <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
@@ -1022,25 +1194,60 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   )}
                 </div>
 
-                {/* Legenda Discreta e Consistente de Status */}
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 shrink-0 px-1">
-                  <span className="inline-flex items-center gap-1.5">
+                {/* Filtros Rápidos por Situação da Permissão */}
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPermissionStatusFilter('ALL')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                      permissionStatusFilter === 'ALL'
+                        ? 'bg-slate-800 text-white border-slate-600'
+                        : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    Todos ({dynamicPermissionTree.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPermissionStatusFilter('GRANTED')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                      permissionStatusFilter === 'GRANTED'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-emerald-300'
+                    }`}
+                  >
                     <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <strong className="text-emerald-300 font-semibold">Verde:</strong> Liberado
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
+                    Liberados ({grantedModulesCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPermissionStatusFilter('PARTIAL')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                      permissionStatusFilter === 'PARTIAL'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-amber-300'
+                    }`}
+                  >
                     <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    <strong className="text-amber-300 font-semibold">Amarelo:</strong> Parcial
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
+                    Parciais ({partialModulesCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPermissionStatusFilter('BLOCKED')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                      permissionStatusFilter === 'BLOCKED'
+                        ? 'bg-slate-800 text-slate-200 border-slate-600'
+                        : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
+                    }`}
+                  >
                     <span className="w-2 h-2 rounded-full bg-slate-500" />
-                    <strong className="text-slate-400 font-semibold">Cinza:</strong> Bloqueado
-                  </span>
+                    Bloqueados ({blockedModulesCount})
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Filtro de Categorias do Menu Lateral */}
+            {/* Filtro de Categorias do Menu Lateral com Contador Ativos/Total */}
             <div className="flex flex-wrap items-center gap-1.5">
               {dynamicCategories.map((cat) => {
                 const isActive = activeCategoryTab === cat.id;
@@ -1057,16 +1264,39 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                   >
                     <span>{cat.label}</span>
                     <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                        isActive ? 'bg-slate-950/20 text-slate-950 font-black' : 'bg-slate-800 text-slate-400'
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                        isActive
+                          ? 'bg-slate-950/20 text-slate-950 font-black'
+                          : cat.grantedCount > 0
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-slate-800 text-slate-400'
                       }`}
                     >
-                      {cat.count}
+                      {cat.grantedCount}/{cat.count}
                     </span>
                   </button>
                 );
               })}
             </div>
+
+            {displayedTreeNodes.length === 0 && (
+              <div className="p-6 rounded-xl bg-slate-950/60 border border-slate-800 text-center space-y-2">
+                <p className="text-xs font-bold text-slate-300">
+                  Nenhum módulo encontrado para o filtro selecionado.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveCategoryTab('TODOS');
+                    setPermissionStatusFilter('ALL');
+                    setSearchModuleQuery('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 cursor-pointer"
+                >
+                  Mostrar Todos os Módulos
+                </button>
+              </div>
+            )}
 
             {/* Grade Inteligente de Módulos:
                 - Módulos recolhidos distribuem-se em 2 colunas compactas e padronizadas (lg:grid-cols-2).
@@ -1490,6 +1720,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               })}
             </div>
           </div>
+          )}
 
           {/* Rodapé de Ações */}
           <div className="pt-4 border-t border-slate-800 flex items-center justify-end gap-3 shrink-0">

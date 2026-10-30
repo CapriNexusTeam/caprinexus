@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AppUser, UserRole } from '../../../types';
-import { ROLE_DISPLAY_NAMES } from '../../../rbac';
+import { ROLE_DISPLAY_NAMES, getVisibleModules, SYSTEM_MODULES } from '../../../rbac';
 import * as firebaseService from '../../../services/firebaseService';
 import { auth, db } from '../../../services/firebaseConfig';
 import { systemSyncService } from '../../../services/systemSyncService';
@@ -74,8 +74,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   const { user: currentUser } = useAuth();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
+  const [modalInitialSection, setModalInitialSection] = useState<'dados' | 'permissoes' | 'completa'>('completa');
+  const [defaultRoleForNewUser, setDefaultRoleForNewUser] = useState<UserRole | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Ativo' | 'Inativo'>('ALL');
   const [sortOrder, setSortOrder] = useState<'ALPHA' | 'ALPHA_DESC' | 'NEWEST' | 'OLDEST'>('ALPHA');
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
@@ -195,8 +198,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     return () => { isMounted = false; };
   }, [users.length]);
 
-  // Segmentação de Sub-Aba: Usuários Cadastrados vs Solicitações de Acesso
-  const [activeSubTab, setActiveSubTab] = useState<'cadastrados' | 'solicitacoes'>('cadastrados');
+  // Segmentação de Sub-Aba: Usuários Cadastrados, Solicitações de Acesso, Perfis de Acesso e Assinaturas
+  const [activeSubTab, setActiveSubTab] = useState<'cadastrados' | 'solicitacoes' | 'perfis' | 'assinaturas'>('cadastrados');
 
   const isPendingUser = useCallback((u: AppUser): boolean => {
     return u.status === 'pending' || 
@@ -270,7 +273,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   // Filtragem e ordenação de usuários
   const filteredUsers = useMemo(() => {
-    const baseList = activeSubTab === 'cadastrados' ? registeredUsers : pendingRequests;
+    const baseList = activeSubTab === 'solicitacoes' ? pendingRequests : registeredUsers;
 
     const userIndexMap = new Map<string, number>();
     baseList.forEach((u, i) => userIndexMap.set(u.id, i));
@@ -301,12 +304,23 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     };
 
     const list = baseList.filter((u) => {
-      if (activeSubTab === 'cadastrados' && roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+      if (activeSubTab !== 'solicitacoes') {
+        if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+        if (statusFilter !== 'ALL') {
+          const isUserInactive = u.status === 'Inativo';
+          if (statusFilter === 'Ativo' && isUserInactive) return false;
+          if (statusFilter === 'Inativo' && !isUserInactive) return false;
+        }
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchName = (u.username || (u as any).name || (u as any).displayName || '').toLowerCase().includes(q);
+        const matchUsername = (u.username || '').toLowerCase().includes(q);
+        const matchFullName = ((u as any).name || (u as any).displayName || '').toLowerCase().includes(q);
         const matchEmail = (u.email || '').toLowerCase().includes(q);
-        if (!matchName && !matchEmail) return false;
+        const matchCargo = (u.cargo || u.specialty || '').toLowerCase().includes(q);
+        const matchDept = (u.department || '').toLowerCase().includes(q);
+        const matchRole = (ROLE_DISPLAY_NAMES[u.role] || u.role || '').toLowerCase().includes(q);
+        if (!matchUsername && !matchFullName && !matchEmail && !matchCargo && !matchDept && !matchRole) return false;
       }
       return true;
     });
@@ -333,7 +347,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       // 'OLDEST'
       return timeA - timeB;
     });
-  }, [activeSubTab, registeredUsers, pendingRequests, roleFilter, searchQuery, sortOrder]);
+  }, [activeSubTab, registeredUsers, pendingRequests, roleFilter, statusFilter, searchQuery, sortOrder]);
 
   // Paginação Padronizada (12 registros por página)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -341,7 +355,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeSubTab, roleFilter, searchQuery, sortOrder]);
+  }, [activeSubTab, roleFilter, statusFilter, searchQuery, sortOrder]);
 
   const totalPages = Math.ceil(filteredUsers.length / pageSize) || 1;
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
@@ -372,13 +386,17 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     onConfirm: () => {}
   });
 
-  const handleOpenCreate = () => {
+  const handleOpenCreate = (presetRole?: UserRole) => {
     setSelectedUser(null);
+    setDefaultRoleForNewUser(presetRole);
+    setModalInitialSection('completa');
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (user: AppUser) => {
+  const handleOpenEdit = (user: AppUser, section: 'dados' | 'permissoes' | 'completa' = 'completa') => {
     setSelectedUser(user);
+    setDefaultRoleForNewUser(undefined);
+    setModalInitialSection(section);
     setIsModalOpen(true);
   };
 
@@ -773,8 +791,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Seletor de Sub-Abas Homologado: Usuários Cadastrados vs Solicitações de Acesso */}
-      <div className="flex items-center gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
+      {/* Seletor de Sub-Abas Homologado: Usuários, Solicitações, Perfis de Acesso e Assinaturas */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
         <button
           type="button"
           onClick={() => setActiveSubTab('cadastrados')}
@@ -812,11 +830,54 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             </span>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('perfis')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'perfis'
+              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+              : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
+          <Shield size={16} />
+          <span>Perfis de Acesso</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+            activeSubTab === 'perfis' ? 'bg-slate-950 text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+          }`}>
+            {Object.keys(ROLE_DISPLAY_NAMES).length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('assinaturas')}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'assinaturas'
+              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+              : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
+          <Mail size={16} />
+          <span>Assinaturas e Outlook</span>
+        </button>
       </div>
 
-      {/* 4 Cards de Indicadores do Topo */}
+      {/* 4 Cards de Indicadores do Topo (Clicáveis para Filtro Rápido) */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
+        <div
+          onClick={() => {
+            setActiveSubTab('cadastrados');
+            setRoleFilter('ALL');
+            setStatusFilter('ALL');
+          }}
+          title="Clique para exibir todos os colaboradores cadastrados"
+          className={`p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border shadow-sm backdrop-blur-xs cursor-pointer transition-all hover:border-amber-500/50 ${
+            activeSubTab === 'cadastrados' && roleFilter === 'ALL' && statusFilter === 'ALL'
+              ? 'border-amber-500/50 ring-1 ring-amber-500/20'
+              : 'border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Usuários</span>
             <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
@@ -831,7 +892,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
+        <div
+          onClick={() => {
+            setActiveSubTab('cadastrados');
+            setRoleFilter(prev => prev === 'admin' ? 'ALL' : 'admin');
+          }}
+          title="Clique para filtrar somente Administradores"
+          className={`p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border shadow-sm backdrop-blur-xs cursor-pointer transition-all hover:border-rose-500/50 ${
+            activeSubTab === 'cadastrados' && roleFilter === 'admin'
+              ? 'border-rose-500/60 ring-1 ring-rose-500/30'
+              : 'border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Administradores</span>
             <div className="p-2 rounded-xl bg-rose-500/10 text-rose-500">
@@ -844,7 +916,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           <p className="text-[11px] text-slate-400 mt-0.5">Acesso total e gestão</p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
+        <div
+          onClick={() => {
+            setActiveSubTab('cadastrados');
+            setRoleFilter(prev => prev === 'manutencao' ? 'ALL' : 'manutencao');
+          }}
+          title="Clique para filtrar equipe de Manutenção e Operação"
+          className={`p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border shadow-sm backdrop-blur-xs cursor-pointer transition-all hover:border-blue-500/50 ${
+            activeSubTab === 'cadastrados' && roleFilter === 'manutencao'
+              ? 'border-blue-500/60 ring-1 ring-blue-500/30'
+              : 'border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Manutenção e Operação</span>
             <div className="p-2 rounded-xl bg-blue-500/10 text-blue-500">
@@ -857,7 +940,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           <p className="text-[11px] text-slate-400 mt-0.5">Técnicos e operadores</p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm backdrop-blur-xs">
+        <div
+          onClick={() => {
+            setActiveSubTab('cadastrados');
+            setStatusFilter(prev => prev === 'Ativo' ? 'ALL' : 'Ativo');
+          }}
+          title="Clique para filtrar somente Colaboradores Ativos"
+          className={`p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border shadow-sm backdrop-blur-xs cursor-pointer transition-all hover:border-emerald-500/50 ${
+            activeSubTab === 'cadastrados' && statusFilter === 'Ativo'
+              ? 'border-emerald-500/60 ring-1 ring-emerald-500/30'
+              : 'border-slate-200/80 dark:border-slate-800'
+          }`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Colaboradores Ativos</span>
             <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
@@ -871,310 +965,483 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         </div>
       </div>
 
-      {/* Barra de Filtros, Busca e Ação de Cadastro */}
-      <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          {/* Campo de Busca */}
-          <div className="relative flex-1">
-            <Search size={16} className="absolute left-3.5 top-3 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={activeSubTab === 'cadastrados' ? "Buscar por nome ou papel..." : "Buscar solicitação por nome ou login..."}
-              className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
-          </div>
+      {/* VISÃO 1 E 2: USUÁRIOS CADASTRADOS E SOLICITAÇÕES DE ACESSO */}
+      {(activeSubTab === 'cadastrados' || activeSubTab === 'solicitacoes') && (
+        <>
+          {/* Barra de Filtros, Busca e Ação de Cadastro */}
+          <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+            <div className="flex-1 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
+              {/* Campo de Busca */}
+              <div className="relative flex-1 min-w-[220px]">
+                <Search size={16} className="absolute left-3.5 top-3 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={activeSubTab === 'cadastrados' ? "Buscar por nome, login, cargo, setor ou perfil..." : "Buscar solicitação por nome ou login..."}
+                  className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
 
-          {/* Filtro de Papel (apenas na aba de cadastrados) */}
-          {activeSubTab === 'cadastrados' && (
-            <div className="flex items-center gap-2 shrink-0">
-              <Filter size={15} className="text-slate-400 hidden sm:block" />
-              <select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value as any)}
-                className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
-              >
-                <option value="ALL">Todos os Papéis</option>
-                {Object.entries(ROLE_DISPLAY_NAMES).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Ordenação da Lista */}
-          <div className="flex items-center gap-2 shrink-0">
-            <ArrowUpDown size={15} className="text-slate-400 hidden sm:block" />
-            <select
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as any)}
-              className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
-              title="Critério de ordenação da visualização"
-            >
-              <option value="ALPHA">Ordem alfabética (A → Z)</option>
-              <option value="ALPHA_DESC">Ordem alfabética (Z → A)</option>
-              <option value="NEWEST">Mais novo → mais antigo</option>
-              <option value="OLDEST">Mais antigo → mais novo</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Botões de Ação */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all shadow-md shadow-amber-500/20 flex items-center gap-2 cursor-pointer active:scale-95"
-          >
-            <UserPlus size={15} /> Novo Colaborador
-          </button>
-        </div>
-      </div>
-
-      {/* Tabela com Scroll Interno e Cabeçalho Alinhado */}
-      <Card className="p-0 overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-md">
-        <div className="overflow-x-auto max-h-[480px] overflow-y-auto overscroll-contain">
-          <table className="w-full min-w-[700px] text-xs sm:text-sm border-collapse">
-            <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950/95 backdrop-blur-xs text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800 shadow-xs">
-              <tr className="divide-x divide-slate-200 dark:divide-slate-800/80">
-                <th className="px-4 py-3 text-left">
-                  <button
-                    type="button"
-                    onClick={() => setSortOrder(prev => prev === 'ALPHA' ? 'ALPHA_DESC' : 'ALPHA')}
-                    className="flex items-center gap-1.5 hover:text-amber-500 dark:hover:text-amber-400 transition-colors uppercase tracking-wider cursor-pointer group"
-                    title="Clique para alternar ordenação alfabética (A-Z / Z-A)"
-                  >
-                    <span>{activeSubTab === 'cadastrados' ? 'Colaborador / Nome' : 'Solicitante / Nome'}</span>
-                    <span className="p-1 rounded bg-slate-200 dark:bg-slate-800 group-hover:bg-amber-500/20 transition-colors">
-                      {sortOrder === 'ALPHA' && <ArrowUp size={12} className="text-amber-500" />}
-                      {sortOrder === 'ALPHA_DESC' && <ArrowDown size={12} className="text-amber-500" />}
-                      {sortOrder !== 'ALPHA' && sortOrder !== 'ALPHA_DESC' && <ArrowUpDown size={12} className="text-slate-400" />}
-                    </span>
-                  </button>
-                </th>
-                <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Status' : 'Data da Solicitação'}</th>
-                <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Nível de Acesso' : 'Situação'}</th>
-                <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Ações' : 'Ações de Aprovação'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {isLoading && users.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-12 text-center">
-                    <Spinner className="mx-auto" />
-                    <p className="text-xs text-slate-400 mt-2">Carregando usuários do sistema...</p>
-                  </td>
-                </tr>
-              )}
-
-              {!isLoading && filteredUsers.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-12 text-center text-slate-400">
-                    <Users size={28} className="mx-auto mb-2 opacity-40" />
-                    <p className="font-bold text-sm text-slate-300">
-                      {activeSubTab === 'cadastrados' ? 'Nenhum colaborador encontrado' : 'Nenhuma solicitação pendente'}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {activeSubTab === 'cadastrados' ? 'Tente ajustar os filtros ou cadastre um novo usuário.' : 'Todos os cadastros foram homologados pelos administradores.'}
-                    </p>
-                  </td>
-                </tr>
-              )}
-
-              {paginatedUsers.map((user) => {
-                const isMaster = 
-                  user.username?.toLowerCase() === 'wilianjcr' || 
-                  user.username?.toLowerCase() === 'wilian' || 
-                  user.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
-                const isSelf = Boolean(
-                  currentUser && (
-                    user.id === currentUser.id ||
-                    (user.email && currentUser.email && user.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-                    (user.username && currentUser.username && user.username.toLowerCase() === currentUser.username.toLowerCase())
-                  )
-                );
-                const isUserActive = user.status !== 'Inativo';
-
-                if (activeSubTab === 'solicitacoes') {
-                  return (
-                    <tr
-                      key={user.id}
-                      onClick={() => handleOpenEdit(user)}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              {/* Filtro de Papel e Status (apenas na aba de cadastrados) */}
+              {activeSubTab === 'cadastrados' && (
+                <>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Filter size={15} className="text-slate-400 hidden sm:block" />
+                    <select
+                      value={roleFilter}
+                      onChange={(e) => setRoleFilter(e.target.value as any)}
+                      className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
                     >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold text-xs uppercase shrink-0 border border-amber-500/40">
-                            {user.username ? user.username.charAt(0) : '?'}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 dark:text-slate-100 truncate">
-                              {(user as any).name || (user as any).displayName || user.username}
-                            </div>
-                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                              Login: @{user.username}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
+                      <option value="ALL">Todos os Papéis</option>
+                      {Object.entries(ROLE_DISPLAY_NAMES).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                      <td className="px-4 py-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
-                        {formatBrDateTime((user as any).solicitadoEm || user.createdAt || (user as any).criadoEm)}
-                      </td>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value as any)}
+                      className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                      title="Filtrar por situação cadastral"
+                    >
+                      <option value="ALL">Todos os Status</option>
+                      <option value="Ativo">Somente Ativos</option>
+                      <option value="Inativo">Somente Inativos</option>
+                    </select>
+                  </div>
+                </>
+              )}
 
-                      <td className="px-4 py-3 text-center">
-                        <Badge color="yellow">Aguardando Liberação</Badge>
-                      </td>
+              {/* Ordenação da Lista */}
+              <div className="flex items-center gap-2 shrink-0">
+                <ArrowUpDown size={15} className="text-slate-400 hidden sm:block" />
+                <select
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value as any)}
+                  className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+                  title="Critério de ordenação da visualização"
+                >
+                  <option value="ALPHA">Ordem alfabética (A → Z)</option>
+                  <option value="ALPHA_DESC">Ordem alfabética (Z → A)</option>
+                  <option value="NEWEST">Mais novo → mais antigo</option>
+                  <option value="OLDEST">Mais antigo → mais novo</option>
+                </select>
+              </div>
 
-                      <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80" onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(user)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-all shadow-xs cursor-pointer active:scale-95"
-                            title="Aprovar e conceder permissões para este colaborador"
-                          >
-                            <UserCheck size={14} />
-                            <span>Aprovar e Configurar</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRejectRequest(user)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
-                            title="Recusar e excluir solicitação de acesso"
-                          >
-                            <UserX size={14} />
-                            <span>Recusar</span>
-                          </button>
-                        </div>
+              {(searchQuery.trim() !== '' || roleFilter !== 'ALL' || statusFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setRoleFilter('ALL');
+                    setStatusFilter('ALL');
+                  }}
+                  className="px-2.5 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800 rounded-xl transition-colors cursor-pointer shrink-0"
+                  title="Limpar todos os filtros ativos"
+                >
+                  Limpar filtros
+                </button>
+              )}
+            </div>
+
+            {/* Botões de Ação */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleOpenCreate()}
+                className="px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all shadow-md shadow-amber-500/20 flex items-center gap-2 cursor-pointer active:scale-95"
+              >
+                <UserPlus size={15} /> Novo Colaborador
+              </button>
+            </div>
+          </div>
+
+          {/* Tabela com Scroll Interno e Cabeçalho Alinhado */}
+          <Card className="p-0 overflow-hidden border border-slate-200/80 dark:border-slate-800 shadow-md">
+            <div className="overflow-x-auto max-h-[480px] overflow-y-auto overscroll-contain">
+              <table className="w-full min-w-[700px] text-xs sm:text-sm border-collapse">
+                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950/95 backdrop-blur-xs text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800 shadow-xs">
+                  <tr className="divide-x divide-slate-200 dark:divide-slate-800/80">
+                    <th className="px-4 py-3 text-left">
+                      <button
+                        type="button"
+                        onClick={() => setSortOrder(prev => prev === 'ALPHA' ? 'ALPHA_DESC' : 'ALPHA')}
+                        className="flex items-center gap-1.5 hover:text-amber-500 dark:hover:text-amber-400 transition-colors uppercase tracking-wider cursor-pointer group"
+                        title="Clique para alternar ordenação alfabética (A-Z / Z-A)"
+                      >
+                        <span>{activeSubTab === 'cadastrados' ? 'Colaborador / Nome' : 'Solicitante / Nome'}</span>
+                        <span className="p-1 rounded bg-slate-200 dark:bg-slate-800 group-hover:bg-amber-500/20 transition-colors">
+                          {sortOrder === 'ALPHA' && <ArrowUp size={12} className="text-amber-500" />}
+                          {sortOrder === 'ALPHA_DESC' && <ArrowDown size={12} className="text-amber-500" />}
+                          {sortOrder !== 'ALPHA' && sortOrder !== 'ALPHA_DESC' && <ArrowUpDown size={12} className="text-slate-400" />}
+                        </span>
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Status' : 'Data da Solicitação'}</th>
+                    <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Nível de Acesso' : 'Situação'}</th>
+                    <th className="px-4 py-3 text-center">{activeSubTab === 'cadastrados' ? 'Ações Rápidas' : 'Ações de Aprovação'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {isLoading && users.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="py-12 text-center">
+                        <Spinner className="mx-auto" />
+                        <p className="text-xs text-slate-400 mt-2">Carregando usuários do sistema...</p>
                       </td>
                     </tr>
-                  );
-                }
+                  )}
 
-                return (
-                  <tr
-                    key={user.id}
-                    onClick={() => setUserParaDetalhes(user)}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-xs uppercase text-slate-700 dark:text-slate-300 shrink-0 border border-slate-300 dark:border-slate-700">
-                          {user.username ? user.username.charAt(0) : (user.email ? user.email.charAt(0) : '?')}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5 truncate">
-                            <span>{user.username || (user.email && typeof user.email === 'string' ? user.email.split('@')[0] : 'Usuário')}</span>
-                            {isMaster && (
-                              <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 text-[9px] font-black uppercase border border-amber-500/40">
-                                Master
-                              </span>
-                            )}
-                            {isSelf && !isMaster && (
-                              <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 text-[9px] font-black uppercase border border-blue-500/40">
-                                Você
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
+                  {!isLoading && filteredUsers.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="py-12 text-center text-slate-400">
+                        <Users size={28} className="mx-auto mb-2 opacity-40" />
+                        <p className="font-bold text-sm text-slate-300">
+                          {activeSubTab === 'cadastrados' ? 'Nenhum colaborador encontrado' : 'Nenhuma solicitação pendente'}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {activeSubTab === 'cadastrados' ? 'Tente ajustar os filtros ou cadastre um novo usuário.' : 'Todos os cadastros foram homologados pelos administradores.'}
+                        </p>
+                      </td>
+                    </tr>
+                  )}
 
-                    {/* Status Informativo Padronizado (Não Clicável na Linha) */}
-                    <td className="px-4 py-3 text-center">
-                      {(() => {
-                        const isAtivo = user.status === 'Ativo';
-                        const isInativo = user.status === 'Inativo';
-                        return (
-                          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
-                            isAtivo
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
-                              : isInativo
-                                ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40'
-                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/40'
-                          }`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${isAtivo ? 'bg-emerald-500' : isInativo ? 'bg-rose-500' : 'bg-amber-500'}`} />
-                            <span>{isAtivo ? 'Ativo' : isInativo ? 'Inativo' : 'Não informado'}</span>
-                          </span>
-                        );
-                      })()}
-                    </td>
+                  {paginatedUsers.map((user) => {
+                    const isMaster = 
+                      user.username?.toLowerCase() === 'wilianjcr' || 
+                      user.username?.toLowerCase() === 'wilian' || 
+                      user.email.toLowerCase() === 'wilian@capricorniocoffees.com.br';
+                    const isSelf = Boolean(
+                      currentUser && (
+                        user.id === currentUser.id ||
+                        (user.email && currentUser.email && user.email.toLowerCase() === currentUser.email.toLowerCase()) ||
+                        (user.username && currentUser.username && user.username.toLowerCase() === currentUser.username.toLowerCase())
+                      )
+                    );
 
-                    <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80">{getRoleBadge(user)}</td>
-
-                    {/* Ações Padronizadas: Ação Principal é Ver detalhes */}
-                    <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80" onClick={e => e.stopPropagation()}>
-                      <div className="flex items-center justify-center">
-                        <button
-                          type="button"
-                          onClick={() => setUserParaDetalhes(user)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 border border-amber-200 dark:border-amber-800 rounded-lg transition-colors cursor-pointer"
-                          title="Ver detalhes e permissões do colaborador"
+                    if (activeSubTab === 'solicitacoes') {
+                      return (
+                        <tr
+                          key={user.id}
+                          onClick={() => handleOpenEdit(user, 'completa')}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                         >
-                          <Eye size={13} className="text-amber-600 dark:text-amber-400" />
-                          <span>Ver detalhes</span>
-                        </button>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold text-xs uppercase shrink-0 border border-amber-500/40">
+                                {user.username ? user.username.charAt(0) : '?'}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                                  {(user as any).name || (user as any).displayName || user.username}
+                                </div>
+                                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                  Login: @{user.username}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300">
+                            {formatBrDateTime((user as any).solicitadoEm || user.createdAt || (user as any).criadoEm)}
+                          </td>
+
+                          <td className="px-4 py-3 text-center">
+                            <Badge color="yellow">Aguardando Liberação</Badge>
+                          </td>
+
+                          <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(user, 'completa')}
+                                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-all shadow-xs cursor-pointer active:scale-95"
+                                title="Aprovar e conceder permissões para este colaborador"
+                              >
+                                <UserCheck size={14} />
+                                <span>Aprovar e Configurar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRejectRequest(user)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
+                                title="Recusar e excluir solicitação de acesso"
+                              >
+                                <UserX size={14} />
+                                <span>Recusar</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    const displayName = (user as any).name || (user as any).displayName || user.username || (user.email && typeof user.email === 'string' ? user.email.split('@')[0] : 'Usuário');
+                    const subtitleParts: string[] = [];
+                    if (user.username) subtitleParts.push(`@${user.username}`);
+                    if (user.cargo || user.specialty) subtitleParts.push(user.cargo || user.specialty || '');
+                    else if (user.department) subtitleParts.push(user.department);
+
+                    const visibleUserModules = getVisibleModules(user);
+
+                    return (
+                      <tr
+                        key={user.id}
+                        onClick={() => setUserParaDetalhes(user)}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-xs uppercase text-slate-700 dark:text-slate-300 shrink-0 border border-slate-300 dark:border-slate-700">
+                              {user.username ? user.username.charAt(0) : (user.email ? user.email.charAt(0) : '?')}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-black text-slate-900 dark:text-slate-100 flex items-center gap-1.5 truncate">
+                                <span>{displayName}</span>
+                                {isMaster && (
+                                  <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 text-[9px] font-black uppercase border border-amber-500/40">
+                                    Master
+                                  </span>
+                                )}
+                                {isSelf && !isMaster && (
+                                  <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 text-[9px] font-black uppercase border border-blue-500/40">
+                                    Você
+                                  </span>
+                                )}
+                              </div>
+                              {subtitleParts.length > 0 && (
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                  {subtitleParts.join(' • ')}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Status Informativo Padronizado (Não Clicável na Linha) */}
+                        <td className="px-4 py-3 text-center">
+                          {(() => {
+                            const isAtivo = user.status === 'Ativo';
+                            const isInativo = user.status === 'Inativo';
+                            return (
+                              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold ${
+                                isAtivo
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                                  : isInativo
+                                    ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/40'
+                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/40'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${isAtivo ? 'bg-emerald-500' : isInativo ? 'bg-rose-500' : 'bg-amber-500'}`} />
+                                <span>{isAtivo ? 'Ativo' : isInativo ? 'Inativo' : 'Não informado'}</span>
+                              </span>
+                            );
+                          })()}
+                        </td>
+
+                        <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80">
+                          <div className="flex flex-col items-center gap-1">
+                            {getRoleBadge(user)}
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                              {user.role === 'admin' || isMaster
+                                ? 'Acesso Total'
+                                : `${visibleUserModules.length} módulo(s) ativo(s)`}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Ações Rápidas: Permissões Diretas, Editar Cadastro e Ver Detalhes */}
+                        <td className="px-4 py-3 text-center border-l border-slate-100 dark:border-slate-800/80" onClick={e => e.stopPropagation()}>
+                          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(user, 'permissoes')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer shadow-xs"
+                              title="Gerenciar permissões, módulos e subabas deste colaborador"
+                            >
+                              <Shield size={13} />
+                              <span>Permissões</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(user, 'dados')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                              title="Editar dados cadastrais, perfil e senha"
+                            >
+                              <Edit3 size={13} />
+                              <span>Editar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setUserParaDetalhes(user)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 border border-amber-200 dark:border-amber-800 rounded-lg transition-colors cursor-pointer"
+                              title="Ver detalhes e permissões do colaborador"
+                            >
+                              <Eye size={13} className="text-amber-600 dark:text-amber-400" />
+                              <span>Ver detalhes</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Rodapé Oficial da Tabela: Paginação Padronizada de 12 Registros por Página */}
+            <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <div>
+                {activeSubTab === 'cadastrados' ? (
+                  <>
+                    Mostrando <strong>{filteredUsers.length === 0 ? 0 : startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> colaboradores
+                    {filteredUsers.length !== registeredUsers.length && registeredUsers.length > 0 && (
+                      <span className="text-slate-400 dark:text-slate-500 ml-1">
+                        (filtrados de um total de {registeredUsers.length} cadastrados)
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    Mostrando <strong>{filteredUsers.length === 0 ? 0 : startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> solicitações
+                    {filteredUsers.length !== pendingRequests.length && pendingRequests.length > 0 && (
+                      <span className="text-slate-400 dark:text-slate-500 ml-1">
+                        (filtradas de um total de {pendingRequests.length} solicitações pendentes)
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft size={14} /> Anterior
+                </button>
+                <span className="font-bold text-slate-700 dark:text-slate-300">
+                  Página {safePage} de {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  Próxima <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          </Card>
+        </>
+      )}
+
+      {/* VISÃO 3: PERFIS DE ACESSO DO SISTEMA */}
+      {activeSubTab === 'perfis' && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                <Shield size={18} className="text-amber-500" />
+                Perfis de Acesso e Módulos Padrão
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Consulte os perfis oficiais do Caprinexus, veja quantos colaboradores estão em cada perfil e filtre ou cadastre usuários rapidamente.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleOpenCreate()}
+              className="px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl transition-all shadow-md shadow-amber-500/20 flex items-center gap-2 cursor-pointer self-start sm:self-auto"
+            >
+              <UserPlus size={15} /> Novo Colaborador
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {(Object.entries(ROLE_DISPLAY_NAMES) as [UserRole, string][]).map(([roleKey, roleLabel]) => {
+              const roleUsersCount = registeredUsers.filter(u => u.role === roleKey).length;
+              const defaultModules = roleKey === 'admin' ? SYSTEM_MODULES : getVisibleModules(roleKey);
+
+              return (
+                <Card
+                  key={roleKey}
+                  className="p-4 flex flex-col justify-between bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm hover:border-amber-500/40 transition-all"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
+                          Perfil: {roleKey}
+                        </span>
+                        <h4 className="text-sm font-black text-slate-800 dark:text-slate-100 mt-0.5">
+                          {roleLabel}
+                        </h4>
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                        {roleUsersCount} {roleUsersCount === 1 ? 'usuário' : 'usuários'}
+                      </span>
+                    </div>
 
-        {/* Rodapé Oficial da Tabela: Paginação Padronizada de 12 Registros por Página */}
-        <div className="p-3.5 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-          <div>
-            {activeSubTab === 'cadastrados' ? (
-              <>
-                Mostrando <strong>{filteredUsers.length === 0 ? 0 : startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> colaboradores
-                {filteredUsers.length !== registeredUsers.length && registeredUsers.length > 0 && (
-                  <span className="text-slate-400 dark:text-slate-500 ml-1">
-                    (filtrados de um total de {registeredUsers.length} cadastrados)
-                  </span>
-                )}
-              </>
-            ) : (
-              <>
-                Mostrando <strong>{filteredUsers.length === 0 ? 0 : startIndex}–{endIndex}</strong> de <strong>{filteredUsers.length}</strong> solicitações
-                {filteredUsers.length !== pendingRequests.length && pendingRequests.length > 0 && (
-                  <span className="text-slate-400 dark:text-slate-500 ml-1">
-                    (filtradas de um total de {pendingRequests.length} solicitações pendentes)
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-              className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <ChevronLeft size={14} /> Anterior
-            </button>
-            <span className="font-bold text-slate-700 dark:text-slate-300">
-              Página {safePage} de {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-              className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-            >
-              Próxima <ChevronRight size={14} />
-            </button>
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                        Módulos Padrão ({roleKey === 'admin' ? 'Todos liberados' : defaultModules.length}):
+                      </span>
+                      <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto pr-1">
+                        {defaultModules.slice(0, 8).map(mod => (
+                          <span
+                            key={mod.id}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                          >
+                            {mod.label}
+                          </span>
+                        ))}
+                        {defaultModules.length > 8 && (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            +{defaultModules.length - 8} mais
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 mt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRoleFilter(roleKey);
+                        setStatusFilter('ALL');
+                        setActiveSubTab('cadastrados');
+                      }}
+                      className="flex-1 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer text-center"
+                    >
+                      Ver Usuários ({roleUsersCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCreate(roleKey)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 transition-colors cursor-pointer flex items-center gap-1"
+                      title={`Cadastrar novo colaborador com o perfil ${roleLabel}`}
+                    >
+                      <UserPlus size={13} />
+                      <span>Novo neste Perfil</span>
+                    </button>
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         </div>
-      </Card>
+      )}
 
-      {/* Card Oficial: Assinaturas Digitais & Integração Outlook (CapriFlow) */}
+      {/* VISÃO 4: Card Oficial: Assinaturas Digitais e Integração Outlook (CapriFlow) */}
+      {activeSubTab === 'assinaturas' && (
       <Card className="p-5 sm:p-6 bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -1183,7 +1450,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                Assinaturas Digitais & Integração Outlook
+                Assinaturas Digitais e Integração Outlook
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                   Padrão CapriFlow
                 </span>
@@ -1345,6 +1612,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           </div>
         </div>
       </Card>
+      )}
 
       {/* Modal de Detalhes Padronizado do Colaborador */}
       {userParaDetalhes && (() => {
@@ -1360,6 +1628,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           )
         );
         const isUserActive = userParaDetalhes.status !== 'Inativo';
+        const detailModules = getVisibleModules(userParaDetalhes);
 
         return (
           <StandardDetailModal
@@ -1381,7 +1650,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
             onEdit={() => {
               const u = userParaDetalhes;
               setUserParaDetalhes(null);
-              handleOpenEdit(u);
+              handleOpenEdit(u, 'completa');
             }}
             editLabel="Editar Cadastro e Permissões"
             canEdit={true}
@@ -1505,20 +1774,48 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               </div>
 
               {/* Seção de Permissões */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-2">
-                <div className="flex items-center justify-between">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h5 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
                     <Shield size={14} className="text-amber-500" />
-                    Regime de Permissões
+                    Regime de Permissões ({detailModules.length} módulos ativos)
                   </h5>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                    {userParaDetalhes.useCustomPermissions ? 'Permissões Personalizadas' : 'Padrão do Perfil'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                      {userParaDetalhes.useCustomPermissions ? 'Permissões Personalizadas' : 'Padrão do Perfil'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const u = userParaDetalhes;
+                        setUserParaDetalhes(null);
+                        handleOpenEdit(u, 'permissoes');
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors cursor-pointer flex items-center gap-1"
+                    >
+                      <Shield size={12} />
+                      <span>Abrir Permissões</span>
+                    </button>
+                  </div>
                 </div>
+
+                {detailModules.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {detailModules.map(mod => (
+                      <span
+                        key={mod.id}
+                        className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                      >
+                        {mod.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   {isMaster 
                     ? 'Esta conta possui privilégio Master irrestrito e imutável de governança geral do sistema.' 
-                    : 'Para alterar os módulos autorizados, permissões de edição, visualização ou regras especiais, utilize o botão "Editar Cadastro e Permissões".'}
+                    : 'Para alterar os módulos autorizados, permissões de edição, visualização ou regras especiais, utilize o botão "Abrir Permissões" ou "Editar Cadastro e Permissões".'}
                 </p>
               </div>
             </div>
@@ -1532,6 +1829,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         onClose={() => setIsModalOpen(false)}
         user={selectedUser}
         allUsers={users}
+        initialSection={modalInitialSection}
+        defaultRoleForNewUser={defaultRoleForNewUser}
         onSave={handleSaveUser}
       />
 
