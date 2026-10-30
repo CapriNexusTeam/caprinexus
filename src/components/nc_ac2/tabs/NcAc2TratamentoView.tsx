@@ -1128,11 +1128,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   {record.numRegistro}
                 </span>
-                {(record.isTestRecord || record.isSimulacao) && (
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-400">
-                    TESTE AUDITORIA
-                  </span>
-                )}
+                
                 <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${
                   statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
                   statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :

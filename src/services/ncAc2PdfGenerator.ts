@@ -8,7 +8,7 @@ import autoTable, { RowInput } from 'jspdf-autotable';
 const JsPDFConstructor: any = (jsPDF as any).default || (jsPDF as any).jsPDF || jsPDF;
 const autoTableFn: any = (autoTable as any).default || autoTable;
 import { NcAc2Record } from '../types/ncAc2Types';
-import { formatLocalDateBr, calcularProximaEntrega, getExigenciasCriticidade, obterIdentificacaoAnalisePorques } from './ncAc2Data';
+import { formatLocalDateBr, calcularProximaEntrega, getExigenciasCriticidade, obterIdentificacaoAnalisePorques, formatNcAc2TipoLabel } from './ncAc2Data';
 
 /**
  * Gera o documento jsPDF multipáginas completo e oficial do Dossiê de Não Conformidade.
@@ -59,11 +59,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setTextColor(52, 211, 153); // emerald-400
     doc.text(record.numRegistro || 'NC/AC', pageWidth - margin - 4, currentY + (isFirstPage ? 7 : 6), { align: 'right' });
 
-    if (isFirstPage && (record.isTestRecord || record.isSimulacao || record.titulo?.includes('TESTE AUDITORIA'))) {
-      doc.setFontSize(7.5);
-      doc.setTextColor(251, 191, 36); // amber-400
-      doc.text('[ AMBIENTE DE AUDITORIA / TESTE ]', pageWidth - margin - 4, currentY + 14, { align: 'right' });
-    }
+
 
     currentY += (isFirstPage ? 25 : 17);
   };
@@ -92,7 +88,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // Status e Resumo Rápido
   const statusStr = record.status || (record.workflowStage === 'encerrada' ? 'ENCERRADA' : 'ABERTA');
   const gravidadeStr = record.gravidade || 'Média';
-  const tipoStr = record.tipo === 'AC' ? 'Ação Corretiva (AC)' : 'Não Conformidade (NC)';
+  const tipoStr = formatNcAc2TipoLabel(record.tipo);
 
   const resumoBody: RowInput[] = [
     [
@@ -188,7 +184,118 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     rowPageBreak: 'avoid'
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 5;
+  currentY = (doc as any).lastAutoTable.finalY + 4;
+
+  // Fotos e Evidências Anexadas (Item 1 dos Requisitos Operacionais)
+  const fotosEvidencias = (record.evidencias || []).filter(e => 
+    e.dataUrl?.startsWith('data:image') || 
+    e.thumbnailUrl?.startsWith('data:image') || 
+    e.urlOuDescricao?.startsWith('data:image') ||
+    e.nomeArquivo
+  );
+
+  if (fotosEvidencias.length > 0 || record.evidenciasAnexo) {
+    checkPageBreak(30);
+
+    const evidenciaHeader: RowInput[] = [
+      [
+        {
+          content: `Fotos e Evidências Anexadas (${fotosEvidencias.length} foto${fotosEvidencias.length === 1 ? '' : 's'} registrada${fotosEvidencias.length === 1 ? '' : 's'}):`,
+          styles: { fontStyle: 'bold', fillColor: [241, 245, 249], textColor: [15, 23, 42] }
+        }
+      ]
+    ];
+
+    if (record.evidenciasAnexo) {
+      evidenciaHeader.push([
+        {
+          content: `Link Externo de Evidências: ${record.evidenciasAnexo}`,
+          styles: { textColor: [5, 150, 105], fontStyle: 'bold' }
+        }
+      ]);
+    }
+
+    autoTableFn(doc, {
+      startY: currentY,
+      margin: { left: margin, right: margin },
+      theme: 'grid',
+      body: evidenciaHeader,
+      styles: { fontSize: 7.5, cellPadding: 2, lineColor: [226, 232, 240] },
+      rowPageBreak: 'avoid'
+    });
+
+    currentY = (doc as any).lastAutoTable.finalY + 3;
+
+    // Renderizar fotos com proporção preservada e paginação protegida
+    for (let i = 0; i < fotosEvidencias.length; i++) {
+      const foto = fotosEvidencias[i];
+      const imgData = foto.dataUrl || foto.thumbnailUrl || (foto.urlOuDescricao?.startsWith('data:image') ? foto.urlOuDescricao : null);
+
+      checkPageBreak(58);
+
+      const boxX = margin;
+      const boxW = contentWidth;
+      const boxH = 54;
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(boxX, currentY, boxW, boxH, 2, 2, 'FD');
+
+      if (imgData) {
+        try {
+          const imgW = 65;
+          const imgH = 46;
+          doc.addImage(imgData, 'JPEG', boxX + 4, currentY + 4, imgW, imgH, undefined, 'FAST');
+        } catch (_) {
+          doc.setFillColor(241, 245, 249);
+          doc.rect(boxX + 4, currentY + 4, 65, 46, 'F');
+          doc.setFontSize(7.5);
+          doc.setTextColor(100, 116, 139);
+          doc.text('[Imagem Anexada]', boxX + 22, currentY + 28);
+        }
+      }
+
+      const textX = boxX + 74;
+      let textY = currentY + 10;
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Foto ${i + 1}: ${foto.nomeArquivo || 'Evidência Fotográfica'}`, textX, textY);
+
+      textY += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Registrada por: ${foto.autor || record.emitente || '-'}`, textX, textY);
+
+      textY += 5;
+      doc.text(`Data/Hora: ${formatLocalDateBr(foto.dataHora)}`, textX, textY);
+
+      if (foto.tamanhoBytes) {
+        textY += 5;
+        const kbSize = (foto.tamanhoBytes / 1024).toFixed(1);
+        doc.text(`Tamanho: ${kbSize} KB`, textX, textY);
+      }
+
+      if (foto.descricao) {
+        textY += 6;
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 23, 42);
+        doc.text('Descrição / Observações:', textX, textY);
+
+        textY += 4.5;
+        doc.setFont('helvetica', 'italic');
+        doc.setTextColor(51, 65, 85);
+        const descLines = doc.splitTextToSize(foto.descricao, boxW - 80);
+        doc.text(descLines.slice(0, 3), textX, textY);
+      }
+
+      currentY += boxH + 4;
+    }
+  }
+
+  currentY += 2;
 
   // =========================================================================
   // SEÇÃO 2: CONDUÇÃO E ATRIBUIÇÃO

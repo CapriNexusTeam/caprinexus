@@ -11,7 +11,9 @@ import {
   getMaxActiveNcAc2Seq,
   reconcileNcAc2SeqCursor,
   purgeFictitiousNcAc2TestBatch,
-  NcAc2FiltrosState
+  NcAc2FiltrosState,
+  formatNcAc2TipoLabel,
+  NCAC2_FOTOS_CONFIG
 } from '../src/services/ncAc2Data';
 import { NcAc2Record } from '../src/types/ncAc2Types';
 
@@ -439,6 +441,67 @@ describe('Suíte de Regressão — Unificação da Visão Geral, Filtros e Iníc
       const nextNum = generateNextNcAc2NumRegistro([]);
       assert.strictEqual(nextNum, `NC/AC-${currentYear}-001`);
     });
+
+    describe('8. Fotos e Evidências na Abertura, Mapeamento de Tipos no PDF/Dossiê e Remoção de Elementos de Teste', () => {
+      it('formatNcAc2TipoLabel formata os tipos operacionais NC, NC/AC, AC e OM sem omitir nenhuma modalidade', () => {
+        assert.strictEqual(formatNcAc2TipoLabel('NC'), 'NC — Não Conformidade');
+        assert.strictEqual(formatNcAc2TipoLabel('NC/AC'), 'NC/AC — Não Conformidade + Ação');
+        assert.strictEqual(formatNcAc2TipoLabel('AC'), 'AC — Ação Corretiva');
+        assert.strictEqual(formatNcAc2TipoLabel('OM'), 'OM — Oportunidade de Melhoria');
+        assert.strictEqual(formatNcAc2TipoLabel('Não Conformidade'), 'NC — Não Conformidade');
+        assert.strictEqual(formatNcAc2TipoLabel('Ação Corretiva'), 'AC — Ação Corretiva');
+      });
+
+      it('NCAC2_FOTOS_CONFIG define limites técnicos seguros e homologados para upload de fotos', () => {
+        assert.strictEqual(NCAC2_FOTOS_CONFIG.MAX_FOTOS, 5);
+        assert.strictEqual(NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES, 10 * 1024 * 1024);
+        assert.ok(NCAC2_FOTOS_CONFIG.ACCEPTED_MIME_TYPES.includes('image/jpeg'));
+        assert.ok(NCAC2_FOTOS_CONFIG.ACCEPTED_MIME_TYPES.includes('image/png'));
+        assert.ok(NCAC2_FOTOS_CONFIG.ACCEPTED_MIME_TYPES.includes('image/webp'));
+      });
+
+      it('NcAc2NovaOcorrenciaModal disponibiliza seção de fotos e evidências com suporte a câmera e múltiplos arquivos', () => {
+        const modalCode = fs.readFileSync('src/components/nc_ac2/components/NcAc2NovaOcorrenciaModal.tsx', 'utf8');
+        assert.ok(modalCode.includes('Fotos e Evidências'), 'Modal deve conter cabeçalho da seção de fotos');
+        assert.ok(modalCode.includes('cameraInputRef'), 'Modal deve conter ref para acionamento de câmera');
+        assert.ok(modalCode.includes('capture="environment"'), 'Input de câmera deve solicitar câmera traseira no mobile');
+        assert.ok(modalCode.includes('handleFilesSelected'), 'Modal deve manipular seleção de múltiplos arquivos');
+        assert.ok(modalCode.includes('handleRemoveFoto'), 'Modal deve permitir remoção de foto selecionada');
+        assert.ok(modalCode.includes('handleUpdateDescricaoFoto'), 'Modal deve permitir descrição opcional por foto');
+        assert.ok(modalCode.includes('uploadNcAc2FotoEvidencia'), 'Modal deve utilizar o serviço de persistência de evidências');
+      });
+
+      it('formulário de abertura não deve mais conter opção para marcar registro como teste ou simulação', () => {
+        const modalCode = fs.readFileSync('src/components/nc_ac2/components/NcAc2NovaOcorrenciaModal.tsx', 'utf8');
+        assert.strictEqual(modalCode.includes('Marcar expressamente como Registro de Teste'), false);
+        assert.strictEqual(modalCode.includes('isSimulacao: isSimulacao'), false);
+      });
+
+      it('gerador de PDF oficial não deve conter faixa de ambiente de teste e deve formatar o tipo com formatNcAc2TipoLabel', () => {
+        const pdfCode = fs.readFileSync('src/services/ncAc2PdfGenerator.ts', 'utf8');
+        assert.strictEqual(pdfCode.includes('[ AMBIENTE DE AUDITORIA / TESTE ]'), false);
+        assert.ok(pdfCode.includes('formatNcAc2TipoLabel(record.tipo)'), 'PDF deve utilizar formatNcAc2TipoLabel');
+        assert.ok(pdfCode.includes('Fotos e Evidências Anexadas'), 'PDF deve conter galeria de fotos na Seção 1');
+      });
+
+      it('todas as visualizações (VisaoGeral, ListaMestre, Tratamento, Dossie) não exibem mais o badge TESTE AUDITORIA', () => {
+        const dossieCode = fs.readFileSync('src/components/nc_ac2/components/NcAc2DossieModal.tsx', 'utf8');
+        const visaoGeralCode = fs.readFileSync('src/components/nc_ac2/tabs/NcAc2VisaoGeralTab.tsx', 'utf8');
+        const listaMestreCode = fs.readFileSync('src/components/nc_ac2/tabs/NcAc2ListaMestreTab.tsx', 'utf8');
+        const tratamentoCode = fs.readFileSync('src/components/nc_ac2/tabs/NcAc2TratamentoView.tsx', 'utf8');
+
+        assert.strictEqual(dossieCode.includes('TESTE AUDITORIA</span>'), false);
+        assert.strictEqual(visaoGeralCode.includes('TESTE AUDITORIA</span>'), false);
+        assert.strictEqual(listaMestreCode.includes('TESTE AUDITORIA</span>'), false);
+        assert.strictEqual(tratamentoCode.includes('TESTE AUDITORIA</span>'), false);
+      });
+
+      it('NcAc2AnalisesTab não deve segregar nem esconder simulações no cálculo e visualização do Diagrama de Pareto', () => {
+        const analisesCode = fs.readFileSync('src/components/nc_ac2/tabs/NcAc2AnalisesTab.tsx', 'utf8');
+        assert.strictEqual(analisesCode.includes('incluirSimulacoesPareto'), false);
+        assert.strictEqual(analisesCode.includes('Simulações: Visíveis'), false);
+      });
+    });
+
   });
 });
-

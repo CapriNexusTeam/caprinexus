@@ -360,7 +360,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
       return {
         'Número': r.numRegistro,
-        'Tipo Dado': isNcAc2TestRecord(r) ? 'TESTE AUDITORIA' : 'OPERACIONAL',
         'Título': r.titulo || '-',
         'Tipo': r.tipo,
         'Data Abertura': r.dataAbertura,
@@ -888,11 +887,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   Em Revisão
                                 </span>
                               )}
-                              {isNcAc2TestRecord(rec) && (
-                                <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase tracking-wider bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-300 px-1.5 py-0.2 rounded border border-purple-300 dark:border-purple-700" title="Registro de simulação identificado como TESTE AUDITORIA">
-                                  TESTE AUDITORIA
-                                </span>
-                              )}
+                              
                               {(() => {
                                 const validacao = validarEncerramentoNc(rec);
                                 const temAtrasos = rec.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < new Date().toISOString().split('T')[0]);

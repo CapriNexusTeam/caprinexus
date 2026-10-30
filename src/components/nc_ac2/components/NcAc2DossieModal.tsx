@@ -5,7 +5,9 @@
 import React, { useState } from 'react';
 import { 
   X, 
-  Printer, 
+  Printer,
+  Camera,
+  Maximize2, 
   ShieldCheck, 
   Calendar, 
   User, 
@@ -28,7 +30,8 @@ import { NcAc2Record } from '../../../types/ncAc2Types';
 import { 
   isValidEvidenceUrl, 
   formatEvidenceUrl, 
-  formatLocalDateBr, 
+  formatLocalDateBr,
+  formatNcAc2TipoLabel, 
   getExigenciasCriticidade,
   obterIdentificacaoAnalisePorques
 } from '../../../services/ncAc2Data';
@@ -51,6 +54,13 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
   if (!isOpen || !record) return null;
 
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [selectedPhotoPreview, setSelectedPhotoPreview] = useState<{
+    url: string;
+    nome?: string;
+    descricao?: string;
+    autor?: string;
+    dataHora?: string;
+  } | null>(null);
 
   const handleDownloadPdf = async () => {
     if (!record || isGeneratingPdf) return;
@@ -193,11 +203,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 <span className="text-xs font-black tracking-widest text-emerald-600 dark:text-emerald-400 uppercase">
                   Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE
                 </span>
-                {(record.isTestRecord || record.isSimulacao) && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-400">
-                    TESTE AUDITORIA
-                  </span>
-                )}
+                
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white mt-1">
                 {record.titulo || `Ocorrência ${record.numRegistro}`}
@@ -231,7 +237,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs">
                 <div>
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Tipo</span>
-                  <span className="font-bold text-slate-900 dark:text-white">{record.tipo}</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{formatNcAc2TipoLabel(record.tipo)}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[10px] font-bold uppercase">Origem da Ocorrência</span>
@@ -336,6 +342,68 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                   )}
                 </div>
               )}
+
+              {/* Fotos e Evidências da Abertura */}
+              {(() => {
+                const fotos = (record.evidencias || []).filter(
+                  ev => ev.thumbnailUrl || ev.dataUrl || (ev.tipoArquivo && ev.tipoArquivo.startsWith('image/')) || (ev.urlOuDescricao && /\.(jpe?g|png|webp)($|\?)/i.test(ev.urlOuDescricao))
+                );
+                if (fotos.length === 0) return null;
+                return (
+                  <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Camera className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Fotos e Evidências Fotográficas ({fotos.length})
+                      </span>
+                      <span className="text-[10px] text-slate-400 italic">Clique na miniatura para ampliar</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                      {fotos.map((foto, idx) => {
+                        const displayUrl = foto.dataUrl || foto.thumbnailUrl || foto.urlOuDescricao || '';
+                        return (
+                          <div
+                            key={foto.id || idx}
+                            onClick={() => setSelectedPhotoPreview({
+                              url: displayUrl,
+                              nome: foto.nomeArquivo || 'Evidência ' + (idx + 1),
+                              descricao: foto.descricao || foto.finalidade,
+                              autor: foto.autor,
+                              dataHora: foto.dataHora
+                            })}
+                            className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:border-emerald-500 transition-all shadow-sm hover:shadow-md flex flex-col"
+                          >
+                            <div className="aspect-video w-full overflow-hidden bg-slate-900/10 dark:bg-slate-950 flex items-center justify-center relative">
+                              <img
+                                src={displayUrl}
+                                alt={foto.descricao || foto.nomeArquivo || 'Foto da evidência'}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                loading="lazy"
+                              />
+                              <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                <Maximize2 className="w-4 h-4 drop-shadow" />
+                              </div>
+                            </div>
+                            <div className="p-2 space-y-0.5 text-[10px]">
+                              <p className="font-semibold text-slate-800 dark:text-slate-200 truncate" title={foto.nomeArquivo}>
+                                {foto.nomeArquivo || 'Foto ' + (idx + 1)}
+                              </p>
+                              {foto.descricao && (
+                                <p className="text-slate-500 dark:text-slate-400 line-clamp-2" title={foto.descricao}>
+                                  {foto.descricao}
+                                </p>
+                              )}
+                              <p className="text-slate-400 text-[9px] pt-0.5 truncate">
+                                {foto.autor || 'SGQ'} • {formatLocalDateBr(foto.dataHora)}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {record.evidenciasAnexo && (
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
@@ -823,8 +891,66 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           </div>
 
         </div>
-
       </div>
+
+      {/* Visualizador Lightbox de Foto */}
+      {selectedPhotoPreview && (
+        <div 
+          className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 print:hidden"
+          onClick={() => setSelectedPhotoPreview(null)}
+        >
+          <div 
+            className="relative max-w-4xl w-full max-h-[90vh] bg-slate-900 rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-slate-800"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-4 bg-slate-950/80 border-b border-slate-800 text-white">
+              <div className="min-w-0 pr-4">
+                <h3 className="font-bold text-sm sm:text-base truncate">
+                  {selectedPhotoPreview.nome || 'Visualização da Foto'}
+                </h3>
+                {selectedPhotoPreview.descricao && (
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    {selectedPhotoPreview.descricao}
+                  </p>
+                )}
+                {(selectedPhotoPreview.autor || selectedPhotoPreview.dataHora) && (
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Registrado por {selectedPhotoPreview.autor || 'SGQ'} em {formatLocalDateBr(selectedPhotoPreview.dataHora)}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {isValidEvidenceUrl(selectedPhotoPreview.url) && (
+                  <a
+                    href={formatEvidenceUrl(selectedPhotoPreview.url)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+                    title="Abrir imagem original em nova aba"
+                  >
+                    <Download className="w-4 h-4" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedPhotoPreview(null)}
+                  className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+                  title="Fechar"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            <div className="p-2 sm:p-4 overflow-auto flex items-center justify-center max-h-[calc(90vh-100px)] bg-black/50">
+              <img 
+                src={selectedPhotoPreview.url} 
+                alt={selectedPhotoPreview.descricao || selectedPhotoPreview.nome || 'Foto ampliada'}
+                className="max-h-[75vh] w-auto max-w-full object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

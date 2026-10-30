@@ -776,7 +776,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
   const [paretoSetorFilter, setParetoSetorFilter] = useState<string>('TODOS');
   const [paretoStatusFilter, setParetoStatusFilter] = useState<string>('TODOS');
   const [paretoNcFilter, setParetoNcFilter] = useState<string>('TODAS');
-  const [incluirSimulacoesPareto, setIncluirSimulacoesPareto] = useState(false);
+  
   const [selectedParetoCategory, setSelectedParetoCategory] = useState<string | null>(null);
 
   const paretoCalculo = useMemo(() => {
@@ -791,7 +791,6 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     const semClassificacaoNcs: NcAc2Record[] = [];
 
     const filteredRecords = records.filter(r => {
-      if (!incluirSimulacoesPareto && (r.isTestRecord || r.isSimulacao)) return false;
       if (paretoNcFilter !== 'TODAS' && r.id !== paretoNcFilter) return false;
       if (paretoSetorFilter !== 'TODOS' && r.departamento !== paretoSetorFilter) return false;
       if (paretoStatusFilter !== 'TODOS' && r.status !== paretoStatusFilter) return false;
@@ -887,7 +886,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
       semClassificacaoCount: semClassificacaoNcs.length,
       semClassificacaoRecords: semClassificacaoNcs
     };
-  }, [records, paretoSetorFilter, paretoStatusFilter, paretoNcFilter, incluirSimulacoesPareto]);
+  }, [records, paretoSetorFilter, paretoStatusFilter, paretoNcFilter]);
 
   const { 
     paretoData, 
@@ -2505,20 +2504,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                 </select>
               </div>
 
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setIncluirSimulacoesPareto(!incluirSimulacoesPareto)}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                    incluirSimulacoesPareto 
-                      ? 'bg-amber-100 border-amber-300 text-amber-900 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-200' 
-                      : 'bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400'
-                  }`}
-                  title="Alternar inclusão de simulações / testes no cálculo do Pareto"
-                >
-                  <span>{incluirSimulacoesPareto ? '🧪 Simulações: Visíveis' : '🧪 Simulações: Ocultas'}</span>
-                </button>
-              </div>
+              
             </div>
           </div>
 

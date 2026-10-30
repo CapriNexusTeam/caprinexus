@@ -2,7 +2,7 @@
 // Modal de Abertura Oficial e Integrada da NCAC 2 (Não Conformidade)
 // Totalmente integrado com Cadastros, Registro Patrimonial, O.S. e Lista Mestre
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   X, 
   AlertTriangle, 
@@ -24,7 +24,10 @@ import {
   MapPin,
   ExternalLink,
   ArrowRight,
-  Cpu
+  Cpu,
+  Camera,
+  Image as ImageIcon,
+  Trash2
 } from 'lucide-react';
 import { 
   NcAc2Record, 
@@ -35,7 +38,8 @@ import {
   NcAc2Setor,
   NcAc2NotificacaoItem,
   NcAc2FmeaItem,
-  NCAC2_SETORES_HOMOLOGADOS
+  NCAC2_SETORES_HOMOLOGADOS,
+  NcAc2EvidenciaItem
 } from '../../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Setores,
@@ -51,7 +55,9 @@ import {
   loadStoredNcAc2Records,
   getLocalDateStr,
   encontrarOcorrenciasSemelhantes,
-  recomendarNivelNc
+  recomendarNivelNc,
+  NCAC2_FOTOS_CONFIG,
+  uploadNcAc2FotoEvidencia
 } from '../../../services/ncAc2Data';
 
 interface NcAc2NovaOcorrenciaModalProps {
@@ -122,7 +128,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [tipo, setTipo] = useState<NcAc2Type>('NC');
   const [responsavelInicial, setResponsavelInicial] = useState(currentUserName);
   const [prazoInicial, setPrazoInicial] = useState('');
-  const [isSimulacao, setIsSimulacao] = useState(false);
+  const [fotosEvidencias, setFotosEvidencias] = useState<Array<{
+    id: string;
+    file: File;
+    previewUrl: string;
+    descricao: string;
+    tamanhoBytes: number;
+  }>>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   // Ação imediata livre ("O que você fez imediatamente?")
   const [acaoImediataTexto, setAcaoImediataTexto] = useState('');
@@ -163,6 +177,73 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     statusEnvio: 'CONFIRMADO_NUVEM' | 'LOCAL_PENDENTE' | 'ERRO_NUVEM';
     erroEnvio?: string;
   } | null>(null);
+
+
+  // Handlers para seleção e captura de fotos
+  const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    adicionarArquivosFotos(Array.from(files));
+    e.target.value = '';
+  };
+
+  const handleCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    adicionarArquivosFotos(Array.from(files));
+    e.target.value = '';
+  };
+
+  const adicionarArquivosFotos = (novosArquivos: File[]) => {
+    setErro(null);
+    const espacoDisponivel = NCAC2_FOTOS_CONFIG.MAX_FOTOS - fotosEvidencias.length;
+    if (espacoDisponivel <= 0) {
+      setErro(`Limite máximo de ${NCAC2_FOTOS_CONFIG.MAX_FOTOS} fotos atingido.`);
+      return;
+    }
+
+    const arquivosParaAdicionar = novosArquivos.slice(0, espacoDisponivel);
+    const novasFotos: Array<{ id: string; file: File; previewUrl: string; descricao: string; tamanhoBytes: number }> = [];
+
+    for (const f of arquivosParaAdicionar) {
+      if (f.size > NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES) {
+        setErro(`O arquivo "${f.name}" excede o tamanho máximo de ${NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB.`);
+        continue;
+      }
+      const isAccepted = NCAC2_FOTOS_CONFIG.ACCEPTED_MIME_TYPES.some(t => f.type.toLowerCase().includes(t.replace('image/', ''))) || f.type.startsWith('image/');
+      if (!isAccepted) {
+        setErro(`O arquivo "${f.name}" não é uma imagem suportada (use JPG, PNG ou WEBP).`);
+        continue;
+      }
+
+      const previewUrl = URL.createObjectURL(f);
+      novasFotos.push({
+        id: `foto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        file: f,
+        previewUrl,
+        descricao: '',
+        tamanhoBytes: f.size
+      });
+    }
+
+    if (novasFotos.length > 0) {
+      setFotosEvidencias(prev => [...prev, ...novasFotos]);
+    }
+  };
+
+  const handleRemoveFoto = (id: string) => {
+    setFotosEvidencias(prev => {
+      const target = prev.find(p => p.id === id);
+      if (target?.previewUrl) {
+        try { URL.revokeObjectURL(target.previewUrl); } catch (_) {}
+      }
+      return prev.filter(p => p.id !== id);
+    });
+  };
+
+  const handleUpdateDescricaoFoto = (id: string, descricao: string) => {
+    setFotosEvidencias(prev => prev.map(p => p.id === id ? { ...p, descricao } : p));
+  };
 
   // Setor atual selecionado e seus locais correspondentes
   const setorAtual = useMemo(() => {
@@ -223,11 +304,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setSelectedEquipamentoTag('');
     setDescricaoFalhaMaquina('');
     setGerarOsSimultanea(false);
-    setIsSimulacao(false);
-    setShowAvancado(false);
+        setShowAvancado(false);
     setErro(null);
     setIsSubmitting(false);
     setRegistroSucesso(null);
+    setFotosEvidencias([]);
   };
 
   const handleCloseModal = () => {
@@ -238,8 +319,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   // Resetar completamente o formulário e status sempre que isOpen mudar
   useEffect(() => {
     if (isOpen) {
-      setIsSimulacao(false);
-    } else {
+          } else {
       resetFormState();
     }
   }, [isOpen]);
@@ -301,6 +381,27 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       const numRegistro = generateNextNcAc2NumRegistro(baseRegistros);
       const id = `ncac2-${Date.now()}`;
       const nowIso = new Date().toISOString();
+
+      // 1.1 Upload das fotos anexadas (com proteção contra perdas e preservação do formulário em caso de falha)
+      const evidenciasCadastradas: NcAc2EvidenciaItem[] = [];
+      if (fotosEvidencias.length > 0) {
+        for (let i = 0; i < fotosEvidencias.length; i++) {
+          const foto = fotosEvidencias[i];
+          try {
+            const item = await uploadNcAc2FotoEvidencia(
+              id,
+              foto.file,
+              currentUserName,
+              foto.descricao
+            );
+            evidenciasCadastradas.push(item);
+          } catch (uploadErr: any) {
+            setIsSubmitting(false);
+            setErro(`Falha ao enviar a foto "${foto.file.name}": ${uploadErr?.message || 'Erro de rede'}. Todos os dados digitados foram preservados. Tente novamente.`);
+            return;
+          }
+        }
+      }
 
       // Monta ação imediata e disposição
       const acaoImediataTextoFinal = acaoImediataTexto.trim() || (
@@ -405,8 +506,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         status: 'ABERTA',
         workflowStage: 'aberto',
         statusGeral: 'Aberto',
-        isTestRecord: isSimulacao,
-        isSimulacao: isSimulacao,
+        evidencias: evidenciasCadastradas.length > 0 ? evidenciasCadastradas : undefined,
         criadoEm: nowIso,
         atualizadoEm: nowIso,
         criadoPor: currentUserName
@@ -1040,22 +1140,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
               </div>
 
-              {/* Marcação Explícita de Teste / Simulação SGQ */}
-              <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5">
-                <input
-                  id="chk-simulacao"
-                  type="checkbox"
-                  checked={isSimulacao}
-                  onChange={(e) => setIsSimulacao(e.target.checked)}
-                  className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500 h-4 w-4 cursor-pointer"
-                />
-                <label htmlFor="chk-simulacao" className="text-xs text-amber-900 dark:text-amber-200 cursor-pointer select-none">
-                  <span className="font-bold block">Marcar expressamente como Registro de Teste / Simulação SGQ</span>
-                  <span className="text-[11px] text-amber-700 dark:text-amber-400">
-                    Ocorrências marcadas como simulação são excluídas dos indicadores operacionais por padrão (com filtro para consulta quando desejado), evitando distorções nos totais do SGQ.
-                  </span>
-                </label>
-              </div>
+
 
               {/* 2. OCORRÊNCIAS ENVOLVENDO MÁQUINAS (INTEGRAÇÃO COM REGISTRO PATRIMONIAL & O.S.) */}
               <div className={`p-4 rounded-2xl border transition-all ${
@@ -1204,22 +1289,120 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       </div>
                     </div>
 
-                    {/* Evidências e Fotos */}
-                    <div>
-                      <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center space-x-1.5">
-                        <Paperclip size={13} className="text-emerald-600" />
-                        <span>Link de Evidências / Fotos / Documento (Google Drive, SharePoint, etc.)</span>
-                      </label>
-                      <input
-                        type="url"
-                        placeholder="Ex: https://drive.google.com/drive/folders/... ou link da foto"
-                        value={evidenciasAnexo}
-                        onChange={(e) => setEvidenciasAnexo(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
-                      />
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        ℹ️ Após salvar, o sistema exibirá uma identificação curta clicável ("Ver evidências 🔗").
-                      </p>
+                    {/* Fotos e Evidências Anexadas (Item 1 dos Requisitos Operacionais) */}
+                    <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 text-xs">
+                          <Camera size={14} className="text-emerald-600" />
+                          <span>Fotos e Evidências</span>
+                          <span className="text-[11px] font-normal text-slate-400">
+                            ({fotosEvidencias.length}/{NCAC2_FOTOS_CONFIG.MAX_FOTOS})
+                          </span>
+                        </label>
+                        <span className="text-[10px] text-slate-400">
+                          Formatos aceitos: JPG, PNG, WEBP (máx. 10 MB por foto, até 5 fotos)
+                        </span>
+                      </div>
+
+                      {/* Botões de Ação para Fotos */}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/jpeg,image/png,image/webp,image/jpg"
+                          ref={fileInputRef}
+                          onChange={handleFilesSelected}
+                          className="hidden"
+                        />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          ref={cameraInputRef}
+                          onChange={handleCameraCapture}
+                          className="hidden"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <ImageIcon size={14} className="text-emerald-600" />
+                          <span>Selecionar Fotos</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => cameraInputRef.current?.click()}
+                          disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Camera size={14} className="text-emerald-600" />
+                          <span>Tirar Foto (Câmera)</span>
+                        </button>
+                      </div>
+
+                      {/* Grade de Miniaturas das Fotos Selecionadas */}
+                      {fotosEvidencias.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          {fotosEvidencias.map((foto, idx) => (
+                            <div
+                              key={foto.id}
+                              className="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
+                            >
+                              <img
+                                src={foto.previewUrl}
+                                alt={`Prévia ${idx + 1}`}
+                                className="w-14 h-14 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
+                              />
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="font-bold text-slate-700 dark:text-slate-200 truncate" title={foto.file.name}>
+                                    {foto.file.name}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 font-mono shrink-0 ml-2">
+                                    {(foto.tamanhoBytes / 1024).toFixed(0)} KB
+                                  </span>
+                                </div>
+                                <input
+                                  type="text"
+                                  placeholder="Descrição opcional desta foto..."
+                                  value={foto.descricao}
+                                  onChange={(e) => handleUpdateDescricaoFoto(foto.id, e.target.value)}
+                                  disabled={isSubmitting}
+                                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus:ring-1 focus:ring-emerald-500 outline-none"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveFoto(foto.id)}
+                                disabled={isSubmitting}
+                                title="Remover esta foto"
+                                className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Link de Evidências Complementares (Google Drive, SharePoint, etc.) */}
+                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80">
+                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center space-x-1.5 text-xs">
+                          <Paperclip size={12} className="text-emerald-600" />
+                          <span>Link Complementar de Pasta / Documento (Opcional)</span>
+                        </label>
+                        <input
+                          type="url"
+                          placeholder="Ex: https://drive.google.com/drive/folders/... ou link de nuvem"
+                          value={evidenciasAnexo}
+                          onChange={(e) => setEvidenciasAnexo(e.target.value)}
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        />
+                      </div>
                     </div>
 
                   </div>

@@ -164,6 +164,13 @@ export interface NcAc2EvidenciaItem {
   dataHora: string;
   finalidade: string;
   urlOuDescricao: string;
+  nomeArquivo?: string;
+  tipoArquivo?: string;
+  tamanhoBytes?: number;
+  descricao?: string;
+  thumbnailUrl?: string;
+  storagePath?: string;
+  dataUrl?: string;
 }
 
 // 5. APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO

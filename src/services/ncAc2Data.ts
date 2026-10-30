@@ -9,9 +9,10 @@ import {
   NcAc2Log, 
   NcAc2NotificacaoItem,
   NCAC2_SETORES_HOMOLOGADOS,
-  NcAc2CincoPorques
+  NcAc2CincoPorques,
+  NcAc2EvidenciaItem
 } from '../types/ncAc2Types';
-import { db } from './firebaseConfig';
+import { db, storage } from './firebaseConfig';
 import { 
   collection, 
   doc, 
@@ -1574,4 +1575,269 @@ export function obterIdentificacaoAnalisePorques(
   // Registros legados sem método identificado documentado:
   const sufixo = respondidos === 1 ? 'resposta registrada' : 'respostas registradas';
   return `Análise de Porquês — ${respondidos} ${sufixo}`;
+}
+
+
+/**
+ * Formatação oficial do Tipo de Ocorrência da NCAC 2 para exibição em tela, relatórios e PDF.
+ * Atende aos requisitos SGQ:
+ * - NC  -> "NC — Não Conformidade"
+ * - NC/AC -> "NC/AC — Não Conformidade + Ação"
+ * - AC  -> "AC — Ação Corretiva"
+ * - OM  -> "OM — Oportunidade de Melhoria"
+ */
+export function formatNcAc2TipoLabel(tipo?: string): string {
+  if (!tipo) return 'NC — Não Conformidade';
+  const clean = tipo.trim().toUpperCase();
+  if (clean === 'NC' || clean === 'NÃO CONFORMIDADE' || clean === 'NAO CONFORMIDADE') {
+    return 'NC — Não Conformidade';
+  }
+  if (clean === 'NC/AC') {
+    return 'NC/AC — Não Conformidade + Ação';
+  }
+  if (clean === 'AC' || clean === 'AÇÃO CORRETIVA' || clean === 'ACAO CORRETIVA') {
+    return 'AC — Ação Corretiva';
+  }
+  if (clean === 'OM' || clean === 'OPORTUNIDADE DE MELHORIA') {
+    return 'OM — Oportunidade de Melhoria';
+  }
+  return tipo;
+}
+
+// Configurações reais de infraestrutura para fotos e evidências da NCAC 2
+export const NCAC2_FOTOS_CONFIG = {
+  MAX_FOTOS: 5,
+  MAX_FILE_SIZE_BYTES: 10 * 1024 * 1024, // 10 MB
+  MAX_DIMENSAO_PX: 1600,
+  MAX_THUMB_PX: 320,
+  ACCEPTED_MIME_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'],
+  ACCEPTED_EXTENSIONS: ['.jpg', '.jpeg', '.png', '.webp']
+};
+
+export interface OtimizacaoFotoResult {
+  dataUrl: string;
+  thumbnailUrl: string;
+  blob: Blob;
+  width: number;
+  height: number;
+  tamanhoBytes: number;
+}
+
+/**
+ * Otimiza e gera miniatura leve de uma foto no navegador antes do envio.
+ * Preserva resolução suficiente para leitura técnica (max 1600px) e remove metadados pesados.
+ */
+export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoResult> {
+  if (!file) throw new Error('Arquivo não fornecido.');
+  
+  if (file.size > NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES) {
+    throw new Error(`A foto excede o tamanho máximo permitido de ${NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB.`);
+  }
+
+  const isAcceptedType = NCAC2_FOTOS_CONFIG.ACCEPTED_MIME_TYPES.some(t => file.type.toLowerCase().includes(t.replace('image/', '')));
+  if (!isAcceptedType && !file.type.startsWith('image/')) {
+    throw new Error('Formato de arquivo não suportado. Utilize imagens JPG, PNG ou WEBP.');
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Falha ao ler o arquivo de imagem.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Falha ao decodificar a imagem selecionada.'));
+      img.onload = () => {
+        try {
+          const origW = img.naturalWidth || img.width;
+          const origH = img.naturalHeight || img.height;
+
+          // 1. Redimensionamento proporcional (máx 1600px na maior dimensão)
+          let targetW = origW;
+          let targetH = origH;
+          if (origW > NCAC2_FOTOS_CONFIG.MAX_DIMENSAO_PX || origH > NCAC2_FOTOS_CONFIG.MAX_DIMENSAO_PX) {
+            if (origW >= origH) {
+              targetW = NCAC2_FOTOS_CONFIG.MAX_DIMENSAO_PX;
+              targetH = Math.round((origH * NCAC2_FOTOS_CONFIG.MAX_DIMENSAO_PX) / origW);
+            } else {
+              targetH = NCAC2_FOTOS_CONFIG.MAX_DIMENSAO_PX;
+              targetW = Math.round((origW * NCAC2_FOTOS_CONFIG.MAX_DIMENSAO_PX) / origH);
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Contexto 2D não suportado pelo navegador.');
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+
+          const optimizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+          // 2. Geração da miniatura leve (máx 320px) para cards e listas instantâneas
+          let thumbW = targetW;
+          let thumbH = targetH;
+          if (targetW > NCAC2_FOTOS_CONFIG.MAX_THUMB_PX || targetH > NCAC2_FOTOS_CONFIG.MAX_THUMB_PX) {
+            if (targetW >= targetH) {
+              thumbW = NCAC2_FOTOS_CONFIG.MAX_THUMB_PX;
+              thumbH = Math.round((targetH * NCAC2_FOTOS_CONFIG.MAX_THUMB_PX) / targetW);
+            } else {
+              thumbH = NCAC2_FOTOS_CONFIG.MAX_THUMB_PX;
+              thumbW = Math.round((targetW * NCAC2_FOTOS_CONFIG.MAX_THUMB_PX) / targetH);
+            }
+          }
+
+          const thumbCanvas = document.createElement('canvas');
+          thumbCanvas.width = thumbW;
+          thumbCanvas.height = thumbH;
+          const thumbCtx = thumbCanvas.getContext('2d');
+          let thumbnailUrl = optimizedDataUrl;
+          if (thumbCtx) {
+            thumbCtx.imageSmoothingEnabled = true;
+            thumbCtx.imageSmoothingQuality = 'high';
+            thumbCtx.drawImage(img, 0, 0, thumbW, thumbH);
+            thumbnailUrl = thumbCanvas.toDataURL('image/jpeg', 0.80);
+          }
+
+          // Converte dataUrl para Blob
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              return reject(new Error('Erro ao converter imagem otimizada para Blob.'));
+            }
+            resolve({
+              dataUrl: optimizedDataUrl,
+              thumbnailUrl,
+              blob,
+              width: targetW,
+              height: targetH,
+              tamanhoBytes: blob.size
+            });
+          }, 'image/jpeg', 0.85);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Envia uma foto de evidência da NCAC 2 com persistência segura na nuvem.
+ * - Utiliza Firebase Storage quando disponível.
+ * - Fallback resiliente para coleção dedicada do Firestore ('nc_ac2_evidencias'),
+ *   mantendo o documento mestre de ocorrências e o LocalStorage sempre leves.
+ */
+export async function uploadNcAc2FotoEvidencia(
+  recordId: string,
+  file: File,
+  autor: string,
+  descricao?: string,
+  onProgress?: (porcentagem: number) => void
+): Promise<NcAc2EvidenciaItem> {
+  const evidenciaId = `evid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const otimizado = await otimizarFotoCliente(file);
+  
+  if (onProgress) onProgress(20);
+
+  let downloadUrl = '';
+  let storagePath = '';
+
+  // 1. Tentar Firebase Storage oficial
+  try {
+    if (storage && typeof storage.ref === 'function') {
+      storagePath = `nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`;
+      const storageRef = storage.ref(storagePath);
+      
+      if (onProgress) onProgress(40);
+      const uploadTask = storageRef.put(otimizado.blob, {
+        contentType: 'image/jpeg',
+        customMetadata: {
+          recordId,
+          autor,
+          nomeOriginal: file.name,
+          criadoEm: new Date().toISOString()
+        }
+      });
+
+      await new Promise((resolve, reject) => {
+        uploadTask.on(
+          'state_changed',
+          (snap) => {
+            if (onProgress && snap.totalBytes > 0) {
+              const pct = 40 + Math.round((snap.bytesTransferred / snap.totalBytes) * 50);
+              onProgress(Math.min(pct, 95));
+            }
+          },
+          (err) => reject(err),
+          () => resolve(undefined)
+        );
+      });
+
+      downloadUrl = await storageRef.getDownloadURL();
+      if (onProgress) onProgress(100);
+    }
+  } catch (storageErr) {
+    console.warn('[NCAC 2] Falha no Firebase Storage, acionando contingência Firestore nc_ac2_evidencias:', storageErr);
+  }
+
+  // 2. Fallback resiliente: se Storage falhar, salvar documento na coleção isolada 'nc_ac2_evidencias'
+  if (!downloadUrl) {
+    if (onProgress) onProgress(60);
+    try {
+      const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
+      await setDoc(docRef, {
+        id: evidenciaId,
+        recordId,
+        nomeArquivo: file.name,
+        tipoArquivo: 'image/jpeg',
+        tamanhoBytes: otimizado.tamanhoBytes,
+        descricao: descricao || '',
+        dataUrl: otimizado.dataUrl,
+        thumbnailUrl: otimizado.thumbnailUrl,
+        criadoEm: new Date().toISOString(),
+        criadoPor: autor
+      });
+      downloadUrl = otimizado.dataUrl;
+      storagePath = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
+      if (onProgress) onProgress(100);
+    } catch (fsErr) {
+      console.error('[NCAC 2] Falha crítica ao persistir evidência na nuvem:', fsErr);
+      throw new Error(`Não foi possível salvar a foto "${file.name}" na nuvem. Verifique a conexão.`);
+    }
+  }
+
+  return {
+    id: evidenciaId,
+    etapa: 'abertura',
+    autor,
+    dataHora: new Date().toISOString(),
+    finalidade: 'Registro fotográfico da evidência do desvio',
+    urlOuDescricao: downloadUrl,
+    nomeArquivo: file.name,
+    tipoArquivo: 'image/jpeg',
+    tamanhoBytes: otimizado.tamanhoBytes,
+    descricao: descricao?.trim() || undefined,
+    thumbnailUrl: otimizado.thumbnailUrl,
+    storagePath,
+    dataUrl: otimizado.dataUrl
+  };
+}
+
+/**
+ * Remove uma foto de evidência armazenada na nuvem.
+ */
+export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: string): Promise<void> {
+  try {
+    if (storage && typeof storage.ref === 'function') {
+      const storageRef = storage.ref(`nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`);
+      await storageRef.delete().catch(() => {});
+    }
+    const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
+    await deleteDoc(docRef).catch(() => {});
+  } catch (err) {
+    console.warn('[NCAC 2] Erro ao remover evidência da nuvem:', err);
+  }
 }
