@@ -15,7 +15,7 @@ import {
   canValidateRdvPayment,
   canViewAllRdvs,
   isControladoria,
-  isMasterAdmin
+  isMasterAdmin, buildDynamicSidebarPermissionTree, registerDynamicSidebarItem, unregisterDynamicSidebarItem, togglePermissionTreeNode, getTreeNodePermissionState, getTreeNodeLeafCounts, hasSubTabPermission, hasModuleActionPermission, validateDirectAccess
 } from '../src/rbac';
 import { AppUser } from '../src/types';
 
@@ -260,6 +260,126 @@ describe('Suíte de Regressão — Usuários, Permissões e Governança do RDV',
       assert.strictEqual(targetUser.cargo, 'Operador');
       assert.strictEqual(targetUser.department, 'Classificação');
       assert.strictEqual(targetUser.collaboratorId, 'colab-10');
+    });
+  });
+
+  describe('6. Árvore Dinâmica de Permissões Baseada no Menu Lateral (Abas, Subabas e Sub-subabas)', () => {
+    it('deve descobrir automaticamente novas abas e subabas multinível adicionadas ao menu lateral (ex.: Controle de Roda de Pneu -> Pneus -> Pneu 1, 2, 3)', () => {
+      registerDynamicSidebarItem({
+        view: 'controle_roda_pneu',
+        label: 'Controle de Roda de Pneu',
+        group: 'manutencao',
+        description: 'Gestão e rastreabilidade de rodízio de pneus',
+        subItems: [
+          {
+            id: 'pneus',
+            label: 'Pneus',
+            description: 'Controle individual por posição de pneu',
+            subItems: [
+              { id: 'pneu_1', label: 'Pneu 1', description: 'Dianteiro Esquerdo' },
+              { id: 'pneu_2', label: 'Pneu 2', description: 'Dianteiro Direito' },
+              { id: 'pneu_3', label: 'Pneu 3', description: 'Traseiro' }
+            ]
+          }
+        ]
+      });
+
+      try {
+        const tree = buildDynamicSidebarPermissionTree();
+        const rodaPneuNode = tree.find(n => n.moduleId === 'controle_roda_pneu');
+        assert.ok(rodaPneuNode, 'A nova aba Controle de Roda de Pneu deve aparecer automaticamente na árvore de permissões');
+        assert.strictEqual(rodaPneuNode!.label, 'Controle de Roda de Pneu');
+        assert.strictEqual(rodaPneuNode!.children!.length, 1);
+
+        const pneusNode = rodaPneuNode!.children![0];
+        assert.strictEqual(pneusNode.label, 'Pneus');
+        assert.strictEqual(pneusNode.children!.length, 3);
+
+        const [pneu1Node, pneu2Node, pneu3Node] = pneusNode.children!;
+        assert.strictEqual(pneu1Node.label, 'Pneu 1');
+        assert.strictEqual(pneu2Node.label, 'Pneu 2');
+        assert.strictEqual(pneu3Node.label, 'Pneu 3');
+
+        // 1. Estado inicial: sem permissões (NONE)
+        let perms: Record<string, any> = {};
+        assert.strictEqual(getTreeNodePermissionState(perms, rodaPneuNode!, rodaPneuNode!), 'NONE');
+        assert.deepStrictEqual(getTreeNodeLeafCounts(perms, rodaPneuNode!, rodaPneuNode!), { enabled: 0, total: 3 });
+
+        // 2. Liberar todo o módulo Controle de Roda de Pneu -> ativa Pneus, Pneu 1, Pneu 2 e Pneu 3
+        perms = togglePermissionTreeNode(perms, rodaPneuNode!, rodaPneuNode!);
+        assert.strictEqual(getTreeNodePermissionState(perms, rodaPneuNode!, rodaPneuNode!), 'FULL');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneusNode, rodaPneuNode!), 'FULL');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu1Node, rodaPneuNode!), 'FULL');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu2Node, rodaPneuNode!), 'FULL');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu3Node, rodaPneuNode!), 'FULL');
+        assert.deepStrictEqual(getTreeNodeLeafCounts(perms, rodaPneuNode!, rodaPneuNode!), { enabled: 3, total: 3 });
+
+        // 3. Desativar todo o módulo Controle de Roda de Pneu -> bloqueia Pneus, Pneu 1, Pneu 2 e Pneu 3
+        perms = togglePermissionTreeNode(perms, rodaPneuNode!, rodaPneuNode!);
+        assert.strictEqual(getTreeNodePermissionState(perms, rodaPneuNode!, rodaPneuNode!), 'NONE');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneusNode, rodaPneuNode!), 'NONE');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu1Node, rodaPneuNode!), 'NONE');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu2Node, rodaPneuNode!), 'NONE');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu3Node, rodaPneuNode!), 'NONE');
+
+        // 4. Liberar somente o Pneu 1 -> Permissão Parcial (1/3) no grupo Pneus e na aba Controle de Roda de Pneu
+        perms = togglePermissionTreeNode(perms, pneu1Node, rodaPneuNode!);
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu1Node, rodaPneuNode!), 'FULL');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu2Node, rodaPneuNode!), 'NONE');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu3Node, rodaPneuNode!), 'NONE');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneusNode, rodaPneuNode!), 'PARTIAL');
+        assert.strictEqual(getTreeNodePermissionState(perms, rodaPneuNode!, rodaPneuNode!), 'PARTIAL');
+        assert.deepStrictEqual(getTreeNodeLeafCounts(perms, rodaPneuNode!, rodaPneuNode!), { enabled: 1, total: 3 });
+
+        const userPneu1: Partial<AppUser> = {
+          id: 'u-pneu-1',
+          username: 'operador.pneu1',
+          role: 'requester',
+          permissions: perms as any
+        };
+        assert.strictEqual(validateDirectAccess(userPneu1 as AppUser, 'controle_roda_pneu' as any).allowed, true);
+        assert.strictEqual(hasSubTabPermission(userPneu1 as AppUser, 'controle_roda_pneu', 'pneu_1'), true);
+        assert.strictEqual(hasSubTabPermission(userPneu1 as AppUser, 'controle_roda_pneu', 'pneus:pneu_1'), true);
+        assert.strictEqual(hasSubTabPermission(userPneu1 as AppUser, 'controle_roda_pneu', 'pneu_2'), false);
+        assert.strictEqual(hasSubTabPermission(userPneu1 as AppUser, 'controle_roda_pneu', 'pneu_3'), false);
+
+        // 5. Liberar combinação Pneu 1 + Pneu 3 -> Permissão Parcial (2/3)
+        perms = togglePermissionTreeNode(perms, pneu3Node, rodaPneuNode!);
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu1Node, rodaPneuNode!), 'FULL');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu2Node, rodaPneuNode!), 'NONE');
+        assert.strictEqual(getTreeNodePermissionState(perms, pneu3Node, rodaPneuNode!), 'FULL');
+        assert.strictEqual(getTreeNodePermissionState(perms, rodaPneuNode!, rodaPneuNode!), 'PARTIAL');
+        assert.deepStrictEqual(getTreeNodeLeafCounts(perms, rodaPneuNode!, rodaPneuNode!), { enabled: 2, total: 3 });
+
+        // 6. Liberar Pneu 2 restante (e todas as ações do módulo) -> passa para 3/3 folhas ativas e FULL no grupo Pneus
+        perms = togglePermissionTreeNode(perms, pneu2Node, rodaPneuNode!);
+        assert.strictEqual(getTreeNodePermissionState(perms, pneusNode, rodaPneuNode!), 'FULL');
+        assert.deepStrictEqual(getTreeNodeLeafCounts(perms, rodaPneuNode!, rodaPneuNode!), { enabled: 3, total: 3 });
+      } finally {
+        unregisterDynamicSidebarItem('controle_roda_pneu');
+      }
+    });
+
+    it('deve preservar compatibilidade retroativa com usuários existentes e validar acesso direto por URL/subaba', () => {
+      const legacyUser: Partial<AppUser> = {
+        id: 'u-legacy',
+        username: 'colaborador.antigo',
+        role: 'requester',
+        permissions: {
+          despesas_viagem: ['view', 'create']
+        }
+      };
+
+      // Usuário antigo com despesas_viagem liberado sem chaves :subtab: mantém acesso a todas as subabas do módulo
+      assert.strictEqual(validateDirectAccess(legacyUser as AppUser, 'despesas_viagem').allowed, true);
+      assert.strictEqual(hasSubTabPermission(legacyUser as AppUser, 'despesas_viagem', 'dashboard'), true);
+      assert.strictEqual(hasSubTabPermission(legacyUser as AppUser, 'despesas_viagem', 'expenses'), true);
+      assert.strictEqual(hasModuleActionPermission(legacyUser as AppUser, 'despesas_viagem', 'create'), true);
+      assert.strictEqual(hasModuleActionPermission(legacyUser as AppUser, 'despesas_viagem', 'delete'), false);
+
+      // Módulos não concedidos são bloqueados no menu e no acesso direto
+      const blockedAccess = validateDirectAccess(legacyUser as AppUser, 'user_management');
+      assert.strictEqual(blockedAccess.allowed, false);
     });
   });
 

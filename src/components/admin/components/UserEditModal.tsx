@@ -29,16 +29,26 @@ import {
   Info,
   ArrowRight,
   Boxes,
-  Briefcase
+  Briefcase,
+  Minus
 } from 'lucide-react';
 import { Card, Spinner } from '../../ui';
 import { AppUser, UserRole, UserPermissions, PermissionAction } from '../../../types';
 import { Collaborator } from '../../horasExtras/types';
+import { MENU_ITEMS_CONFIG } from '../../Sidebar';
 import {
   SYSTEM_MODULES,
   ROLE_DEFAULT_PERMISSIONS,
   ROLE_DISPLAY_NAMES,
-  ModuleCategory
+  ModuleCategory,
+  PermissionTreeNode,
+  buildDynamicSidebarPermissionTree,
+  getTreeNodePermissionState,
+  getTreeNodeLeafCounts,
+  togglePermissionTreeNode,
+  getGranularActionsForModule,
+  getSubTabPermissionKey,
+  hasExplicitSubTabConfig
 } from '../../../rbac';
 import {
   normalizeUserPermissions,
@@ -214,11 +224,17 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const [permissions, setPermissions] = useState<UserPermissions>({});
   const [initialPermissions, setInitialPermissions] = useState<UserPermissions>({});
 
-  // Navegação e Filtros na Matriz
+  // Navegação e Filtros na Matriz Dinâmica Baseada no Menu Lateral
   const [activeCategoryTab, setActiveCategoryTab] = useState<string>('TODOS');
   const [searchModuleQuery, setSearchModuleQuery] = useState('');
   const [selectedTemplateUserId, setSelectedTemplateUserId] = useState<string>('');
   const [templateNotice, setTemplateNotice] = useState<string | null>(null);
+  const [expandedNodeIds, setExpandedNodeIds] = useState<Record<string, boolean>>({});
+
+  // Árvore dinâmica sincronizada automaticamente com MENU_ITEMS_CONFIG da Barra Lateral
+  const dynamicPermissionTree = useMemo<PermissionTreeNode[]>(() => {
+    return buildDynamicSidebarPermissionTree(MENU_ITEMS_CONFIG as any);
+  }, [isOpen]);
 
   // Modal de Confirmação com Resumo de Alterações
   const [showSummaryModal, setShowSummaryModal] = useState(false);
@@ -310,6 +326,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       setSearchModuleQuery('');
       setSelectedTemplateUserId('');
       setTemplateNotice(null);
+      setExpandedNodeIds({});
       setShowSummaryModal(false);
     }
   }, [isOpen, user]);
@@ -339,7 +356,38 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     setIsForceReset(true);
   };
 
-  // Manipulação de Ações de Permissão (sempre mantendo formato normalizado array)
+  // Alterna a expansão de qualquer Aba Principal ou Subaba intermediária
+  const handleToggleExpandNode = (nodeId: string) => {
+    setExpandedNodeIds(prev => ({
+      ...prev,
+      [nodeId]: !prev[nodeId]
+    }));
+  };
+
+  const handleExpandAllNodes = () => {
+    const all: Record<string, boolean> = {};
+    const markRecursive = (nodes: PermissionTreeNode[]) => {
+      nodes.forEach(n => {
+        if (n.children && n.children.length > 0) {
+          all[n.id] = true;
+          markRecursive(n.children);
+        }
+      });
+    };
+    markRecursive(dynamicPermissionTree);
+    setExpandedNodeIds(all);
+  };
+
+  const handleCollapseAllNodes = () => {
+    setExpandedNodeIds({});
+  };
+
+  // Manipulação hierárquica de qualquer nó (Aba Principal, Subaba ou Sub-subaba)
+  const handleToggleTreeNode = (targetNode: PermissionTreeNode, rootNode: PermissionTreeNode) => {
+    setPermissions(prev => togglePermissionTreeNode(prev, targetNode, rootNode));
+  };
+
+  // Manipulação de Ações de Permissão de um módulo (mantendo formato normalizado array)
   const handleToggleAction = (module: string, action: PermissionAction) => {
     setPermissions((prev) => {
       const currentActions = normalizeModuleActions(prev[module]);
@@ -362,30 +410,13 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     });
   };
 
-  // Alternar todos os acessos de um módulo
-  const toggleAllForModule = (modId: string, defaultActions: PermissionAction[]) => {
-    setPermissions((prev) => {
-      const currentActions = normalizeModuleActions(prev[modId]);
-      const supported = getSupportedActionsForModule(modId, defaultActions).map(a => a.id);
-      const isAnyActive = currentActions.length > 0;
-
-      const next = { ...prev };
-      if (isAnyActive) {
-        delete next[modId];
-      } else {
-        next[modId] = supported;
-      }
-      return next;
-    });
-  };
-
+  // Alternar todos os acessos de todas as Abas e Subabas
   const handleSelectAllModules = () => {
-    const all: UserPermissions = {};
-    SYSTEM_MODULES.forEach((m) => {
-      const actions = getSupportedActionsForModule(m.id, m.defaultActions).map(a => a.id);
-      all[m.id] = actions;
+    let next: UserPermissions = {};
+    dynamicPermissionTree.forEach(rootNode => {
+      next = togglePermissionTreeNode(next, rootNode, rootNode, true);
     });
-    setPermissions(all);
+    setPermissions(next);
   };
 
   const handleDeselectAllModules = () => {
@@ -409,91 +440,70 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     }
   };
 
-  // Checklists do pátio
-  const handleToggleChecklist = (checklistId: string) => {
-    setPermissions((prev) => {
-      const next = { ...prev };
-      const current = normalizeModuleActions(prev[checklistId]);
-      if (current.length > 0) {
-        delete next[checklistId];
-      } else {
-        next[checklistId] = ['view'];
-      }
-      return next;
+  // Categorias dinâmicas extraídas das Abas Principais do Menu Lateral
+  const dynamicCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    dynamicPermissionTree.forEach(node => {
+      counts.set(node.groupLabel, (counts.get(node.groupLabel) || 0) + 1);
     });
-  };
+    const baseOrder = [
+      'Gestão',
+      'Operações Armazém',
+      'Operações Classificação',
+      'Operações Balança',
+      'Operações Manutenção',
+      'Administração'
+    ];
+    const extraGroups = Array.from(counts.keys()).filter(g => !baseOrder.includes(g));
+    return [
+      { id: 'TODOS', label: 'Todos os Módulos', count: dynamicPermissionTree.length },
+      ...[...baseOrder, ...extraGroups]
+        .filter(g => (counts.get(g) || 0) > 0)
+        .map(g => ({ id: g, label: g, count: counts.get(g) || 0 }))
+    ];
+  }, [dynamicPermissionTree]);
 
-  const handleSyncChecklistsWithRole = () => {
-    setPermissions((prev) => {
-      const next = { ...prev };
-      CHECKLIST_DEFINITIONS.forEach((c) => delete next[c.id]);
-      if (role === 'admin') {
-        CHECKLIST_DEFINITIONS.forEach((c) => { next[c.id] = ['view']; });
-      } else {
-        const match = CHECKLIST_DEFINITIONS.find((c) => c.sectorRole === role);
-        if (match) {
-          next[match.id] = ['view'];
-        }
-      }
-      return next;
-    });
-  };
-
-  const handleSelectAllChecklists = () => {
-    setPermissions((prev) => {
-      const next = { ...prev };
-      CHECKLIST_DEFINITIONS.forEach((c) => { next[c.id] = ['view']; });
-      return next;
-    });
-  };
-
-  const handleClearAllChecklists = () => {
-    setPermissions((prev) => {
-      const next = { ...prev };
-      CHECKLIST_DEFINITIONS.forEach((c) => { delete next[c.id]; });
-      return next;
-    });
-  };
-
-  // Contagem dinâmica de módulos concedidos
+  // Contagem dinâmica de Abas Principais com acesso liberado (total ou parcial)
   const grantedModulesCount = useMemo(() => {
-    return Object.keys(permissions).filter((k) => (normalizeModuleActions(permissions[k])).length > 0).length;
-  }, [permissions]);
-
-  const activeChecklistsCount = useMemo(() => {
-    return CHECKLIST_DEFINITIONS.filter((c) => (normalizeModuleActions(permissions[c.id])).length > 0).length;
-  }, [permissions]);
+    return dynamicPermissionTree.filter(
+      rootNode => getTreeNodePermissionState(permissions, rootNode, rootNode) !== 'NONE'
+    ).length;
+  }, [dynamicPermissionTree, permissions]);
 
   // Lista de outros usuários disponíveis para clonagem de permissão
   const modelUsers = useMemo(() => {
     return allUsers.filter(u => !user || u.id !== user.id);
   }, [allUsers, user]);
 
-  // Módulos filtrados por Categoria da Barra Lateral e Busca
-  const displayedModules = useMemo(() => {
-    const nonChecklist = SYSTEM_MODULES.filter(m => !CHECKLIST_MODULE_IDS.has(m.id));
+  // Verifica recursivamente se o nó ou alguma de suas subabas corresponde à busca
+  const matchesNodeOrChildren = (node: PermissionTreeNode, q: string): boolean => {
+    if (
+      node.label.toLowerCase().includes(q) ||
+      node.groupLabel.toLowerCase().includes(q) ||
+      node.description.toLowerCase().includes(q)
+    ) {
+      return true;
+    }
+    if (node.children && node.children.length > 0) {
+      return node.children.some(child => matchesNodeOrChildren(child, q));
+    }
+    return false;
+  };
 
-    let list = nonChecklist;
+  // Módulos filtrados por Categoria da Barra Lateral e Busca (incluindo busca em subabas)
+  const displayedTreeNodes = useMemo(() => {
+    let list = dynamicPermissionTree;
     if (activeCategoryTab !== 'TODOS') {
-      list = list.filter(m => m.category === activeCategoryTab);
+      list = list.filter(node => node.groupLabel === activeCategoryTab);
     }
 
     if (searchModuleQuery.trim()) {
       const q = searchModuleQuery.toLowerCase().trim();
-      list = list.filter(m =>
-        m.label.toLowerCase().includes(q) ||
-        m.category.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q)
-      );
+      list = list.filter(node => matchesNodeOrChildren(node, q));
     }
 
     return list;
-  }, [activeCategoryTab, searchModuleQuery]);
-
-  // Módulos de Almoxarifado dentro de Operações Manutenção para visualização hierárquica
-  const isAlmoxarifadoModule = (modId: string): boolean => {
-    return modId.startsWith('almoxarifado');
-  };
+  }, [dynamicPermissionTree, activeCategoryTab, searchModuleQuery]);
 
   // Cálculo comparativo das permissões concedidas e revogadas antes de salvar
   const permissionChanges = useMemo(() => {
@@ -503,11 +513,22 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
 
     const allKeys = new Set([...Object.keys(initialPermissions), ...Object.keys(permissions)]);
 
+    const resolveKeyLabel = (key: string): string => {
+      const mod = SYSTEM_MODULES.find(m => m.id === key);
+      if (mod) return mod.label;
+      if (key.includes(':subtab:')) {
+        const [modId, subPath] = key.split(':subtab:');
+        const parentMod = SYSTEM_MODULES.find(m => m.id === modId);
+        return `${parentMod ? parentMod.label : modId} › ${subPath.replace(/:/g, ' › ')}`;
+      }
+      return key;
+    };
+
     allKeys.forEach((key) => {
+      if (key.endsWith(':__subtabs_configured__')) return;
       const before = normalizeModuleActions(initialPermissions[key]);
       const after = normalizeModuleActions(permissions[key]);
-      const mod = SYSTEM_MODULES.find(m => m.id === key);
-      const label = mod ? mod.label : key;
+      const label = resolveKeyLabel(key);
 
       if (before.length === 0 && after.length > 0) {
         addedModules.push({ id: key, label, actions: after });
@@ -524,34 +545,28 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     return { addedModules, removedModules, modifiedModules, totalChanges: addedModules.length + removedModules.length + modifiedModules.length };
   }, [initialPermissions, permissions]);
 
-  // Indicador de status de autorização do módulo (Sem 'Total' quando somente 'Visualizar')
-  const getModuleStatusBadge = (modId: string, currentActions: PermissionAction[], supportedActions: SupportedAction[]) => {
-    if (currentActions.length === 0) {
+  // Indicador visual de status hierárquico (Liberado Total / Permissão Parcial / Bloqueado)
+  const getTreeNodeStatusBadge = (node: PermissionTreeNode, rootNode: PermissionTreeNode) => {
+    const state = getTreeNodePermissionState(permissions, node, rootNode);
+    const { enabled, total } = getTreeNodeLeafCounts(permissions, node, rootNode);
+
+    if (state === 'NONE') {
       return (
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-500">
+        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-500 border border-slate-700/60">
           Bloqueado
         </span>
       );
     }
-    const isOnlyView = currentActions.length === 1 && currentActions.includes('view');
-    if (isOnlyView) {
-      return (
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/30">
-          Apenas Visualização
-        </span>
-      );
-    }
-    const allSupported = supportedActions.every(a => currentActions.includes(a.id));
-    if (allSupported && supportedActions.length > 1) {
+    if (state === 'FULL') {
       return (
         <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-          Acesso Completo
+          Liberado Total ({enabled}/{total})
         </span>
       );
     }
     return (
       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-        Acesso Parcial
+        Permissão Parcial ({enabled}/{total})
       </span>
     );
   };
@@ -610,10 +625,25 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       const targetEmail = email.trim() || user?.email || (cleanUsername.toLowerCase().replace(/\s+/g, '.') + '@caprinexus.local');
       const isTemp = password === '0000' || isForceReset;
 
-      // RDV governance: sincroniza rdvAccess respeitando permissões dentro do card
+      // Governança RDV e Despesas de Viagem: sincroniza rdvAccess respeitando módulo e subabas
       const rdvActions = normalizeModuleActions(permissions['rdv']);
-      const rdvViajante = rdvActions.includes('view') || rdvActions.includes('create');
-      const rdvFinanceiro = rdvActions.includes('validate') || role === 'control';
+      const despActions = normalizeModuleActions(permissions['despesas_viagem']);
+      const approvalsKey = getSubTabPermissionKey('despesas_viagem', 'approvals');
+      const hasExplicitDespSubs = hasExplicitSubTabConfig(permissions, 'despesas_viagem');
+      const despApprovalsAllowed = hasExplicitDespSubs
+        ? normalizeModuleActions(permissions[approvalsKey]).length > 0
+        : (despActions.includes('approve' as any) || despActions.includes('validate') || role === 'control' || role === 'admin');
+
+      const rdvViajante =
+        rdvActions.includes('view') ||
+        rdvActions.includes('create') ||
+        despActions.includes('view') ||
+        despActions.includes('create');
+      const rdvFinanceiro =
+        rdvActions.includes('validate') ||
+        despActions.includes('approve' as any) ||
+        despApprovalsAllowed ||
+        role === 'control';
 
       await onSave({
         name: fullName.trim() || cleanUsername,
@@ -930,7 +960,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
           )}
 
           {/* ========================================================================= */}
-          {/* SEÇÃO 4: MATRIZ DE PERMISSÕES ALINHADA À BARRA LATERAL */}
+          {/* SEÇÃO 4: ÁRVORE HIERÁRQUICA DINÂMICA DE PERMISSÕES (SINCRONIZADA COM O MENU LATERAL) */}
           {/* ========================================================================= */}
           <div className="space-y-4">
 
@@ -942,33 +972,49 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                 </div>
                 <div>
                   <h4 className="text-xs font-black text-white uppercase tracking-wider">
-                    3. Matriz de Permissões por Módulo
+                    3. Permissões Dinâmicas por Aba e Subaba do Menu Lateral
                   </h4>
-                  <div className="flex items-center gap-2 mt-0.5">
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-amber-500/10 text-amber-300 border-amber-500/30">
-                      {grantedModulesCount} de {SYSTEM_MODULES.length} módulos com acesso
+                      {grantedModulesCount} de {dynamicPermissionTree.length} abas principais liberadas
                     </span>
-                    <span className="text-[11px] text-slate-400 hidden sm:inline">
-                      {role === 'admin' ? '(Acesso Administrativo Base)' : '(Permissões Granulares)'}
+                    <span className="text-[11px] text-slate-400">
+                      Clique em uma aba principal para expandir suas subabas e personalizar o acesso.
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleExpandAllNodes}
+                  className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                  title="Expandir todas as abas e subabas"
+                >
+                  <ChevronDown size={13} /> Expandir Tudo
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCollapseAllNodes}
+                  className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                  title="Recolher todas as abas para visão compacta"
+                >
+                  <ChevronRight size={13} /> Recolher Tudo
+                </button>
                 <button
                   type="button"
                   onClick={handleSelectAllModules}
                   className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
                 >
-                  <CheckSquare size={13} /> Marcar Todos
+                  <CheckSquare size={13} /> Liberar Tudo
                 </button>
                 <button
                   type="button"
                   onClick={handleDeselectAllModules}
                   className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
                 >
-                  <Square size={13} /> Desmarcar Todos
+                  <Square size={13} /> Limpar Seleção
                 </button>
                 <button
                   type="button"
@@ -981,278 +1027,332 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
               </div>
             </div>
 
-            {/* Campo de Busca por Módulo */}
+            {/* Campo de Busca por Aba, Subaba ou Funcionalidade */}
             <div className="relative">
               <Search size={15} className="absolute left-3.5 top-3 text-slate-400" />
               <input
                 type="text"
                 value={searchModuleQuery}
                 onChange={(e) => setSearchModuleQuery(e.target.value)}
-                placeholder="Buscar módulo por nome, categoria ou descrição..."
+                placeholder="Buscar aba principal, subaba ou funcionalidade (ex: Fila de Auditoria, Checklist, Almoxarifado)..."
                 className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500"
               />
               {searchModuleQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchModuleQuery('')}
-                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-white"
+                  className="absolute right-3 top-2.5 text-xs text-slate-400 hover:text-white cursor-pointer"
                 >
                   Limpar
                 </button>
               )}
             </div>
 
-            {/* Abas das 6 Categorias Oficiais (Alinhadas à Barra Lateral) */}
+            {/* Abas Dinâmicas das Categorias do Menu Lateral */}
             <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 pb-2">
-              {NAVIGATION_CATEGORIES.map((cat) => {
+              {dynamicCategories.map((cat) => {
                 const isActive = activeCategoryTab === cat.id;
-                const catCount = cat.id === 'TODOS'
-                  ? SYSTEM_MODULES.filter(m => !CHECKLIST_MODULE_IDS.has(m.id)).length
-                  : SYSTEM_MODULES.filter(m => !CHECKLIST_MODULE_IDS.has(m.id) && m.category === cat.id).length;
-
                 return (
                   <button
                     key={cat.id}
                     type="button"
                     onClick={() => setActiveCategoryTab(cat.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${isActive
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      isActive
                         ? 'bg-amber-400 text-slate-950 shadow-md font-black'
                         : 'bg-slate-950/60 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
-                      }`}
+                    }`}
                   >
                     <span>{cat.label}</span>
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-slate-950/20 text-slate-950 font-black' : 'bg-slate-800 text-slate-400'
-                      }`}>
-                      {catCount}
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                        isActive ? 'bg-slate-950/20 text-slate-950 font-black' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {cat.count}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Grid dos Módulos Filtrados */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {displayedModules.map((mod) => {
-                const modulePerms = normalizeModuleActions(permissions[mod.id]);
-                const supportedActions = getSupportedActionsForModule(mod.id, mod.defaultActions);
-                const isAnySelected = modulePerms.length > 0;
-                const isHe = mod.id === 'horas_extras';
-                const isRdv = mod.id === 'rdv';
-                const isAlmox = isAlmoxarifadoModule(mod.id);
+            {/* Lista Hierárquica Expansível: Menu Principal → Aba → Subaba → Sub-subaba */}
+            <div className="space-y-2.5">
+              {displayedTreeNodes.map((rootNode) => {
+                const rootState = getTreeNodePermissionState(permissions, rootNode, rootNode);
+                const isSearching = searchModuleQuery.trim().length > 0;
+                const isRootExpanded = Boolean(expandedNodeIds[rootNode.id]) || isSearching;
+                const modulePerms = normalizeModuleActions(permissions[rootNode.moduleId]);
+                const supportedActions = rootNode.supportedActions || getGranularActionsForModule(rootNode.moduleId);
 
-                return (
-                  <div
-                    key={mod.id}
-                    className={`p-3.5 rounded-xl border transition-all ${isAnySelected
-                        ? 'bg-slate-950/80 border-slate-700 shadow-sm'
-                        : 'bg-slate-950/30 border-slate-800/80 opacity-75'
-                      } ${isHe || isRdv ? 'ring-1 ring-amber-500/30 md:col-span-2 bg-slate-950/90' : ''}`}
-                  >
-                    {/* Cabeçalho do Card do Módulo */}
-                    <div className="flex items-start justify-between pb-2 mb-2 border-b border-slate-800 gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-black text-white uppercase tracking-wider truncate">
-                            {mod.label}
-                          </span>
-                          {isAlmox && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                              Almoxarifado
-                            </span>
-                          )}
-                          {isRdv && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30">
-                              Operações Manutenção
+                // Renderizador recursivo de Subabas e Sub-subabas (suporta N níveis de profundidade)
+                const renderSubNodeRecursive = (subNode: PermissionTreeNode): React.ReactNode => {
+                  const subState = getTreeNodePermissionState(permissions, subNode, rootNode);
+                  const hasSubChildren = Boolean(subNode.children && subNode.children.length > 0);
+                  const isSubExpanded = Boolean(expandedNodeIds[subNode.id]) || isSearching;
+                  const { enabled: subEnabled, total: subTotal } = getTreeNodeLeafCounts(permissions, subNode, rootNode);
+
+                  return (
+                    <div
+                      key={subNode.id}
+                      className={`rounded-xl border transition-all ${
+                        subState !== 'NONE'
+                          ? 'bg-slate-900/80 border-slate-700/80'
+                          : 'bg-slate-950/40 border-slate-800/70 opacity-80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between px-3 py-2.5 gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {/* Checkbox individual ou pai da subaba */}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTreeNode(subNode, rootNode)}
+                            aria-label={`Alternar permissão de ${subNode.label}`}
+                            className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
+                              subState === 'FULL'
+                                ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                                : subState === 'PARTIAL'
+                                ? 'bg-amber-400 border-amber-300 text-slate-950'
+                                : 'bg-slate-900 border-slate-600 text-transparent hover:border-amber-400'
+                            }`}
+                          >
+                            {subState === 'FULL' && <Check size={11} strokeWidth={3} />}
+                            {subState === 'PARTIAL' && <Minus size={11} strokeWidth={3} />}
+                          </button>
+
+                          {/* Se tiver sub-subabas (ex: Pneus -> Pneu 1, 2, 3 ou Checklists -> 5 Checklists), permite expandir ao clicar */}
+                          <div
+                            onClick={() =>
+                              hasSubChildren
+                                ? handleToggleExpandNode(subNode.id)
+                                : handleToggleTreeNode(subNode, rootNode)
+                            }
+                            className="min-w-0 flex-1 cursor-pointer select-none"
+                          >
+                            <div className="flex items-center gap-2">
+                              {hasSubChildren && (
+                                <span className="text-amber-400 shrink-0">
+                                  {isSubExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                </span>
+                              )}
+                              <span className="text-xs font-bold text-white truncate">
+                                {subNode.label}
+                              </span>
+                              {hasSubChildren && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                                  {subEnabled}/{subTotal} itens
+                                </span>
+                              )}
+                            </div>
+                            {subNode.description && (
+                              <span className="block text-[10px] text-slate-400 truncate mt-0.5">
+                                {subNode.description}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {hasSubChildren ? (
+                            <>
+                              {getTreeNodeStatusBadge(subNode, rootNode)}
+                              <button
+                                type="button"
+                                onClick={() => handleToggleExpandNode(subNode.id)}
+                                className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                              >
+                                {isSubExpanded ? 'Ocultar' : 'Subitens'}
+                              </button>
+                            </>
+                          ) : (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                                subState === 'FULL'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-slate-800 text-slate-500'
+                              }`}
+                            >
+                              {subState === 'FULL' ? 'Liberado' : 'Bloqueado'}
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] text-slate-400 block mt-0.5 line-clamp-1">
-                          {mod.category} • {mod.description}
-                        </span>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {getModuleStatusBadge(mod.id, modulePerms, supportedActions)}
+                      {/* Sub-subabas aninhadas (aparecem somente quando a subaba pai é expandida) */}
+                      {hasSubChildren && isSubExpanded && subNode.children && (
+                        <div className="px-3 pb-3 pt-1 pl-6 border-t border-slate-800/80 space-y-1.5 bg-slate-950/50 rounded-b-xl">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {subNode.children.map(grandChild => renderSubNodeRecursive(grandChild))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                };
+
+                return (
+                  <div
+                    key={rootNode.id}
+                    className={`rounded-xl border transition-all overflow-hidden ${
+                      rootState === 'FULL'
+                        ? 'bg-slate-950/90 border-emerald-500/40 shadow-xs'
+                        : rootState === 'PARTIAL'
+                        ? 'bg-slate-950/90 border-amber-500/45 shadow-xs'
+                        : 'bg-slate-950/40 border-slate-800/80 opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    {/* Cabeçalho Compacto e Expansível da Aba Principal */}
+                    <div className="flex items-center justify-between p-3.5 gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {/* Checkbox Geral da Aba Principal (Libera ou Bloqueia tudo no módulo) */}
                         <button
                           type="button"
-                          onClick={() => toggleAllForModule(mod.id, mod.defaultActions)}
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded cursor-pointer transition-colors ${isAnySelected
-                              ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                              : 'bg-slate-800 text-slate-500 hover:text-slate-300'
-                            }`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleTreeNode(rootNode, rootNode);
+                          }}
+                          aria-label={`Selecionar ou desmarcar todo o módulo ${rootNode.label}`}
+                          title={
+                            rootState === 'FULL'
+                              ? 'Clique para desmarcar todo o módulo e suas subabas'
+                              : 'Clique para liberar automaticamente todo o módulo e suas subabas'
+                          }
+                          className={`w-5 h-5 rounded-md flex items-center justify-center border transition-all shrink-0 cursor-pointer ${
+                            rootState === 'FULL'
+                              ? 'bg-emerald-500 border-emerald-400 text-slate-950 shadow-xs'
+                              : rootState === 'PARTIAL'
+                              ? 'bg-amber-400 border-amber-300 text-slate-950 shadow-xs'
+                              : 'bg-slate-900 border-slate-600 text-transparent hover:border-amber-400'
+                          }`}
                         >
-                          {isAnySelected ? 'Limpar' : 'Liberar'}
+                          {rootState === 'FULL' && <Check size={13} strokeWidth={3} />}
+                          {rootState === 'PARTIAL' && <Minus size={13} strokeWidth={3} />}
+                        </button>
+
+                        {/* Clique no título ou seta expande/recolhe as subabas */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleExpandNode(rootNode.id)}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                        >
+                          <span className="p-1 rounded-md bg-slate-900 border border-slate-800 text-amber-400 group-hover:border-amber-500/40 transition-colors shrink-0">
+                            {isRootExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs sm:text-sm font-black text-white uppercase tracking-wider truncate group-hover:text-amber-300 transition-colors">
+                                {rootNode.label}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
+                                {rootNode.groupLabel}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-400 block truncate mt-0.5">
+                              {rootNode.description}
+                            </span>
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* Indicador de Status + Botões Rápidos da Aba Principal */}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {getTreeNodeStatusBadge(rootNode, rootNode)}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTreeNode(rootNode, rootNode)}
+                          className={`text-[10px] font-bold px-2.5 py-1 rounded-lg cursor-pointer transition-colors border ${
+                            rootState === 'FULL'
+                              ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                          }`}
+                        >
+                          {rootState === 'FULL' ? 'Bloquear Tudo' : 'Liberar Tudo'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleExpandNode(rootNode.id)}
+                          className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 cursor-pointer transition-colors"
+                        >
+                          {isRootExpanded ? 'Recolher' : 'Subabas'}
                         </button>
                       </div>
                     </div>
 
-                    {/* Ações Específicas do Módulo */}
-                    <div className={`grid gap-1.5 ${supportedActions.length > 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                      {supportedActions.map((action) => {
-                        const isChecked = modulePerms.includes(action.id);
-                        const isValidate = action.id === 'validate';
-                        const isDefault = isActionDefaultInRole(mod.id, action.id);
-
-                        return (
-                          <label
-                            key={action.id}
-                            className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-all ${isChecked
-                                ? isValidate
-                                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200 shadow-xs'
-                                  : 'bg-amber-500/15 border-amber-500/40 text-amber-200'
-                                : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                              }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => handleToggleAction(mod.id, action.id)}
-                                className="w-3.5 h-3.5 rounded border-slate-700 text-amber-400 focus:ring-amber-500 cursor-pointer bg-slate-800 shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <span className="block truncate font-bold">{action.label}</span>
-                                {action.description && (
-                                  <span className="block text-[10px] text-slate-400 font-normal truncate">
-                                    {action.description}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            {isDefault && (
-                              <span className="text-[9px] px-1 py-0.2 rounded bg-slate-800 text-slate-400 shrink-0 ml-1">
-                                Padrão
+                    {/* Conteúdo Expansível: Subabas + Ações Operacionais (visível somente ao expandir a Aba Principal) */}
+                    {isRootExpanded && (
+                      <div className="p-3.5 pt-3 border-t border-slate-800/90 bg-slate-950/60 space-y-4 animate-in fade-in duration-150">
+                        {/* 1. Subabas e Sub-subabas da Aba Principal */}
+                        {rootNode.children && rootNode.children.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                                <Layers size={12} />
+                                Subabas e Funcionalidades do Módulo ({rootNode.children.length})
                               </span>
-                            )}
-                          </label>
-                        );
-                      })}
-                    </div>
-
-                    {/* Dica operacional do módulo */}
-                    {isHe && (
-                      <p className="text-[10px] text-slate-400 mt-2 flex items-center gap-1">
-                        <Lock size={10} className="text-emerald-400 shrink-0" />
-                        <span className="text-emerald-400/90 font-semibold">Regra de RH:</span> Apenas usuários com a ação "Validar Horas Extras" autorizada podem homologar registros no espelho.
-                      </p>
-                    )}
-                    {isRdv && (
-                      <p className="text-[10px] text-slate-400 mt-2 flex items-center gap-1">
-                        <Receipt size={10} className="text-teal-400 shrink-0" />
-                        <span className="text-teal-400/90 font-semibold">Regra de Controladoria:</span> Colaborador comum visualiza e lança seus próprios RDVs. Aprovação e pagamento financeiro é exclusivo da Controladoria ("Aprovar e Marcar Pago").
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ========================================================================= */}
-          {/* SEÇÃO 5: CHECKLISTS SETORIAIS DO PÁTIO (OPERAÇÕES BALANÇA) */}
-          {/* ========================================================================= */}
-          <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-slate-800/80">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
-                  <ClipboardCheck size={18} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-xs font-black text-white uppercase tracking-wider">
-                      4. Checklists Operacionais do Pátio (CapriFlow)
-                    </h4>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                      {activeChecklistsCount} de {CHECKLIST_DEFINITIONS.length} liberado(s)
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Permissões para os 5 checklists setoriais na esteira de triagem de caminhões.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleSyncChecklistsWithRole}
-                  className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer flex items-center gap-1"
-                >
-                  <Sparkles size={11} /> Padrão da Função
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSelectAllChecklists}
-                  className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors cursor-pointer"
-                >
-                  Todos
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearAllChecklists}
-                  className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700 transition-colors cursor-pointer"
-                >
-                  Limpar
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {CHECKLIST_DEFINITIONS.map((chk) => {
-                const currentActions = normalizeModuleActions(permissions[chk.id]);
-                const isChecked = currentActions.length > 0;
-                const isRoleMatch = chk.sectorRole === role;
-                const IconComp = chk.icon;
-
-                return (
-                  <div
-                    key={chk.id}
-                    onClick={() => handleToggleChecklist(chk.id)}
-                    className={`p-3 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between ${isChecked
-                        ? `${chk.bgActive} ${chk.borderActive} shadow-xs ring-1 ring-white/10`
-                        : 'bg-slate-950/40 border-slate-800/80 hover:border-slate-700 opacity-75 hover:opacity-100'
-                      }`}
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2 mb-1.5">
-                        <div className="flex items-center gap-2">
-                          <div className={`p-1.5 rounded-lg border ${isChecked ? chk.badgeActive : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
-                            <IconComp size={16} />
+                              <span className="text-[10px] text-slate-400">
+                                Marque ou desmarque cada subaba individualmente
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                              {rootNode.children.map(subNode => renderSubNodeRecursive(subNode))}
+                            </div>
                           </div>
-                          <div>
-                            <span className="text-xs font-bold text-white block leading-tight">
-                              {chk.label}
+                        )}
+
+                        {/* 2. Controle Detalhado de Ações (Visualizar, Criar, Editar, Excluir, Aprovar, Reprovar, Exportar) */}
+                        <div className="space-y-2 pt-2 border-t border-slate-800/70">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                              <ShieldCheck size={12} className="text-emerald-400" />
+                              Permissões de Operação no Módulo
                             </span>
-                            <span className="text-[10px] text-slate-400">
-                              {chk.sectorName}
-                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                            {supportedActions.map((action) => {
+                              const isChecked = modulePerms.includes(action.id as PermissionAction);
+                              const isApproveOrValidate = action.id === 'validate' || action.id === 'approve';
+                              const isDefault = isActionDefaultInRole(rootNode.moduleId, action.id as PermissionAction);
+
+                              return (
+                                <label
+                                  key={action.id}
+                                  className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-all ${
+                                    isChecked
+                                      ? isApproveOrValidate
+                                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200 shadow-xs'
+                                        : 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                                      : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => handleToggleAction(rootNode.moduleId, action.id as PermissionAction)}
+                                      className="w-3.5 h-3.5 rounded border-slate-700 text-amber-400 focus:ring-amber-500 cursor-pointer bg-slate-800 shrink-0"
+                                    />
+                                    <div className="min-w-0">
+                                      <span className="block truncate font-bold">{action.label}</span>
+                                      {action.description && (
+                                        <span className="block text-[10px] text-slate-400 font-normal truncate">
+                                          {action.description}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {isDefault && (
+                                    <span className="text-[9px] px-1 py-0.2 rounded bg-slate-800 text-slate-400 shrink-0 ml-1">
+                                      Padrão
+                                    </span>
+                                  )}
+                                </label>
+                              );
+                            })}
                           </div>
                         </div>
-
-                        {isRoleMatch && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
-                            Padrão
-                          </span>
-                        )}
                       </div>
-
-                      <p className="text-[11px] text-slate-400 line-clamp-2 leading-snug mb-2.5">
-                        {chk.description}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/60 mt-auto">
-                      <span className="text-[10px] text-slate-500 font-mono">
-                        {isChecked ? 'Liberado' : 'Bloqueado'}
-                      </span>
-                      <div className={`w-4 h-4 rounded flex items-center justify-center border transition-all ${isChecked
-                          ? 'bg-amber-400 border-amber-400 text-slate-950'
-                          : 'border-slate-700 bg-slate-900'
-                        }`}>
-                        {isChecked && <Check size={12} strokeWidth={3} />}
-                      </div>
-                    </div>
+                    )}
                   </div>
                 );
               })}

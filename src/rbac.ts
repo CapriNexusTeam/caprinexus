@@ -702,3 +702,1143 @@ export function canViewAllRdvs(userOrRole: UserRole | AppUser | null | undefined
 export function canValidateRdvPayment(userOrRole: UserRole | AppUser | null | undefined): boolean {
   return isControladoria(userOrRole);
 }
+
+// ============================================================================
+// GESTÃO AVANÇADA DE PERFIS, SUBABAS E PERMISSÕES GRANULARES POR MÓDULO
+// ============================================================================
+
+export type GranularPermissionAction =
+  | PermissionAction
+  | 'approve'
+  | 'reject'
+  | 'export';
+
+export interface ModuleSubTabConfig {
+  id: string;
+  label: string;
+  description?: string;
+  linkedModuleId?: string;
+  subItems?: ModuleSubTabConfig[];
+}
+
+export interface ModuleActionConfig {
+  id: GranularPermissionAction;
+  label: string;
+  description: string;
+}
+
+export type ModuleAccessStatus = 'FULL' | 'PARTIAL' | 'NONE';
+
+export interface SidebarMenuItemSource {
+  view: string;
+  label: string;
+  group: string;
+  description?: string;
+  subItems?: ModuleSubTabConfig[];
+}
+
+export interface PermissionTreeNode {
+  id: string;
+  key: string;
+  moduleId: string;
+  subTabPath?: string;
+  label: string;
+  description: string;
+  groupKey: string;
+  groupLabel: string;
+  level: number;
+  linkedModuleId?: string;
+  supportedActions?: ModuleActionConfig[];
+  children?: PermissionTreeNode[];
+}
+
+export interface CustomRoleProfile {
+  id: string;
+  roleKey: UserRole | string;
+  name: string;
+  description: string;
+  isSystemDefault?: boolean;
+  permissions: Record<string, PermissionAction[]>;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export const SIDEBAR_GROUP_LABELS: Record<string, ModuleCategory> = {
+  gestao: 'Gestão',
+  operacoes_armazem: 'Operações Armazém',
+  operacoes_classificacao: 'Operações Classificação',
+  operacoes_balanca: 'Operações Balança',
+  manutencao: 'Operações Manutenção',
+  admin: 'Administração',
+  'Gestão': 'Gestão',
+  'Operações Armazém': 'Operações Armazém',
+  'Operações Classificação': 'Operações Classificação',
+  'Operações Balança': 'Operações Balança',
+  'Operações Manutenção': 'Operações Manutenção',
+  'Administração': 'Administração'
+};
+
+// Catálogo dinâmico em tempo de execução para auto-descoberta de novas abas e subabas
+const DYNAMIC_SIDEBAR_ITEMS_REGISTRY = new Map<string, SidebarMenuItemSource>();
+const DYNAMIC_MODULE_SUBTABS_REGISTRY = new Map<string, ModuleSubTabConfig[]>();
+
+/**
+ * Registra dinamicamente uma nova aba principal do menu lateral no motor de permissões.
+ */
+export function registerDynamicSidebarItem(item: SidebarMenuItemSource): void {
+  if (!item || !item.view) return;
+  DYNAMIC_SIDEBAR_ITEMS_REGISTRY.set(item.view, item);
+  if (item.subItems && item.subItems.length > 0) {
+    DYNAMIC_MODULE_SUBTABS_REGISTRY.set(item.view, item.subItems);
+  }
+}
+
+/**
+ * Registra ou atualiza dinamicamente as subabas (e sub-subabas recursivas) de um módulo.
+ * Qualquer nova subaba adicionada passa a aparecer automaticamente na árvore de permissões.
+ */
+export function registerDynamicModuleSubTabs(moduleId: string, subTabs: ModuleSubTabConfig[]): void {
+  if (!moduleId || !Array.isArray(subTabs)) return;
+  DYNAMIC_MODULE_SUBTABS_REGISTRY.set(moduleId, subTabs);
+}
+
+/**
+ * Remove um item dinâmico registrado em testes ou runtime.
+ */
+export function unregisterDynamicSidebarItem(moduleId: string): void {
+  DYNAMIC_SIDEBAR_ITEMS_REGISTRY.delete(moduleId);
+  DYNAMIC_MODULE_SUBTABS_REGISTRY.delete(moduleId);
+}
+
+/**
+ * Catálogo oficial de subabas reais de cada módulo do Caprinexus.
+ */
+export const MODULE_SUBTABS_CONFIG: Record<string, ModuleSubTabConfig[]> = {
+  dashboard: [
+    { id: 'visao_geral', label: 'Visão Geral Executiva', description: 'Painel executivo consolidado com KPIs globais' },
+    { id: 'indicadores_setoriais', label: 'Indicadores Setoriais', description: 'Métricas operacionais por área e turno' },
+    { id: 'relatorios', label: 'Relatórios e Exportação', description: 'Exportação gerencial de indicadores' }
+  ],
+  despesas_viagem: [
+    { id: 'dashboard', label: 'Visão Geral (Painel Geral)', description: 'Resumo executivo, indicadores e atalhos de viagem' },
+    { id: 'rdvs', label: 'Solicitações (Viagens e Relatórios)', description: 'Listagem, abertura e acompanhamento de relatórios de viagem' },
+    { id: 'expenses', label: 'Minhas Despesas (Notas e Comprovantes)', description: 'Lançamento manual e scanner inteligente de comprovantes' },
+    { id: 'approvals', label: 'Fila de Auditoria', description: 'Auditoria fiscal, aprovação e reprovação de despesas pendentes' },
+    { id: 'reports', label: 'Relatórios (PDF, Excel e CSV)', description: 'Download e exportação de relatórios detalhados com notas' },
+    { id: 'settings', label: 'Configurações (Políticas e Tetos)', description: 'Parâmetros de limites, categorias e políticas de reembolso' },
+    { id: 'admin', label: 'Gestão de Usuários do Módulo', description: 'Governança de perfis Viajante e Financeiro no módulo' }
+  ],
+  absenteismo: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Painel de assiduidade e taxa de absenteísmo' },
+    { id: 'lancamentos', label: 'Lançamentos de Ausências', description: 'Registro de faltas, atestados e licenças' },
+    { id: 'escalas_ferias', label: 'Escalas e Férias', description: 'Controle de férias e escala operacional' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Exportação e histórico de RH' }
+  ],
+  horas_extras: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Dashboard de horas extras acumuladas por setor' },
+    { id: 'solicitacoes', label: 'Lançamentos e Solicitações', description: 'Apontamento de jornadas extraordinárias' },
+    { id: 'fila_auditoria', label: 'Fila de Validação (RH)', description: 'Homologação e aprovação de horas extras' },
+    { id: 'colaboradores', label: 'Quadro de Colaboradores', description: 'Histórico individual por colaborador' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Exportação de espelhos e fechamento mensal' }
+  ],
+  cadastro_colaboradores: [
+    { id: 'quadro_geral', label: 'Quadro Geral de Colaboradores', description: 'Lista completa de colaboradores ativos e inativos' },
+    { id: 'admissoes_cargos', label: 'Admissões, Cargos e Setores', description: 'Cadastro e atualização de dados funcionais' },
+    { id: 'relatorios', label: 'Relatórios e Exportação', description: 'Exportação da base cadastral' }
+  ],
+  nuvem_ideias: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Indicadores de inovação e engajamento' },
+    { id: 'nova_ideia', label: 'Enviar Sugestão / Ideia', description: 'Formulário de submissão de melhorias' },
+    { id: 'banco_ideias', label: 'Banco de Ideias e Votação', description: 'Consulta e apoio às ideias enviadas' },
+    { id: 'avaliacao', label: 'Avaliação e Status', description: 'Análise de viabilidade e implementação' }
+  ],
+  avaliacao_desempenho: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Matriz de competências e indicadores' },
+    { id: 'avaliacoes', label: 'Ciclos de Avaliação', description: 'Aplicação de avaliações técnicas e comportamentais' },
+    { id: 'pdi_feedback', label: 'Feedback e PDI', description: 'Plano de desenvolvimento individual' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Resultados consolidados por equipe' }
+  ],
+  rdv: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Resumo financeiro e operacional de RDVs' },
+    { id: 'minhas_despesas', label: 'Meus Relatórios e Despesas', description: 'Cadastro e consulta de relatórios de viagem próprios' },
+    { id: 'fila_auditoria', label: 'Auditoria e Pagamento (Controladoria)', description: 'Validação financeira e baixa de pagamento de RDVs' },
+    { id: 'sugestoes', label: 'Sugestões Operacionais', description: 'Canal de melhorias do módulo RDV' },
+    { id: 'relatorios', label: 'Histórico e Relatórios', description: 'Logs de auditoria e exportação' }
+  ],
+  boletim_producao: [
+    { id: 'visao_geral', label: 'Visão Geral de Produção', description: 'KPIs de sacas, rendimento e eficiência por turno' },
+    { id: 'lancamentos', label: 'Apontamento Operacional', description: 'Registro de lotes, rebenefício e repasse' },
+    { id: 'equipe_disponivel', label: 'Equipe e Disponibilidade', description: 'Headcount diário e utilização de empilhadeiras' },
+    { id: 'relatorios', label: 'Histórico e Relatórios', description: 'Fechamento de turno e exportação' }
+  ],
+  movimentacao_carga: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Resumo diário de cargas movimentadas' },
+    { id: 'registros', label: 'Registros de Carga e Descarga', description: 'Lançamento de operações de embarque e recebimento' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Exportação de movimentações' }
+  ],
+  cafe_terceiros: [
+    { id: 'visao_geral', label: 'Visão Geral e Saldos', description: 'Controle de custódia e saldo por depositante' },
+    { id: 'movimentacoes', label: 'Entradas e Saídas', description: 'Pesagens, amostragem e conferência de sacaria' },
+    { id: 'relatorios', label: 'Extratos e Relatórios', description: 'Relatórios de armazenagem de terceiros' }
+  ],
+  classificacao_rebeneficio: [
+    { id: 'visao_geral', label: 'Visão Geral (Classificação e Rebenefício)', description: 'Painel integrado QUALILAB e PCP' },
+    { id: 'qualilab', label: 'Registro Operacional QUALILAB', description: 'Laudos de classificação, umidade, peneira e defeitos' },
+    { id: 'fila_maquinacao', label: 'Fila de Maquinação e Rebenefício', description: 'Sequenciamento de lotes e programação de produção' },
+    { id: 'relatorios', label: 'Resumo Semanal e Relatórios', description: 'Indicadores de qualidade e exportação' }
+  ],
+  classificacao_registro: [
+    { id: 'lancamento', label: 'Apontamento Diário de Amostras', description: 'Registro de análises laboratoriais QUALILAB' },
+    { id: 'dashboard_qualilab', label: 'Dashboard QUALILAB', description: 'Gráficos de qualidade e conformidade' },
+    { id: 'relatorios', label: 'Laudos e Relatórios', description: 'Emissão e exportação de laudos' }
+  ],
+  classificacao_fila: [
+    { id: 'sequencia', label: 'Fila de Maquinação', description: 'Ordem de produção e prioridade de lotes' },
+    { id: 'simulador', label: 'Simulador Preditivo PCP', description: 'Previsão de tempo de máquina e rendimento' },
+    { id: 'relatorios', label: 'Relatórios de Programação', description: 'Exportação da fila de rebenefício' }
+  ],
+  logistica_armazem: [
+    { id: 'mapa_lag', label: 'Mapa Interativo (255 Ruas)', description: 'Visualização espacial das posições do armazém' },
+    { id: 'enderecamento', label: 'Slotting e Endereçamento', description: 'Alocação e transferência de lotes nas ruas' },
+    { id: 'capacidade', label: 'Ocupação e Capacidade', description: 'Indicadores de ocupação estática e dinâmica' }
+  ],
+  patio_logistica: [
+    { id: 'fila_patio', label: 'Controle de Pátio e Fila', description: 'Painel de veículos, docas e status de atendimento', linkedModuleId: 'patio_gestao' },
+    {
+      id: 'checklists',
+      label: 'Checklists Setoriais de Acesso',
+      description: 'Portaria, Balança, Armazém, Qualidade e Logística',
+      subItems: [
+        { id: 'patio_checklist_portaria', label: 'Checklist Portaria', description: 'Inspeção de entrada/saída, lacres e documentação do motorista', linkedModuleId: 'patio_checklist_portaria' },
+        { id: 'patio_checklist_balanca', label: 'Checklist Balança', description: 'Pesagem inicial/final, conformidade das bicas e tara', linkedModuleId: 'patio_checklist_balanca' },
+        { id: 'patio_checklist_armazem', label: 'Checklist Armazém', description: 'Inspeção interna do caminhão/contêiner, forração e doca', linkedModuleId: 'patio_checklist_armazem' },
+        { id: 'patio_checklist_qualidade', label: 'Checklist Qualidade', description: 'Classificação preliminar, amostragem e padrão sensorial', linkedModuleId: 'patio_checklist_qualidade' },
+        { id: 'patio_checklist_logistica', label: 'Checklist Logística', description: 'Conferência final de liberação, lacres finais e faturamento', linkedModuleId: 'patio_checklist_logistica' }
+      ]
+    },
+    { id: 'documentacao', label: 'Documentação e Embarque', description: 'Dossiê de exportação, lacres e faturamento', linkedModuleId: 'patio_documentacao' },
+    { id: 'relatorios', label: 'Relatórios de Tempo de Pátio', description: 'SLA de atendimento e histórico de embarques' }
+  ],
+  patio_gestao: [
+    { id: 'fila_veiculos', label: 'Fila de Veículos e Docas', description: 'Chamada de caminhões e alocação de docas' },
+    { id: 'motoristas', label: 'Cadastro de Motoristas e Transportadoras', description: 'Base histórica de veículos e condutores' }
+  ],
+  patio_documentacao: [
+    { id: 'conferencia_documental', label: 'Conferência de Documentos', description: 'Romaneio, nota fiscal, container e lacres' },
+    { id: 'liberacao_embarque', label: 'Liberação Final de Embarque', description: 'Homologação e envio por e-mail / Outlook' }
+  ],
+  produtividade_operacional: [
+    { id: 'visao_geral', label: 'Visão Geral Consolidada', description: 'Produtividade global do armazém' },
+    { id: 'recebimento', label: 'Recebimento', description: 'Indicadores do setor de Recebimento' },
+    { id: 'rebeneficio', label: 'Rebenefício', description: 'Indicadores do setor de Rebenefício' },
+    { id: 'expedicao', label: 'Expedição', description: 'Indicadores do setor de Expedição' },
+    { id: 'embalagem', label: 'Embalagem', description: 'Indicadores do setor de Embalagem' }
+  ],
+  logistica_balanca: [
+    { id: 'painel_pesagem', label: 'Painel de Pesagem', description: 'Registro de tara, peso bruto e peso líquido' },
+    { id: 'monitor_embarques', label: 'Monitoramento de Embarques', description: 'Acompanhamento em tempo real de cargas' },
+    { id: 'relatorios', label: 'Relatórios de Balança', description: 'Tickets de pesagem e exportação' }
+  ],
+  controle_lotes: [
+    { id: 'conciliacao', label: 'Conciliação de Pesagens', description: 'Comparativo Origem x Balança x Armazém' },
+    { id: 'historico_lotes', label: 'Histórico de Lotes', description: 'Rastreabilidade de quebras e variações' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Exportação de conciliação de lotes' }
+  ],
+  calculadora_paletizacao: [
+    { id: 'simulador', label: 'Simulador de Cubagem e Lastro', description: 'Cálculo de arranjo, altura e peso por palete' },
+    { id: 'padroes', label: 'Padrões de Paletização', description: 'Modelos homologados de sacaria e big bag' }
+  ],
+  consumo_glp: [
+    { id: 'lancamento_f052', label: 'Lançamento Diário (F_052)', description: 'Registro de abastecimento e horas de empilhadeira' },
+    { id: 'indicadores', label: 'Indicadores Kg/h e L/h', description: 'Eficiência energética da frota' },
+    { id: 'relatorios', label: 'Relatórios de Consumo', description: 'Histórico mensal e exportação' }
+  ],
+  almoxarifado: [
+    {
+      id: 'almoxarifado_armazem',
+      label: 'Almoxarifado do Armazém',
+      description: 'Materiais, peças, ferramentas e EPIs integrados à Manutenção',
+      linkedModuleId: 'almoxarifado_armazem',
+      subItems: [
+        { id: 'visao_geral', label: 'Visão Geral (Armazém)', description: 'Indicadores do Almoxarifado do Armazém' },
+        { id: 'estoque_pecas', label: 'Peças, Ferramentas e EPIs', description: 'Catálogo técnico integrado à Manutenção' },
+        { id: 'movimentacoes', label: 'Entradas e Saídas (O.S)', description: 'Requisições por Ordem de Serviço' },
+        { id: 'relatorios', label: 'Relatórios e Inventário', description: 'Auditoria de saldo e reposição' }
+      ]
+    },
+    {
+      id: 'almoxarifado_embalagem',
+      label: 'Almoxarifado Embalagem',
+      description: 'Gestão de sacarias, big bags, fitas e insumos de embalagem',
+      linkedModuleId: 'almoxarifado_embalagem',
+      subItems: [
+        { id: 'visao_geral', label: 'Visão Geral (Embalagem)', description: 'Indicadores de insumos de embalagem' },
+        { id: 'estoque_sacaria', label: 'Sacarias, Big Bags e Insumos', description: 'Controle de lotes de embalagem e fitas' },
+        { id: 'movimentacoes', label: 'Requisições de Produção', description: 'Liberação de materiais para expedição e rebenefício' },
+        { id: 'relatorios', label: 'Relatórios (Embalagem)', description: 'Consumo por operação e saldo' }
+      ]
+    },
+    {
+      id: 'almoxarifado_administrativo',
+      label: 'Almoxarifado Administrativo',
+      description: 'Materiais de escritório, copa e insumos prediais',
+      linkedModuleId: 'almoxarifado_administrativo',
+      subItems: [
+        { id: 'visao_geral', label: 'Visão Geral (Administrativo)', description: 'Indicadores de suprimentos administrativos' },
+        { id: 'estoque_suprimentos', label: 'Materiais de Escritório e Copa', description: 'Controle de insumos prediais e administrativos' },
+        { id: 'movimentacoes', label: 'Entradas e Entregas por Setor', description: 'Registro de distribuição interna' },
+        { id: 'relatorios', label: 'Relatórios (Administrativo)', description: 'Histórico de consumo administrativo' }
+      ]
+    }
+  ],
+  almoxarifado_armazem: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Indicadores do Almoxarifado do Armazém' },
+    { id: 'estoque_pecas', label: 'Peças, Ferramentas e EPIs', description: 'Catálogo técnico integrado à Manutenção' },
+    { id: 'movimentacoes', label: 'Entradas e Saídas', description: 'Requisições por Ordem de Serviço' },
+    { id: 'relatorios', label: 'Relatórios e Inventário', description: 'Auditoria de saldo e reposição' }
+  ],
+  almoxarifado_embalagem: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Indicadores de insumos de embalagem' },
+    { id: 'estoque_sacaria', label: 'Sacarias, Big Bags e Insumos', description: 'Controle de lotes de embalagem e fitas' },
+    { id: 'movimentacoes', label: 'Requisições de Produção', description: 'Liberação de materiais para expedição e rebenefício' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Consumo por operação e saldo' }
+  ],
+  almoxarifado_administrativo: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Indicadores de suprimentos administrativos' },
+    { id: 'estoque_suprimentos', label: 'Materiais de Escritório e Copa', description: 'Controle de insumos prediais e administrativos' },
+    { id: 'movimentacoes', label: 'Entradas e Entregas por Setor', description: 'Registro de distribuição interna' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Histórico de consumo administrativo' }
+  ],
+  ordens_servico: [
+    { id: 'visao_geral', label: 'Painel de Manutenção', description: 'Indicadores de chamados abertos, em andamento e concluídos' },
+    { id: 'nova_os', label: 'Solicitações (Nova O.S)', description: 'Abertura de chamado corretivo, preventivo ou melhoria' },
+    { id: 'fila_atendimento', label: 'Gerenciamento e Execução', description: 'Atribuição de técnicos, apontamento de horas e peças' },
+    { id: 'planos_preventivos', label: 'Planos Preventivos e Calendário', description: 'Cronograma de manutenção preventiva e preditiva' },
+    { id: 'relatorios', label: 'Relatórios Técnicos', description: 'Custos de manutenção, cotações e histórico' }
+  ],
+  inventario_patrimonial: [
+    { id: 'visao_geral', label: 'Visão Geral Patrimonial', description: 'Resumo de ativos por centro de custo e estado' },
+    { id: 'cadastro_ativos', label: 'Cadastro de Bens e Plaquetas', description: 'Registro de máquinas, equipamentos e QR Code' },
+    { id: 'movimentacoes', label: 'Transferências e Baixas', description: 'Histórico de localização e responsabilidade' },
+    { id: 'relatorios', label: 'Relatórios de Inventário', description: 'Exportação patrimonial e auditoria' }
+  ],
+  fog: [
+    { id: 'cronograma', label: 'Calendário de Aplicação', description: 'Programação anual e mensal de termonebulização' },
+    { id: 'registros', label: 'Registros de Aplicação', description: 'Lançamento de produtos, dosagem e responsáveis' },
+    { id: 'controle_pragas', label: 'Monitoramento de Pragas', description: 'Armadilhas, inspeções e laudos técnicos' },
+    { id: 'relatorios', label: 'Relatórios e Certificados', description: 'Documentação para auditorias de qualidade' }
+  ],
+  nc_ac: [
+    { id: 'visao_geral', label: 'Visão Geral', description: 'Painel de Não Conformidades e Ações Corretivas' },
+    { id: 'registros', label: 'Abertura e Tratamento de NC', description: 'Análise de causa raiz e plano de ação' },
+    { id: 'relatorios', label: 'Relatórios', description: 'Exportação de registros da qualidade' }
+  ],
+  nc_ac2: [
+    { id: 'visao_geral', label: 'Visão Geral e Indicadores', description: 'Dashboard executivo, Pareto e status de desvios' },
+    { id: 'lista_mestre', label: 'Lista Mestre de Desvios', description: 'Consulta, filtros e abertura de ocorrências' },
+    { id: 'tratamento_8d', label: 'Investigação (Ishikawa 6Ms e 5 Porquês)', description: 'Análise de causa raiz, FMEA e contenção' },
+    { id: 'plano_acao_5w2h', label: 'Plano de Ação e Eficácia', description: 'Ações corretivas, prazos e validação de eficácia' },
+    { id: 'relatorios', label: 'Dossiê e Exportação PDF', description: 'Emissão do relatório completo de auditoria' }
+  ],
+  plano_acao: [
+    { id: 'visao_geral', label: 'Painel de Projetos 5W2H', description: 'Status de ações no prazo, atrasadas e concluídas' },
+    { id: 'matriz_5w2h', label: 'Matriz de Ações', description: 'Cadastro de planos What, Why, Where, When, Who, How, How Much' },
+    { id: 'relatorios', label: 'Relatórios de Acompanhamento', description: 'Exportação gerencial de planos de ação' }
+  ],
+  controle_goteiras: [
+    { id: 'mapa_industrial', label: 'Mapa Industrial do Telhado', description: 'Localização por rua, terça e posição' },
+    { id: 'manutencoes', label: 'Registros de Reparo e Vedação', description: 'Histórico de intervenções prediais' },
+    { id: 'pluviometria', label: 'Controle Pluviométrico', description: 'Registro de chuvas (mm) e correlação de incidências' }
+  ],
+  auditing: [
+    { id: 'trilha_auditoria', label: 'Trilha de Auditoria em Tempo Real', description: 'Monitoramento de logins, criações, edições e exclusões' },
+    { id: 'relatorios', label: 'Exportação de Logs', description: 'Relatórios de conformidade e segurança' }
+  ],
+  backup: [
+    { id: 'snapshots', label: 'Snapshots e Backups Diários', description: 'Pontos de restauração e exportação JSON segura' },
+    { id: 'governanca', label: 'Restauração e Integridade', description: 'Verificação de coleções e recuperação assistida' }
+  ],
+  user_management: [
+    { id: 'usuarios', label: 'Colaboradores e Contas', description: 'Cadastro, ativação, redefinição de senha e vínculo cadastral' },
+    { id: 'perfis_permissoes', label: 'Perfis de Acesso e Matriz RBAC', description: 'Configuração de perfis, módulos, subabas e ações granulares' },
+    { id: 'assinaturas', label: 'Assinaturas Digitais e E-mail', description: 'Gestão de assinaturas gráficas e modelos Outlook' }
+  ],
+  em_revisao: [
+    { id: 'painel_revisao', label: 'Laboratório de Homologação', description: 'Validação técnica de módulos em revisão' }
+  ],
+  notifications: [
+    { id: 'central_alertas', label: 'Central de Notificações', description: 'Alertas operacionais, prazos de O.S e pendências' }
+  ]
+};
+
+/**
+ * Retorna as subabas reais configuradas para um módulo do sistema,
+ * priorizando o registro dinâmico em tempo de execução (auto-descoberta) e o catálogo oficial.
+ */
+export function getSubTabsForModule(moduleId: string): ModuleSubTabConfig[] {
+  const dynamicSubTabs = DYNAMIC_MODULE_SUBTABS_REGISTRY.get(moduleId);
+  if (dynamicSubTabs && dynamicSubTabs.length > 0) {
+    return dynamicSubTabs;
+  }
+  const configured = MODULE_SUBTABS_CONFIG[moduleId];
+  if (configured && configured.length > 0) {
+    return configured;
+  }
+  const dynItem = DYNAMIC_SIDEBAR_ITEMS_REGISTRY.get(moduleId);
+  if (dynItem?.subItems && dynItem.subItems.length > 0) {
+    return dynItem.subItems;
+  }
+  const mod = SYSTEM_MODULES.find(m => m.id === moduleId);
+  return [
+    {
+      id: 'visao_geral',
+      label: mod ? `Visão Geral — ${mod.label}` : 'Visão Geral do Módulo',
+      description: mod?.description || 'Visualização principal e indicadores do módulo'
+    },
+    {
+      id: 'registros',
+      label: 'Registros e Operações',
+      description: 'Lançamentos, consultas e operações do módulo'
+    },
+    {
+      id: 'relatorios',
+      label: 'Relatórios e Exportação',
+      description: 'Relatórios e exportação de dados do módulo'
+    }
+  ];
+}
+
+/**
+ * Achata recursivamente todas as subabas e sub-subabas de uma árvore de subabas,
+ * gerando o caminho hierárquico (ex: 'pneus', 'pneus:pneu_1', 'pneus:pneu_2').
+ */
+export function flattenSubTabConfigs(
+  subTabs: ModuleSubTabConfig[],
+  parentPath = ''
+): Array<{ path: string; id: string; label: string; description: string; linkedModuleId?: string; isLeaf: boolean }> {
+  const result: Array<{ path: string; id: string; label: string; description: string; linkedModuleId?: string; isLeaf: boolean }> = [];
+  for (const item of subTabs) {
+    const currentPath = parentPath ? `${parentPath}:${item.id}` : item.id;
+    const hasChildren = Array.isArray(item.subItems) && item.subItems.length > 0;
+    result.push({
+      path: currentPath,
+      id: item.id,
+      label: item.label,
+      description: item.description || '',
+      linkedModuleId: item.linkedModuleId,
+      isLeaf: !hasChildren
+    });
+    if (hasChildren && item.subItems) {
+      result.push(...flattenSubTabConfigs(item.subItems, currentPath));
+    }
+  }
+  return result;
+}
+
+/**
+ * Retorna o catálogo detalhado de ações granulares suportadas pelo módulo:
+ * Visualizar, Criar, Editar, Excluir, Aprovar/Validar, Reprovar, Exportar/Baixar relatórios.
+ */
+export function getGranularActionsForModule(moduleId: string, defaultActions?: PermissionAction[]): ModuleActionConfig[] {
+  if (moduleId === 'despesas_viagem') {
+    return [
+      { id: 'view', label: 'Visualizar', description: 'Acessar o módulo e consultar viagens e despesas' },
+      { id: 'create', label: 'Criar', description: 'Abrir novas viagens (RDV) e lançar despesas/comprovantes' },
+      { id: 'edit', label: 'Editar', description: 'Alterar viagens, notas e configurações permitidas' },
+      { id: 'delete', label: 'Excluir', description: 'Remover viagens ou comprovantes em rascunho' },
+      { id: 'approve', label: 'Aprovar', description: 'Aprovar despesas e relatórios na Fila de Auditoria' },
+      { id: 'reject', label: 'Reprovar', description: 'Reprovar ou devolver despesas com justificativa' },
+      { id: 'export', label: 'Exportar / Baixar Relatórios', description: 'Baixar relatórios em PDF, Excel e CSV com notas' }
+    ];
+  }
+
+  if (moduleId === 'horas_extras') {
+    return [
+      { id: 'view', label: 'Visualizar', description: 'Consultar espelhos e apontamentos de horas' },
+      { id: 'create', label: 'Criar', description: 'Registrar novos lançamentos de horas extras' },
+      { id: 'edit', label: 'Editar', description: 'Ajustar lançamentos existentes' },
+      { id: 'delete', label: 'Excluir', description: 'Remover apontamentos indevidos' },
+      { id: 'validate', label: 'Aprovar / Validar (RH)', description: 'Homologar horas extras na fila de auditoria' },
+      { id: 'reject', label: 'Reprovar (RH)', description: 'Rejeitar apontamentos incompatíveis' },
+      { id: 'export', label: 'Exportar Relatórios', description: 'Baixar planilhas e relatórios de horas extras' }
+    ];
+  }
+
+  if (moduleId === 'rdv') {
+    return [
+      { id: 'view', label: 'Visualizar', description: 'Consultar relatórios de viagem' },
+      { id: 'create', label: 'Criar', description: 'Lançar novos relatórios de viagem próprios' },
+      { id: 'edit', label: 'Editar', description: 'Atualizar rascunhos e despesas de viagem' },
+      { id: 'delete', label: 'Excluir', description: 'Excluir registros não pagos' },
+      { id: 'validate', label: 'Aprovar e Marcar Pago (Controladoria)', description: 'Validar e confirmar pagamento financeiro' },
+      { id: 'reject', label: 'Reprovar / Estornar', description: 'Glosar ou estornar validação de RDV' },
+      { id: 'export', label: 'Exportar Relatórios', description: 'Baixar relatórios PDF/CSV de viagens' }
+    ];
+  }
+
+  const baseActions = defaultActions && defaultActions.length > 0 ? defaultActions : (['view'] as PermissionAction[]);
+  const result: ModuleActionConfig[] = [];
+
+  baseActions.forEach(act => {
+    switch (act) {
+      case 'view':
+        result.push({ id: 'view', label: 'Visualizar', description: 'Visualizar telas, indicadores e dados do módulo' });
+        break;
+      case 'create':
+        result.push({ id: 'create', label: 'Criar', description: 'Cadastrar novos registros e solicitações' });
+        break;
+      case 'edit':
+        result.push({ id: 'edit', label: 'Editar', description: 'Atualizar registros existentes no módulo' });
+        break;
+      case 'delete':
+        result.push({ id: 'delete', label: 'Excluir', description: 'Remover registros cadastrados' });
+        break;
+      case 'validate':
+        result.push({ id: 'validate', label: 'Aprovar / Validar', description: 'Validar ou homologar registros operacionais' });
+        break;
+    }
+  });
+
+  // Inclui opção de exportar relatórios em módulos operacionais e gerenciais
+  if (!result.some(r => r.id === 'export')) {
+    result.push({ id: 'export', label: 'Exportar / Baixar Relatórios', description: 'Exportar dados do módulo em PDF, Excel ou CSV' });
+  }
+
+  return result;
+}
+
+/**
+ * Chave padronizada para armazenamento da permissão de uma subaba dentro do mapa `user.permissions`.
+ */
+export function getSubTabPermissionKey(moduleId: string, subTabId: string): string {
+  return `${moduleId}:subtab:${subTabId}`;
+}
+
+/**
+ * Chave marcadora que indica que o módulo teve suas subabas explicitamente customizadas pelo administrador.
+ */
+export function getSubTabConfiguredMarkerKey(moduleId: string): string {
+  return `${moduleId}:__subtabs_configured__`;
+}
+
+/**
+ * Verifica se o módulo possui configuração explícita de subabas no objeto `permissions`.
+ */
+export function hasExplicitSubTabConfig(permissions: Record<string, any> | undefined | null, moduleId: string): boolean {
+  if (!permissions || typeof permissions !== 'object') return false;
+  const markerKey = getSubTabConfiguredMarkerKey(moduleId);
+  if (Array.isArray(permissions[markerKey]) && permissions[markerKey].length > 0) {
+    return true;
+  }
+  const prefix = `${moduleId}:subtab:`;
+  return Object.keys(permissions).some(k => k.startsWith(prefix));
+}
+
+/**
+ * Retorna a lista de caminhos das subabas habilitadas para um módulo dado o objeto `permissions`.
+ * Suporta subabas de 1º nível e sub-subabas aninhadas em qualquer profundidade.
+ */
+export function getEnabledSubTabsForModule(
+  permissions: Record<string, any> | undefined | null,
+  moduleId: string
+): string[] {
+  if (!permissions || typeof permissions !== 'object') return [];
+  const allSubTabs = getSubTabsForModule(moduleId);
+  const flatList = flattenSubTabConfigs(allSubTabs);
+  const modActions = Array.isArray(permissions[moduleId]) ? permissions[moduleId] : [];
+  const isExplicit = hasExplicitSubTabConfig(permissions, moduleId);
+
+  if (!isExplicit) {
+    return modActions.length > 0 ? flatList.map(s => s.path) : [];
+  }
+
+  return flatList
+    .filter(sub => {
+      const key = getSubTabPermissionKey(moduleId, sub.path);
+      const acts = permissions[key];
+      if (Array.isArray(acts) && acts.length > 0) return true;
+      if (sub.linkedModuleId && Array.isArray(permissions[sub.linkedModuleId]) && permissions[sub.linkedModuleId].length > 0) {
+        return true;
+      }
+      return false;
+    })
+    .map(sub => sub.path);
+}
+
+/**
+ * Calcula o estado consolidado de permissão de um módulo:
+ * - 'NONE' (Bloqueado): nenhuma ação e nenhuma subaba liberada
+ * - 'FULL' (Acesso Total): todas as subabas liberadas e todas as ações do módulo liberadas
+ * - 'PARTIAL' (Permissão Parcial): apenas parte das subabas ou parte das ações liberadas
+ */
+export function getModulePermissionState(
+  permissions: Record<string, any> | undefined | null,
+  moduleId: string,
+  defaultActions?: PermissionAction[]
+): ModuleAccessStatus {
+  if (!permissions || typeof permissions !== 'object') return 'NONE';
+
+  const modConfig = SYSTEM_MODULES.find(m => m.id === moduleId);
+  const baseDefaults = defaultActions || modConfig?.defaultActions || ['view'];
+  const supportedActions = getGranularActionsForModule(moduleId, baseDefaults);
+  const allSubTabs = getSubTabsForModule(moduleId);
+  const flatSubTabs = flattenSubTabConfigs(allSubTabs);
+  const leafSubTabs = flatSubTabs.filter(s => s.isLeaf);
+
+  const currentModActions: string[] = Array.isArray(permissions[moduleId]) ? permissions[moduleId] : [];
+  const enabledPaths = new Set(getEnabledSubTabsForModule(permissions, moduleId));
+  const enabledLeavesCount = leafSubTabs.filter(l => enabledPaths.has(l.path)).length;
+
+  if (currentModActions.length === 0 && enabledLeavesCount === 0) {
+    return 'NONE';
+  }
+
+  const allSubTabsEnabled = leafSubTabs.length > 0 && enabledLeavesCount === leafSubTabs.length;
+  const allActionsEnabled = supportedActions.every(a => currentModActions.includes(a.id));
+
+  if (allSubTabsEnabled && allActionsEnabled) {
+    return 'FULL';
+  }
+
+  return 'PARTIAL';
+}
+
+/**
+ * Constrói a árvore hierárquica de subabas recursivamente para um módulo principal.
+ */
+function buildSubTabNodesRecursive(
+  moduleId: string,
+  groupKey: string,
+  groupLabel: string,
+  subTabs: ModuleSubTabConfig[],
+  parentPath = '',
+  level = 2
+): PermissionTreeNode[] {
+  return subTabs.map(sub => {
+    const subPath = parentPath ? `${parentPath}:${sub.id}` : sub.id;
+    const key = getSubTabPermissionKey(moduleId, subPath);
+    const children =
+      sub.subItems && sub.subItems.length > 0
+        ? buildSubTabNodesRecursive(moduleId, groupKey, groupLabel, sub.subItems, subPath, level + 1)
+        : undefined;
+
+    return {
+      id: `${moduleId}:${subPath}`,
+      key,
+      moduleId,
+      subTabPath: subPath,
+      label: sub.label,
+      description: sub.description || `Controle de acesso à subaba ${sub.label}`,
+      groupKey,
+      groupLabel,
+      level,
+      linkedModuleId: sub.linkedModuleId,
+      children
+    };
+  });
+}
+
+// IDs que já estão representados de forma hierárquica dentro de outros módulos da barra lateral
+const EMBEDDED_CHILD_MODULE_IDS = new Set([
+  'almoxarifado_armazem',
+  'almoxarifado_embalagem',
+  'almoxarifado_administrativo',
+  'patio_gestao',
+  'patio_documentacao',
+  'patio_checklist_portaria',
+  'patio_checklist_balanca',
+  'patio_checklist_armazem',
+  'patio_checklist_qualidade',
+  'patio_checklist_logistica',
+  'classificacao_rebeneficio'
+]);
+
+/**
+ * Constrói automaticamente a árvore completa de permissões baseada no Menu Lateral (`MENU_ITEMS_CONFIG`)
+ * combinada com o registro dinâmico e os módulos oficiais do sistema.
+ *
+ * Qualquer nova aba principal adicionada ao Menu Lateral ou registrada via `registerDynamicSidebarItem`
+ * aparece automaticamente nesta árvore com suas respectivas subabas e sub-subabas expansíveis.
+ */
+export function buildDynamicSidebarPermissionTree(
+  sidebarItems?: SidebarMenuItemSource[]
+): PermissionTreeNode[] {
+  const result: PermissionTreeNode[] = [];
+  const seenModules = new Set<string>();
+
+  // 1. Painel Gerencial (Dashboard Principal do Topo)
+  const dashMod = SYSTEM_MODULES.find(m => m.id === 'dashboard');
+  if (dashMod) {
+    seenModules.add('dashboard');
+    const dashSubs = getSubTabsForModule('dashboard');
+    result.push({
+      id: 'dashboard',
+      key: 'dashboard',
+      moduleId: 'dashboard',
+      label: dashMod.label,
+      description: dashMod.description,
+      groupKey: 'gestao',
+      groupLabel: 'Gestão',
+      level: 1,
+      supportedActions: getGranularActionsForModule('dashboard', dashMod.defaultActions),
+      children: buildSubTabNodesRecursive('dashboard', 'gestao', 'Gestão', dashSubs)
+    });
+  }
+
+  // 2. Combina itens passados do Menu Lateral (`MENU_ITEMS_CONFIG`) + itens dinâmicos registrados em runtime
+  const combinedSidebarSources: SidebarMenuItemSource[] = [
+    ...(sidebarItems || []),
+    ...Array.from(DYNAMIC_SIDEBAR_ITEMS_REGISTRY.values())
+  ];
+
+  for (const item of combinedSidebarSources) {
+    if (!item || !item.view || seenModules.has(item.view)) continue;
+    seenModules.add(item.view);
+
+    const sysMod = SYSTEM_MODULES.find(m => m.id === item.view);
+    const groupLabel =
+      SIDEBAR_GROUP_LABELS[item.group] ||
+      sysMod?.category ||
+      (item.group as ModuleCategory) ||
+      'Gestão';
+
+    // Se o próprio item da sidebar trouxe subItems explícitos, usa-os; caso contrário consulta getSubTabsForModule
+    const subTabs =
+      item.subItems && item.subItems.length > 0
+        ? item.subItems
+        : getSubTabsForModule(item.view);
+
+    const supportedActions = getGranularActionsForModule(
+      item.view,
+      sysMod?.defaultActions || ['view', 'create', 'edit', 'delete']
+    );
+
+    result.push({
+      id: item.view,
+      key: item.view,
+      moduleId: item.view,
+      label: sysMod?.label || item.label,
+      description: item.description || sysMod?.description || `Acesso ao módulo ${item.label} do menu lateral`,
+      groupKey: item.group,
+      groupLabel,
+      level: 1,
+      supportedActions,
+      children: buildSubTabNodesRecursive(item.view, item.group, groupLabel, subTabs)
+    });
+  }
+
+  // 3. Inclui os demais módulos principais de SYSTEM_MODULES que não estejam embutidos como filhos
+  for (const mod of SYSTEM_MODULES) {
+    if (seenModules.has(mod.id) || EMBEDDED_CHILD_MODULE_IDS.has(mod.id)) continue;
+    seenModules.add(mod.id);
+
+    const subTabs = getSubTabsForModule(mod.id);
+    result.push({
+      id: mod.id,
+      key: mod.id,
+      moduleId: mod.id,
+      label: mod.label,
+      description: mod.description,
+      groupKey: mod.category,
+      groupLabel: mod.category,
+      level: 1,
+      supportedActions: getGranularActionsForModule(mod.id, mod.defaultActions),
+      children: buildSubTabNodesRecursive(mod.id, mod.category, mod.category, subTabs)
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Coleta recursivamente todos os nós folha (leaf nodes) abaixo de um nó da árvore.
+ */
+function collectLeafNodes(node: PermissionTreeNode): PermissionTreeNode[] {
+  if (!node.children || node.children.length === 0) {
+    return [node];
+  }
+  const leaves: PermissionTreeNode[] = [];
+  for (const child of node.children) {
+    leaves.push(...collectLeafNodes(child));
+  }
+  return leaves;
+}
+
+/**
+ * Coleta recursivamente todos os nós descendentes (incluindo intermediários e folhas).
+ */
+function collectAllDescendants(node: PermissionTreeNode): PermissionTreeNode[] {
+  const list: PermissionTreeNode[] = [];
+  if (node.children) {
+    for (const child of node.children) {
+      list.push(child);
+      list.push(...collectAllDescendants(child));
+    }
+  }
+  return list;
+}
+
+/**
+ * Verifica se um nó folha específico está habilitado no objeto `permissions`.
+ */
+export function isLeafNodeEnabled(
+  permissions: Record<string, any> | undefined | null,
+  leafNode: PermissionTreeNode,
+  rootNode: PermissionTreeNode
+): boolean {
+  if (!permissions || typeof permissions !== 'object') return false;
+
+  const isExplicit = hasExplicitSubTabConfig(permissions, rootNode.moduleId);
+  if (!isExplicit) {
+    if (leafNode.linkedModuleId) {
+      const linkedActs = permissions[leafNode.linkedModuleId];
+      if (Array.isArray(linkedActs) && linkedActs.length > 0) return true;
+    }
+    const rootActs = permissions[rootNode.moduleId];
+    return Array.isArray(rootActs) && rootActs.length > 0;
+  }
+
+  const nodeActs = permissions[leafNode.key];
+  if (Array.isArray(nodeActs) && nodeActs.length > 0) return true;
+
+  if (leafNode.linkedModuleId) {
+    const linkedActs = permissions[leafNode.linkedModuleId];
+    if (Array.isArray(linkedActs) && linkedActs.length > 0) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Retorna a contagem de subabas finais (folhas) habilitadas vs total para qualquer nó da árvore.
+ */
+export function getTreeNodeLeafCounts(
+  permissions: Record<string, any> | undefined | null,
+  node: PermissionTreeNode,
+  rootNode: PermissionTreeNode
+): { enabled: number; total: number } {
+  const leaves = collectLeafNodes(node);
+  const enabled = leaves.filter(leaf => isLeafNodeEnabled(permissions, leaf, rootNode)).length;
+  return { enabled, total: leaves.length };
+}
+
+/**
+ * Calcula o estado visual e funcional ('FULL' | 'PARTIAL' | 'NONE') de qualquer nó da árvore
+ * (Aba Principal, Subaba intermediária ou Sub-subaba folha).
+ */
+export function getTreeNodePermissionState(
+  permissions: Record<string, any> | undefined | null,
+  node: PermissionTreeNode,
+  rootNode: PermissionTreeNode
+): ModuleAccessStatus {
+  if (!permissions || typeof permissions !== 'object') return 'NONE';
+
+  const { enabled, total } = getTreeNodeLeafCounts(permissions, node, rootNode);
+
+  if (node.level === 1) {
+    const currentModActions: string[] = Array.isArray(permissions[node.moduleId]) ? permissions[node.moduleId] : [];
+    const supportedActions = node.supportedActions || getGranularActionsForModule(node.moduleId);
+    if (currentModActions.length === 0 && enabled === 0) {
+      return 'NONE';
+    }
+    const allActionsEnabled = supportedActions.every(a => currentModActions.includes(a.id));
+    if (total > 0 && enabled === total && allActionsEnabled) {
+      return 'FULL';
+    }
+    return 'PARTIAL';
+  }
+
+  if (enabled === 0) return 'NONE';
+  if (total > 0 && enabled === total) return 'FULL';
+  return 'PARTIAL';
+}
+
+/**
+ * Alterna (marca ou desmarca) qualquer nó da árvore hierárquica (Aba Principal, Subaba ou Sub-subaba):
+ * - Se o nó for uma Aba Principal (level 1): libera ou bloqueia automaticamente todas as subabas, sub-subabas e ações.
+ * - Se o nó for uma Subaba com filhos (ex: 'Pneus'): libera ou bloqueia todos os seus filhos ('Pneu 1', 'Pneu 2', 'Pneu 3') e sincroniza o módulo pai.
+ * - Se o nó for uma Sub-subaba folha (ex: 'Pneu 1'): alterna individualmente sem afetar os irmãos e atualiza o estado parcial/total dos ancestrais.
+ */
+export function togglePermissionTreeNode(
+  currentPermissions: Record<string, PermissionAction[]> | undefined | null,
+  targetNode: PermissionTreeNode,
+  rootNode: PermissionTreeNode,
+  forceEnable?: boolean
+): Record<string, PermissionAction[]> {
+  const next: Record<string, PermissionAction[]> = {};
+  if (currentPermissions && typeof currentPermissions === 'object') {
+    Object.keys(currentPermissions).forEach(k => {
+      if (Array.isArray(currentPermissions[k]) && currentPermissions[k].length > 0) {
+        next[k] = [...currentPermissions[k]];
+      }
+    });
+  }
+
+  const currentState = getTreeNodePermissionState(next, targetNode, rootNode);
+  const shouldEnable = forceEnable !== undefined ? forceEnable : currentState !== 'FULL';
+
+  // Se o módulo principal estava em modo legado (sem chaves explícitas de subaba), materializa o estado atual das folhas primeiro
+  if (!hasExplicitSubTabConfig(next, rootNode.moduleId)) {
+    const allLeaves = collectLeafNodes(rootNode);
+    allLeaves.forEach(leaf => {
+      if (isLeafNodeEnabled(next, leaf, rootNode)) {
+        next[leaf.key] = ['view'];
+        if (leaf.linkedModuleId && !next[leaf.linkedModuleId]) {
+          next[leaf.linkedModuleId] = ['view'];
+        }
+      }
+    });
+    next[getSubTabConfiguredMarkerKey(rootNode.moduleId)] = ['view'];
+  }
+
+  if (targetNode.level === 1) {
+    const allDescendants = collectAllDescendants(rootNode);
+    if (shouldEnable) {
+      const supported = (rootNode.supportedActions || getGranularActionsForModule(rootNode.moduleId)).map(
+        a => a.id as PermissionAction
+      );
+      next[rootNode.moduleId] = supported.length > 0 ? supported : ['view'];
+      next[getSubTabConfiguredMarkerKey(rootNode.moduleId)] = ['view'];
+      allDescendants.forEach(desc => {
+        next[desc.key] = ['view'];
+        if (desc.linkedModuleId) {
+          next[desc.linkedModuleId] = ['view'];
+        }
+      });
+    } else {
+      delete next[rootNode.moduleId];
+      delete next[getSubTabConfiguredMarkerKey(rootNode.moduleId)];
+      allDescendants.forEach(desc => {
+        delete next[desc.key];
+        if (desc.linkedModuleId) {
+          delete next[desc.linkedModuleId];
+        }
+      });
+    }
+    return next;
+  }
+
+  // Nó de Subaba (level 2) ou Sub-subaba (level 3+)
+  const targetLeaves = collectLeafNodes(targetNode);
+  const targetDescendants = collectAllDescendants(targetNode);
+
+  if (shouldEnable) {
+    next[targetNode.key] = ['view'];
+    if (targetNode.linkedModuleId) {
+      next[targetNode.linkedModuleId] = ['view'];
+    }
+    targetDescendants.forEach(desc => {
+      next[desc.key] = ['view'];
+      if (desc.linkedModuleId) {
+        next[desc.linkedModuleId] = ['view'];
+      }
+    });
+    targetLeaves.forEach(leaf => {
+      next[leaf.key] = ['view'];
+      if (leaf.linkedModuleId) {
+        next[leaf.linkedModuleId] = ['view'];
+      }
+    });
+  } else {
+    delete next[targetNode.key];
+    if (targetNode.linkedModuleId) {
+      delete next[targetNode.linkedModuleId];
+    }
+    targetDescendants.forEach(desc => {
+      delete next[desc.key];
+      if (desc.linkedModuleId) {
+        delete next[desc.linkedModuleId];
+      }
+    });
+    targetLeaves.forEach(leaf => {
+      delete next[leaf.key];
+      if (leaf.linkedModuleId) {
+        delete next[leaf.linkedModuleId];
+      }
+    });
+  }
+
+  // Recalcula nós intermediários (pais de sub-subabas) e o nó raiz (Aba Principal)
+  const syncIntermediateNodes = (node: PermissionTreeNode): boolean => {
+    if (!node.children || node.children.length === 0) {
+      return Array.isArray(next[node.key]) && next[node.key].length > 0;
+    }
+    let anyChildActive = false;
+    for (const child of node.children) {
+      const childActive = syncIntermediateNodes(child);
+      if (childActive) anyChildActive = true;
+    }
+    if (node.level > 1) {
+      if (anyChildActive) {
+        next[node.key] = ['view'];
+        if (node.linkedModuleId && (!next[node.linkedModuleId] || next[node.linkedModuleId].length === 0)) {
+          next[node.linkedModuleId] = ['view'];
+        }
+      } else {
+        delete next[node.key];
+        if (node.linkedModuleId) {
+          delete next[node.linkedModuleId];
+        }
+      }
+    }
+    return anyChildActive;
+  };
+
+  const anyRootChildActive = syncIntermediateNodes(rootNode);
+
+  if (anyRootChildActive) {
+    if (!next[rootNode.moduleId] || next[rootNode.moduleId].length === 0) {
+      next[rootNode.moduleId] = ['view'];
+    }
+    next[getSubTabConfiguredMarkerKey(rootNode.moduleId)] = ['view'];
+  } else {
+    delete next[rootNode.moduleId];
+    delete next[getSubTabConfiguredMarkerKey(rootNode.moduleId)];
+  }
+
+  return next;
+}
+
+/**
+ * Verifica se um usuário possui permissão para acessar uma subaba ou sub-subaba específica de um módulo.
+ * Suporta tanto IDs diretos ('pneu_1') quanto caminhos hierárquicos ('pneus:pneu_1').
+ * Garante 100% de retrocompatibilidade para usuários existentes e aplicação estrita quando configurado.
+ */
+export function hasSubTabPermission(
+  userOrRole: UserRole | AppUser | null | undefined,
+  moduleId: View | AppModule | string,
+  subTabIdOrPath: string
+): boolean {
+  if (!userOrRole) return false;
+
+  if (typeof userOrRole === 'string') {
+    if (userOrRole === 'admin') return true;
+    return hasPermission(userOrRole, moduleId as View);
+  }
+
+  const user = userOrRole;
+  if (user.role === 'admin' || isMasterAdmin(user)) return true;
+
+  // Primeiro verifica se o usuário tem acesso base ao módulo
+  if (!hasPermission(user, moduleId as View)) {
+    return false;
+  }
+
+  const perms = user.permissions || {};
+  if (!hasExplicitSubTabConfig(perms, moduleId)) {
+    // Usuário sem restrição explícita de subabas mantém acesso às subabas do módulo autorizado
+    return true;
+  }
+
+  // 1. Verifica chave direta pelo caminho informado (ex: 'despesas_viagem:subtab:approvals' ou 'controle_roda_pneu:subtab:pneus:pneu_1')
+  const directKey = getSubTabPermissionKey(moduleId, subTabIdOrPath);
+  if (Array.isArray(perms[directKey]) && perms[directKey].length > 0) {
+    return true;
+  }
+
+  // 2. Caso tenha sido passado apenas o ID final de uma sub-subaba aninhada (ex: 'pneu_1' dentro de 'pneus:pneu_1'), procura nas folhas
+  const suffix = `:${subTabIdOrPath}`;
+  const prefix = `${moduleId}:subtab:`;
+  const matchedNestedKey = Object.keys(perms).find(
+    k => k.startsWith(prefix) && k.endsWith(suffix) && Array.isArray(perms[k]) && perms[k].length > 0
+  );
+  if (matchedNestedKey) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Verifica se o usuário tem permissão para executar uma ação específica dentro de um módulo
+ * ('view', 'create', 'edit', 'delete', 'validate', 'approve', 'reject', 'export').
+ */
+export function hasModuleActionPermission(
+  userOrRole: UserRole | AppUser | null | undefined,
+  moduleId: View | AppModule,
+  action: GranularPermissionAction
+): boolean {
+  if (!userOrRole) return false;
+
+  if (typeof userOrRole === 'string') {
+    if (userOrRole === 'admin') return true;
+    if (action === 'approve' || action === 'reject') {
+      return hasPermission(userOrRole, moduleId, 'validate');
+    }
+    if (action === 'export') {
+      return hasPermission(userOrRole, moduleId, 'view');
+    }
+    return hasPermission(userOrRole, moduleId, action as PermissionAction);
+  }
+
+  const user = userOrRole;
+  if (user.role === 'admin' || isMasterAdmin(user)) return true;
+
+  if (!hasPermission(user, moduleId)) return false;
+
+  const perms = user.permissions || {};
+  const modPerms: string[] = Array.isArray(perms[moduleId]) ? perms[moduleId] : [];
+
+  if (modPerms.includes(action)) return true;
+
+  // Equivalências retrocompatíveis para usuários existentes
+  if (action === 'approve' && modPerms.includes('validate')) return true;
+  if (action === 'validate' && modPerms.includes('approve')) return true;
+  if (action === 'export' && modPerms.includes('view') && !hasExplicitSubTabConfig(perms, moduleId)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Proteção contra acesso direto por URL / rota ou subaba sem permissão.
+ */
+export function validateDirectAccess(
+  userOrRole: UserRole | AppUser | null | undefined,
+  targetView: View | AppModule,
+  targetSubTabId?: string
+): { allowed: boolean; redirectView: View; reason?: string } {
+  if (!userOrRole) {
+    return {
+      allowed: false,
+      redirectView: 'welcome',
+      reason: 'Usuário não autenticado.'
+    };
+  }
+
+  if (!hasPermission(userOrRole, targetView)) {
+    const mod = SYSTEM_MODULES.find(m => m.id === targetView);
+    return {
+      allowed: false,
+      redirectView: 'welcome',
+      reason: `Acesso bloqueado ao módulo "${mod ? mod.label : targetView}".`
+    };
+  }
+
+  if (targetSubTabId && !hasSubTabPermission(userOrRole, targetView, targetSubTabId)) {
+    const subTabs = getSubTabsForModule(targetView);
+    const sub = subTabs.find(s => s.id === targetSubTabId);
+    return {
+      allowed: false,
+      redirectView: 'welcome',
+      reason: `Acesso bloqueado à subaba "${sub ? sub.label : targetSubTabId}".`
+    };
+  }
+
+  return {
+    allowed: true,
+    redirectView: targetView as View
+  };
+}
+
+/**
+ * Verifica se o usuário tem autorização administrativa para criar/editar perfis e permissões.
+ */
+export function canManageProfilesAndPermissions(user: AppUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.role === 'admin' || isMasterAdmin(user)) return true;
+  const userMgmtPerms = user.permissions?.['user_management'];
+  return Array.isArray(userMgmtPerms) && userMgmtPerms.includes('edit');
+}
+
