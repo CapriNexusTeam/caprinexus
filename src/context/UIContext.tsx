@@ -47,6 +47,7 @@ const VALID_VIEWS: View[] = [
   'classificacao_rebeneficio',
   'classificacao_registro',
   'classificacao_fila',
+  'classificacao_necessidade_compra',
   'teste',
   'ativos',
   'assets_list',

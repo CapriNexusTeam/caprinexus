@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, Lock } from 'lucide-react';
+import { ShoppingCart, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, Lock } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { useUI } from '../context/UIContext';
@@ -398,6 +398,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   // Operações Classificação
   { view: 'classificacao_registro', label: 'Registro Operacional', icon: <SlidersHorizontal size={18} />, group: 'operacoes_classificacao' },
   { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={18} />, group: 'operacoes_classificacao' },
+  { view: 'classificacao_necessidade_compra', label: 'Necessidade de Compra', icon: <ShoppingCart size={18} />, group: 'operacoes_classificacao' },
 
   // Operações Balança
   { view: 'controle_lotes', label: 'Controle de Lotes', icon: <Scale size={18} />, group: 'operacoes_balanca' },

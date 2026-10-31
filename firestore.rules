@@ -354,6 +354,16 @@ service cloud.firestore {
       allow read, create, update, delete: if isAuthenticated();
     }
 
+    // Necessidade de Compra
+    match /necessidade_compra_importacoes/{docId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('classificacao_necessidade_compra'));
+      allow delete: if isAdmin() || hasPermission('classificacao_necessidade_compra');
+    }
+    match /necessidade_compra_dados/{docId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('classificacao_necessidade_compra'));
+      allow delete: if isAdmin() || hasPermission('classificacao_necessidade_compra');
+    }
+
     match /recebimento_guias/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /recebimento_producao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /recebimento_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }

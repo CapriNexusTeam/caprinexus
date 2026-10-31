@@ -106,6 +106,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'classificacao_necessidade_compra',
+    label: 'Necessidade de Compra',
+    category: 'Operações Classificação',
+    description: 'Importação de Posição do Estoque e CS Exportação, histórico e consolidação de suprimentos',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'logistica_armazem',
     label: 'Logística Armazém',
     category: 'Operações Armazém',
@@ -341,6 +348,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_rebeneficio',
     'classificacao_registro',
     'classificacao_fila',
+    'classificacao_necessidade_compra',
     'logistica_armazem',
     'patio_logistica',
     'patio_gestao',
@@ -431,6 +439,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'classificacao_rebeneficio',
     'classificacao_registro',
     'classificacao_fila',
+    'classificacao_necessidade_compra',
     'logistica_armazem',
     'patio_logistica',
     'produtividade_operacional',
@@ -872,6 +881,10 @@ export const MODULE_SUBTABS_CONFIG: Record<string, ModuleSubTabConfig[]> = {
     { id: 'sequencia', label: 'Fila de Maquinação', description: 'Ordem de produção e prioridade de lotes' },
     { id: 'simulador', label: 'Simulador Preditivo PCP', description: 'Previsão de tempo de máquina e rendimento' },
     { id: 'relatorios', label: 'Relatórios de Programação', description: 'Exportação da fila de rebenefício' }
+  ],
+  classificacao_necessidade_compra: [
+    { id: 'dashboard', label: 'Dashboard de Necessidade de Compra', description: 'Consolidação e status das fontes por data de referência' },
+    { id: 'historico', label: 'Histórico de Importações', description: 'Rastreabilidade, versões e registros importados' }
   ],
   logistica_armazem: [
     { id: 'mapa_lag', label: 'Mapa Interativo (255 Ruas)', description: 'Visualização espacial das posições do armazém' },

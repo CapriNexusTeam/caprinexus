@@ -49,6 +49,7 @@ const ControleGoteirasModuleView = lazyRetry(() => import('./components/controle
 const AvaliacaoDesempenhoModuleView = lazyRetry(() => import('./components/avaliacaoDesempenho/AvaliacaoDesempenhoModuleView').then(m => ({ default: m.AvaliacaoDesempenhoModuleView })), 'AvaliacaoDesempenhoModuleView');
 const ClassificacaoRegistroModuleView = lazyRetry(() => import('./components/classificacao/ClassificacaoRegistroModuleView').then(m => ({ default: m.ClassificacaoRegistroModuleView })), 'ClassificacaoRegistroModuleView');
 const FilaMaquinacaoModuleView = lazyRetry(() => import('./components/classificacao/FilaMaquinacaoModuleView').then(m => ({ default: m.FilaMaquinacaoModuleView })), 'FilaMaquinacaoModuleView');
+const NecessidadeCompraModuleView = lazyRetry(() => import('./components/classificacao/necessidadeCompra/NecessidadeCompraModuleView').then(m => ({ default: m.NecessidadeCompraModuleView })), 'NecessidadeCompraModuleView');
 const ProdutividadeOperacionalModuleView = lazyRetry(() => import('./components/produtividadeOperacional/ProdutividadeOperacionalModuleView').then(m => ({ default: m.ProdutividadeOperacionalModuleView })), 'ProdutividadeOperacionalModuleView');
 const AssetsOperationView = lazyRetry(() => import('./components/AssetsOperationView'), 'AssetsOperationView');
 const FichaDigitalAtivoPublicView = lazyRetry(() => import('./components/inventarioPatrimonial/pages/FichaDigitalAtivoPublicView').then(m => ({ default: m.FichaDigitalAtivoPublicView })), 'FichaDigitalAtivoPublicView');
@@ -353,6 +354,9 @@ const App: React.FC = () => {
         <Route path="/avaliacao_desempenho" element={<ProtectedRoute requiredView="avaliacao_desempenho"><AvaliacaoDesempenhoModuleView /></ProtectedRoute>} />
         <Route path="/classificacao_registro" element={<ProtectedRoute requiredView="classificacao_registro"><ClassificacaoRegistroModuleView /></ProtectedRoute>} />
         <Route path="/classificacao_fila" element={<ProtectedRoute requiredView="classificacao_fila"><FilaMaquinacaoModuleView /></ProtectedRoute>} />
+        <Route path="/classificacao_necessidade_compra" element={<ProtectedRoute requiredView="classificacao_necessidade_compra"><NecessidadeCompraModuleView /></ProtectedRoute>} />
+        <Route path="/necessidade_compra" element={<Navigate to="/classificacao_necessidade_compra" replace />} />
+        <Route path="/necessidade-compra" element={<Navigate to="/classificacao_necessidade_compra" replace />} />
         <Route path="/produtividade_operacional" element={<ProtectedRoute requiredView="produtividade_operacional"><ProdutividadeOperacionalModuleView /></ProtectedRoute>} />
         <Route path="/despesas-viagem" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView /></ProtectedRoute>} />
         <Route path="/despesas_viagem" element={<Navigate to="/despesas-viagem" replace />} />

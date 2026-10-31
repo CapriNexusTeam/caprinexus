@@ -45,6 +45,7 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   avaliacao_desempenho: 'Avaliação de Desempenho',
   classificacao_registro: 'Registro Operacional (Classificação)',
   classificacao_fila: 'Fila de Maquinação',
+  classificacao_necessidade_compra: 'Necessidade de Compra',
   auditing: 'Log do Sistema',
   backup: 'Backup e Restauração do Sistema',
   user_management: 'Usuários e Permissões',
