@@ -1759,7 +1759,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                                     }`}
                                   >
                                     <Target className="w-3 h-3" />
-                                    <span>{isPrincipal ? '★ Causa Raiz Eleita' : 'Eleger como Causa Raiz'}</span>
+                                    <span>{isPrincipal ? '✓ Causa Raiz Eleita' : 'Eleger como Causa Raiz'}</span>
                                   </button>
 
                                   <button
@@ -2808,7 +2808,7 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                                   Status: {rec.status || 'ABERTA'}
                                 </span>
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                                  {isCausaRaiz ? '★ Causa Raiz Homologada' : 'Causa Confirmada no 6M'}
+                                  {isCausaRaiz ? '✓ Causa Raiz Homologada' : 'Causa Confirmada no 6M'}
                                 </span>
                               </div>
 

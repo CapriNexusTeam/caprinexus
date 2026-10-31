@@ -4,13 +4,21 @@
 import { 
   NcAc2Record, 
   NcAc2Status,
+  NcAc2Type,
+  NcAc2Origin,
+  NcAc2Disposicao,
   NcAc2Setor, 
+  NcAc2Local,
+  NcAc2OrigemItem,
+  NcAc2DisposicaoItem,
+  NcAc2TipoFalhaItem,
   NcAc2Sugestao, 
   NcAc2Log, 
   NcAc2NotificacaoItem,
   NCAC2_SETORES_HOMOLOGADOS,
   NcAc2CincoPorques,
-  NcAc2EvidenciaItem
+  NcAc2EvidenciaItem,
+  NcAc2EtapaEvidencia
 } from '../types/ncAc2Types';
 import { db, storage, auth } from './firebaseConfig';
 import { syncFirebaseAuthSession } from '../context/AuthContext';
@@ -469,6 +477,178 @@ export function loadStoredNcAc2Setores(): NcAc2Setor[] {
 export function saveStoredNcAc2Setores(setores: NcAc2Setor[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_SETORES, JSON.stringify(setores));
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// CADASTRO DE LOCAIS DO OCORRIDO (Item 12.2)
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_LOCAIS = 'caprinexus_ncac2_locais_v1';
+
+export const INITIAL_NCAC2_LOCAIS: NcAc2Local[] = [
+  { id: 'local-1', nome: 'Moega de Recepção', descricao: 'Área de descarga de caminhões e recepção', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-2', nome: 'Armazém 01 (Sacas)', descricao: 'Armazenamento de café em sacaria', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-3', nome: 'Armazém 02 (Big Bags)', descricao: 'Armazenamento de café em big bags', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-4', nome: 'Linha de Rebenefício 01', descricao: 'Conjunto de maquinação e limpeza 01', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-5', nome: 'Linha de Rebenefício 02', descricao: 'Conjunto de maquinação e cata eletrônica 02', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-6', nome: 'Silos de Espera / Granel', descricao: 'Baterias de silos de café cru e processado', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-7', nome: 'Laboratório de Classificação', descricao: 'Mesa de prova, umidade, defeitos e classificação física', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-8', nome: 'Expedição / Doca de Carregamento', descricao: 'Docas de estufagem e expedição', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-9', nome: 'Oficina de Manutenção', descricao: 'Bancadas e suporte técnico mecânico/elétrico', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'local-10', nome: 'Pátio Externo e Manobras', descricao: 'Estacionamento de carretas e circulação', ativo: true, criadoEm: '2026-01-01' }
+];
+
+export function loadStoredNcAc2Locais(): NcAc2Local[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_LOCAIS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return INITIAL_NCAC2_LOCAIS;
+}
+
+export function saveStoredNcAc2Locais(locais: NcAc2Local[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_LOCAIS, JSON.stringify(locais));
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// CADASTRO DE ORIGENS SGQ (Item 12.3)
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_ORIGENS = 'caprinexus_ncac2_origens_v1';
+
+export const INITIAL_NCAC2_ORIGENS: NcAc2OrigemItem[] = [
+  { id: 'orig-1', nome: 'Interno', tipo: 'Interno', descricao: 'Desvio originado em rotina operacional interna', requerDetalhe: false, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-2', nome: 'Cliente', tipo: 'Cliente', descricao: 'Reclamação ou apontamento formulado por cliente', requerDetalhe: true, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-3', nome: 'Fornecedor', tipo: 'Fornecedor', descricao: 'Não conformidade em insumo ou serviço recebido', requerDetalhe: true, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-4', nome: 'Auditoria', tipo: 'Auditoria', descricao: 'Apontamento de auditoria interna ou externa (ISO 9001)', requerDetalhe: true, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-5', nome: 'Processo de produção', tipo: 'Processo de produção', descricao: 'Desvio em etapa produtiva ou de rebenefício', requerDetalhe: false, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-6', nome: 'Reclamação', tipo: 'Reclamação', descricao: 'Manifestação de insatisfação ou questionamento de lote', requerDetalhe: true, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-7', nome: 'Devolução', tipo: 'Devolução', descricao: 'Retorno de lote ou produto expedido', requerDetalhe: true, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-8', nome: 'Matéria-prima', tipo: 'Matéria-prima', descricao: 'Desvio na qualidade do café recebido', requerDetalhe: false, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-9', nome: 'Insumo', tipo: 'Insumo', descricao: 'Problemas em sacaria, linhas, etiquetas ou pallets', requerDetalhe: false, ativo: true, criadoEm: '2026-01-01' },
+  { id: 'orig-10', nome: 'Empresa/Parceiro', tipo: 'Empresa/Parceiro', descricao: 'Desvio decorrente de parceiro comercial ou transportadora', requerDetalhe: true, ativo: true, criadoEm: '2026-01-01' }
+];
+
+export function loadStoredNcAc2Origens(): NcAc2OrigemItem[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_ORIGENS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return INITIAL_NCAC2_ORIGENS;
+}
+
+export function saveStoredNcAc2Origens(origens: NcAc2OrigemItem[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_ORIGENS, JSON.stringify(origens));
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// CADASTRO DE DISPOSIÇÕES DO LOTE / PRODUTO (Item 12.4)
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_DISPOSICOES = 'caprinexus_ncac2_disposicoes_v1';
+
+export const INITIAL_NCAC2_DISPOSICOES: NcAc2DisposicaoItem[] = [
+  { id: 'disp-1', nome: 'Retrabalho', descricao: 'Rebeneficiar, reprocessar ou repassar na linha de maquinação', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'disp-2', nome: 'Refugo / Descarte', descricao: 'Eliminação segura do material sem aproveitamento', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'disp-3', nome: 'Segregação / Quarentena', descricao: 'Isolamento físico do lote aguardando testes laboratoriais', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'disp-4', nome: 'Liberação Condicional', descricao: 'Liberação sob condições específicas aprovadas pelo SGQ', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'disp-5', nome: 'Concessão / Desvio Autorizado', descricao: 'Aceite formal de tolerância aprovado pelo cliente ou liderança', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'disp-6', nome: 'Devolução ao Fornecedor', descricao: 'Retorno da mercadoria não conforme ao remetente original', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'disp-7', nome: 'Reclassificação', descricao: 'Reclassificação para padrão ou destino comercial compatível', ativo: true, criadoEm: '2026-01-01' }
+];
+
+export function loadStoredNcAc2Disposicoes(): NcAc2DisposicaoItem[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_DISPOSICOES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return INITIAL_NCAC2_DISPOSICOES;
+}
+
+export function saveStoredNcAc2Disposicoes(disposicoes: NcAc2DisposicaoItem[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_DISPOSICOES, JSON.stringify(disposicoes));
+  } catch (_) {}
+}
+
+/**
+ * Cadastra automaticamente uma nova disposição caso seja informada em "Outro" e ainda não exista (Item 12.4).
+ * Evita duplicatas por espaços em excesso ou diferenças entre maiúsculas e minúsculas.
+ */
+export function adicionarDisposicaoSeInedita(novaDisposicao: string, usuario: string = 'Sistema'): NcAc2DisposicaoItem | null {
+  const limpo = novaDisposicao.trim();
+  if (!limpo || limpo.toLowerCase() === 'outro' || limpo.toLowerCase() === 'outra') return null;
+
+  const atuais = loadStoredNcAc2Disposicoes();
+  const jaExiste = atuais.some(d => d.nome.trim().toLowerCase() === limpo.toLowerCase());
+  if (jaExiste) return null;
+
+  const novoItem: NcAc2DisposicaoItem = {
+    id: `disp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    nome: limpo,
+    descricao: `Cadastrado automaticamente a partir do formulário de ocorrência por ${usuario}`,
+    ativo: true,
+    criadoEm: getLocalDateStr()
+  };
+
+  const atualizados = [...atuais, novoItem];
+  saveStoredNcAc2Disposicoes(atualizados);
+  addNcAc2Log(
+    'Cadastro de Disposição',
+    `Nova disposição cadastrada automaticamente: "${limpo}"`,
+    `A opção "${limpo}" foi incluída automaticamente no catálogo de disposições ao registrar ocorrência.`,
+    usuario
+  );
+  return novoItem;
+}
+
+// ---------------------------------------------------------------------------
+// CADASTRO DE TIPOS DE FALHA DE MÁQUINA (Item 12.5)
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_TIPOS_FALHA = 'caprinexus_ncac2_tipos_falha_v1';
+
+export const INITIAL_NCAC2_TIPOS_FALHA: NcAc2TipoFalhaItem[] = [
+  { id: 'tf-1', nome: 'Mecânica', descricao: 'Rolamento, eixo, correia, polia, redutor, desgaste mecânico', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'tf-2', nome: 'Elétrica', descricao: 'Motor queimado, fiação, disjuntor, inversor de frequência', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'tf-3', nome: 'Pneumática', descricao: 'Cilindro pneumático, mangueira, válvula solenoide, compressor', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'tf-4', nome: 'Hidráulica', descricao: 'Vazamento de óleo, bomba hidráulica, pistão hidráulico', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'tf-5', nome: 'Operacional', descricao: 'Entupimento, sobrecarga de alimentação, regulagem incorreta', ativo: true, criadoEm: '2026-01-01' },
+  { id: 'tf-6', nome: 'Instrumentação / Sensor', descricao: 'Sensor óptico, fotocélula, termopar, célula de carga', ativo: true, criadoEm: '2026-01-01' }
+];
+
+export function loadStoredNcAc2TiposFalha(): NcAc2TipoFalhaItem[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_TIPOS_FALHA);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return INITIAL_NCAC2_TIPOS_FALHA;
+}
+
+export function saveStoredNcAc2TiposFalha(tiposFalha: NcAc2TipoFalhaItem[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_TIPOS_FALHA, JSON.stringify(tiposFalha));
   } catch (_) {}
 }
 
@@ -1072,77 +1252,138 @@ export function getEficaciaEAprovacaoStatus(nc: NcAc2Record): NcAc2EficaciaEApro
 }
 
 // ---------------------------------------------------------------------------
-// GERAÇÃO ATÔMICA E VALIDAÇÃO DE UNICIDADE DO NÚMERO DE REGISTRO (ITEM 1)
+// GERAÇÃO ATÔMICA E VALIDAÇÃO DE UNICIDADE DO NÚMERO DE REGISTRO (Item 4)
+// Padrão Oficial: NC/AC-01/2026 para Não Conformidades e OM-01/2026 para Oportunidades de Melhoria
+// Mínimo de 2 dígitos (01..99, 100..), sequências independentes por tipo e ano.
 // ---------------------------------------------------------------------------
-export const STORAGE_KEY_NCAC2_SEQ_CURSOR = 'talos_ncac2_max_seq_cursor';
+export const STORAGE_KEY_NCAC2_SEQ_CURSOR = 'caprinexus_ncac2_seq_cursor_v2';
 
-const memorySeqCursor: Record<number, number> = {};
+const memorySeqCursor: Record<string, number> = {};
 
-export function getStoredNcAc2SeqCursor(year: number): number {
+export function getStoredNcAc2SeqCursor(year: number, tipo: 'NC' | 'OM' = 'NC'): number {
+  const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
+  const memKey = `${normTipo}_${year}`;
   try {
     if (typeof localStorage !== 'undefined') {
-      const raw = localStorage.getItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`);
+      const specificKey = `${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${normTipo}_${year}`;
+      const raw = localStorage.getItem(specificKey);
       if (raw) {
         const val = parseInt(raw, 10);
-        if (!isNaN(val)) return Math.max(val, memorySeqCursor[year] || 0);
+        if (!isNaN(val)) return Math.max(val, memorySeqCursor[memKey] || 0);
+      }
+      // Fallback legado para NC
+      if (normTipo === 'NC') {
+        const legacyRaw = localStorage.getItem(`talos_ncac2_max_seq_cursor_${year}`);
+        if (legacyRaw) {
+          const val = parseInt(legacyRaw, 10);
+          if (!isNaN(val)) return Math.max(val, memorySeqCursor[memKey] || 0);
+        }
       }
     }
   } catch (_) {}
-  return memorySeqCursor[year] || 0;
+  return memorySeqCursor[memKey] || 0;
 }
 
-export function setStoredNcAc2SeqCursor(year: number, seq: number): void {
+export function setStoredNcAc2SeqCursor(year: number, seq: number, tipo: 'NC' | 'OM' = 'NC'): void {
+  const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
   const safeSeq = Math.max(0, seq);
-  memorySeqCursor[year] = safeSeq;
+  const memKey = `${normTipo}_${year}`;
+  memorySeqCursor[memKey] = safeSeq;
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${year}`, String(safeSeq));
+      localStorage.setItem(`${STORAGE_KEY_NCAC2_SEQ_CURSOR}_${normTipo}_${year}`, String(safeSeq));
+      if (normTipo === 'NC') {
+        localStorage.setItem(`talos_ncac2_max_seq_cursor_${year}`, String(safeSeq));
+      }
     }
   } catch (_) {}
 }
 
-export function resetStoredNcAc2SeqCursor(year: number = new Date().getFullYear()): void {
-  setStoredNcAc2SeqCursor(year, 0);
-}
-
-export function updateStoredNcAc2SeqCursor(year: number, seq: number): void {
-  const current = getStoredNcAc2SeqCursor(year);
-  if (seq > current) {
-    setStoredNcAc2SeqCursor(year, seq);
-  }
-}
-
-/**
- * Extrai o número sequencial de uma ocorrência da NCAC 2 para o ano especificado.
- * Suporta formatos oficiais (NC/AC-2026-001) e legados (NC-2026-001).
- */
-export function extractNcAc2Seq(numRegistro?: string, year: number = new Date().getFullYear()): number | null {
-  if (!numRegistro) return null;
-  const officialPrefix = `NC/AC-${year}-`;
-  const legacyPrefix = `NC-${year}-`;
-  let numPart = NaN;
-  if (numRegistro.startsWith(officialPrefix)) {
-    numPart = parseInt(numRegistro.slice(officialPrefix.length), 10);
-  } else if (numRegistro.startsWith(legacyPrefix)) {
-    numPart = parseInt(numRegistro.slice(legacyPrefix.length), 10);
+export function resetStoredNcAc2SeqCursor(year: number = new Date().getFullYear(), tipo?: 'NC' | 'OM'): void {
+  if (tipo) {
+    setStoredNcAc2SeqCursor(year, 0, tipo);
   } else {
-    const match = numRegistro.match(new RegExp(`NC(?:/AC)?-${year}-(\\d+)`));
-    if (match) {
-      numPart = parseInt(match[1], 10);
-    }
+    setStoredNcAc2SeqCursor(year, 0, 'NC');
+    setStoredNcAc2SeqCursor(year, 0, 'OM');
   }
-  return isNaN(numPart) ? null : numPart;
+}
+
+export function updateStoredNcAc2SeqCursor(year: number, seq: number, tipo: 'NC' | 'OM' = 'NC'): void {
+  const current = getStoredNcAc2SeqCursor(year, tipo);
+  if (seq > current) {
+    setStoredNcAc2SeqCursor(year, seq, tipo);
+  }
 }
 
 /**
- * Retorna a maior sequência numérica encontrada entre os registros ativos para o ano especificado.
+ * Extrai o número sequencial de uma ocorrência para o ano e tipo especificados.
+ * Suporta formatos oficiais novos (NC/AC-01/2026, OM-01/2026) e legados (NC/AC-2026-001, NC-2026-001, OM-2026-001).
+ */
+export function extractNcAc2Seq(
+  numRegistro?: string, 
+  year: number = new Date().getFullYear(),
+  targetTipo?: 'NC' | 'OM'
+): number | null {
+  if (!numRegistro) return null;
+  const num = numRegistro.trim();
+
+  // 1. Novo formato oficial: NC/AC-01/2026 ou OM-01/2026
+  const matchNovo = num.match(/^(NC\/AC|OM)-(\d+)\/(\d{4})$/i);
+  if (matchNovo) {
+    const tipoPrefix: 'NC' | 'OM' = matchNovo[1].toUpperCase() === 'OM' ? 'OM' : 'NC';
+    const seq = parseInt(matchNovo[2], 10);
+    const yr = parseInt(matchNovo[3], 10);
+    if (yr === year) {
+      if (!targetTipo || targetTipo === tipoPrefix) {
+        return isNaN(seq) ? null : seq;
+      }
+    }
+    return null;
+  }
+
+  // 2. Formato legado NC: NC/AC-2026-001 ou NC-2026-001
+  const matchLegadoNc = num.match(/^NC(?:\/AC)?-(\d{4})-(\d+)$/i);
+  if (matchLegadoNc) {
+    const yr = parseInt(matchLegadoNc[1], 10);
+    const seq = parseInt(matchLegadoNc[2], 10);
+    if (yr === year) {
+      if (!targetTipo || targetTipo === 'NC') {
+        return isNaN(seq) ? null : seq;
+      }
+    }
+    return null;
+  }
+
+  // 3. Formato legado OM: OM-2026-001
+  const matchLegadoOm = num.match(/^OM-(\d{4})-(\d+)$/i);
+  if (matchLegadoOm) {
+    const yr = parseInt(matchLegadoOm[1], 10);
+    const seq = parseInt(matchLegadoOm[2], 10);
+    if (yr === year) {
+      if (!targetTipo || targetTipo === 'OM') {
+        return isNaN(seq) ? null : seq;
+      }
+    }
+    return null;
+  }
+
+  return null;
+}
+
+/**
+ * Retorna a maior sequência numérica encontrada entre os registros ativos para o ano e tipo especificados.
  * Se não houver registros para o ano, retorna 0.
  */
-export function getMaxActiveNcAc2Seq(records: NcAc2Record[], year: number = new Date().getFullYear()): number {
+export function getMaxActiveNcAc2Seq(
+  records: NcAc2Record[], 
+  year: number = new Date().getFullYear(),
+  targetTipo?: 'NC' | 'OM'
+): number {
   if (!records || records.length === 0) return 0;
   let maxSeq = 0;
   records.forEach(r => {
-    const seq = extractNcAc2Seq(r.numRegistro, year);
+    // Se o targetTipo for especificado, filtra pelo tipo do registro quando compatível
+    const seq = extractNcAc2Seq(r.numRegistro, year, targetTipo);
     if (seq !== null && seq > maxSeq) {
       maxSeq = seq;
     }
@@ -1151,61 +1392,73 @@ export function getMaxActiveNcAc2Seq(records: NcAc2Record[], year: number = new 
 }
 
 /**
- * Reconcilia o cursor armazenado com a base real ativa.
+ * Reconcilia o cursor armazenado com a base real ativa por tipo e ano.
  * Se o cursor estiver à frente do maior registro ativo (ex: exclusão da NC da vez ou reinício),
  * ajusta o cursor para refletir o maior registro ativo real.
  */
-export function reconcileNcAc2SeqCursor(records: NcAc2Record[], year: number = new Date().getFullYear()): number {
-  const maxActive = getMaxActiveNcAc2Seq(records, year);
-  const currentCursor = getStoredNcAc2SeqCursor(year);
+export function reconcileNcAc2SeqCursor(
+  records: NcAc2Record[], 
+  year: number = new Date().getFullYear(),
+  tipo?: 'NC' | 'OM'
+): number {
+  const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
+  const maxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
+  const currentCursor = getStoredNcAc2SeqCursor(year, normTipo);
   if (currentCursor > maxActive) {
-    setStoredNcAc2SeqCursor(year, maxActive);
+    setStoredNcAc2SeqCursor(year, maxActive, normTipo);
     return maxActive;
   }
   return currentCursor;
 }
 
 /**
- * Executa o reinício formal e imediato da sequência anual da NCAC 2 para NC/AC-{ano}-001.
+ * Executa o reinício formal e imediato da sequência anual da NCAC para NC/AC-01/{ano} ou OM-01/{ano}.
  */
 export async function resetNcAc2SequenceNow(
   year: number = new Date().getFullYear(),
-  usuario: string = 'Administrador SGQ'
+  usuario: string = 'Administrador SGQ',
+  tipo: 'NC' | 'OM' = 'NC'
 ): Promise<void> {
-  resetStoredNcAc2SeqCursor(year);
+  resetStoredNcAc2SeqCursor(year, tipo);
   try {
-    await setDoc(doc(db, 'nc_ac2_metadata', `cursor_${year}`), {
+    await setDoc(doc(db, 'nc_ac2_metadata', `cursor_${tipo}_${year}`), {
       year,
+      tipo,
       maxSeq: 0,
       resetEm: new Date().toISOString(),
       resetPor: usuario,
-      motivo: 'Reinício oficial da sequência anual para NC/AC-001'
+      motivo: `Reinício oficial da sequência anual para ${tipo === 'OM' ? 'OM-01' : 'NC/AC-01'}/${year}`
     }, { merge: true });
   } catch (_) {}
 }
 
 /**
- * Gera atomicamente o próximo número de registro oficial para a NCAC 2.
- * Regras:
- * 1. Baseia-se no maior registro ativo do ano atual.
- * 2. Reconcilia o cursor caso a NC da vez anterior tenha sido excluída (devolvendo a sequência).
- * 3. Se a base estiver vazia ou for reiniciada, inicia rigorosamente em NC/AC-{ano}-001.
+ * Gera atomicamente o próximo número de registro oficial para o tipo (NC vs OM).
+ * Regras do Item 4:
+ * - NC/AC-01/2026 para Não Conformidades.
+ * - OM-01/2026 para Oportunidades de Melhoria.
+ * - Mínimo 2 dígitos (01, 02.. 99, 100), sem limite em 99.
+ * - Sequências independentes por tipo e ano.
+ * - Preservação intacta de registros existentes.
  */
-export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
-  const currentYear = new Date().getFullYear();
-  const officialPrefix = `NC/AC-${currentYear}-`;
+export function generateNextNcAc2NumRegistro(
+  records: NcAc2Record[], 
+  tipo: NcAc2Type = 'NC',
+  year: number = new Date().getFullYear()
+): string {
+  const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
+  const prefix = normTipo === 'OM' ? 'OM' : 'NC/AC';
 
-  // 1. Identifica a maior sequência entre os registros ativos existentes do ano
-  const maxActive = getMaxActiveNcAc2Seq(records, currentYear);
+  // 1. Identifica a maior sequência entre os registros ativos existentes do ano para este tipo
+  const maxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
 
-  // 2. Consulta o cursor atual persistido
-  let currentCursor = getStoredNcAc2SeqCursor(currentYear);
+  // 2. Consulta o cursor atual persistido para este tipo
+  let currentCursor = getStoredNcAc2SeqCursor(year, normTipo);
 
-  // 3. Se o cursor estiver descolado além do maior ativo da base (ex: exclusão da NC da vez,
-  // reinício ou resíduos de homologação), sincroniza o cursor com o maior ativo real.
+  // 3. Se o cursor estiver descolado além do maior ativo da base, sincroniza com o maior ativo real
   if (currentCursor > maxActive) {
     currentCursor = maxActive;
-    setStoredNcAc2SeqCursor(currentYear, maxActive);
+    setStoredNcAc2SeqCursor(year, maxActive, normTipo);
   }
 
   // 4. A sequência base é o maior valor entre os ativos e o cursor
@@ -1213,10 +1466,14 @@ export function generateNextNcAc2NumRegistro(records: NcAc2Record[]): string {
   const nextSeq = baseSeq + 1;
 
   // 5. Registra o novo cursor
-  setStoredNcAc2SeqCursor(currentYear, nextSeq);
+  setStoredNcAc2SeqCursor(year, nextSeq, normTipo);
 
-  return `${officialPrefix}${String(nextSeq).padStart(3, '0')}`;
+  // 6. Formata com no mínimo 2 dígitos sem limitar a 99 (01, 02.. 99, 100)
+  const seqPadded = String(nextSeq).padStart(2, '0');
+  return `${prefix}-${seqPadded}/${year}`;
 }
+
+export const gerarProximoNumeroNcAc2 = generateNextNcAc2NumRegistro;
 
 /**
  * Executa a purga segura e definitiva do lote fictício de homologação (NC/AC-2026-017 a 034)
@@ -1305,16 +1562,17 @@ export async function purgeFictitiousNcAc2TestBatch(
 
 export function validateAndEnsureUniqueNcAc2NumRegistro(
   candidateNum: string, 
-  records: NcAc2Record[]
+  records: NcAc2Record[],
+  tipo?: NcAc2Type
 ): { numRegistro: string; wasCollided: boolean } {
   const isDuplicated = records.some(r => r.numRegistro === candidateNum);
   if (!isDuplicated) {
     return { numRegistro: candidateNum, wasCollided: false };
   }
 
-  // Em caso de colisão, recalcula com base no maior número disponível
-  const nextUnique = generateNextNcAc2NumRegistro(records);
-  console.warn(`[NC/AC 2] Colisão detectada para "${candidateNum}". Gerado identificador único: "${nextUnique}".`);
+  const resolvedTipo: NcAc2Type = tipo || (candidateNum.toUpperCase().startsWith('OM-') ? 'OM' : 'NC');
+  const nextUnique = generateNextNcAc2NumRegistro(records, resolvedTipo);
+  console.warn(`[NC/AC] Colisão detectada para "${candidateNum}". Gerado identificador único: "${nextUnique}".`);
   return { numRegistro: nextUnique, wasCollided: true };
 }
 
@@ -1352,7 +1610,8 @@ export function repairAndDeduplicateNcAc2Records(
     if (!currentNum || seenNumbers.has(currentNum)) {
       // Duplicidade detectada! Calcula o próximo identificador atômico baseado em todos já avaliados + restantes
       const allActive = [...repaired, ...records.filter(r => r.id !== rec.id)];
-      const novoNum = generateNextNcAc2NumRegistro(allActive);
+      const resolvedTipo: NcAc2Type = rec.tipo || (currentNum?.toUpperCase().startsWith('OM-') ? 'OM' : 'NC');
+      const novoNum = generateNextNcAc2NumRegistro(allActive, resolvedTipo);
       const anteriorNum = currentNum || 'SEM_NUMERO';
 
       const correctedRecord: NcAc2Record = {
@@ -1853,7 +2112,9 @@ export async function uploadNcAc2FotoEvidencia(
   file: File,
   autor: string,
   descricao?: string,
-  onProgress?: UploadFotoProgressCallback
+  onProgress?: UploadFotoProgressCallback,
+  etapa: NcAc2EtapaEvidencia = 'abertura',
+  acaoId?: string
 ): Promise<NcAc2EvidenciaItem> {
   // Garante que request.auth está ativo para o Firestore Security Rules
   await ensureFirebaseAuthSessionReady().catch(() => {});
@@ -1879,6 +2140,8 @@ export async function uploadNcAc2FotoEvidencia(
         customMetadata: {
           recordId,
           autor,
+          etapa,
+          acaoId: acaoId || '',
           nomeOriginal: file.name,
           criadoEm: new Date().toISOString()
         }
@@ -1917,6 +2180,8 @@ export async function uploadNcAc2FotoEvidencia(
         setDoc(docRef, {
           id: evidenciaId,
           recordId,
+          etapa,
+          acaoId: acaoId || null,
           nomeArquivo: file.name,
           tipoArquivo: 'image/jpeg',
           tamanhoBytes: otimizado.tamanhoBytes,
@@ -1938,12 +2203,22 @@ export async function uploadNcAc2FotoEvidencia(
     }
   }
 
+  let finalidade = 'Registro fotográfico da evidência do desvio';
+  if (etapa === 'plano_5w2h' || etapa === 'execucao') {
+    finalidade = 'Evidência fotográfica de conclusão da ação 5W2H';
+  } else if (etapa === 'validacao_eficacia') {
+    finalidade = 'Evidência fotográfica de validação de eficácia';
+  } else if (etapa === 'analise_causa') {
+    finalidade = 'Evidência fotográfica da investigação da causa';
+  }
+
   return {
     id: evidenciaId,
-    etapa: 'abertura',
+    etapa,
+    acaoId,
     autor,
     dataHora: new Date().toISOString(),
-    finalidade: 'Registro fotográfico da evidência do desvio',
+    finalidade,
     urlOuDescricao: downloadUrl,
     nomeArquivo: file.name,
     tipoArquivo: 'image/jpeg',

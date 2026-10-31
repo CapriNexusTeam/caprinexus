@@ -908,7 +908,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
               title="Criar nova ação 5W2H vinculada à ocorrência"
             >
               <Plus className="w-4 h-4" />
-              <span>+ NOVA AÇÃO</span>
+              <span>Criar ação 5W2H</span>
             </button>
           ) : (
             <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700">

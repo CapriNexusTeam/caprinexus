@@ -15,7 +15,8 @@ import {
   NcAc2FmeaItem,
   NCAC2_SETORES_HOMOLOGADOS,
   NcAc2CincoPorques,
-  NcAc2RetificacaoItem
+  NcAc2RetificacaoItem,
+  NcAc2EvidenciaItem
 } from '../../../types/ncAc2Types';
 import { 
   ArrowLeft,
@@ -52,7 +53,10 @@ import {
   History,
   Send,
   Lock,
-  FileSignature
+  FileSignature,
+  Camera,
+  Image as ImageIcon,
+  Loader2
 } from 'lucide-react';
 import { 
   addNcAc2Log, 
@@ -64,7 +68,8 @@ import {
   encontrarOcorrenciasSemelhantes,
   validarEncerramentoNc,
   getExigenciasCriticidade,
-  calcularProximaEntrega
+  calcularProximaEntrega,
+  uploadNcAc2FotoEvidencia
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
@@ -93,8 +98,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
+  const isOM = record.tipo === 'OM';
 
-  // Ocorrências semelhantes para reincidência
+  // Ocorrências semelhantes / propostas relacionadas
   const semelhantes = useMemo(() => {
     return encontrarOcorrenciasSemelhantes(
       record.titulo || record.descricaoDesvio,
@@ -105,7 +111,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     );
   }, [record, records]);
 
-  // Nível da NC (padrão calculado ou definido)
+  // Nível da ocorrência (padrão calculado ou definido)
   const nivelAtual: NcAc2Nivel = record.nivel || recomendarNivelNc(record.gravidade, semelhantes.length > 0, record.envolveMaquina);
   const exigencias = useMemo(() => getExigenciasCriticidade(record.gravidade || 'Média'), [record.gravidade]);
 
@@ -134,15 +140,23 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   const causaRaizPrincipal = ishikawa.causaRaizConclusiva || cincoPorques.causaRaizFinal || '';
 
-  // Determinar Etapa Ativa e Próximo Passo (6 Etapas Oficiais da NCAC Integrada)
+  // Determinar Etapa Ativa e Próximo Passo (6 Etapas Oficiais)
   const determinacaoEtapa = useMemo(() => {
     if (statusAtual === 'ENCERRADA') {
-      return { etapa: 6, passo: 'NC Concluída e Encerrada', labelEtapa: 'Encerramento' };
+      return { 
+        etapa: 6, 
+        passo: isOM ? 'Melhoria Concluída e Encerrada' : 'NC Concluída e Encerrada', 
+        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
+      };
     }
     
     // F04: Ineficácia comprovada prevalece e conduz à revisão/re-investigação do tratamento
     if (record.eficacia?.status === 'Ineficaz') {
-      return { etapa: 3, passo: 'Revisar Investigação e Definir Novas Ações (Tratamento Ineficaz)', labelEtapa: 'Revisão da Investigação' };
+      return { 
+        etapa: 3, 
+        passo: isOM ? 'Revisar Análise e Definir Novas Ações (Melhoria Ineficaz)' : 'Revisar Investigação e Definir Novas Ações (Tratamento Ineficaz)', 
+        labelEtapa: isOM ? 'Revisão da Análise' : 'Revisão da Investigação' 
+      };
     }
 
     // F02: Se houver pendência de reavaliação por alteração posterior no tratamento
@@ -151,7 +165,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
 
     if (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) {
-      return { etapa: 6, passo: 'Concluir e Homologar Encerramento', labelEtapa: 'Encerramento' };
+      return { 
+        etapa: 6, 
+        passo: isOM ? 'Concluir e Homologar Melhoria' : 'Concluir e Homologar Encerramento', 
+        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
+      };
     }
 
     const totalAcoes = record.planos5W2H?.length || 0;
@@ -168,13 +186,25 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       return { etapa: 4, passo: 'Executar e Concluir Ações do Plano 5W2H', labelEtapa: 'Plano de Ação' };
     }
     if (causaRaizPrincipal) {
-      return { etapa: 4, passo: 'Criar Plano de Ação 5W2H para a Causa Raiz', labelEtapa: 'Plano de Ação' };
+      return { 
+        etapa: 4, 
+        passo: isOM ? 'Criar Plano de Ação 5W2H para a Melhoria' : 'Criar Plano de Ação 5W2H para a Causa Raiz', 
+        labelEtapa: 'Plano de Ação' 
+      };
     }
     if (nivelAtual === 'SIMPLES') {
       if (!record.acaoImediataContencao) {
-        return { etapa: 1, passo: 'Registrar Ação Imediata / Contenção', labelEtapa: 'Abertura e Contenção' };
+        return { 
+          etapa: 1, 
+          passo: isOM ? 'Registrar Ação Inicial da Proposta' : 'Registrar Ação Imediata / Contenção', 
+          labelEtapa: isOM ? 'Identificação' : 'Abertura e Contenção' 
+        };
       }
-      return { etapa: 6, passo: 'Encerrar NC Simples (Contenção Executada)', labelEtapa: 'Encerramento' };
+      return { 
+        etapa: 6, 
+        passo: isOM ? 'Concluir Melhoria Simples (Ação Executada)' : 'Encerrar NC Simples (Contenção Executada)', 
+        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
+      };
     }
     const temAtribuicaoDefinida = Boolean(
       record.responsavelTratamento || 
@@ -182,10 +212,33 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
     );
     if (temAtribuicaoDefinida) {
-      return { etapa: 3, passo: 'Investigar Possíveis Causas e Definir Causa Raiz', labelEtapa: 'Investigação' };
+      return { 
+        etapa: 3, 
+        passo: isOM ? 'Analisar Oportunidade e Definir Melhoria Fundamental' : 'Investigar Possíveis Causas e Definir Causa Raiz', 
+        labelEtapa: isOM ? 'Análise da Oportunidade' : 'Investigação' 
+      };
     }
     return { etapa: 2, passo: 'Definir Área Responsável e Liderança da Condução', labelEtapa: 'Tratamento e Atribuição' };
-  }, [statusAtual, record, causaRaizPrincipal, nivelAtual, hojeStr]);
+  }, [statusAtual, record, causaRaizPrincipal, nivelAtual, hojeStr, isOM]);
+
+  // Progresso calculado das etapas (Item 18)
+  const etapasCalculadas = useMemo(() => {
+    const e1 = Boolean(record.acaoImediataContencao || record.dataAbertura);
+    const e2 = Boolean(
+      (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao') ||
+      record.responsavelTratamento ||
+      record.atribuicaoConfirmada
+    );
+    const e3 = Boolean(causaRaizPrincipal);
+    const e4 = Boolean((record.planos5W2H?.length || 0) > 0 && record.planos5W2H?.every(p => p.status === 'Concluído'));
+    const e5 = Boolean(record.eficacia?.status === 'Eficaz' || record.dispensaEficacia);
+    const e6 = Boolean(statusAtual === 'ENCERRADA');
+
+    const concluidasCount = e6 ? 6 : [e1, e2, e3, e4, e5, e6].filter(Boolean).length;
+    const percentual = Math.round((concluidasCount / 6) * 100);
+
+    return { concluidasCount, percentual };
+  }, [record, causaRaizPrincipal, statusAtual]);
 
   // Aba / Etapa aberta para visualização/edição interna
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
@@ -267,12 +320,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [acaoHowMuch, setAcaoHowMuch] = useState<number | ''>(0);
   const [acaoPriority, setAcaoPriority] = useState<Plano5W2HPriority>('Média');
 
-  // Conclusão de Ação com Evidência
+  // Conclusão de Ação com Evidência e Fotos (Item 16)
   const [acaoConcluindoId, setAcaoConcluindoId] = useState<string | null>(null);
   const [evidenciaConclusaoAcao, setEvidenciaConclusaoAcao] = useState('');
   const [obsConclusaoAcao, setObsConclusaoAcao] = useState('');
+  const [fotosAcaoArquivos, setFotosAcaoArquivos] = useState<Array<{ file: File; previewUrl: string; descricao: string }>>([]);
+  const [enviandoFotosAcao, setEnviandoFotosAcao] = useState(false);
+  const [progressoFotoAcao, setProgressoFotoAcao] = useState('');
 
-  // Eficácia State
+  // Eficácia State com Fotos (Item 16)
   const [eficaciaRespSimNao, setEficaciaRespSimNao] = useState<'Sim' | 'Parcialmente' | 'Não'>(
     record.eficacia?.status === 'Eficaz' ? 'Sim' : record.eficacia?.status === 'Parcialmente Eficaz' ? 'Parcialmente' : record.eficacia?.status === 'Ineficaz' ? 'Não' : 'Sim'
   );
@@ -281,6 +337,132 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   );
   const [eficaciaParecer, setEficaciaParecer] = useState(record.eficacia?.parecer || '');
   const [eficaciaEvidencia, setEficaciaEvidencia] = useState(record.eficacia?.evidencias || '');
+  const [fotosEficaciaArquivos, setFotosEficaciaArquivos] = useState<Array<{ file: File; previewUrl: string; descricao: string }>>([]);
+  const [enviandoFotosEficacia, setEnviandoFotosEficacia] = useState(false);
+  const [progressoFotoEficacia, setProgressoFotoEficacia] = useState('');
+
+  // Modal para ampliação de fotos de evidência
+  const [fotoZoom, setFotoZoom] = useState<NcAc2EvidenciaItem | null>(null);
+
+  // Manipulação de fotos locais antes do envio
+  const handleAdicionarFotosLocais = (
+    e: React.ChangeEvent<HTMLInputElement>, 
+    destino: 'acao' | 'eficacia'
+  ) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const lista = Array.from(files).slice(0, 5);
+    const novos = lista.map(file => ({
+      file,
+      previewUrl: URL.createObjectURL(file),
+      descricao: ''
+    }));
+    if (destino === 'acao') {
+      setFotosAcaoArquivos(prev => [...prev, ...novos].slice(0, 5));
+    } else {
+      setFotosEficaciaArquivos(prev => [...prev, ...novos].slice(0, 5));
+    }
+    e.target.value = '';
+  };
+
+  const handleRemoverFotoLocal = (index: number, destino: 'acao' | 'eficacia') => {
+    if (destino === 'acao') {
+      setFotosAcaoArquivos(prev => prev.filter((_, i) => i !== index));
+    } else {
+      setFotosEficaciaArquivos(prev => prev.filter((_, i) => i !== index));
+    }
+  };
+
+  const handleAtualizarDescricaoFotoLocal = (index: number, desc: string, destino: 'acao' | 'eficacia') => {
+    if (destino === 'acao') {
+      setFotosAcaoArquivos(prev => prev.map((f, i) => i === index ? { ...f, descricao: desc } : f));
+    } else {
+      setFotosEficaciaArquivos(prev => prev.map((f, i) => i === index ? { ...f, descricao: desc } : f));
+    }
+  };
+
+  // Funções para Salvar Progresso (Item 17: sem avançar de etapa nem exigir conclusão)
+  const handleSalvarProgressoAtribuicao = () => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('Bloqueio SGQ: Não é permitido alterar ocorrência encerrada.', 'erro');
+      return;
+    }
+    const updated: NcAc2Record = {
+      ...record,
+      setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+      responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
+      prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
+      proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updated);
+    showMsg('Progresso da atribuição salvo com sucesso.');
+  };
+
+  const handleSalvarProgressoInvestigacao = () => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('Bloqueio SGQ: Não é permitido alterar ocorrência encerrada.', 'erro');
+      return;
+    }
+    const causaRaizPreenchida = (document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement)?.value?.trim() || r5 || r4 || r3 || r2 || r1 || causaRaizDefinida;
+
+    const updatedCincoPorques: NcAc2CincoPorques = {
+      p1: 'Por que aconteceu?',
+      r1: r1.trim(),
+      p2: 'Por quê?',
+      r2: r2.trim(),
+      p3: 'Por quê?',
+      r3: r3.trim(),
+      p4: 'Por quê?',
+      r4: r4.trim(),
+      p5: 'Por quê?',
+      r5: r5.trim(),
+      causaRaizFinal: causaRaizPreenchida,
+      metodoEscolhido: profundidadePorques
+    };
+
+    const updatedIshikawa = {
+      ...ishikawa,
+      causaRaizConclusiva: causaRaizPreenchida || ishikawa.causaRaizConclusiva
+    };
+
+    const updated: NcAc2Record = {
+      ...record,
+      cincoPorques: updatedCincoPorques,
+      ishikawa: updatedIshikawa,
+      fmea: record.fmea,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updated);
+    showMsg('Progresso da investigação salvo com sucesso.');
+  };
+
+  const handleSalvarProgressoEficacia = () => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('Bloqueio SGQ: Não é permitido alterar ocorrência encerrada.', 'erro');
+      return;
+    }
+    const rascunhoEficacia = {
+      ...(record.eficacia || {}),
+      parecer: eficaciaParecer.trim(),
+      evidencias: eficaciaEvidencia.trim(),
+      problemaVoltouOcorrer: problemaVoltou === 'Sim',
+      reavaliacaoNecessaria: false
+    };
+
+    const updated: NcAc2Record = {
+      ...record,
+      eficacia: rascunhoEficacia as any,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    onSaveRecord(updated);
+    showMsg('Progresso da validação de eficácia salvo com sucesso.');
+  };
 
   // Aprovação Formal State (obrigatória para NCs críticas)
   const [aprovacaoStatus, setAprovacaoStatus] = useState<'Aprovado' | 'Rejeitado' | 'Pendente'>(
@@ -803,11 +985,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     showMsg('Ação 5W2H criada com sucesso e vinculada à causa raiz.');
   };
 
-  // Concluir ação com evidência estrita (F03)
-  const handleConcluirAcao = (acaoId: string, dispensaFormal?: boolean, justificativaDispensaTexto?: string) => {
-    // F03: Validação estrita — proíbe campos vazios ou somente espaços quando a evidência for exigida
-    if (!dispensaFormal && !evidenciaConclusaoAcao.trim()) {
-      showMsg('Bloqueio: A evidência de conclusão é obrigatória e não pode conter apenas espaços.', 'erro');
+  // Concluir ação com evidência estrita e fotos opcionais (Item 16, F03)
+  const handleConcluirAcao = async (acaoId: string, dispensaFormal?: boolean, justificativaDispensaTexto?: string) => {
+    // F03: Validação estrita — proíbe campos vazios quando a evidência for exigida (fotos contam como evidência válida)
+    if (!dispensaFormal && !evidenciaConclusaoAcao.trim() && fotosAcaoArquivos.length === 0) {
+      showMsg('Bloqueio: A evidência de conclusão é obrigatória (informe texto, URL ou anexe foto).', 'erro');
       return;
     }
     if (dispensaFormal && !justificativaDispensaTexto?.trim()) {
@@ -815,13 +997,46 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       return;
     }
 
+    let novasEvidencias: NcAc2EvidenciaItem[] = [];
+    if (fotosAcaoArquivos.length > 0) {
+      setEnviandoFotosAcao(true);
+      try {
+        for (let i = 0; i < fotosAcaoArquivos.length; i++) {
+          const item = fotosAcaoArquivos[i];
+          setProgressoFotoAcao(`Enviando foto ${i + 1} de ${fotosAcaoArquivos.length}...`);
+          const ev = await uploadNcAc2FotoEvidencia(
+            record.id,
+            item.file,
+            currentUserName,
+            item.descricao || `Evidência de conclusão da ação 5W2H`,
+            undefined,
+            'plano_5w2h',
+            acaoId
+          );
+          novasEvidencias.push(ev);
+        }
+      } catch (err: any) {
+        setEnviandoFotosAcao(false);
+        setProgressoFotoAcao('');
+        showMsg(`Falha no envio da foto: ${err?.message || 'Erro de rede'}. Tente novamente.`, 'erro');
+        return;
+      }
+      setEnviandoFotosAcao(false);
+      setProgressoFotoAcao('');
+    }
+
+    const evidenciasAtualizadas = [...(record.evidencias || []), ...novasEvidencias];
+    const textoEvidenciaFinal = dispensaFormal
+      ? undefined
+      : `${evidenciaConclusaoAcao.trim()}${novasEvidencias.length > 0 ? ` [${novasEvidencias.length} foto(s) anexada(s)]` : ''}`;
+
     const listaAcoes = (record.planos5W2H || []).map(a => {
       if (a.id === acaoId) {
         return {
           ...a,
           status: 'Concluído' as Plano5W2HStatus,
           concluidoEm: hojeStr,
-          evidenciaConclusao: dispensaFormal ? undefined : evidenciaConclusaoAcao.trim(),
+          evidenciaConclusao: textoEvidenciaFinal,
           justificativaConclusao: obsConclusaoAcao.trim() || (dispensaFormal ? justificativaDispensaTexto?.trim() : 'Ação executada com sucesso.'),
           dispensaEvidencia: dispensaFormal,
           justificativaDispensa: dispensaFormal ? justificativaDispensaTexto?.trim() : undefined
@@ -836,6 +1051,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     const updated: NcAc2Record = {
       ...record,
       planos5W2H: listaAcoes,
+      evidencias: evidenciasAtualizadas,
       status: novoStatus,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
@@ -844,8 +1060,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     onSaveRecord(updated);
     addNcAc2Log(
       'Ação Concluída',
-      `Ação concluída na NC ${record.numRegistro}`,
-      `Evidência: "${dispensaFormal ? `Dispensada: ${justificativaDispensaTexto}` : evidenciaConclusaoAcao.trim()}". Todas concluídas: ${todasConcluidas ? 'Sim' : 'Não'}.`,
+      `Ação concluída na ocorrência ${record.numRegistro}`,
+      `Evidência: "${dispensaFormal ? `Dispensada: ${justificativaDispensaTexto}` : textoEvidenciaFinal}". Fotos: ${novasEvidencias.length}. Todas concluídas: ${todasConcluidas ? 'Sim' : 'Não'}.`,
       currentUserName,
       record.id
     );
@@ -853,6 +1069,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setAcaoConcluindoId(null);
     setEvidenciaConclusaoAcao('');
     setObsConclusaoAcao('');
+    setFotosAcaoArquivos([]);
     showMsg('Ação marcada como Concluída com evidência auditada.');
   };
 
@@ -913,9 +1130,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   };
 
   // ---------------------------------------------------------------------------
-  // ETAPA 4 - VERIFICAÇÃO DE EFICÁCIA
+  // ETAPA 5 - VERIFICAÇÃO DE EFICÁCIA
   // ---------------------------------------------------------------------------
-  const handleSalvarEficacia = () => {
+  const handleSalvarEficacia = async () => {
     // F02: Bloqueio estrito de eficácia prematura
     const totalAcoes = record.planos5W2H?.length || 0;
     const acoesNaoConcluidas = (record.planos5W2H || []).filter(p => p.status !== 'Concluído');
@@ -936,6 +1153,33 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       return;
     }
 
+    let novasEvidencias: NcAc2EvidenciaItem[] = [];
+    if (fotosEficaciaArquivos.length > 0) {
+      setEnviandoFotosEficacia(true);
+      try {
+        for (let i = 0; i < fotosEficaciaArquivos.length; i++) {
+          const item = fotosEficaciaArquivos[i];
+          setProgressoFotoEficacia(`Enviando foto ${i + 1} de ${fotosEficaciaArquivos.length}...`);
+          const ev = await uploadNcAc2FotoEvidencia(
+            record.id,
+            item.file,
+            currentUserName,
+            item.descricao || `Evidência da validação de eficácia`,
+            undefined,
+            'validacao_eficacia'
+          );
+          novasEvidencias.push(ev);
+        }
+      } catch (err: any) {
+        setEnviandoFotosEficacia(false);
+        setProgressoFotoEficacia('');
+        showMsg(`Falha no envio da foto de eficácia: ${err?.message || 'Erro de rede'}. Tente novamente.`, 'erro');
+        return;
+      }
+      setEnviandoFotosEficacia(false);
+      setProgressoFotoEficacia('');
+    }
+
     const statusEficacia: NcAc2EficaciaStatus = 
       eficaciaRespSimNao === 'Sim' && problemaVoltou === 'Não' 
         ? 'Eficaz' 
@@ -943,12 +1187,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         ? 'Parcialmente Eficaz'
         : 'Ineficaz';
 
+    const evidenciasAtualizadas = [...(record.evidencias || []), ...novasEvidencias];
+    const textoEvidenciaEficaciaFinal = `${eficaciaEvidencia.trim()}${novasEvidencias.length > 0 ? ` [${novasEvidencias.length} foto(s) anexada(s)]` : ''}`;
+
     const updatedEficacia = {
       status: statusEficacia,
       dataValidacao: hojeStr,
       responsavel: currentUserName,
       parecer: eficaciaParecer.trim() || `Avaliação de eficácia: Ação ${statusEficacia.toLowerCase()}.`,
-      evidencias: eficaciaEvidencia.trim(),
+      evidencias: textoEvidenciaEficaciaFinal,
       problemaVoltouOcorrer: problemaVoltou === 'Sim',
       reavaliacaoNecessaria: false
     };
@@ -963,15 +1210,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     const updated: NcAc2Record = {
       ...record,
       eficacia: updatedEficacia,
+      evidencias: evidenciasAtualizadas,
       status: novoStatusNc,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
 
     onSaveRecord(updated);
+    setFotosEficaciaArquivos([]);
     addNcAc2Log(
       'Eficácia Avaliada',
-      `Verificação de eficácia na NC ${record.numRegistro}: ${statusEficacia}`,
+      `Verificação de eficácia na ocorrência ${record.numRegistro}: ${statusEficacia}`,
       `Resultado: ${statusEficacia}. Problema reincidiu: ${problemaVoltou}. Responsável: ${currentUserName}.`,
       currentUserName,
       record.id
@@ -1156,9 +1405,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   Gravidade: {record.gravidade}
                 </span>
                 {semelhantes.length > 0 && (
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
+                  <span 
+                    className="text-xs font-semibold px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1"
+                    title={`Critério: similaridade textual, mesmo setor (${record.departamento}) ou equipamento`}
+                  >
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    Reincidência ({semelhantes.length} similar(es))
+                    {isOM ? `Proposta relacionada (${semelhantes.length} similar(es))` : `Possível ocorrência semelhante (${semelhantes.length} similar(es))`}
                   </span>
                 )}
               </div>
@@ -1184,7 +1436,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 onClick={handleReabrirNc}
                 className="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors"
               >
-                Reabrir NC
+                Reabrir {isOM ? 'Melhoria' : 'NC'}
               </button>
             ) : (
               <button
@@ -1218,13 +1470,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
         </div>
 
-        {/* NOTA EXPLICATIVA DE CLASSIFICAÇÃO E REINCIDÊNCIA */}
+        {/* NOTA EXPLICATIVA DE CLASSIFICAÇÃO E SEMELHANÇA */}
         {semelhantes.length > 0 && record.gravidade === 'Baixa' && nivelAtual !== 'SIMPLES' && (
           <div className="mt-4 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-xs flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold block">Critério de Reclassificação por Reincidência (SGQ):</span>
-              <span>Esta ocorrência foi registrada com Gravidade Baixa, porém o sistema identificou {semelhantes.length} ocorrência(s) anterior(es) semelhante(s) no mesmo setor ou equipamento. De acordo com as diretrizes do SGQ, a reincidência eleva o tratamento para o nível <strong>Intermediário</strong>, exigindo plano corretivo e validação de eficácia para prevenir nova reincidência.</span>
+              <span className="font-bold block">{isOM ? 'Identificação de Proposta Semelhante:' : 'Critério de Identificação de Semelhança (SGQ):'}</span>
+              <span>
+                {isOM
+                  ? `Esta proposta foi registrada com prioridade Baixa, porém o sistema identificou ${semelhantes.length} proposta(s) anterior(es) semelhante(s) no mesmo setor ou equipamento. Para assegurar acompanhamento adequado, o fluxo foi estruturado no nível Intermediário.`
+                  : `Esta ocorrência foi registrada com Gravidade Baixa, porém o sistema identificou ${semelhantes.length} ocorrência(s) anterior(es) semelhante(s) no mesmo setor ou equipamento (critério: similaridade textual e setor/equipamento). De acordo com as diretrizes do SGQ, a repetição eleva o tratamento para o nível Intermediário, exigindo plano corretivo e validação de eficácia.`}
+              </span>
             </div>
           </div>
         )}
@@ -1294,17 +1550,31 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         )}
       </div>
 
-      {/* RÉGUA VISUAL DAS 6 ETAPAS OFICIAIS */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2">
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span className="font-semibold">Navegação e Consulta das Etapas</span>
-          <span className="text-[11px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded font-medium">
+      {/* RÉGUA VISUAL DAS 6 ETAPAS OFICIAIS (ITEM 18: PROGRESSO REAL E SEM ANIMAÇÕES INSTÁVEIS) */}
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 gap-2">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-slate-700 dark:text-slate-300">Progresso do Fluxo:</span>
+            <span className="font-bold text-emerald-700 dark:text-emerald-400">
+              {etapasCalculadas.concluidasCount} de 6 etapas concluídas ({etapasCalculadas.percentual}%)
+            </span>
+          </div>
+          <span className="text-[11px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md font-medium text-slate-600 dark:text-slate-400">
             Etapa Operacional Ativa: <strong className="text-emerald-700 dark:text-emerald-400">{determinacaoEtapa.etapa}. {determinacaoEtapa.labelEtapa}</strong>
           </span>
         </div>
-        <div className="flex items-center justify-between overflow-x-auto pb-2 gap-2 text-xs sm:text-sm">
+
+        {/* Barra estática de progresso (Item 18) */}
+        <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
+          <div 
+            className="bg-emerald-600 h-full rounded-full transition-all duration-300"
+            style={{ width: `${etapasCalculadas.percentual}%` }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between overflow-x-auto pb-1 gap-2 text-xs sm:text-sm">
           {[
-            { num: 1, label: '1. Abertura', statusEtapa: record.acaoImediataContencao ? 'concluida' : 'pendente' },
+            { num: 1, label: isOM ? '1. Identificação' : '1. Abertura', statusEtapa: record.acaoImediataContencao || record.dataAbertura ? 'concluida' : 'pendente' },
             { 
               num: 2, 
               label: '2. Tratamento e atribuição', 
@@ -1314,10 +1584,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 record.atribuicaoConfirmada
               ) ? 'concluida' : (determinacaoEtapa.etapa === 2 ? 'em_andamento' : 'pendente')
             },
-            { num: 3, label: '3. Investigação', statusEtapa: causaRaizPrincipal ? 'concluida' : (determinacaoEtapa.etapa === 3 ? 'em_andamento' : 'pendente') },
+            { num: 3, label: isOM ? '3. Análise' : '3. Investigação', statusEtapa: causaRaizPrincipal ? 'concluida' : (determinacaoEtapa.etapa === 3 ? 'em_andamento' : 'pendente') },
             { num: 4, label: '4. Plano e execução', statusEtapa: (record.planos5W2H?.length || 0) > 0 ? (record.planos5W2H?.every(p => p.status === 'Concluído') ? 'concluida' : 'em_andamento') : (determinacaoEtapa.etapa === 4 ? 'em_andamento' : 'pendente') },
             { num: 5, label: '5. Eficácia', statusEtapa: (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) ? 'concluida' : (determinacaoEtapa.etapa === 5 ? 'em_andamento' : 'pendente') },
-            { num: 6, label: '6. Encerramento', statusEtapa: statusAtual === 'ENCERRADA' ? 'concluida' : 'pendente' }
+            { num: 6, label: isOM ? '6. Conclusão' : '6. Encerramento', statusEtapa: statusAtual === 'ENCERRADA' ? 'concluida' : 'pendente' }
           ].map((et) => {
             const isEmVisualizacao = etapaVisualizacao === et.num;
             const isOperacionalAtual = determinacaoEtapa.etapa === et.num;
@@ -1441,20 +1711,35 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <option value="CRÍTICA">NC CRÍTICA (6M + FMEA + 5 Porquês)</option>
                 </select>
               </div>
-              <button
-                type="button"
-                disabled={statusAtual === 'ENCERRADA'}
-                onClick={() => {
-                  const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
-                  const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
-                  handleSalvarContencao(cont, niv);
-                  setEtapaVisualizacao(2);
-                }}
-                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
-              >
-                <Save className="w-4 h-4" />
-                <span>Salvar Contenção e Avançar</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={statusAtual === 'ENCERRADA'}
+                  onClick={() => {
+                    const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
+                    const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
+                    handleSalvarContencao(cont, niv);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <Save className="w-4 h-4 text-emerald-600" />
+                  <span>Salvar progresso</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={statusAtual === 'ENCERRADA'}
+                  onClick={() => {
+                    const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
+                    const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
+                    handleSalvarContencao(cont, niv);
+                    setEtapaVisualizacao(2);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Salvar Contenção e Avançar</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1607,12 +1892,21 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
           )}
 
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-3">
+            <button
+              type="button"
+              disabled={statusAtual === 'ENCERRADA'}
+              onClick={handleSalvarProgressoAtribuicao}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center space-x-1.5 cursor-pointer text-xs sm:text-sm"
+            >
+              <Save className="w-4 h-4 text-emerald-600" />
+              <span>Salvar progresso</span>
+            </button>
             <button
               type="button"
               disabled={statusAtual === 'ENCERRADA'}
               onClick={handleSalvarAtribuicao}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md flex items-center justify-center space-x-2 cursor-pointer"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md flex items-center justify-center space-x-2 cursor-pointer text-xs sm:text-sm"
             >
               <Save className="w-4 h-4" />
               <span>Salvar Atribuição e Avançar para Investigação</span>
@@ -1929,6 +2223,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <button
                   type="button"
                   disabled={statusAtual === 'ENCERRADA'}
+                  onClick={handleSalvarProgressoInvestigacao}
+                  className="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 shrink-0 shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer"
+                >
+                  <Save className="w-4 h-4 text-emerald-600" />
+                  <span>Salvar progresso</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={statusAtual === 'ENCERRADA'}
                   onClick={() => {
                     const el = document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement;
                     handleConfirmarCausaRaiz(el?.value || '');
@@ -1950,7 +2253,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <ShieldAlert className="w-4 h-4 text-purple-600" />
                   <span>3. Matriz de Risco FMEA</span>
                   {exigencias.requerFmea ? (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700 animate-pulse">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
                       Obrigatório (NC Crítica)
                     </span>
                   ) : (
@@ -2099,7 +2402,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>+ CRIAR AÇÃO 5W2H</span>
+              <span>Criar ação 5W2H</span>
             </button>
           </div>
 
@@ -2122,7 +2425,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 onClick={handleAbrirNovaAcao}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white cursor-pointer"
               >
-                + Criar Primeira Ação
+                Criar ação 5W2H
               </button>
             </div>
           ) : (
@@ -2148,7 +2451,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                           <span className="text-xs font-bold text-slate-500">#{index + 1}</span>
                           <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${
                             isConcluida ? 'bg-emerald-100 text-emerald-800' :
-                            isAtrasada ? 'bg-rose-100 text-rose-800 animate-pulse' :
+                            isAtrasada ? 'bg-rose-100 text-rose-800' :
                             'bg-indigo-100 text-indigo-800'
                           }`}>
                             {isAtrasada ? 'ATRASADA' : acao.status}
@@ -2207,6 +2510,37 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       </div>
                     </div>
 
+                    {/* Fotos já vinculadas a esta ação (Item 16) */}
+                    {(() => {
+                      const fotosDaAcao = (record.evidencias || []).filter(e => e.acaoId === acao.id);
+                      if (fotosDaAcao.length === 0) return null;
+                      return (
+                        <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <span className="text-[11px] font-bold text-slate-500 block mb-1">Fotos / Evidências Homologadas ({fotosDaAcao.length}):</span>
+                          <div className="flex flex-wrap gap-2">
+                            {fotosDaAcao.map((ev, evIdx) => (
+                              <button
+                                key={evIdx}
+                                type="button"
+                                onClick={() => setFotoZoom(ev)}
+                                className="relative group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:ring-2 hover:ring-emerald-500 transition-all cursor-pointer"
+                                title={ev.descricao || ev.nomeArquivo}
+                              >
+                                <img 
+                                  src={ev.miniaturaBase64 || ev.url} 
+                                  alt={ev.nomeArquivo}
+                                  className="w-12 h-12 object-cover" 
+                                />
+                                <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                  <Eye className="w-4 h-4 text-white" />
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     {/* Formulário inline para conclusão com evidência estrita ou dispensa com justificativa (F03) */}
                     {acaoConcluindoId === acao.id && (
                       <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3 bg-slate-50 dark:bg-slate-900/50 p-3 rounded-lg animate-fade-in">
@@ -2236,6 +2570,68 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                           />
                         </div>
 
+                        {/* Anexo de Fotos para a Conclusão da Ação (Item 16) */}
+                        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                              <Camera className="w-4 h-4 text-emerald-600" />
+                              <span>Fotos e Evidências da Ação (Opcional - até 5 fotos)</span>
+                            </label>
+                            <label className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 cursor-pointer flex items-center gap-1">
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Adicionar Foto</span>
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => handleAdicionarFotosLocais(e, 'acao')}
+                              />
+                            </label>
+                          </div>
+
+                          {fotosAcaoArquivos.length > 0 && (
+                            <div className="space-y-2">
+                              {fotosAcaoArquivos.map((foto, fIdx) => (
+                                <div key={fIdx} className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                                  <img 
+                                    src={foto.previewUrl} 
+                                    alt="Prévia" 
+                                    className="w-12 h-12 object-cover rounded-md border border-slate-300 dark:border-slate-600 shrink-0" 
+                                  />
+                                  <div className="flex-1 space-y-1">
+                                    <div className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                                      {foto.file.name}
+                                    </div>
+                                    <input
+                                      type="text"
+                                      placeholder="Descrição opcional desta foto..."
+                                      value={foto.descricao}
+                                      onChange={(e) => handleAtualizarDescricaoFotoLocal(fIdx, e.target.value, 'acao')}
+                                      className="w-full p-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoverFotoLocal(fIdx, 'acao')}
+                                    className="p-1 text-slate-400 hover:text-rose-500 rounded cursor-pointer"
+                                    title="Remover foto antes de salvar"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {enviandoFotosAcao && (
+                            <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 font-semibold p-2 bg-emerald-50 dark:bg-emerald-950/60 rounded-lg">
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>{progressoFotoAcao}</span>
+                            </div>
+                          )}
+                        </div>
+
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
                           <button
                             type="button"
@@ -2257,17 +2653,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                 setAcaoConcluindoId(null);
                                 setEvidenciaConclusaoAcao('');
                                 setObsConclusaoAcao('');
+                                setFotosAcaoArquivos([]);
                               }}
-                              className="px-3 py-1 text-xs text-slate-500 hover:text-slate-700"
+                              className="px-3 py-1 text-xs text-slate-500 hover:text-slate-700 cursor-pointer"
                             >
                               Cancelar
                             </button>
                             <button
                               type="button"
+                              disabled={enviandoFotosAcao}
                               onClick={() => handleConcluirAcao(acao.id)}
-                              className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                              className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white cursor-pointer flex items-center gap-1.5"
                             >
-                              Confirmar Conclusão
+                              {enviandoFotosAcao ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                              <span>Confirmar Conclusão</span>
                             </button>
                           </div>
                         </div>
@@ -2389,15 +2788,119 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               />
             </div>
 
-            <button
-              type="button"
-              disabled={statusAtual === 'ENCERRADA'}
-              onClick={handleSalvarEficacia}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md flex items-center justify-center space-x-2 cursor-pointer"
-            >
-              <Save className="w-4 h-4" />
-              <span>Gravar Avaliação de Eficácia</span>
-            </button>
+            {/* Fotos de Evidência da Eficácia (Item 16) */}
+            <div className="space-y-2 p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-emerald-600" />
+                  <span>Fotos da Eficácia (Opcional - até 5 fotos)</span>
+                </label>
+                <label className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 cursor-pointer flex items-center gap-1">
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Adicionar Foto</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => handleAdicionarFotosLocais(e, 'eficacia')}
+                  />
+                </label>
+              </div>
+
+              {fotosEficaciaArquivos.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  {fotosEficaciaArquivos.map((foto, fIdx) => (
+                    <div key={fIdx} className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                      <img 
+                        src={foto.previewUrl} 
+                        alt="Prévia" 
+                        className="w-12 h-12 object-cover rounded-md border border-slate-300 dark:border-slate-600 shrink-0" 
+                      />
+                      <div className="flex-1 space-y-1">
+                        <div className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                          {foto.file.name}
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Descrição opcional desta foto de eficácia..."
+                          value={foto.descricao}
+                          onChange={(e) => handleAtualizarDescricaoFotoLocal(fIdx, e.target.value, 'eficacia')}
+                          className="w-full p-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoverFotoLocal(fIdx, 'eficacia')}
+                        className="p-1 text-slate-400 hover:text-rose-500 rounded cursor-pointer"
+                        title="Remover foto antes de salvar"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {enviandoFotosEficacia && (
+                <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 font-semibold p-2 bg-emerald-50 dark:bg-emerald-950/60 rounded-lg">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{progressoFotoEficacia}</span>
+                </div>
+              )}
+
+              {/* Fotos já vinculadas à eficácia */}
+              {(() => {
+                const fotosEficacia = (record.evidencias || []).filter(e => e.etapa === 'validacao_eficacia');
+                if (fotosEficacia.length === 0) return null;
+                return (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700">
+                    <span className="text-[11px] font-bold text-slate-500 block mb-1">Fotos Homologadas de Eficácia ({fotosEficacia.length}):</span>
+                    <div className="flex flex-wrap gap-2">
+                      {fotosEficacia.map((ev, evIdx) => (
+                        <button
+                          key={evIdx}
+                          type="button"
+                          onClick={() => setFotoZoom(ev)}
+                          className="relative group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:ring-2 hover:ring-emerald-500 transition-all cursor-pointer"
+                          title={ev.descricao || ev.nomeArquivo}
+                        >
+                          <img 
+                            src={ev.miniaturaBase64 || ev.url} 
+                            alt={ev.nomeArquivo}
+                            className="w-14 h-14 object-cover" 
+                          />
+                          <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                            <Eye className="w-4 h-4 text-white" />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={statusAtual === 'ENCERRADA'}
+                onClick={handleSalvarProgressoEficacia}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center space-x-1.5 cursor-pointer text-xs sm:text-sm"
+              >
+                <Save className="w-4 h-4 text-emerald-600" />
+                <span>Salvar progresso</span>
+              </button>
+              <button
+                type="button"
+                disabled={statusAtual === 'ENCERRADA' || enviandoFotosEficacia}
+                onClick={handleSalvarEficacia}
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md flex items-center justify-center space-x-2 cursor-pointer text-xs sm:text-sm"
+              >
+                {enviandoFotosEficacia ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                <span>Gravar Avaliação de Eficácia</span>
+              </button>
+            </div>
 
             {/* DISPENSA FORMAL FUNDAMENTADA DE EFICÁCIA */}
             <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-3">
@@ -2460,10 +2963,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-              ETAPA 6 — ENCERRAMENTO DA NÃO CONFORMIDADE
+              {isOM ? 'ETAPA 6 — CONCLUSÃO DA OPORTUNIDADE DE MELHORIA' : 'ETAPA 6 — ENCERRAMENTO DA NÃO CONFORMIDADE'}
             </h3>
             <p className="text-xs sm:text-sm text-slate-500">
-              Podemos concluir a NC? Revise o resumo de todo o tratamento realizado e oficialize o encerramento.
+              {isOM 
+                ? 'Podemos concluir a melhoria? Revise o resumo de todo o fluxo realizado e oficialize a conclusão.'
+                : 'Podemos concluir a NC? Revise o resumo de todo o tratamento realizado e oficialize o encerramento.'}
             </p>
           </div>
 
@@ -2602,23 +3107,25 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-center space-y-2">
               <div className="inline-flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-bold text-base">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                Esta Não Conformidade foi ENCERRADA oficialmente.
+                {isOM ? 'Esta Oportunidade de Melhoria foi CONCLUÍDA oficialmente.' : 'Esta Não Conformidade foi ENCERRADA oficialmente.'}
               </div>
               <p className="text-xs text-slate-500">
-                Data do encerramento: {formatLocalDateBr(record.dataEncerramento)} por {record.atualizadoPor || record.emitente}.
+                Data da conclusão: {formatLocalDateBr(record.dataEncerramento)} por {record.atualizadoPor || record.emitente}.
               </p>
             </div>
           ) : (
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="text-xs text-slate-500">
-                O encerramento registrará automaticamente o usuário ({currentUserName}), data e hora no histórico de auditoria.
+                {isOM 
+                  ? `A conclusão registrará automaticamente o usuário (${currentUserName}), data e hora no histórico de auditoria.` 
+                  : `O encerramento registrará automaticamente o usuário (${currentUserName}), data e hora no histórico de auditoria.`}
               </div>
               <button
                 onClick={handleEncerrarNc}
-                className="w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold text-base bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg hover:shadow-xl transition-all flex items-center justify-center space-x-2"
+                className="w-full sm:w-auto px-8 py-3.5 rounded-xl font-bold text-base bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg hover:shadow-xl transition-all flex items-center justify-center space-x-2 cursor-pointer"
               >
                 <Check className="w-5 h-5" />
-                <span>ENCERRAR NC</span>
+                <span>{isOM ? 'CONCLUIR MELHORIA' : 'ENCERRAR NC'}</span>
               </button>
             </div>
           )}
@@ -2811,6 +3318,47 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         currentUserName={currentUserName}
         onSaveRetificacao={handleSaveRetificacao}
       />
+
+      {/* Modal de Ampliação de Foto de Evidência (Item 16) */}
+      {fotoZoom && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
+          onClick={() => setFotoZoom(null)}
+        >
+          <div 
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                {fotoZoom.nomeArquivo || 'Evidência'}
+              </span>
+              <button
+                onClick={() => setFotoZoom(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[65vh] flex items-center justify-center overflow-hidden rounded-xl bg-slate-950">
+              <img 
+                src={fotoZoom.url || fotoZoom.miniaturaBase64} 
+                alt={fotoZoom.nomeArquivo} 
+                className="max-h-[65vh] w-auto max-w-full object-contain"
+              />
+            </div>
+            <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+              {fotoZoom.descricao && (
+                <p className="font-semibold text-slate-800 dark:text-slate-200">{fotoZoom.descricao}</p>
+              )}
+              <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                <span>Registrado por: <strong>{fotoZoom.autor || '-'}</strong></span>
+                <span>Data: {formatLocalDateBr(fotoZoom.dataUpload)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

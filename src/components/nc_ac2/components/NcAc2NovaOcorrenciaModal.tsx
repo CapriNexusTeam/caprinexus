@@ -45,7 +45,12 @@ import {
 } from '../../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Setores,
-  INITIAL_NCAC2_SETORES, 
+  INITIAL_NCAC2_SETORES,
+  loadStoredNcAc2Locais,
+  loadStoredNcAc2Origens,
+  loadStoredNcAc2Disposicoes,
+  adicionarDisposicaoSeInedita,
+  loadStoredNcAc2TiposFalha,
   addNcAc2Log, 
   criarOsVinculadaNc, 
   loadPatrimonioEquipamentos,
@@ -118,6 +123,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const equipamentosPatrimonio = useMemo(() => {
     return loadPatrimonioEquipamentos();
   }, []);
+
+  // 3. Cadastros Oficiais como fonte exclusiva dos formulários (Item 12)
+  const locaisDisponiveis = useMemo(() => loadStoredNcAc2Locais().filter(l => l.ativo), []);
+  const origensDisponiveis = useMemo(() => loadStoredNcAc2Origens().filter(o => o.ativo), []);
+  const disposicoesDisponiveis = useMemo(() => loadStoredNcAc2Disposicoes().filter(d => d.ativo), []);
+  const tiposFalhaDisponiveis = useMemo(() => loadStoredNcAc2TiposFalha().filter(tf => tf.ativo), []);
 
   // --- ESTADOS DO FORMULÁRIO (CHÃO DE FÁBRICA) ---
   const [titulo, setTitulo] = useState('');
@@ -265,18 +276,39 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setFotosEvidencias(prev => prev.map(p => p.id === id ? { ...p, descricao } : p));
   };
 
-  // Setor atual selecionado e seus locais correspondentes
+  // Cadastros centralizados homologados (Item 12)
+  const cadastrosLocais = useMemo(() => {
+    return loadStoredNcAc2Locais().filter(l => l.ativo).map(l => l.nome);
+  }, [isOpen]);
+
+  const cadastrosOrigens = useMemo(() => {
+    return loadStoredNcAc2Origens().filter(o => o.ativo);
+  }, [isOpen]);
+
+  const cadastrosDisposicoes = useMemo(() => {
+    return loadStoredNcAc2Disposicoes().filter(d => d.ativo);
+  }, [isOpen]);
+
+  const cadastrosTiposFalha = useMemo(() => {
+    return loadStoredNcAc2TiposFalha().filter(t => t.ativo);
+  }, [isOpen]);
+
+  // Setor atual selecionado
   const setorAtual = useMemo(() => {
     return setoresDisponiveis.find(s => s.nome === departamento) || setoresDisponiveis[0];
   }, [setoresDisponiveis, departamento]);
 
-  const locaisDoSetor = useMemo(() => {
-    return setorAtual?.locais || [];
-  }, [setorAtual]);
+  // Locais consolidados (desvinculados de setor conforme requisito 12)
+  const locaisDisponiveisList = useMemo(() => {
+    const todos = new Set<string>();
+    cadastrosLocais.forEach(l => todos.add(l));
+    setoresDisponiveis.forEach(s => s.locais?.forEach(l => todos.add(l)));
+    return Array.from(todos).sort();
+  }, [cadastrosLocais, setoresDisponiveis]);
 
-  // Atualiza local padrão seguro quando troca de setor
+  // Atualiza local padrão seguro quando troca de setor caso o usuário não tenha definido
   useEffect(() => {
-    if (setorAtual?.localPadrao && (!localEspecifico || !locaisDoSetor.includes(localEspecifico))) {
+    if (setorAtual?.localPadrao && !localEspecifico) {
       setLocalEspecifico(setorAtual.localPadrao);
     }
   }, [departamento, setorAtual]);
@@ -403,9 +435,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     const evidenciasCadastradas: NcAc2EvidenciaItem[] = [];
 
     try {
-      // 1. Obter base de registros mais atualizada para cálculo atômico único (Item 1)
+      // 1. Obter base de registros mais atualizada para cálculo atômico único (Item 4: NC/AC-01/2026 e OM-01/2026)
       const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
-      const numRegistro = generateNextNcAc2NumRegistro(baseRegistros);
+      const numRegistro = generateNextNcAc2NumRegistro(baseRegistros, tipo);
       const nowIso = new Date().toISOString();
 
       // 1.1 Upload das fotos anexadas (com proteção contra perdas, timeout estrito, feedback de etapa e limpeza de órfãos)
@@ -511,11 +543,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         prazoEtapaAtual: prazoInicial || undefined,
         proximaEntrega: 'Atribuição da condução e investigação',
         evidenciasAnexo: evidenciasAnexo.trim() || undefined,
-        nivel: recomendarNivelNc(gravidade, ocorrenciasSemelhantes.length > 0, envolveMaquina),
-        disposicao,
+        nivel: recomendarNivelNc(gravidade, false, envolveMaquina),
+        disposicao: disposicao === 'Outro' && disposicaoDescricaoOutro.trim() ? disposicaoDescricaoOutro.trim() as any : disposicao,
         disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
         disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
-        disposicaoResponsavel: responsavelInicial.trim() || currentUserName,
+        disposicaoResponsavel: currentUserName,
         disposicaoData: hojeStr,
         
         // Vínculo Patrimonial de Máquina
@@ -566,6 +598,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         atualizadoEm: nowIso,
         criadoPor: currentUserName
       };
+
+      // Cadastra automaticamente no catálogo se for uma nova disposição especificada em "Outro" (Item 12.4)
+      if (disposicao === 'Outro' && disposicaoDescricaoOutro.trim()) {
+        try {
+          adicionarDisposicaoSeInedita(disposicaoDescricaoOutro.trim(), currentUserName);
+        } catch (_) {}
+      }
 
       // Se marcou para gerar O.S. simultânea de manutenção
       let numeroOsGerada: string | undefined = undefined;
@@ -867,7 +906,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 font-bold">
                         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>Possível ocorrência semelhante ({ocorrenciasSemelhantes.length} encontrada(s)):</span>
+                        <span>
+                          {isOM 
+                            ? `Proposta relacionada (${ocorrenciasSemelhantes.length} encontrada(s)):` 
+                            : `Possível ocorrência semelhante (${ocorrenciasSemelhantes.length} encontrada(s)):`}
+                        </span>
                       </div>
                       <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold bg-amber-200/50 dark:bg-amber-900/50 px-2 py-0.5 rounded">
                         SGQ Análise
@@ -971,29 +1014,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       <MapPin size={13} className="text-emerald-600" />
                       <span>Local do Ocorrido</span>
                     </label>
-                    {locaisDoSetor.length > 0 ? (
-                      <div className="relative">
-                        <input
-                          type="text"
-                          list="locais-setor-list-modal"
-                          placeholder="Selecione ou digite o local..."
-                          value={localOcorrido || localEspecifico}
-                          onChange={(e) => {
-                            setLocalOcorrido(e.target.value);
-                            setLocalEspecifico(e.target.value);
-                          }}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
-                        />
-                        <datalist id="locais-setor-list-modal">
-                          {locaisDoSetor.map((loc, idx) => (
-                            <option key={idx} value={loc} />
-                          ))}
-                        </datalist>
-                      </div>
-                    ) : (
+                    <div className="relative">
                       <input
                         type="text"
-                        placeholder="Ex: Pátio de Descarga, Tulha 04, Moega 02..."
+                        list="locais-setor-list-modal"
+                        placeholder="Selecione ou digite o local..."
                         value={localOcorrido || localEspecifico}
                         onChange={(e) => {
                           setLocalOcorrido(e.target.value);
@@ -1001,7 +1026,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                         }}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
                       />
-                    )}
+                      <datalist id="locais-setor-list-modal">
+                        {locaisDisponiveisList.map((loc, idx) => (
+                          <option key={idx} value={loc} />
+                        ))}
+                      </datalist>
+                    </div>
                   </div>
 
                   <div>
@@ -1031,16 +1061,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
                     >
-                      <option value="Interno">Interno (Processos / Operações da Fábrica)</option>
-                      <option value="Cliente">Cliente (Reclamação / Devolução)</option>
-                      <option value="Fornecedor">Fornecedor (Matéria-prima / Insumo)</option>
-                      <option value="Auditoria">Auditoria (Interna / Externa / Certificação)</option>
-                      <option value="Processo de produção">Processo de produção</option>
-                      <option value="Reclamação">Reclamação</option>
-                      <option value="Devolução">Devolução</option>
-                      <option value="Matéria-prima">Matéria-prima</option>
-                      <option value="Insumo">Insumo</option>
-                      <option value="Empresa/Parceiro">Empresa / Parceiro</option>
+                      {cadastrosOrigens.map((origemItem) => (
+                        <option key={origemItem.id} value={origemItem.nome}>
+                          {origemItem.nome} {origemItem.tipo ? `(${origemItem.tipo})` : ''}
+                        </option>
+                      ))}
+                      {!cadastrosOrigens.some(o => o.nome === origem) && (
+                        <option value={origem}>{origem}</option>
+                      )}
                     </select>
                   </div>
 
@@ -1113,13 +1141,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       onChange={(e) => setDisposicao(e.target.value as NcAc2Disposicao)}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
                     >
-                      <option value="Retrabalho">Retrabalho</option>
-                      <option value="Segregação/Bloqueio">Segregação / Bloqueio</option>
-                      <option value="Utilizar como está">Utilizar como está</option>
-                      <option value="Rejeitar">Rejeitar / Descarte</option>
-                      <option value="Retornar ao fornecedor">Retornar ao fornecedor</option>
-                      <option value="Reclassificação">Reclassificação</option>
-                      <option value="Não aplicável">Não aplicável</option>
+                      {cadastrosDisposicoes.map((dispItem) => (
+                        <option key={dispItem.id} value={dispItem.nome}>
+                          {dispItem.nome}
+                        </option>
+                      ))}
+                      {!cadastrosDisposicoes.some(d => d.nome === disposicao) && disposicao !== 'Outro' && (
+                        <option value={disposicao}>{disposicao}</option>
+                      )}
                       <option value="Outro">Outro (especificar)</option>
                     </select>
                   </div>
@@ -1154,60 +1183,25 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 )}
               </div>
 
-              {/* Grid de Gravidade, Tipo de NC e Responsável pela Condução */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* Gravidade */}
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Gravidade / Impacto *
-                  </label>
-                  <select
-                    value={gravidade}
-                    onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
-                    className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${
-                      gravidade === 'Crítica' ? 'text-rose-600' :
-                      gravidade === 'Alta' ? 'text-orange-600' :
-                      gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
-                    }`}
-                  >
-                    <option value="Baixa">Baixa (Menor / Sem parada)</option>
-                    <option value="Média">Média (Moderada)</option>
-                    <option value="Alta">Alta (Impacto na operação)</option>
-                    <option value="Crítica">Crítica (Interrupção / Risco)</option>
-                  </select>
-                </div>
-
-                {/* Tipo de NC */}
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Tipo de Ocorrência
-                  </label>
-                  <select
-                    value={tipo}
-                    onChange={(e) => setTipo(e.target.value as NcAc2Type)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
-                  >
-                    <option value="NC">Não Conformidade (Registro Simples)</option>
-                    <option value="NC/AC">NC/AC (Não Conformidade + Ação)</option>
-                    <option value="AC">AC (Ação Corretiva)</option>
-                    <option value="OM">OM (Oportunidade de Melhoria)</option>
-                  </select>
-                </div>
-
-                {/* Responsável pela Condução Inicial */}
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                    <User size={13} className="text-emerald-600" />
-                    <span>Responsável pela Condução</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={responsavelInicial}
-                    onChange={(e) => setResponsavelInicial(e.target.value)}
-                    placeholder="Usuário logado"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
-                  />
-                </div>
+              {/* Gravidade / Impacto (Tipo e Responsável Inicial preenchidos automaticamente conforme item 14) */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Gravidade / Impacto *
+                </label>
+                <select
+                  value={gravidade}
+                  onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
+                  className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${
+                    gravidade === 'Crítica' ? 'text-rose-600' :
+                    gravidade === 'Alta' ? 'text-orange-600' :
+                    gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
+                  }`}
+                >
+                  <option value="Baixa">Baixa (Menor / Sem parada)</option>
+                  <option value="Média">Média (Moderada)</option>
+                  <option value="Alta">Alta (Impacto na operação)</option>
+                  <option value="Crítica">Crítica (Interrupção / Risco)</option>
+                </select>
               </div>
 
 
@@ -1272,10 +1266,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                           onChange={(e) => setTipoFalhaMaquina(e.target.value as any)}
                           className="w-full px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-sky-500 outline-none font-semibold text-slate-800 dark:text-slate-200"
                         >
-                          <option value="Mecânica">Quebra Mecânica</option>
-                          <option value="Elétrica">Falha Elétrica</option>
-                          <option value="Operacional">Falha Operacional</option>
-                          <option value="Outra">Outra</option>
+                          {cadastrosTiposFalha.map((tf) => (
+                            <option key={tf.id} value={tf.nome}>{tf.nome}</option>
+                          ))}
+                          {!cadastrosTiposFalha.some(tf => tf.nome === tipoFalhaMaquina) && (
+                            <option value={tipoFalhaMaquina}>{tipoFalhaMaquina}</option>
+                          )}
                         </select>
                       </div>
                     </div>

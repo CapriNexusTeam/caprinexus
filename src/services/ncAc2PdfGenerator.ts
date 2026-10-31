@@ -56,9 +56,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(isFirstPage ? 8 : 7);
     doc.setTextColor(203, 213, 225); // slate-300
+    const isOM = record.tipo === 'OM';
     const subtitle = isFirstPage 
-      ? 'Dossiê Oficial da Ocorrência SGQ (Metodologia 8D / ISO 9001)'
-      : `Dossiê ${record.numRegistro || 'NC/AC'} - Continuação`;
+      ? (isOM ? 'Dossiê Oficial de Oportunidade de Melhoria (SGQ)' : 'Dossiê Oficial da Ocorrência SGQ (Metodologia 8D / ISO 9001)')
+      : `Dossiê ${record.numRegistro || (isOM ? 'OM' : 'NC/AC')} - Continuação`;
     doc.text(subtitle, margin + 4, bannerY + (isFirstPage ? 13 : 9.5));
 
     // Right tag: Registro e Auditoria
@@ -170,9 +171,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   currentY += 1;
 
   // =========================================================================
-  // SEÇÃO 1: ABERTURA DO DESVIO E CONTENÇÃO IMEDIATA
+  // SEÇÃO 1: ABERTURA DO DESVIO OU IDENTIFICAÇÃO DA MELHORIA
   // =========================================================================
-  drawSectionHeader('Abertura do Desvio e Contenção Imediata', '1', 22);
+  const isOM = record.tipo === 'OM';
+  drawSectionHeader(isOM ? 'Identificação da Proposta de Melhoria' : 'Abertura do Desvio e Contenção Imediata', '1', 22);
 
   const aberturaData: RowInput[] = [
     [
@@ -370,7 +372,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(15, 23, 42);
-      const tituloFoto = doc.splitTextToSize(`Foto ${i + 1}: ${foto.nomeArquivo || 'Evidência Fotográfica'}`, boxW - 68);
+      const etapaLabel = foto.etapa === 'plano_5w2h' ? ' [Ação 5W2H]' : foto.etapa === 'validacao_eficacia' ? ' [Eficácia]' : foto.etapa === 'analise_causa' ? ' [Investigação]' : '';
+      const tituloFoto = doc.splitTextToSize(`Foto ${i + 1}: ${foto.nomeArquivo || 'Evidência Fotográfica'}${etapaLabel}`, boxW - 68);
       doc.text(tituloFoto.slice(0, 1), textX, textY);
 
       textY += 4.8;
@@ -707,7 +710,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 4: PLANO DE AÇÃO 5W2H
   // =========================================================================
-  drawSectionHeader('Plano de Ação Corretiva (5W2H)', '4', 26);
+  drawSectionHeader(isOM ? 'Plano de Ação de Melhoria (5W2H)' : 'Plano de Ação Corretiva (5W2H)', '4', 26);
 
   const planos = record.planos5W2H || [];
   if (planos.length === 0) {
@@ -917,7 +920,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 6: ENCERRAMENTO E AUDITORIA
   // =========================================================================
-  drawSectionHeader('Encerramento e Trilha de Auditoria SGQ', '6', 24);
+  drawSectionHeader(isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', '6', 24);
 
   const isEfetivamenteEncerrada = (record.status === 'ENCERRADA' || record.workflowStage === 'encerrada') && Boolean(record.dataEncerramento || record.encerradoPor);
 

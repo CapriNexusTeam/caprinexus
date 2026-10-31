@@ -176,6 +176,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   // Controle do menu popover do botão flutuante unificado (+ Nova Ocorrência / Oportunidade)
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const [modalTipoInicial, setModalTipoInicial] = useState<NcAc2Type>('NC');
+  const [isNovaSugestaoModalOpen, setIsNovaSugestaoModalOpen] = useState(false);
   const createMenuRef = React.useRef<HTMLDivElement>(null);
 
   // Fechar o menu popover ao clicar fora ou apertar Escape
@@ -654,8 +655,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       <ModuleContainer className="relative z-10">
         {/* Banner Temático Oficial */}
         <ModuleBanner
-          title="Não Conformidades e Ações Corretivas"
-          subtitle="Registro, investigação, plano de ação, verificação de eficácia e encerramento."
+          title="Não Conformidade e Oportunidades de Melhoria"
+          subtitle="Registro, análise, planejamento, execução, verificação de eficácia e encerramento."
           themeColor="emerald"
           icon={<ClipboardCheck className="w-8 h-8 text-white" />}
           backgroundImage="/nc_ac_bg.jpg?v=1"
@@ -802,6 +803,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               onAddSugestao={handleAddSugestao}
               onUpdateSugestao={handleUpdateSugestao}
               onDeleteSugestao={handleDeleteSugestao}
+              isNovaModalExternalOpen={isNovaSugestaoModalOpen}
+              onSetIsNovaModalExternalOpen={setIsNovaSugestaoModalOpen}
               currentUser={currentUser}
             />
           )}
@@ -974,6 +977,21 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               } focus:outline-hidden focus:ring-4 focus:ring-emerald-500/50`}
             >
               <Plus size={30} className="stroke-[2.5] transition-transform duration-300" />
+            </button>
+          </div>
+        )}
+
+        {/* Botão Flutuante Contextual Azul de Nova Sugestão (Item 11) */}
+        {activeTab === 'sugestoes' && !tratamentoRecordId && (
+          <div className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 print:hidden">
+            <button
+              type="button"
+              onClick={() => setIsNovaSugestaoModalOpen(true)}
+              aria-label="Nova sugestão de melhoria"
+              title="Nova Sugestão"
+              className="w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 ring-blue-500/20 bg-blue-600 hover:bg-blue-500 hover:scale-105 z-50 shadow-blue-500/30 focus:outline-hidden focus:ring-4 focus:ring-blue-500/50"
+            >
+              <Plus size={30} className="stroke-[2.5]" />
             </button>
           </div>
         )}

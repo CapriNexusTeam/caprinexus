@@ -21,7 +21,9 @@ import {
   Filter,
   ShieldCheck,
   Building2,
-  Lock
+  Lock,
+  List,
+  LayoutGrid
 } from 'lucide-react';
 import { NcAc2Sugestao } from '../../../types/ncAc2Types';
 import { FilaSenhaModal } from '../../classificacao/components/FilaSenhaModal';
@@ -35,6 +37,8 @@ interface NcAc2SugestoesTabProps {
   onAddSugestao: (sugestao: Omit<NcAc2Sugestao, 'id'>) => Promise<void> | void;
   onUpdateSugestao: (id: string, updates: Partial<NcAc2Sugestao>) => Promise<void> | void;
   onDeleteSugestao: (id: string) => Promise<void> | void;
+  isNovaModalExternalOpen?: boolean;
+  onSetIsNovaModalExternalOpen?: (open: boolean) => void;
   currentUser?: {
     name?: string;
     email?: string;
@@ -47,11 +51,24 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
   onAddSugestao,
   onUpdateSugestao,
   onDeleteSugestao,
+  isNovaModalExternalOpen,
+  onSetIsNovaModalExternalOpen,
   currentUser
 }) => {
   const { notify } = useNotify();
   const { user } = useAuth();
   const currentUserName = user?.username || currentUser?.name || currentUser?.email?.split('@')[0] || 'Operador';
+
+  // Modo de visualização: Lista (tabela) ou Cards (Item 11)
+  const [viewMode, setViewMode] = useState<'lista' | 'cards'>('lista');
+
+  // Sincronização do modal disparado externamente pelo botão flutuante azul
+  React.useEffect(() => {
+    if (isNovaModalExternalOpen) {
+      setIsModalNovaSugestaoOpen(true);
+      onSetIsNovaModalExternalOpen?.(false);
+    }
+  }, [isNovaModalExternalOpen, onSetIsNovaModalExternalOpen]);
 
   // Estados de Filtro e Pesquisa
   const [searchTerm, setSearchTerm] = useState('');
@@ -300,8 +317,8 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
           />
         </div>
 
-        {/* Filtro Status + Botão Nova */}
-        <div className="flex items-center space-x-3 w-full md:w-auto justify-end">
+        {/* Filtro Status + Seletor Lista/Cards */}
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
           <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
             <button
               type="button"
@@ -331,11 +348,146 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
               Aplicados ({sugestoes.filter(s => s.status === 'APLICADO').length})
             </button>
           </div>
+
+          {/* Seletor Lista / Cards (Item 11) */}
+          <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setViewMode('lista')}
+              className={`p-1.5 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors ${
+                viewMode === 'lista'
+                  ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="Visualização em Lista (Tabela)"
+            >
+              <List className="w-4 h-4" />
+              <span className="hidden sm:inline">Lista</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`p-1.5 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors ${
+                viewMode === 'cards'
+                  ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="Visualização em Cards"
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span className="hidden sm:inline">Cards</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* GRID DE SUGESTÕES */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* RENDERIZAÇÃO: TABELA (LISTA) OU CARDS */}
+      {viewMode === 'lista' ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+          <div className="overflow-x-auto overscroll-contain">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-950 text-white font-bold border-b border-slate-800">
+                  <th className="p-3 text-center w-28 border-r border-slate-800">Data / Hora</th>
+                  <th className="p-3 border-r border-slate-800 w-44">Onde se Aplica</th>
+                  <th className="p-3 border-r border-slate-800">Sugestão / Ideia</th>
+                  <th className="p-3 border-r border-slate-800 w-36">Autor</th>
+                  <th className="p-3 text-center border-r border-slate-800 w-28">Status</th>
+                  <th className="p-3 text-center w-36">Ações</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {displayedItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-10 text-center text-slate-400 italic">
+                      Nenhuma sugestão encontrada com os filtros selecionados.
+                    </td>
+                  </tr>
+                ) : (
+                  displayedItems.map(item => {
+                    const isAplicado = item.status === 'APLICADO';
+                    return (
+                      <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="p-3 text-center font-mono text-[11px] text-slate-500 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                          {item.data}<br /><span className="text-[10px] text-slate-400">{item.hora}</span>
+                        </td>
+                        <td className="p-3 font-semibold text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800">
+                          {item.ondeSeAplica || 'Geral'}
+                        </td>
+                        <td className="p-3 text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 max-w-md">
+                          <p className="whitespace-pre-wrap">{item.sugestao}</p>
+                        </td>
+                        <td className="p-3 text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                          <span className="flex items-center gap-1">
+                            <User className="w-3 h-3 text-slate-400" />
+                            {item.criadoPor || 'Anônimo'}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            isAplicado
+                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                          }`}>
+                            {isAplicado ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                            {isAplicado ? 'Aplicado' : 'Pendente'}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center space-x-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCopiarSugestao(item.sugestao, item.id)}
+                              className={`p-1.5 rounded-lg border transition-colors ${
+                                copiedId === item.id 
+                                  ? 'bg-emerald-500 text-white border-emerald-500' 
+                                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                              }`}
+                              title="Copiar Sugestão"
+                            >
+                              {copiedId === item.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(item)}
+                              className={`p-1.5 rounded-lg border transition-colors ${
+                                isAplicado 
+                                  ? 'border-emerald-500/40 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40' 
+                                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-600'
+                              }`}
+                              title={isAplicado ? "Reabrir para Pendente" : "Marcar como Aplicado"}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAbrirEdicao(item)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-sky-600 transition-colors"
+                              title="Editar Sugestão"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSolicitarExclusao(item)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 hover:border-rose-300 transition-colors"
+                              title="Excluir Sugestão"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        /* GRID DE CARDS */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {displayedItems.length === 0 ? (
           <div className="col-span-full p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
             <Lightbulb className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
@@ -430,6 +582,7 @@ export const NcAc2SugestoesTab: React.FC<NcAc2SugestoesTabProps> = ({
           })
         )}
       </div>
+    )}
 
       {/* PAGINAÇÃO */}
       {totalPages > 1 && (

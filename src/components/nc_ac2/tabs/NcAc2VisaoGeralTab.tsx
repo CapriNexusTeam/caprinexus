@@ -138,6 +138,35 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     ).length;
   }, [records]);
 
+  // Contagens distintas por tipo (Item 5 dos Requisitos Oficiais)
+  const totalNC = useMemo(() => records.filter(r => r.tipo !== 'OM').length, [records]);
+  const totalOM = useMemo(() => records.filter(r => r.tipo === 'OM').length, [records]);
+
+  const abertasNC = useMemo(() => records.filter(r => r.tipo !== 'OM' && (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length, [records]);
+  const abertasOM = useMemo(() => records.filter(r => r.tipo === 'OM' && (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length, [records]);
+
+  const emAnaliseNC = useMemo(() => records.filter(r => r.tipo !== 'OM' && (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length, [records]);
+  const emAnaliseOM = useMemo(() => records.filter(r => r.tipo === 'OM' && (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length, [records]);
+
+  const aguardandoEficaciaNC = useMemo(() => records.filter(r => {
+    if (r.tipo === 'OM') return false;
+    if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
+    const totalPlanos = r.planos5W2H?.length || 0;
+    const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+    return r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia' || (totalPlanos > 0 && concluidosPlanos === totalPlanos);
+  }).length, [records]);
+
+  const aguardandoEficaciaOM = useMemo(() => records.filter(r => {
+    if (r.tipo !== 'OM') return false;
+    if (r.status === 'ENCERRADA' || r.status === 'CANCELADA' || r.workflowStage === 'encerrada') return false;
+    const totalPlanos = r.planos5W2H?.length || 0;
+    const concluidosPlanos = r.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+    return r.status === 'AGUARDANDO EFICÁCIA' || r.workflowStage === 'validacao_eficacia' || (totalPlanos > 0 && concluidosPlanos === totalPlanos);
+  }).length, [records]);
+
+  const encerradasNC = useMemo(() => records.filter(r => r.tipo !== 'OM' && (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada' || r.statusGeral === 'Concluído')).length, [records]);
+  const encerradasOM = useMemo(() => records.filter(r => r.tipo === 'OM' && (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada' || r.statusGeral === 'Concluído')).length, [records]);
+
   // Taxa de Encerramento (%) - Retorna null quando não há registros operacionais
   const taxaEncerramento = useMemo(() => {
     if (totalRecords === 0) return null;
@@ -335,7 +364,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           if (ehCausaRaiz) {
             const causaRaizTxt = cincoP?.causaRaizFinal?.trim() || ish?.causaRaizConclusiva?.trim();
             if (causaRaizTxt && !todasCausas.includes(causaRaizTxt)) {
-              todasCausas.unshift(`★ Causa Raiz: ${causaRaizTxt}`);
+              todasCausas.unshift(`Causa Raiz: ${causaRaizTxt}`);
             }
           }
 
@@ -356,7 +385,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Cabeçalho Oficial dos Indicadores SGQ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 sm:p-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 sm:p-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div>
           <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
             <TrendingUp size={20} className="text-emerald-500" />
@@ -365,6 +394,28 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Métricas consolidadas de não conformidades, planos de ação e eficácia do sistema.
           </p>
+        </div>
+
+        {/* Indicadores Separados por Tipo (Item 5) */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onFilterNavigate('tipo', 'NC')}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+            title="Filtrar Não Conformidades na Lista Mestre"
+          >
+            <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span>Não Conformidades: <strong>{totalNC}</strong></span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onFilterNavigate('tipo', 'OM')}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+            title="Filtrar Oportunidades de Melhoria na Lista Mestre"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Oportunidades de Melhoria: <strong>{totalOM}</strong></span>
+          </button>
         </div>
       </div>
 
@@ -383,6 +434,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           <div className="text-2xl font-black font-mono text-slate-900 dark:text-white">
             {abertas}
           </div>
+          <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1 mt-0.5">
+            <span>{abertasNC} NC</span>
+            <span>•</span>
+            <span>{abertasOM} OM</span>
+          </div>
           <span className="text-[9px] text-amber-600 dark:text-amber-400 font-semibold block mt-1">
             Filtrar na Lista →
           </span>
@@ -400,6 +456,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </div>
           <div className="text-2xl font-black font-mono text-blue-600 dark:text-blue-400">
             {emAnalise}
+          </div>
+          <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1 mt-0.5">
+            <span>{emAnaliseNC} NC</span>
+            <span>•</span>
+            <span>{emAnaliseOM} OM</span>
           </div>
           <span className="text-[9px] text-blue-600 dark:text-blue-400 font-semibold block mt-1">
             Filtrar na Lista →
@@ -455,6 +516,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           <div className="text-2xl font-black font-mono text-amber-600 dark:text-amber-400">
             {aguardandoEficacia}
           </div>
+          <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1 mt-0.5">
+            <span>{aguardandoEficaciaNC} NC</span>
+            <span>•</span>
+            <span>{aguardandoEficaciaOM} OM</span>
+          </div>
           <span className="text-[9px] text-amber-600 dark:text-amber-400 font-semibold block mt-1">
             Avaliar parecer →
           </span>
@@ -472,6 +538,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </div>
           <div className="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400">
             {encerradas}
+          </div>
+          <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1 mt-0.5">
+            <span>{encerradasNC} NC</span>
+            <span>•</span>
+            <span>{encerradasOM} OM</span>
           </div>
           <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-semibold block mt-1">
             Total concluído
@@ -737,7 +808,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Acesse diretamente qualquer etapa do ciclo de vida da Não Conformidade
+                Acesse diretamente qualquer etapa do ciclo de vida das ocorrências
               </p>
             </div>
           </div>
@@ -760,7 +831,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 max-h-[380px] overflow-y-auto overscroll-contain pr-1.5 scrollbar-thin">
             {registrosFluxoExibidos.map(rec => {
               const temCausa = Boolean(rec.ishikawa?.causaRaizConclusiva || rec.cincoPorques?.causaRaizFinal);
               const totalPlanos = rec.planos5W2H?.length || 0;
@@ -784,20 +855,20 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 categorias6MConfirmadas.push(rec.cincoPorques.categoriaInvestigada);
               }
 
-              // Próxima etapa válida do fluxo (respeitando regra de pendências)
+              // Próxima etapa válida do fluxo (respeitando regra de pendências e terminologia coerente - Item 3)
               let proximaEtapaValida = '';
               let proximaEtapaCor = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
               if (isEncerrada) {
-                proximaEtapaValida = 'NC Concluída e Arquivada';
+                proximaEtapaValida = rec.tipo === 'OM' ? 'Melhoria Concluída e Arquivada' : 'NC Concluída e Arquivada';
                 proximaEtapaCor = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300';
               } else if (!temCausa && (!rec.ishikawa || categorias6MConfirmadas.length === 0)) {
-                proximaEtapaValida = 'Próxima etapa: Investigação 6M (Ishikawa)';
+                proximaEtapaValida = rec.tipo === 'OM' ? 'Próxima etapa: Análise da Oportunidade' : 'Próxima etapa: Investigação 6M (Ishikawa)';
                 proximaEtapaCor = 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300';
               } else if (!temCausa) {
-                proximaEtapaValida = 'Próxima etapa: Conclusão da Causa Raiz';
+                proximaEtapaValida = rec.tipo === 'OM' ? 'Próxima etapa: Definição da Proposta' : 'Próxima etapa: Conclusão da Causa Raiz';
                 proximaEtapaCor = 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300';
               } else if (totalPlanos === 0) {
-                proximaEtapaValida = 'Próxima etapa: Criar plano 5W2H';
+                proximaEtapaValida = rec.tipo === 'OM' ? 'Próxima etapa: Criar plano de melhoria 5W2H' : 'Próxima etapa: Criar plano 5W2H';
                 proximaEtapaCor = 'bg-purple-100 text-purple-900 dark:bg-purple-950 dark:text-purple-200 font-extrabold';
               } else if (pendentesPlanos > 0) {
                 proximaEtapaValida = atrasadosPlanos > 0 
@@ -807,7 +878,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                   ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-extrabold'
                   : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
               } else {
-                proximaEtapaValida = 'Próxima etapa: Validar Eficácia e Aprovação';
+                proximaEtapaValida = rec.tipo === 'OM' ? 'Próxima etapa: Validar Resultado e Aprovação' : 'Próxima etapa: Validar Eficácia e Aprovação';
                 proximaEtapaCor = 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 font-bold';
               }
 
@@ -819,7 +890,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                   <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
                     <div className="space-y-1.5 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                        <span className={`font-mono font-bold px-2 py-0.5 rounded border ${
+                          rec.tipo === 'OM'
+                            ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
+                            : 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20'
+                        }`}>
                           {rec.numRegistro}
                         </span>
                         
@@ -1132,7 +1207,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 <span>Total analisado: <strong>{paretoCalculo.totalItens}</strong> ocorrências</span>
                 <span className="text-emerald-600 font-bold">80% das ocorrências concentradas nos fatores vitais</span>
               </div>
-              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-56 overflow-y-auto overscroll-contain pr-1">
                 {paretoCalculo.items.map(p => (
                   <div 
                     key={p.item}

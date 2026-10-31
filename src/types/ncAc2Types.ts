@@ -160,6 +160,7 @@ export type NcAc2EtapaEvidencia =
 export interface NcAc2EvidenciaItem {
   id: string;
   etapa: NcAc2EtapaEvidencia;
+  acaoId?: string; // Vínculo com a ação 5W2H específica quando aplicável
   autor: string;
   dataHora: string;
   finalidade: string;
@@ -171,6 +172,9 @@ export interface NcAc2EvidenciaItem {
   thumbnailUrl?: string;
   storagePath?: string;
   dataUrl?: string;
+  url?: string;
+  miniaturaBase64?: string;
+  dataUpload?: string;
 }
 
 // 5. APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO
@@ -374,6 +378,48 @@ export interface NcAc2Setor {
   locais?: string[];
   localPadrao?: string;
   criadoEm: string;
+  atualizadoEm?: string;
+}
+
+// Cadastro de Locais Físicos / Operacionais (Item 12.2)
+export interface NcAc2Local {
+  id: string;
+  nome: string;
+  descricao?: string;
+  ativo: boolean;
+  criadoEm?: string;
+  atualizadoEm?: string;
+}
+
+// Cadastro de Origens SGQ (Item 12.3)
+export interface NcAc2OrigemItem {
+  id: string;
+  nome: string;
+  descricao?: string;
+  tipo: NcAc2Origin;
+  requerDetalhe?: boolean;
+  ativo: boolean;
+  criadoEm?: string;
+  atualizadoEm?: string;
+}
+
+// Cadastro de Disposições do Lote / Produto (Item 12.4)
+export interface NcAc2DisposicaoItem {
+  id: string;
+  nome: string;
+  descricao?: string;
+  ativo: boolean;
+  criadoEm?: string;
+  atualizadoEm?: string;
+}
+
+// Cadastro de Tipos de Falha de Máquina (Item 12.5)
+export interface NcAc2TipoFalhaItem {
+  id: string;
+  nome: string;
+  descricao?: string;
+  ativo: boolean;
+  criadoEm?: string;
   atualizadoEm?: string;
 }
 

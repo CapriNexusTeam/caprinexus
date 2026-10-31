@@ -229,20 +229,20 @@ export const NcAc2LogTab: React.FC<NcAc2LogTabProps> = ({ logs, onClearLogs }) =
         </div>
       </div>
 
-      {/* TABELA DE AUDITORIA COM SCROLL INTERNO E ESTILIZAÇÃO HOMOLOGADA */}
+      {/* TABELA DE AUDITORIA COM SCROLL INTERNO E ESTILIZAÇÃO HOMOLOGADA (Item 20) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+        <div className="overflow-x-auto max-h-[600px] overflow-y-auto overscroll-contain">
           <table className="w-full text-left text-xs border-collapse min-w-[850px]">
-            <thead className="bg-slate-900 dark:bg-slate-950 text-white font-bold uppercase text-[10px] tracking-wider select-none sticky top-0 z-10">
-              <tr>
-                <th className="py-3 px-4 border-r border-slate-800 w-40">Data e Hora</th>
-                <th className="py-3 px-4 text-center border-r border-slate-800 w-44">Tipo de Ação</th>
-                <th className="py-3 px-4 border-r border-slate-800 w-36">Usuário</th>
-                <th className="py-3 px-4 border-r border-slate-800">Evento / Ocorrência</th>
+            <thead className="bg-slate-950 text-white font-bold uppercase text-[10px] tracking-wider select-none sticky top-0 z-10 shadow-xs">
+              <tr className="border-b border-slate-800 divide-x divide-slate-800">
+                <th className="py-3 px-4 w-40">Data e Hora</th>
+                <th className="py-3 px-4 text-center w-44">Tipo de Ação</th>
+                <th className="py-3 px-4 w-36">Usuário</th>
+                <th className="py-3 px-4">Evento / Ocorrência</th>
                 <th className="py-3 px-4">Detalhes Técnicos</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {displayedLogs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
@@ -262,7 +262,7 @@ export const NcAc2LogTab: React.FC<NcAc2LogTabProps> = ({ logs, onClearLogs }) =
                   return (
                     <tr 
                       key={log.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800"
                     >
                       {/* Data e Hora */}
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
