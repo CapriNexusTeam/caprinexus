@@ -5,6 +5,8 @@ import {
   ShoppingCart, 
   LayoutDashboard, 
   History, 
+  Lightbulb, 
+  FileText, 
   Plus, 
   RefreshCw 
 } from 'lucide-react';
@@ -12,6 +14,9 @@ import { NecessidadeCompraDashboardTab } from './tabs/NecessidadeCompraDashboard
 import { NecessidadeCompraHistoricoTab } from './tabs/NecessidadeCompraHistoricoTab';
 import { NecessidadeCompraImportModal } from './components/NecessidadeCompraImportModal';
 import { NecessidadeCompraDetalhesModal } from './components/NecessidadeCompraDetalhesModal';
+import { ModuloSugestoesTab } from '../../common/moduleExtras/ModuloSugestoesTab';
+import { ModuloLogsTab } from '../../common/moduleExtras/ModuloLogsTab';
+import { ModuloSugestao, ModuloLog, ModuloLogAcao } from '../../common/moduleExtras/types';
 import { 
   NecessidadeCompraImportRecord, 
   NecessidadeCompraDatasetType 
@@ -20,12 +25,27 @@ import { necessidadeCompraService } from '../../../services/necessidadeCompraSer
 import { useAuth } from '../../../context/AuthContext';
 import { useNotify } from '../../../context/NotificationContext';
 
+const ONDE_SE_APLICA_PRESETS = [
+  'Dashboard Geral',
+  'Importação de Estoque',
+  'Importação CS Exportação',
+  'Motor de Cálculo',
+  'Histórico de Importações',
+  'Filtros e Visualização',
+  'Exportação de Relatórios',
+  'Outros'
+];
+
+type NecessidadeCompraTab = 'dashboard' | 'historico' | 'sugestoes' | 'log';
+
 export const NecessidadeCompraModuleView: React.FC = () => {
   const { user } = useAuth();
   const { notify } = useNotify();
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'historico'>('dashboard');
+  const [activeTab, setActiveTab] = useState<NecessidadeCompraTab>('dashboard');
   const [imports, setImports] = useState<NecessidadeCompraImportRecord[]>([]);
+  const [sugestoes, setSugestoes] = useState<ModuloSugestao[]>([]);
+  const [logs, setLogs] = useState<ModuloLog[]>([]);
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
   const [selectedRecordForDetails, setSelectedRecordForDetails] = useState<NecessidadeCompraImportRecord | null>(null);
   
@@ -37,18 +57,33 @@ export const NecessidadeCompraModuleView: React.FC = () => {
 
   // Carrega e assina atualizações do histórico em tempo real
   useEffect(() => {
-    const unsubscribe = necessidadeCompraService.subscribeImports((items) => {
+    const unsubscribeImports = necessidadeCompraService.subscribeImports((items) => {
       setImports(items);
     });
+    const unsubscribeSugestoes = necessidadeCompraService.subscribeSugestoes((items) => {
+      setSugestoes(items);
+    });
+    const unsubscribeLogs = necessidadeCompraService.subscribeLogs((items) => {
+      setLogs(items);
+    });
+
     return () => {
-      unsubscribe();
+      unsubscribeImports();
+      unsubscribeSugestoes();
+      unsubscribeLogs();
     };
   }, []);
 
   const handleRefresh = useCallback(async () => {
     try {
-      const updated = await necessidadeCompraService.getImports();
-      setImports(updated);
+      const [updatedImports, updatedSugestoes, updatedLogs] = await Promise.all([
+        necessidadeCompraService.getImports(),
+        necessidadeCompraService.getSugestoes(),
+        necessidadeCompraService.getLogs()
+      ]);
+      setImports(updatedImports);
+      setSugestoes(updatedSugestoes);
+      setLogs(updatedLogs);
       notify.info({ message: 'Dados atualizados com sucesso.' });
     } catch (_) {
       notify.warning({ message: 'Falha ao atualizar dados remotos.' });
@@ -71,6 +106,58 @@ export const NecessidadeCompraModuleView: React.FC = () => {
     });
   };
 
+  // Handlers para Sugestões
+  const handleAddSugestao = async (nova: Omit<ModuloSugestao, 'id'> & { id?: string }) => {
+    try {
+      await necessidadeCompraService.addSugestao(nova);
+      notify.success({ message: 'Sugestão cadastrada com sucesso!' });
+    } catch (e: any) {
+      notify.error({ message: e?.message || 'Erro ao registrar sugestão' });
+    }
+  };
+
+  const handleUpdateSugestao = async (id: string, updates: Partial<ModuloSugestao>) => {
+    try {
+      await necessidadeCompraService.updateSugestao(id, updates);
+      notify.success({ message: 'Sugestão atualizada!' });
+    } catch (e: any) {
+      notify.error({ message: e?.message || 'Erro ao atualizar sugestão' });
+    }
+  };
+
+  const handleDeleteSugestao = async (id: string) => {
+    try {
+      await necessidadeCompraService.deleteSugestao(id);
+      notify.success({ message: 'Sugestão removida com sucesso!' });
+    } catch (e: any) {
+      notify.error({ message: e?.message || 'Erro ao remover sugestão' });
+    }
+  };
+
+  const handleBatchDeleteSugestoes = async (ids: string[]) => {
+    try {
+      await necessidadeCompraService.batchDeleteSugestoes(ids);
+      notify.success({ message: `${ids.length} sugestões removidas!` });
+    } catch (e: any) {
+      notify.error({ message: e?.message || 'Erro ao excluir sugestões em lote' });
+    }
+  };
+
+  // Handler para Logs
+  const handleClearLogs = async () => {
+    try {
+      await necessidadeCompraService.clearLogs();
+      notify.success({ message: 'Histórico de logs limpo com sucesso!' });
+    } catch (e: any) {
+      notify.error({ message: e?.message || 'Erro ao limpar logs' });
+    }
+  };
+
+  const handleRegistrarLog = (acao: ModuloLogAcao, titulo: string, detalhes?: string) => {
+    const currentUserName = user?.username || user?.email?.split('@')[0] || 'Operador';
+    necessidadeCompraService.addLog(acao, titulo, detalhes, currentUserName).catch(() => {});
+  };
+
   return (
     <div className="relative min-h-screen">
       {/* Background Temático Homologado Caprinexus (35% Opacidade) */}
@@ -88,16 +175,7 @@ export const NecessidadeCompraModuleView: React.FC = () => {
       </div>
 
       <ModuleContainer className="relative z-10">
-        {/* Breadcrumb Contextual */}
-        <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
-          <span className="hover:text-slate-700 dark:hover:text-slate-200">Módulo</span>
-          <span>›</span>
-          <span className="hover:text-slate-700 dark:hover:text-slate-200">Operações Classificação</span>
-          <span>›</span>
-          <span className="text-amber-600 dark:text-amber-400 font-bold">Necessidade de Compra</span>
-        </div>
-
-        {/* Banner Oficial do Módulo */}
+        {/* Banner Oficial do Módulo (sem breadcrumb anterior) */}
         <ModuleBanner
           title="NECESSIDADE DE COMPRA"
           subtitle="Importação e consolidação diária de Posição do Estoque e CS Exportação para suprimentos"
@@ -106,12 +184,12 @@ export const NecessidadeCompraModuleView: React.FC = () => {
           backgroundImage="/roasted_coffee_beans.jpg?v=1"
         />
 
-        {/* Seletor de Abas Principais: Dashboard | Histórico */}
-        <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3 mb-6">
+        {/* Seletor Oficial de 4 Abas: Dashboard | Histórico | Sugestões | Log */}
+        <div className="flex items-center gap-2 border-b border-slate-800/80 pb-3 mb-6 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
               activeTab === 'dashboard'
                 ? 'bg-amber-600 text-white shadow-lg shadow-amber-950/30'
                 : 'bg-slate-900/60 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800'
@@ -124,7 +202,7 @@ export const NecessidadeCompraModuleView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('historico')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
               activeTab === 'historico'
                 ? 'bg-amber-600 text-white shadow-lg shadow-amber-950/30'
                 : 'bg-slate-900/60 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800'
@@ -138,23 +216,84 @@ export const NecessidadeCompraModuleView: React.FC = () => {
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('sugestoes')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
+              activeTab === 'sugestoes'
+                ? 'bg-amber-600 text-white shadow-lg shadow-amber-950/30'
+                : 'bg-slate-900/60 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <Lightbulb size={15} />
+            <span>Sugestões</span>
+            {sugestoes.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-300 font-mono">
+                {sugestoes.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('log')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
+              activeTab === 'log'
+                ? 'bg-amber-600 text-white shadow-lg shadow-amber-950/30'
+                : 'bg-slate-900/60 border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <FileText size={15} />
+            <span>Log</span>
+            {logs.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-800 text-slate-300 font-mono">
+                {logs.length}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* Conteúdo da Aba Ativa */}
+        {/* Conteúdo Dinâmico da Aba Ativa */}
         <div className="w-full">
-          {activeTab === 'dashboard' ? (
+          {activeTab === 'dashboard' && (
             <NecessidadeCompraDashboardTab
               imports={imports}
               onOpenImport={handleOpenImport}
               onViewDetails={(rec) => setSelectedRecordForDetails(rec)}
               onRefresh={handleRefresh}
             />
-          ) : (
+          )}
+
+          {activeTab === 'historico' && (
             <NecessidadeCompraHistoricoTab
               imports={imports}
               onViewDetails={(rec) => setSelectedRecordForDetails(rec)}
               onOpenImport={handleOpenImport}
               onRefresh={handleRefresh}
+            />
+          )}
+
+          {activeTab === 'sugestoes' && (
+            <ModuloSugestoesTab
+              sugestoes={sugestoes}
+              onAddSugestao={handleAddSugestao}
+              onUpdateSugestao={handleUpdateSugestao}
+              onDeleteSugestao={handleDeleteSugestao}
+              onBatchDeleteSugestoes={handleBatchDeleteSugestoes}
+              ondeSeAplicaPresets={ONDE_SE_APLICA_PRESETS}
+              areaName="Necessidade de Compra"
+              themeColor="amber"
+              onRegistrarLog={handleRegistrarLog}
+            />
+          )}
+
+          {activeTab === 'log' && (
+            <ModuloLogsTab
+              logs={logs}
+              onClearLogs={handleClearLogs}
+              areaName="Necessidade de Compra"
+              themeColor="amber"
             />
           )}
         </div>

@@ -4,15 +4,24 @@ import {
   NecessidadeCompraChunkRecord, 
   NecessidadeCompraDatasetType 
 } from '../components/classificacao/necessidadeCompra/types';
+import { 
+  ModuloSugestao, 
+  ModuloLog, 
+  ModuloLogAcao 
+} from '../components/common/moduleExtras/types';
 
 const COLS = {
   IMPORTS: 'necessidade_compra_importacoes',
-  DATA: 'necessidade_compra_dados'
+  DATA: 'necessidade_compra_dados',
+  SUGESTOES: 'necessidade_compra_sugestoes',
+  LOGS: 'necessidade_compra_logs'
 };
 
 const STORAGE_KEYS = {
   IMPORTS: 'talos_necessidade_compra_imports_v1',
-  DATA_PREFIX: 'talos_necessidade_compra_data_'
+  DATA_PREFIX: 'talos_necessidade_compra_data_',
+  SUGESTOES: 'talos_necessidade_compra_sugestoes_v1',
+  LOGS: 'talos_necessidade_compra_logs_v1'
 };
 
 const CHUNK_SIZE = 200; // Máximo de 200 linhas por documento para performance e nunca estourar 1MB
@@ -20,6 +29,8 @@ const CHUNK_SIZE = 200; // Máximo de 200 linhas por documento para performance 
 // Cache em memória na sessão
 let memoryImportsCache: NecessidadeCompraImportRecord[] | null = null;
 const memoryRowsCache = new Map<string, Record<string, any>[]>();
+let memorySugestoesCache: ModuloSugestao[] | null = null;
+let memoryLogsCache: ModuloLog[] | null = null;
 
 function loadLocalImports(): NecessidadeCompraImportRecord[] {
   if (memoryImportsCache) return memoryImportsCache;
@@ -68,6 +79,50 @@ function saveLocalRows(importId: string, rows: Record<string, any>[]) {
     // Se o localStorage encher com dados grandes, mantém apenas na memória
     console.warn('[necessidadeCompraService] Não foi possível persistir no localStorage (quota excedida). Mantido em memória.', e);
   }
+}
+
+function loadLocalSugestoes(): ModuloSugestao[] {
+  if (memorySugestoesCache) return memorySugestoesCache;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SUGESTOES);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        memorySugestoesCache = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return [];
+}
+
+function saveLocalSugestoes(sugestoes: ModuloSugestao[]) {
+  memorySugestoesCache = sugestoes;
+  try {
+    localStorage.setItem(STORAGE_KEYS.SUGESTOES, JSON.stringify(sugestoes));
+  } catch (_) {}
+}
+
+function loadLocalLogs(): ModuloLog[] {
+  if (memoryLogsCache) return memoryLogsCache;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.LOGS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        memoryLogsCache = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return [];
+}
+
+function saveLocalLogs(logs: ModuloLog[]) {
+  memoryLogsCache = logs;
+  try {
+    localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(logs));
+  } catch (_) {}
 }
 
 export const necessidadeCompraService = {
@@ -260,6 +315,28 @@ export const necessidadeCompraService = {
     updatedList.unshift(newRecord);
     saveLocalImports(updatedList);
 
+    // 7. Registra Log Operacional de Auditoria
+    const datasetLabel = datasetType === 'STOCK_POSITION' ? 'Posição do Estoque' : 'CS Exportação';
+    try {
+      if (existing) {
+        await necessidadeCompraService.addLog(
+          'EDICAO',
+          `Importação Substituída: ${datasetLabel} (v${version})`,
+          `Data de Ref: ${referenceDate} | Total de Linhas: ${rows.length} | Usuário: ${importedBy}${observacao ? ' | Obs: ' + observacao : ''}`,
+          importedBy
+        );
+      } else {
+        await necessidadeCompraService.addLog(
+          'CRIACAO',
+          `Importação Realizada: ${datasetLabel}`,
+          `Data de Ref: ${referenceDate} | Total de Linhas: ${rows.length} | Usuário: ${importedBy}${observacao ? ' | Obs: ' + observacao : ''}`,
+          importedBy
+        );
+      }
+    } catch (logErr) {
+      console.warn('[necessidadeCompraService] Falha ao registrar log de importação:', logErr);
+    }
+
     return newRecord;
   },
 
@@ -332,6 +409,18 @@ export const necessidadeCompraService = {
     try {
       localStorage.removeItem(`${STORAGE_KEYS.DATA_PREFIX}${importId}`);
     } catch (_) {}
+
+    // Registra Log de Exclusão
+    try {
+      await necessidadeCompraService.addLog(
+        'EXCLUSAO',
+        'Importação Excluída',
+        `Identificador: ${importId}`,
+        'Operador'
+      );
+    } catch (logErr) {
+      console.warn('[necessidadeCompraService] Falha ao registrar log de exclusão:', logErr);
+    }
   },
 
   /**
@@ -346,6 +435,232 @@ export const necessidadeCompraService = {
     });
     // Ordena da mais recente para a mais antiga (ISO strings ordenam naturalmente)
     return Array.from(dates).sort((a, b) => b.localeCompare(a));
+  },
+
+  // ==========================================
+  // SUGESTÕES E MELHORIAS PADRONIZADAS
+  // ==========================================
+  async getSugestoes(): Promise<ModuloSugestao[]> {
+    const local = loadLocalSugestoes();
+    try {
+      const snapshot = await db.collection(COLS.SUGESTOES).get();
+      if (!snapshot.empty) {
+        const firestoreList: ModuloSugestao[] = [];
+        snapshot.forEach(doc => {
+          firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
+        });
+        firestoreList.sort((a, b) => (b.dataHoraIso || '').localeCompare(a.dataHoraIso || ''));
+        saveLocalSugestoes(firestoreList);
+        return firestoreList;
+      }
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro ao carregar sugestões do Firestore, usando local:', err);
+    }
+    return local;
+  },
+
+  subscribeSugestoes(callback: (items: ModuloSugestao[]) => void): () => void {
+    callback(loadLocalSugestoes());
+    try {
+      return db.collection(COLS.SUGESTOES).onSnapshot(snapshot => {
+        const items: ModuloSugestao[] = [];
+        snapshot.forEach(doc => {
+          items.push({ id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
+        });
+        items.sort((a, b) => (b.dataHoraIso || '').localeCompare(a.dataHoraIso || ''));
+        saveLocalSugestoes(items);
+        callback(items);
+      }, err => {
+        console.warn('[necessidadeCompraService] Erro onSnapshot sugestões:', err);
+      });
+    } catch {
+      return () => {};
+    }
+  },
+
+  async addSugestao(sugestao: Omit<ModuloSugestao, 'id'> & { id?: string }): Promise<ModuloSugestao> {
+    const id = sugestao.id || `sug_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const newSugestao: ModuloSugestao = {
+      ...sugestao,
+      id
+    };
+
+    try {
+      await db.collection(COLS.SUGESTOES).doc(id).set(newSugestao);
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro ao gravar sugestão no Firestore:', err);
+    }
+
+    const current = loadLocalSugestoes();
+    const updated = [newSugestao, ...current.filter(s => s.id !== id)];
+    saveLocalSugestoes(updated);
+
+    try {
+      await necessidadeCompraService.addLog(
+        'SUGESTAO',
+        'Nova Sugestão Registrada',
+        `Onde se aplica: ${newSugestao.ondeSeAplica} | Sugestão: ${newSugestao.sugestao.substring(0, 80)}`,
+        newSugestao.criadoPor
+      );
+    } catch (_) {}
+
+    return newSugestao;
+  },
+
+  async updateSugestao(id: string, updates: Partial<ModuloSugestao>): Promise<void> {
+    try {
+      await db.collection(COLS.SUGESTOES).doc(id).update(updates);
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro ao atualizar sugestão no Firestore:', err);
+    }
+
+    const current = loadLocalSugestoes();
+    const updated = current.map(s => s.id === id ? { ...s, ...updates } : s);
+    saveLocalSugestoes(updated);
+
+    try {
+      if (updates.status) {
+        await necessidadeCompraService.addLog(
+          'STATUS',
+          `Status da Sugestão Alterado para ${updates.status}`,
+          `ID: ${id}`,
+          updates.atualizadoPor || 'Operador'
+        );
+      } else {
+        await necessidadeCompraService.addLog(
+          'EDICAO',
+          'Sugestão Editada',
+          `ID: ${id}`,
+          updates.atualizadoPor || 'Operador'
+        );
+      }
+    } catch (_) {}
+  },
+
+  async deleteSugestao(id: string): Promise<void> {
+    try {
+      await db.collection(COLS.SUGESTOES).doc(id).delete();
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro ao excluir sugestão no Firestore:', err);
+    }
+
+    const current = loadLocalSugestoes();
+    const updated = current.filter(s => s.id !== id);
+    saveLocalSugestoes(updated);
+
+    try {
+      await necessidadeCompraService.addLog(
+        'EXCLUSAO',
+        'Sugestão Excluída',
+        `ID: ${id}`,
+        'Operador'
+      );
+    } catch (_) {}
+  },
+
+  async batchDeleteSugestoes(ids: string[]): Promise<void> {
+    try {
+      const batch = db.batch();
+      ids.forEach(id => {
+        batch.delete(db.collection(COLS.SUGESTOES).doc(id));
+      });
+      await batch.commit();
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro batch delete sugestões Firestore:', err);
+    }
+
+    const idSet = new Set(ids);
+    const current = loadLocalSugestoes();
+    const updated = current.filter(s => !idSet.has(s.id));
+    saveLocalSugestoes(updated);
+
+    try {
+      await necessidadeCompraService.addLog(
+        'EXCLUSAO',
+        `${ids.length} Sugestões Excluídas em Lote`,
+        `IDs: ${ids.join(', ')}`,
+        'Operador'
+      );
+    } catch (_) {}
+  },
+
+  // ==========================================
+  // LOGS E AUDITORIA PADRONIZADOS
+  // ==========================================
+  async getLogs(): Promise<ModuloLog[]> {
+    const local = loadLocalLogs();
+    try {
+      const snapshot = await db.collection(COLS.LOGS).get();
+      if (!snapshot.empty) {
+        const firestoreList: ModuloLog[] = [];
+        snapshot.forEach(doc => {
+          firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloLog);
+        });
+        firestoreList.sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
+        saveLocalLogs(firestoreList);
+        return firestoreList;
+      }
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro ao carregar logs do Firestore, usando local:', err);
+    }
+    return local;
+  },
+
+  subscribeLogs(callback: (items: ModuloLog[]) => void): () => void {
+    callback(loadLocalLogs());
+    try {
+      return db.collection(COLS.LOGS).onSnapshot(snapshot => {
+        const items: ModuloLog[] = [];
+        snapshot.forEach(doc => {
+          items.push({ id: doc.id, ...(doc.data() as any) } as ModuloLog);
+        });
+        items.sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
+        saveLocalLogs(items);
+        callback(items);
+      }, err => {
+        console.warn('[necessidadeCompraService] Erro onSnapshot logs:', err);
+      });
+    } catch {
+      return () => {};
+    }
+  },
+
+  async addLog(acao: ModuloLogAcao, titulo: string, detalhes?: string, usuario?: string): Promise<ModuloLog> {
+    const id = `log_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const newLog: ModuloLog = {
+      id,
+      dataHora: new Date().toISOString(),
+      usuario: usuario || 'Operador',
+      acao,
+      titulo,
+      detalhes: detalhes || ''
+    };
+
+    try {
+      await db.collection(COLS.LOGS).doc(id).set(newLog);
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro ao gravar log no Firestore:', err);
+    }
+
+    const current = loadLocalLogs();
+    const updated = [newLog, ...current.filter(l => l.id !== id)];
+    saveLocalLogs(updated);
+    return newLog;
+  },
+
+  async clearLogs(): Promise<void> {
+    try {
+      const snapshot = await db.collection(COLS.LOGS).get();
+      const batch = db.batch();
+      snapshot.forEach(doc => {
+        batch.delete(doc.ref);
+      });
+      await batch.commit();
+    } catch (err) {
+      console.warn('[necessidadeCompraService] Erro ao limpar logs no Firestore:', err);
+    }
+
+    saveLocalLogs([]);
   }
 };
 

@@ -187,16 +187,16 @@ export const NecessidadeCompraDashboardTab: React.FC<NecessidadeCompraDashboardT
 
       {/* 2. Status das Fontes para a Data Selecionada */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Posição do Estoque */}
-        <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${consolidation.stockStatus.isImported
-            ? 'bg-slate-900/90 border-emerald-500/30 shadow-sm'
-            : 'bg-slate-900/50 border-slate-800'
+        {/* Posição do Estoque - Card com fundo sólido para bloquear a imagem de fundo */}
+        <div className={`p-4 sm:p-5 rounded-2xl border transition-all shadow-md ${consolidation.stockStatus.isImported
+            ? 'bg-slate-900 border-emerald-500/40 ring-1 ring-emerald-500/10'
+            : 'bg-slate-900 border-slate-800 hover:border-slate-700'
           }`}>
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${consolidation.stockStatus.isImported
-                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                  : 'bg-slate-800 text-slate-500'
+                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                  : 'bg-slate-800 text-slate-500 border border-slate-700/50'
                 }`}>
                 <Boxes size={22} />
               </div>
@@ -204,12 +204,12 @@ export const NecessidadeCompraDashboardTab: React.FC<NecessidadeCompraDashboardT
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   Posição do Estoque
                   {consolidation.stockStatus.isImported && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-bold border border-emerald-500/20">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold border border-emerald-500/30">
                       v{consolidation.stockStatus.activeImport?.version}
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-300 mt-0.5">
                   {consolidation.stockStatus.isImported
                     ? `${consolidation.stockStatus.rowCount} registros importados em ${new Date(consolidation.stockStatus.activeImport!.importedAt).toLocaleDateString('pt-BR')}`
                     : 'Nenhuma base importada para esta data de referência.'}
@@ -218,19 +218,19 @@ export const NecessidadeCompraDashboardTab: React.FC<NecessidadeCompraDashboardT
             </div>
 
             {consolidation.stockStatus.isImported ? (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-800/80">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300 bg-emerald-950 px-2.5 py-1 rounded-full border border-emerald-700/80">
                 <CheckCircle2 size={13} />
                 Importada
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-950/60 px-2.5 py-1 rounded-full border border-amber-800/60">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 bg-amber-950 px-2.5 py-1 rounded-full border border-amber-700/80">
                 <AlertTriangle size={13} />
                 Não importada
               </span>
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between">
+          <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
             {consolidation.stockStatus.isImported ? (
               <button
                 type="button"
@@ -256,16 +256,16 @@ export const NecessidadeCompraDashboardTab: React.FC<NecessidadeCompraDashboardT
           </div>
         </div>
 
-        {/* CS Exportação */}
-        <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${consolidation.exportStatus.isImported
-            ? 'bg-slate-900/90 border-blue-500/30 shadow-sm'
-            : 'bg-slate-900/50 border-slate-800'
+        {/* CS Exportação - Card com fundo sólido para bloquear a imagem de fundo */}
+        <div className={`p-4 sm:p-5 rounded-2xl border transition-all shadow-md ${consolidation.exportStatus.isImported
+            ? 'bg-slate-900 border-blue-500/40 ring-1 ring-blue-500/10'
+            : 'bg-slate-900 border-slate-800 hover:border-slate-700'
           }`}>
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${consolidation.exportStatus.isImported
-                  ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                  : 'bg-slate-800 text-slate-500'
+                  ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30'
+                  : 'bg-slate-800 text-slate-500 border border-slate-700/50'
                 }`}>
                 <Truck size={22} />
               </div>
@@ -273,12 +273,12 @@ export const NecessidadeCompraDashboardTab: React.FC<NecessidadeCompraDashboardT
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   CS Exportação
                   {consolidation.exportStatus.isImported && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 font-bold border border-blue-500/20">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 font-bold border border-blue-500/30">
                       v{consolidation.exportStatus.activeImport?.version}
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-300 mt-0.5">
                   {consolidation.exportStatus.isImported
                     ? `${consolidation.exportStatus.rowCount} registros importados em ${new Date(consolidation.exportStatus.activeImport!.importedAt).toLocaleDateString('pt-BR')}`
                     : 'Nenhuma base importada para esta data de referência.'}
@@ -287,19 +287,19 @@ export const NecessidadeCompraDashboardTab: React.FC<NecessidadeCompraDashboardT
             </div>
 
             {consolidation.exportStatus.isImported ? (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-400 bg-blue-950/80 px-2.5 py-1 rounded-full border border-blue-800/80">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-300 bg-blue-950 px-2.5 py-1 rounded-full border border-blue-700/80">
                 <CheckCircle2 size={13} />
                 Importada
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-950/60 px-2.5 py-1 rounded-full border border-amber-800/60">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 bg-amber-950 px-2.5 py-1 rounded-full border border-amber-700/80">
                 <AlertTriangle size={13} />
                 Não importada
               </span>
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between">
+          <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
             {consolidation.exportStatus.isImported ? (
               <button
                 type="button"

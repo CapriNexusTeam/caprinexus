@@ -141,3 +141,56 @@ test('Necessidade de Compra - Motor de Cálculo Desacoplado (Sem Fórmulas Inven
   });
 });
 
+test('Necessidade de Compra - Verificação de Regras Estruturais e Interface (Refatoração Visual)', async (t) => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  await t.test('NecessidadeCompraModuleView não contém o breadcrumb antigo', () => {
+    const viewPath = path.resolve('src/components/classificacao/necessidadeCompra/NecessidadeCompraModuleView.tsx');
+    const content = fs.readFileSync(viewPath, 'utf8');
+
+    // Breadcrumb antigo continha: Módulo › Operações Classificação › Necessidade de Compra
+    assert.equal(content.includes('Breadcrumb Contextual'), false);
+    assert.equal(content.includes('<span>Módulo</span>'), false);
+    assert.equal(content.includes('Operações Classificação</span>\n          <span>›</span>'), false);
+  });
+
+  await t.test('NecessidadeCompraModuleView define as 4 abas oficiais na ordem correta', () => {
+    const viewPath = path.resolve('src/components/classificacao/necessidadeCompra/NecessidadeCompraModuleView.tsx');
+    const content = fs.readFileSync(viewPath, 'utf8');
+
+    assert.ok(content.includes("setActiveTab('dashboard')"), 'Deve conter aba dashboard');
+    assert.ok(content.includes("setActiveTab('historico')"), 'Deve conter aba historico');
+    assert.ok(content.includes("setActiveTab('sugestoes')"), 'Deve conter aba sugestoes');
+    assert.ok(content.includes("setActiveTab('log')"), 'Deve conter aba log');
+
+    // Ordem no seletor de abas
+    const posDashboard = content.indexOf("setActiveTab('dashboard')");
+    const posHistorico = content.indexOf("setActiveTab('historico')");
+    const posSugestoes = content.indexOf("setActiveTab('sugestoes')");
+    const posLog = content.indexOf("setActiveTab('log')");
+
+    assert.ok(posDashboard < posHistorico, 'Dashboard deve vir antes de Histórico');
+    assert.ok(posHistorico < posSugestoes, 'Histórico deve vir antes de Sugestões');
+    assert.ok(posSugestoes < posLog, 'Sugestões deve vir antes de Log');
+
+    // Componentes padronizados integrados
+    assert.ok(content.includes('<ModuloSugestoesTab'), 'Deve renderizar ModuloSugestoesTab');
+    assert.ok(content.includes('<ModuloLogsTab'), 'Deve renderizar ModuloLogsTab');
+  });
+
+  await t.test('Cards de Posição do Estoque e CS Exportação utilizam fundos sólidos sem vazamento', () => {
+    const tabPath = path.resolve('src/components/classificacao/necessidadeCompra/tabs/NecessidadeCompraDashboardTab.tsx');
+    const content = fs.readFileSync(tabPath, 'utf8');
+
+    // Não deve utilizar opacidades translúcidas nos cards que deixem o fundo vazar
+    assert.equal(content.includes('bg-slate-900/50'), false, 'Não deve conter bg-slate-900/50 nos cards');
+    assert.equal(content.includes('bg-slate-900/90'), false, 'Não deve conter bg-slate-900/90 nos cards');
+
+    // Deve conter bg-slate-900 sólido
+    assert.ok(content.includes('bg-slate-900 border-emerald-500/40'), 'Posição do Estoque deve ter fundo sólido com destaque esmeralda');
+    assert.ok(content.includes('bg-slate-900 border-blue-500/40'), 'CS Exportação deve ter fundo sólido com destaque azul');
+  });
+});
+
+
