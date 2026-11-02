@@ -1,0 +1,688 @@
+// src/services/userAccessService.ts
+// Serviço central, oficial e canônico para gestão de usuários, autorização (effectiveAccess),
+// mutations de permissão com read-after-write, exclusão definitiva e sincronização cross-device.
+
+import { AppUser, UserRole, UserPermissions, PermissionAction } from '../types';
+import { 
+  NAVIGATION_CONFIG, 
+  getPermissionNodes, 
+  normalizeNavigationId 
+} from '../constants/navigationConfig';
+import { ROLE_DEFAULT_PERMISSIONS, isMasterAdmin } from '../rbac';
+import { db, auth } from './firebaseConfig';
+import { systemSyncService } from './systemSyncService';
+
+export interface EffectiveAccessResult {
+  userId: string;
+  role: UserRole;
+  isMaster: boolean;
+  isAdmin: boolean;
+  allowedModules: string[];
+  specialCapabilities: string[];
+  hasAccess: (moduleIdOrRoute: string) => boolean;
+  hasCapability: (capabilityId: string) => boolean;
+}
+
+export const USERS_STORAGE_KEY = 'talos_registered_accounts_v2';
+export const AUTH_STORAGE_KEY = 'talos_auth_user_v2';
+export const USERS_CACHE_KEY = 'talos_users_cache';
+export const DEFAULT_TEMPORARY_PASSWORD = '0000';
+
+/**
+ * Converte a lista limpa de módulos autorizados (allowedModules) e capacidades especiais
+ * para o mapa granular `UserPermissions` legado, garantindo retrocompatibilidade total com
+ * qualquer componente que ainda consulte `user.permissions[moduleId]`.
+ */
+export function convertAllowedModulesToPermissions(
+  allowedModules: string[],
+  specialCapabilities: string[] = []
+): UserPermissions {
+  const perms: UserPermissions = {};
+
+  allowedModules.forEach(modId => {
+    const canonicalId = normalizeNavigationId(modId);
+    perms[canonicalId] = ['view', 'create', 'edit'];
+    perms[modId] = ['view', 'create', 'edit'];
+  });
+
+  // Capacidades especiais mapeadas para ações reconhecidas
+  if (specialCapabilities.includes('rdv_validar_pagamento') || allowedModules.includes('rdv')) {
+    if (!perms['rdv']) perms['rdv'] = ['view'];
+    if (specialCapabilities.includes('rdv_validar_pagamento') && !perms['rdv'].includes('validate')) {
+      perms['rdv'].push('validate');
+    }
+  }
+
+  if (specialCapabilities.includes('he_aprovar')) {
+    if (!perms['horas_extras']) perms['horas_extras'] = ['view'];
+    if (!perms['horas_extras'].includes('validate')) {
+      perms['horas_extras'].push('validate');
+    }
+  }
+
+  if (specialCapabilities.includes('despesas_aprovar')) {
+    if (!perms['despesas_viagem']) perms['despesas_viagem'] = ['view'];
+    if (!perms['despesas_viagem'].includes('approve' as any)) {
+      perms['despesas_viagem'].push('approve' as any);
+    }
+  }
+
+  // Se tem qualquer almoxarifado filho, garante acesso ao portal pai 'almoxarifado'
+  const hasAnyAlmox = 
+    allowedModules.includes('almoxarifado') ||
+    allowedModules.includes('almoxarifado_armazem') ||
+    allowedModules.includes('almoxarifado_embalagem') ||
+    allowedModules.includes('almoxarifado_administrativo');
+  if (hasAnyAlmox) {
+    perms['almoxarifado'] = ['view'];
+  }
+
+  return perms;
+}
+
+/**
+ * Converte `UserPermissions` legado de volta para a lista limpa de `allowedModules` e `specialCapabilities`.
+ */
+export function extractAllowedModulesFromUser(user: AppUser | null | undefined): {
+  allowedModules: string[];
+  specialCapabilities: string[];
+} {
+  if (!user) return { allowedModules: [], specialCapabilities: [] };
+
+  const modulesSet = new Set<string>();
+  const capsSet = new Set<string>();
+
+  // 1. Módulos explícitos em `allowedModules`
+  if (Array.isArray((user as any).allowedModules)) {
+    (user as any).allowedModules.forEach((m: string) => {
+      if (typeof m === 'string' && m.trim()) {
+        modulesSet.add(normalizeNavigationId(m));
+      }
+    });
+  }
+
+  // 2. Capacidades explícitas em `specialCapabilities`
+  if (Array.isArray((user as any).specialCapabilities)) {
+    (user as any).specialCapabilities.forEach((c: string) => {
+      if (typeof c === 'string' && c.trim()) {
+        capsSet.add(c.trim());
+      }
+    });
+  }
+
+  // 3. Permissões mapeadas no formato `permissions`
+  if (user.permissions && typeof user.permissions === 'object') {
+    Object.entries(user.permissions).forEach(([key, actions]) => {
+      const canonicalId = normalizeNavigationId(key);
+      const acts = Array.isArray(actions) ? actions : typeof actions === 'boolean' && actions ? ['view'] : [];
+      if (acts.length > 0) {
+        modulesSet.add(canonicalId);
+        if (canonicalId === 'rdv' && acts.includes('validate')) {
+          capsSet.add('rdv_validar_pagamento');
+        }
+        if (canonicalId === 'horas_extras' && acts.includes('validate')) {
+          capsSet.add('he_aprovar');
+        }
+        if (canonicalId === 'despesas_viagem' && acts.includes('approve' as any)) {
+          capsSet.add('despesas_aprovar');
+        }
+      }
+    });
+  }
+
+  // 4. Mapeamento de rdvAccess legado
+  if (user.rdvAccess?.financeiro) {
+    capsSet.add('rdv_validar_pagamento');
+  }
+
+  return {
+    allowedModules: Array.from(modulesSet),
+    specialCapabilities: Array.from(capsSet)
+  };
+}
+
+/**
+ * Função canônica central de resolução de acesso (effectiveAccess).
+ * Retorna os módulos e capacidades autorizados para o usuário.
+ * REGRA ABSOLUTA: Dispositivo (mobile/desktop/user-agent) NUNCA altera o resultado.
+ */
+export function effectiveAccess(user: AppUser | null | undefined): EffectiveAccessResult {
+  if (!user) {
+    return {
+      userId: '',
+      role: 'requester',
+      isMaster: false,
+      isAdmin: false,
+      allowedModules: [],
+      specialCapabilities: [],
+      hasAccess: () => false,
+      hasCapability: () => false
+    };
+  }
+
+  const isMaster = isMasterAdmin(user);
+  const isAdmin = user.role === 'admin' || isMaster;
+
+  // Administrador possui acesso irrestrito a todos os nós de permissão e capacidades
+  if (isAdmin) {
+    const allModuleIds = getPermissionNodes().map(n => n.id);
+    // Inclui também 'welcome' e rotas operacionais
+    allModuleIds.push('welcome', 'notifications');
+    const allCapabilities = [
+      'rdv_validar_pagamento',
+      'he_aprovar',
+      'despesas_aprovar',
+      'patio_portaria',
+      'patio_balanca',
+      'patio_armazem',
+      'patio_qualidade',
+      'patio_logistica_chk'
+    ];
+
+    return {
+      userId: user.id || '',
+      role: 'admin',
+      isMaster,
+      isAdmin: true,
+      allowedModules: allModuleIds,
+      specialCapabilities: allCapabilities,
+      hasAccess: () => true,
+      hasCapability: () => true
+    };
+  }
+
+  // Usuário com permissões personalizadas configuradas
+  let allowed: string[] = [];
+  let capabilities: string[] = [];
+
+  const hasCustom = Boolean(
+    user.useCustomPermissions ||
+    (user.permissions && Object.keys(user.permissions).length > 0) ||
+    ((user as any).allowedModules && (user as any).allowedModules.length > 0)
+  );
+
+  if (hasCustom) {
+    const extracted = extractAllowedModulesFromUser(user);
+    allowed = extracted.allowedModules;
+    capabilities = extracted.specialCapabilities;
+  } else {
+    // Fallback: Permissões padrão do perfil (Role Default Permissions)
+    const roleDefaults = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
+    allowed = roleDefaults.map(m => normalizeNavigationId(String(m)));
+    if (user.role === 'control') {
+      capabilities.push('rdv_validar_pagamento', 'despesas_aprovar');
+    }
+  }
+
+  // Universalmente acessíveis
+  if (!allowed.includes('welcome')) allowed.push('welcome');
+  if (!allowed.includes('notifications')) allowed.push('notifications');
+
+  // Regra do portal Almoxarifado:
+  // Se possuir acesso a qualquer um dos três almoxarifados filhos, o portal pai está liberado
+  const hasChildAlmox = 
+    allowed.includes('almoxarifado_armazem') ||
+    allowed.includes('almoxarifado_embalagem') ||
+    allowed.includes('almoxarifado_administrativo');
+  if (hasChildAlmox && !allowed.includes('almoxarifado')) {
+    allowed.push('almoxarifado');
+  }
+
+  const allowedSet = new Set(allowed.map(m => normalizeNavigationId(m)));
+  const capabilitiesSet = new Set(capabilities);
+
+  const checkAccess = (moduleIdOrRoute: string): boolean => {
+    if (!moduleIdOrRoute) return false;
+    const clean = normalizeNavigationId(moduleIdOrRoute);
+    if (clean === 'welcome' || clean === 'notifications') return true;
+    return allowedSet.has(clean);
+  };
+
+  const checkCapability = (capId: string): boolean => {
+    if (!capId) return false;
+    return capabilitiesSet.has(capId);
+  };
+
+  return {
+    userId: user.id || '',
+    role: user.role || 'requester',
+    isMaster,
+    isAdmin: false,
+    allowedModules: Array.from(allowedSet),
+    specialCapabilities: Array.from(capabilitiesSet),
+    hasAccess: checkAccess,
+    hasCapability: checkCapability
+  };
+}
+
+// ---------------------------------------------------------------------------
+// MUTATIONS CENTRAIS (READ-AFTER-WRITE & BROADCAST)
+// ---------------------------------------------------------------------------
+
+export interface UserAccessMutationResult {
+  success: boolean;
+  user: AppUser;
+  readBackConfirmed: boolean;
+  message: string;
+}
+
+/**
+ * Salva as permissões e módulos de um usuário utilizando rigorosamente a mesma mutation
+ * no Mobile e no Desktop, com Read-After-Write e notificação reativa de sessão.
+ */
+export async function saveUserAccess(
+  userId: string,
+  allowedModules: string[],
+  specialCapabilities: string[] = [],
+  extraUpdates: Partial<AppUser> = {}
+): Promise<UserAccessMutationResult> {
+  if (!userId) {
+    throw new Error('Identificador de usuário não informado.');
+  }
+
+  const normalizedModules = Array.from(new Set(allowedModules.map(m => normalizeNavigationId(m))));
+  const normalizedCapabilities = Array.from(new Set(specialCapabilities));
+  const granularPermissions = convertAllowedModulesToPermissions(normalizedModules, normalizedCapabilities);
+
+  const payload: any = {
+    ...extraUpdates,
+    allowedModules: normalizedModules,
+    specialCapabilities: normalizedCapabilities,
+    permissions: granularPermissions,
+    useCustomPermissions: true,
+    rdvAccess: {
+      viajante: normalizedModules.includes('rdv'),
+      financeiro: normalizedCapabilities.includes('rdv_validar_pagamento') || normalizedModules.includes('rdv')
+    },
+    updatedAt: new Date().toISOString()
+  };
+
+  // 1. Grava no documento primário do Firestore
+  const primaryDocRef = db.collection('users').doc(userId);
+  await primaryDocRef.set(payload, { merge: true });
+
+  // 2. Atualiza em todos os documentos espelhos vinculados por sourceDocId
+  try {
+    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+    if (!mirrorSnaps.empty) {
+      const batch = db.batch();
+      mirrorSnaps.docs.forEach(docSnap => {
+        batch.set(docSnap.ref, payload, { merge: true });
+      });
+      await batch.commit();
+    }
+  } catch (err) {
+    console.warn('[UserAccessService] Falha ao atualizar documentos espelho:', err);
+  }
+
+  // 3. READ-AFTER-WRITE OBRIGATÓRIO: Busca novamente o usuário no Firestore para conferência real
+  let readBackUser: AppUser | null = null;
+  let readBackConfirmed = false;
+
+  try {
+    const freshSnap = await primaryDocRef.get();
+    if (freshSnap.exists) {
+      const freshData = freshSnap.data() as any;
+      const freshAllowed = freshData.allowedModules || Object.keys(freshData.permissions || {});
+      // Confirma que os módulos salvos constam no registro retornado
+      const hasAll = normalizedModules.every(m => freshAllowed.includes(m) || freshAllowed.includes(normalizeNavigationId(m)));
+      if (hasAll) {
+        readBackConfirmed = true;
+      }
+      readBackUser = {
+        id: userId,
+        ...freshData
+      } as AppUser;
+    }
+  } catch (err) {
+    console.warn('[UserAccessService] Read-after-write aviso:', err);
+  }
+
+  // 4. Invalida e sincroniza o armazenamento local (localStorage)
+  try {
+    const rawAccounts = localStorage.getItem(USERS_STORAGE_KEY);
+    if (rawAccounts) {
+      const accounts = JSON.parse(rawAccounts);
+      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+      if (idx !== -1) {
+        accounts[idx].user = {
+          ...accounts[idx].user,
+          ...payload
+        };
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+      }
+    }
+  } catch (_) {}
+
+  // 5. Se o usuário atual logado neste cliente for o alterado, atualiza imediatamente talos_auth_user_v2
+  try {
+    const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (rawAuth) {
+      const authUser = JSON.parse(rawAuth);
+      if (authUser.id === userId) {
+        const mergedAuth = { ...authUser, ...payload };
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(mergedAuth));
+      }
+    }
+  } catch (_) {}
+
+  // 6. Broadcast reativo cross-device e cross-session
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', {
+      userId,
+      allowedModules: normalizedModules,
+      specialCapabilities: normalizedCapabilities,
+      updatedAt: payload.updatedAt
+    });
+  } catch (_) {}
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+      detail: { userId, allowedModules: normalizedModules, specialCapabilities: normalizedCapabilities }
+    }));
+  }
+
+  return {
+    success: true,
+    user: readBackUser || ({ id: userId, ...payload } as AppUser),
+    readBackConfirmed,
+    message: 'Permissões atualizadas e confirmadas com sucesso.'
+  };
+}
+
+/**
+ * Exclusão definitiva de um usuário com limpeza de todos os documentos espelhos no Firestore,
+ * credenciais e caches locais (localStorage), garantindo que o usuário jamais reapareça.
+ */
+export async function permanentlyDeleteUserAccount(
+  userId: string,
+  currentUser?: AppUser | null
+): Promise<{ success: boolean; message: string }> {
+  if (!userId) {
+    throw new Error('ID do usuário não fornecido.');
+  }
+
+  // Proteção do Usuário Master e Administradores Críticos
+  if (isMasterAdmin(userId) || userId === 'master_wilian_admin' || userId === 'user_sergio_ti' || userId === 'user_pedro_silverio') {
+    throw new Error('Operação negada: Contas administrativas mestres não podem ser excluídas.');
+  }
+
+  // 1. Localiza dados para cruzamento de espelhos
+  let userEmail = '';
+  let username = '';
+  try {
+    const primarySnap = await db.collection('users').doc(userId).get();
+    if (primarySnap.exists) {
+      const d = primarySnap.data();
+      userEmail = (d?.email || '').toLowerCase().trim();
+      username = (d?.username || '').toLowerCase().trim();
+    }
+  } catch (_) {}
+
+  // 2. Exclusão de todos os documentos principais e espelhos no Firestore
+  try {
+    // a. Documento principal
+    await db.collection('users').doc(userId).delete();
+
+    // b. Documentos espelhos vinculados por sourceDocId
+    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+    if (!mirrorSnaps.empty) {
+      const batch = db.batch();
+      mirrorSnaps.docs.forEach(docSnap => batch.delete(docSnap.ref));
+      await batch.commit();
+    }
+
+    // c. Documentos com mesmo e-mail institucional
+    if (userEmail && userEmail.includes('@')) {
+      const emailSnaps = await db.collection('users').where('email', '==', userEmail).get();
+      if (!emailSnaps.empty) {
+        const batch = db.batch();
+        emailSnaps.docs.forEach(docSnap => {
+          if (docSnap.id !== 'master_wilian_admin' && docSnap.id !== 'user_sergio_ti' && docSnap.id !== 'user_pedro_silverio') {
+            batch.delete(docSnap.ref);
+          }
+        });
+        await batch.commit();
+      }
+    }
+  } catch (err: any) {
+    console.error('[UserAccessService] Erro ao deletar documentos no Firestore:', err);
+    throw new Error('Falha ao excluir usuário do banco de dados: ' + (err?.message || 'Erro de permissão'));
+  }
+
+  // 3. READ-AFTER-DELETE: Confirma ausência definitiva do documento
+  try {
+    const verifySnap = await db.collection('users').doc(userId).get();
+    if (verifySnap.exists) {
+      throw new Error('Falha de consistência: O documento do usuário ainda permaneceu após exclusão.');
+    }
+  } catch (err: any) {
+    if (err?.message?.includes('Falha de consistência')) throw err;
+  }
+
+  // 4. Limpeza rigorosa em todos os caches locais (localStorage)
+  try {
+    const raw = localStorage.getItem(USERS_STORAGE_KEY);
+    if (raw) {
+      const accounts = JSON.parse(raw);
+      if (Array.isArray(accounts)) {
+        const remaining = accounts.filter((a: any) => 
+          a.user?.id !== userId &&
+          (!userEmail || a.user?.email?.toLowerCase().trim() !== userEmail) &&
+          (!username || a.user?.username?.toLowerCase().trim() !== username)
+        );
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(remaining));
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const rawCache = localStorage.getItem(USERS_CACHE_KEY);
+    if (rawCache) {
+      const list = JSON.parse(rawCache);
+      if (Array.isArray(list)) {
+        const remaining = list.filter((u: any) => u.id !== userId);
+        localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(remaining));
+      }
+    }
+  } catch (_) {}
+
+  // 5. Broadcast de exclusão em tempo real
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_deleted', { userId });
+  } catch (_) {}
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('capri_user_deleted', { detail: { userId } }));
+  }
+
+  return {
+    success: true,
+    message: 'Usuário excluído definitivamente com sucesso.'
+  };
+}
+
+/**
+ * Redefine a senha do usuário para a senha padrão oficial '0000' (quatro zeros)
+ * e ativa forcePasswordChange = true, obrigando a criação de nova senha no próximo login.
+ */
+export async function resetUserPasswordToDefault(
+  userId: string,
+  adminName: string = 'Administrador'
+): Promise<{ success: boolean; message: string; temporaryPassword: string }> {
+  if (!userId) {
+    throw new Error('ID do usuário não fornecido.');
+  }
+
+  if (isMasterAdmin(userId)) {
+    throw new Error('Operação negada: A senha do Administrador Master não pode ser redefinida por este fluxo.');
+  }
+
+  const updates = {
+    password: DEFAULT_TEMPORARY_PASSWORD,
+    forcePasswordChange: true,
+    updatedAt: new Date().toISOString()
+  };
+
+  // 1. Grava no Firestore
+  await db.collection('users').doc(userId).set(updates, { merge: true });
+
+  // 2. Atualiza nos espelhos
+  try {
+    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+    if (!mirrorSnaps.empty) {
+      const batch = db.batch();
+      mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
+      await batch.commit();
+    }
+  } catch (_) {}
+
+  // 3. Atualiza na persistência local
+  try {
+    const raw = localStorage.getItem(USERS_STORAGE_KEY);
+    if (raw) {
+      const accounts = JSON.parse(raw);
+      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+      if (idx !== -1) {
+        accounts[idx].passwordHash = DEFAULT_TEMPORARY_PASSWORD;
+        accounts[idx].user.forcePasswordChange = true;
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+      }
+    }
+  } catch (_) {}
+
+  // 4. Broadcast
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_password_reset', { userId, forcePasswordChange: true });
+  } catch (_) {}
+
+  return {
+    success: true,
+    message: 'Senha redefinida com sucesso para 0000. O usuário deverá criar uma nova senha no próximo acesso.',
+    temporaryPassword: DEFAULT_TEMPORARY_PASSWORD
+  };
+}
+
+/**
+ * Criação simplificada de novo usuário contendo apenas NOME e LOGIN (Item 20).
+ * Status inicial: PENDENTE. Senha inicial: 0000 com forcePasswordChange = true.
+ */
+export async function createNewUserAccount(
+  nome: string,
+  login: string
+): Promise<{ success: boolean; user: AppUser; message: string }> {
+  const cleanNome = nome.trim();
+  const cleanLogin = login.trim().toLowerCase().replace(/\s+/g, '.');
+
+  if (!cleanNome || cleanNome.length < 2) {
+    throw new Error('Informe o nome completo do usuário.');
+  }
+  if (!cleanLogin || cleanLogin.length < 3) {
+    throw new Error('O login deve ter pelo menos 3 caracteres.');
+  }
+
+  const newId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const generatedEmail = `${cleanLogin}@caprinexus.local`;
+
+  const newUser: AppUser = {
+    id: newId,
+    name: cleanNome,
+    username: cleanLogin,
+    email: generatedEmail,
+    role: 'requester',
+    status: 'Pendente',
+    forcePasswordChange: true,
+    useCustomPermissions: true,
+    allowedModules: ['welcome'],
+    specialCapabilities: [],
+    permissions: { welcome: ['view'] },
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  } as any;
+
+  // 1. Grava no Firestore
+  await db.collection('users').doc(newId).set({
+    ...newUser,
+    password: DEFAULT_TEMPORARY_PASSWORD
+  });
+
+  // 2. Grava na persistência local
+  try {
+    const raw = localStorage.getItem(USERS_STORAGE_KEY);
+    const accounts = raw ? JSON.parse(raw) : [];
+    accounts.push({
+      user: newUser,
+      passwordHash: DEFAULT_TEMPORARY_PASSWORD
+    });
+    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+  } catch (_) {}
+
+  // 3. Broadcast
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_created', { userId: newId, user: newUser });
+  } catch (_) {}
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('capri_user_created', { detail: { user: newUser } }));
+  }
+
+  return {
+    success: true,
+    user: newUser,
+    message: `Usuário ${cleanLogin} cadastrado com sucesso com status Pendente. Senha inicial: 0000.`
+  };
+}
+
+/**
+ * Aprova um usuário pendente, alterando status para 'Ativo' e atribuindo módulos iniciais.
+ */
+export async function approvePendingUser(
+  userId: string,
+  allowedModules: string[] = ['welcome']
+): Promise<UserAccessMutationResult> {
+  return saveUserAccess(userId, allowedModules, [], { status: 'Ativo' });
+}
+
+/**
+ * Alterna status entre 'Ativo' e 'Inativo'.
+ */
+export async function toggleUserStatus(
+  userId: string,
+  currentStatus: string = 'Ativo'
+): Promise<{ success: boolean; newStatus: string }> {
+  if (isMasterAdmin(userId)) {
+    throw new Error('Operação negada: O status do Administrador Master não pode ser inativado.');
+  }
+
+  const nextStatus = currentStatus === 'Ativo' ? 'Inativo' : 'Ativo';
+  const updates = { status: nextStatus, updatedAt: new Date().toISOString() };
+
+  await db.collection('users').doc(userId).set(updates, { merge: true });
+
+  try {
+    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+    if (!mirrorSnaps.empty) {
+      const batch = db.batch();
+      mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
+      await batch.commit();
+    }
+  } catch (_) {}
+
+  try {
+    const raw = localStorage.getItem(USERS_STORAGE_KEY);
+    if (raw) {
+      const accounts = JSON.parse(raw);
+      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+      if (idx !== -1) {
+        accounts[idx].user.status = nextStatus;
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+      }
+    }
+  } catch (_) {}
+
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_status_toggled', { userId, status: nextStatus });
+  } catch (_) {}
+
+  return { success: true, newStatus: nextStatus };
+}

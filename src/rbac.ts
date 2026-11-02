@@ -1,4 +1,8 @@
 import { UserRole, View, AppModule, AppUser, PermissionAction } from './types';
+import { effectiveAccess } from './services/userAccessService';
+
+export * from './constants/navigationConfig';
+export * from './services/userAccessService';
 
 export type ModuleCategory = 'Gestão' | 'Operações Armazém' | 'Operações Classificação' | 'Operações Balança' | 'Operações Manutenção' | 'Administração' | 'Operações' | 'Manutenção e Qualidade' | 'Administração e Relatórios' | 'Manutenção & Qualidade' | 'Administração & Relatórios';
 
@@ -511,88 +515,41 @@ export const hasPermission = (
 ): boolean => {
   if (!userOrRole) return false;
 
-  const currentRole = typeof userOrRole === 'object' ? userOrRole?.role : userOrRole;
+  // 1. Resolução Canônica unificada para AppUser
+  if (typeof userOrRole === 'object' && userOrRole !== null) {
+    const access = effectiveAccess(userOrRole);
+    if (access.isAdmin) return true;
 
-  // Perfil Portaria opera sob o fluxo sequencial unificado de Pátio e Logística
-  if (currentRole === 'portaria' && viewOrModule === 'patio_gestao') {
-    return false;
-  }
-
-  // Notificações e Tela de Boas-Vindas são universalmente acessíveis a qualquer usuário autenticado
-  if (viewOrModule === 'notifications' || viewOrModule === 'welcome') return true;
-
-  // Acesso à área "em_revisao" é configurável na Gestão de Usuários e liberado para administradores
-  if (viewOrModule === 'em_revisao') {
-    if (typeof userOrRole === 'object' && userOrRole) {
-      if (userOrRole.role === 'admin') return true;
-      const perms = userOrRole.permissions || {};
-      const revPerms = perms['em_revisao'];
-      if (Array.isArray(revPerms) && (revPerms.includes('view') || revPerms.length > 0)) return true;
-      const ident = (userOrRole.username || userOrRole.email || '').toLowerCase().trim();
-      return ident === 'wilianjcr' || ident.startsWith('wilianjcr@') || ident.includes('pedro.silverio') || ident.includes('pedro.silvério');
-    }
-    return false;
-  }
-
-  // If passed an AppUser object
-  if (typeof userOrRole === 'object') {
-    const user = userOrRole;
-    if (!user.role) return false;
-
-    // Admin has full access
-    if (user.role === 'admin') return true;
-
-    // Custom granular permissions enabled (respeita estritamente o que foi ou não selecionado)
-    if (user.useCustomPermissions || (user.permissions !== undefined && user.permissions !== null)) {
-      const perms = user.permissions || {};
-
-      // Almoxarifado: Se verificar o portal 'almoxarifado', tem acesso se possuir acesso a qualquer um dos três
-      if (viewOrModule === 'almoxarifado') {
-        const hasAnyAlmox = 
-          (perms['almoxarifado'] && perms['almoxarifado'].length > 0) ||
-          (perms['almoxarifado_armazem'] && perms['almoxarifado_armazem'].length > 0) ||
-          (perms['almoxarifado_embalagem'] && perms['almoxarifado_embalagem'].length > 0) ||
-          (perms['almoxarifado_administrativo'] && perms['almoxarifado_administrativo'].length > 0);
-        if (hasAnyAlmox) return true;
-      }
-
-      // Se usuário legado possui permissão no catálogo geral 'almoxarifado', mapeia apenas para 'almoxarifado_armazem'
-      if (viewOrModule === 'almoxarifado_armazem' && (!perms['almoxarifado_armazem'] || perms['almoxarifado_armazem'].length === 0)) {
-        if (perms['almoxarifado'] && perms['almoxarifado'].length > 0) {
-          if (!action) return true;
-          return perms['almoxarifado'].includes(action);
-        }
-      }
-
-      const modulePerms = perms[viewOrModule];
-      if (!modulePerms || !Array.isArray(modulePerms) || modulePerms.length === 0) {
-        return false;
-      }
-
-      if (action) {
-        return modulePerms.includes(action);
-      }
-      // If checking general view/access, has access if has 'view' or any action
-      return modulePerms.includes('view') || modulePerms.length > 0;
-    }
-
-    // Default to role permissions
-    const allowed = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
-    if ((viewOrModule === 'patio_logistica' || viewOrModule === 'controle_lotes' || viewOrModule === 'calculadora_paletizacao') && allowed.includes('logistica_balanca')) {
-      return true;
-    }
-    if (!allowed.includes(viewOrModule)) return false;
-    if (action && ((user.role === 'requester' && action === 'delete') || action === 'validate')) {
+    // Regra operacional: Portaria não acessa painel gestor do pátio
+    if (userOrRole.role === 'portaria' && viewOrModule === 'patio_gestao') {
       return false;
     }
-    return true;
+
+    // Validações de capacidades especiais associadas a ações específicas
+    if (viewOrModule === 'rdv' && action === 'validate') {
+      return access.hasCapability('rdv_validar_pagamento');
+    }
+    if (viewOrModule === 'horas_extras' && action === 'validate') {
+      return access.hasCapability('he_aprovar');
+    }
+    if (viewOrModule === 'despesas_viagem' && (action === 'validate' || (action as any) === 'approve')) {
+      return access.hasCapability('despesas_aprovar');
+    }
+
+    // Regra unificada do sistema: quem tem acesso ao módulo possui acesso operacional pleno
+    return access.hasAccess(viewOrModule);
   }
 
-  // If passed a simple UserRole string
-  const role = userOrRole;
+  // 2. Fallback resiliente para string de UserRole isolada
+  const role = userOrRole as UserRole;
   if (role === 'admin') return true;
+  if (role === 'portaria' && viewOrModule === 'patio_gestao') return false;
+  if (viewOrModule === 'notifications' || viewOrModule === 'welcome') return true;
 
   const allowed = ROLE_DEFAULT_PERMISSIONS[role] || [];
+  if ((viewOrModule === 'patio_logistica' || viewOrModule === 'controle_lotes' || viewOrModule === 'calculadora_paletizacao') && allowed.includes('logistica_balanca')) {
+    return true;
+  }
   if (!allowed.includes(viewOrModule)) return false;
   if (action && ((role === 'requester' && action === 'delete') || action === 'validate')) {
     return false;

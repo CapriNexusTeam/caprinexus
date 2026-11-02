@@ -8,70 +8,41 @@ import {
   ArrowRight, 
   ShieldCheck, 
   AlertCircle, 
-  UserPlus,
-  KeyRound,
   HelpCircle,
-  X,
-  CheckCircle2
+  X
 } from 'lucide-react';
 import { TalosBrainLogo } from './TalosBrainLogo';
 
 interface LoginViewProps {
   onLogin: (identifier: string, pass: string) => Promise<void>;
-  onRequestAccess: (username: string, pass: string, fullName?: string) => Promise<void>;
+  onRequestAccess?: (username: string, pass: string, fullName?: string) => Promise<void>;
   loginError: string | null;
   clearError: () => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLogin,
-  onRequestAccess,
   loginError,
   clearError
 }) => {
-  // Modo de visualização: login direto ou cadastro
-  const [viewMode, setViewMode] = useState<'login' | 'register'>('login');
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [registerSuccess, setRegisterSuccess] = useState(false);
   
   // Campos de Login
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  
-  // Campos de Cadastro
-  const [newUsername, setNewUsername] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   
   // Estados Visuais
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleSwitchToRegister = () => {
-    setViewMode('register');
-    setLocalError(null);
-    clearError();
-    setRegisterSuccess(false);
-    // Pré-preenche o usuário se já digitou algo no login
-    if (identifier.trim() && !newUsername) {
-      setNewUsername(identifier.trim().toLowerCase().replace(/\s+/g, '.'));
-    }
-  };
-
-  const handleSwitchToLogin = () => {
-    setViewMode('login');
-    setLocalError(null);
-    clearError();
-    setRegisterSuccess(false);
-  };
-
   const handleSubmitLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
     clearError();
 
-    if (!identifier.trim()) {
+    const cleanUser = identifier.trim();
+    if (!cleanUser) {
       setLocalError('Por favor, informe seu usuário.');
       return;
     }
@@ -82,46 +53,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
     setIsLoading(true);
     try {
-      await onLogin(identifier.trim(), password);
+      await onLogin(cleanUser, password);
     } catch (err: any) {
-      setLocalError(err?.message || 'Erro ao efetuar login.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSubmitRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    clearError();
-
-    const cleanUser = newUsername.trim().toLowerCase().replace(/\s+/g, '.');
-    if (!cleanUser || cleanUser.length < 3) {
-      setLocalError('O nome de usuário deve ter pelo menos 3 caracteres.');
-      return;
-    }
-    if (!newPassword || newPassword.length < 3) {
-      setLocalError('A senha deve ter pelo menos 3 caracteres.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setLocalError('As senhas digitadas não coincidem.');
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      await onRequestAccess(cleanUser, newPassword);
-      setRegisterSuccess(true);
-      setIdentifier(cleanUser);
-      setPassword('');
-      // Volta para a tela de login após confirmação
-      setTimeout(() => {
-        setViewMode('login');
-        setRegisterSuccess(false);
-      }, 2500);
-    } catch (err: any) {
-      setLocalError(err?.message || 'Erro ao cadastrar usuário.');
+      const msg = err?.message || 'Erro ao efetuar login.';
+      setLocalError(msg);
     } finally {
       setIsLoading(false);
     }
@@ -132,7 +67,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   return (
     <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-950 font-sans relative overflow-hidden select-none">
       
-      {/* Background temático com overlay escuro */}
+      {/* Background temático com overlay escuro homologado */}
       <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
         <img 
           src="/roasted_coffee_beans.jpg" 
@@ -162,252 +97,101 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 CAPRI <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-400">NEXUS</span>
               </h1>
               <p className="text-xs text-slate-400 font-medium mt-1">
-                {viewMode === 'login' ? 'Sistema Integrado de Gestão Operacional' : 'Cadastro de Novo Usuário'}
+                Sistema Integrado de Gestão Operacional
               </p>
             </div>
           </div>
 
           {/* Mensagem de Erro com Ação Rápida */}
           {errorMessage && (
-            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-start gap-2.5 text-rose-300 text-xs animate-in fade-in duration-200">
-              <AlertCircle size={16} className="text-rose-400 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-start gap-2.5 text-rose-300 text-xs animate-in fade-in duration-200">
+              <AlertCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />
               <div className="flex-1 space-y-1">
                 <span className="font-semibold leading-relaxed block">{errorMessage}</span>
-                {viewMode === 'login' && errorMessage.toLowerCase().includes('não encontrado') && (
-                  <button
-                    type="button"
-                    onClick={handleSwitchToRegister}
-                    className="text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer text-[11px]"
-                  >
-                    Deseja cadastrar seu usuário agora?
-                  </button>
-                )}
               </div>
             </div>
           )}
 
-          {/* Mensagem de Sucesso no Cadastro */}
-          {registerSuccess && (
-            <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-start gap-2.5 text-emerald-300 text-xs animate-in fade-in duration-200">
-              <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold block">Solicitação enviada com sucesso!</span>
-                <span className="leading-relaxed">Seu cadastro foi registrado e está aguardando liberação pelos administradores do sistema.</span>
+          {/* FORMULÁRIO EXCLUSIVO DE LOGIN */}
+          <form onSubmit={handleSubmitLogin} className="space-y-4">
+            
+            {/* Campo Usuário */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                USUÁRIO *
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                  <User size={16} />
+                </div>
+                <input
+                  type="text"
+                  value={identifier}
+                  onChange={e => setIdentifier(e.target.value)}
+                  placeholder="Ex: seu.usuario"
+                  autoComplete="username"
+                  className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                  required
+                />
               </div>
             </div>
-          )}
 
-          {/* FORMULÁRIO PRINCIPAL: LOGIN EM TELA ÚNICA */}
-          {viewMode === 'login' ? (
-            <form onSubmit={handleSubmitLogin} className="space-y-4">
-              
-              {/* Campo Usuário */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  USUÁRIO *
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <User size={16} />
-                  </div>
-                  <input
-                    type="text"
-                    value={identifier}
-                    onChange={e => setIdentifier(e.target.value)}
-                    placeholder="Ex: seu.usuario"
-                    autoComplete="username"
-                    className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Campo Senha */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-                    SENHA *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotModal(true)}
-                    className="text-[11px] text-amber-400/90 hover:text-amber-300 transition-colors font-medium cursor-pointer"
-                  >
-                    Esqueceu a senha?
-                  </button>
-                </div>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <Lock size={16} />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete="current-password"
-                    className="w-full text-xs pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
-                    tabIndex={-1}
-                    aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
-                  >
-                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Botão Entrar */}
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-blue-600/30 transition flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50"
-              >
-                {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                ) : (
-                  <>
-                    <span className="uppercase tracking-wider">ENTRAR NO SISTEMA</span>
-                    <ArrowRight size={15} />
-                  </>
-                )}
-              </button>
-
-              {/* Opção Direta: Cadastre seu usuário */}
-              <div className="pt-2 text-center">
-                <div className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-3 text-left">
-                  <div className="min-w-0">
-                    <span className="block text-xs font-bold text-slate-200">
-                      Não possui usuário?
-                    </span>
-                    <span className="block text-[11px] text-slate-400 mt-0.5 truncate">
-                      Crie seu cadastro em segundos
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleSwitchToRegister}
-                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 hover:text-amber-300 font-bold text-xs transition-all border border-amber-500/30 cursor-pointer shrink-0 active:scale-95 flex items-center gap-1.5"
-                  >
-                    <UserPlus size={14} />
-                    <span>Cadastrar</span>
-                  </button>
-                </div>
-              </div>
-
-            </form>
-          ) : (
-            /* FORMULÁRIO DE CADASTRO NA MESMA TELA */
-            <form onSubmit={handleSubmitRegister} className="space-y-4 animate-in fade-in duration-200">
-
-              {/* Nome do Usuário */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  NOME DE USUÁRIO *
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <User size={15} />
-                  </div>
-                  <input
-                    type="text"
-                    value={newUsername}
-                    onChange={e => {
-                      const clean = e.target.value.toLowerCase().replace(/\s+/g, '.');
-                      setNewUsername(clean);
-                    }}
-                    placeholder="Ex: seu.nome"
-                    className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 transition font-mono"
-                    required
-                  />
-                </div>
-                <p className="text-[10px] text-slate-500">
-                  O usuário será salvo em minúsculas (ex: nome.sobrenome).
-                </p>
-              </div>
-
-              {/* Senha */}
-              <div className="space-y-1.5">
+            {/* Campo Senha */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
                   SENHA *
                 </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <KeyRound size={15} />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={newPassword}
-                    onChange={e => setNewPassword(e.target.value)}
-                    placeholder="Defina sua senha segura"
-                    className="w-full text-xs pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
-                    tabIndex={-1}
-                    aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
-                  >
-                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Confirmar Senha */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  CONFIRMAR SENHA *
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                    <KeyRound size={15} />
-                  </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={confirmPassword}
-                    onChange={e => setConfirmPassword(e.target.value)}
-                    placeholder="Repita a senha"
-                    className="w-full text-xs pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Botão Cadastrar */}
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-500/25 transition flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50 mt-2"
-              >
-                {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-slate-950/30 border-t-slate-950 rounded-full animate-spin"></div>
-                ) : (
-                  <>
-                    <UserPlus size={16} />
-                    <span>FINALIZAR CADASTRO</span>
-                  </>
-                )}
-              </button>
-
-              {/* Voltar ao Login */}
-              <div className="pt-1 text-center">
                 <button
                   type="button"
-                  onClick={handleSwitchToLogin}
-                  className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
+                  onClick={() => setShowForgotModal(true)}
+                  className="text-[11px] text-amber-400/90 hover:text-amber-300 transition-colors font-medium cursor-pointer"
                 >
-                  Já possui acesso? Voltar para o login
+                  Esqueceu a senha?
                 </button>
               </div>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                  <Lock size={16} />
+                </div>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  className="w-full text-xs pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
+                  tabIndex={-1}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
 
-            </form>
-          )}
+            {/* Botão Entrar */}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-blue-600/30 transition flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50 mt-2"
+            >
+              {isLoading ? (
+                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+              ) : (
+                <>
+                  <span className="uppercase tracking-wider">ENTRAR NO SISTEMA</span>
+                  <ArrowRight size={15} />
+                </>
+              )}
+            </button>
+
+          </form>
 
           {/* Rodapé Padronizado da Marca Caprinexus */}
           <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
@@ -455,7 +239,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   1. Solicite o reset temporário diretamente ao administrador da sua unidade.
                 </p>
                 <p className="text-slate-400">
-                  2. Após o reset, acesse com seu usuário e defina sua nova senha com segurança no primeiro acesso.
+                  2. O administrador redefinirá sua senha para a senha padrão temporária (<strong className="text-amber-400 font-mono">0000</strong>).
+                </p>
+                <p className="text-slate-400">
+                  3. Acesse com seu usuário e a senha <strong className="text-amber-400 font-mono">0000</strong> para cadastrar sua nova senha definitiva no primeiro acesso.
                 </p>
               </div>
             </div>

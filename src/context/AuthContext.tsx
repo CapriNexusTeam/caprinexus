@@ -307,7 +307,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           useCustomPermissions: data.useCustomPermissions !== undefined ? Boolean(data.useCustomPermissions) : prev.useCustomPermissions,
           cargo: data.cargo !== undefined ? data.cargo : prev.cargo,
           specialty: data.specialty !== undefined ? data.specialty : prev.specialty,
-          rdvAccess: data.rdvAccess !== undefined ? data.rdvAccess : prev.rdvAccess
+          rdvAccess: data.rdvAccess !== undefined ? data.rdvAccess : prev.rdvAccess,
+          allowedModules: data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules,
+          specialCapabilities: data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities
         };
         try {
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
@@ -642,7 +644,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (cleanId === 'portaria' || cleanId === 'portaria@caprinexus.local') {
         throw new Error('Senha incorreta. Tente novamente.');
       }
-      throw new Error('Usuário não cadastrado.');
+      throw new Error('Usuário não cadastrado. Entre em contato com o administrador.');
     }
 
     // Valida status local
