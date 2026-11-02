@@ -172,6 +172,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   // Estados de Filtros com suporte a persistência e consumo de atalhos
   const [searchTerm, setSearchTerm] = useState<string>(() => filtrosAtivos?.searchTerm || '');
   const [statusFilter, setStatusFilter] = useState<string>(() => filtrosAtivos?.statusFilter || initialFilterStatus || 'TODOS');
+  const [tipoFilter, setTipoFilter] = useState<'TODOS' | 'NC' | 'OM'>(() => filtrosAtivos?.tipoFilter || 'TODOS');
   const [origemFilter, setOrigemFilter] = useState<string>(() => filtrosAtivos?.origemFilter || initialFilterOrigem || 'TODAS');
   const [deptoFilter, setDeptoFilter] = useState<string>(() => filtrosAtivos?.deptoFilter || initialFilterDepto || 'TODOS');
   const [gravidadeFilter, setGravidadeFilter] = useState<string>(() => filtrosAtivos?.gravidadeFilter || 'TODAS');
@@ -183,6 +184,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   React.useEffect(() => {
     if (kpiNavigationIntent) {
       if (kpiNavigationIntent.statusFilter !== undefined) setStatusFilter(kpiNavigationIntent.statusFilter);
+      if (kpiNavigationIntent.tipoFilter !== undefined) setTipoFilter(kpiNavigationIntent.tipoFilter);
       if (kpiNavigationIntent.origemFilter !== undefined) setOrigemFilter(kpiNavigationIntent.origemFilter);
       if (kpiNavigationIntent.deptoFilter !== undefined) setDeptoFilter(kpiNavigationIntent.deptoFilter);
       if (kpiNavigationIntent.gravidadeFilter !== undefined) setGravidadeFilter(kpiNavigationIntent.gravidadeFilter);
@@ -201,6 +203,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const handleFilterUpdate = (patch: Partial<NcAc2FiltrosState>) => {
     const nextSearch = patch.searchTerm !== undefined ? patch.searchTerm : searchTerm;
     const nextStatus = patch.statusFilter !== undefined ? patch.statusFilter : statusFilter;
+    const nextTipo = patch.tipoFilter !== undefined ? patch.tipoFilter : tipoFilter;
     const nextOrigem = patch.origemFilter !== undefined ? patch.origemFilter : origemFilter;
     const nextDepto = patch.deptoFilter !== undefined ? patch.deptoFilter : deptoFilter;
     const nextGravidade = patch.gravidadeFilter !== undefined ? patch.gravidadeFilter : gravidadeFilter;
@@ -209,6 +212,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
     if (patch.searchTerm !== undefined) setSearchTerm(patch.searchTerm);
     if (patch.statusFilter !== undefined) setStatusFilter(patch.statusFilter);
+    if (patch.tipoFilter !== undefined) setTipoFilter(patch.tipoFilter);
     if (patch.origemFilter !== undefined) setOrigemFilter(patch.origemFilter);
     if (patch.deptoFilter !== undefined) setDeptoFilter(patch.deptoFilter);
     if (patch.gravidadeFilter !== undefined) setGravidadeFilter(patch.gravidadeFilter);
@@ -219,6 +223,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       onFiltrosChange({
         searchTerm: nextSearch,
         statusFilter: nextStatus,
+        tipoFilter: nextTipo,
         origemFilter: nextOrigem,
         deptoFilter: nextDepto,
         gravidadeFilter: nextGravidade,
@@ -233,6 +238,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const limpos: NcAc2FiltrosState = {
       searchTerm: '',
       statusFilter: 'TODOS',
+      tipoFilter: 'TODOS',
       origemFilter: 'TODAS',
       deptoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
@@ -241,6 +247,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     };
     setSearchTerm('');
     setStatusFilter('TODOS');
+    setTipoFilter('TODOS');
     setOrigemFilter('TODAS');
     setDeptoFilter('TODOS');
     setGravidadeFilter('TODAS');
@@ -308,6 +315,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         (r.ishikawa?.cincoPorques?.causaRaizFinal || '').toLowerCase().includes(term) ||
         (r.ishikawa?.causaRaizConclusiva || '').toLowerCase().includes(term);
 
+      // Tipo (NC vs OM)
+      const matchTipo = !tipoFilter || tipoFilter === 'TODOS' || (tipoFilter === 'OM' ? r.tipo === 'OM' : r.tipo !== 'OM');
+
       // Status
       const currentStatus = getStatusReal(r);
 
@@ -348,9 +358,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         });
       }
 
-      return matchSearch && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano;
+      return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano;
     });
-  }, [recordsDaVisao, searchTerm, statusFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, planoFilter]);
+  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, planoFilter]);
 
   // Mover Estágio no Kanban
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
@@ -591,7 +601,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="ENCERRADA">Encerrada</option>
           </select>
 
-          {/* 3. Todas as Origens */}
+          {/* 3. Tipo (NC vs OM) */}
+          <select
+            value={tipoFilter}
+            onChange={(e) => handleFilterUpdate({ tipoFilter: e.target.value as any })}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
+          >
+            <option value="TODOS">Todos os Tipos (NC e OM)</option>
+            <option value="NC">Não Conformidade (NC)</option>
+            <option value="OM">Oportunidade de Melhoria (OM)</option>
+          </select>
+
+          {/* 4. Todas as Origens */}
           <select
             value={origemFilter}
             onChange={(e) => handleFilterUpdate({ origemFilter: e.target.value })}

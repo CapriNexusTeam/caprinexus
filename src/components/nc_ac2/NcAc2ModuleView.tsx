@@ -534,7 +534,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       planoFilter: null
     };
 
-    if (filterKey === 'status') {
+    if (filterKey === 'tipo') {
+      newIntent.tipoFilter = filterValue as 'NC' | 'OM';
+      newIntent.statusFilter = 'TODOS';
+    } else if (filterKey === 'status') {
       newIntent.statusFilter = filterValue;
     } else if (filterKey === 'departamento') {
       newIntent.deptoFilter = filterValue;

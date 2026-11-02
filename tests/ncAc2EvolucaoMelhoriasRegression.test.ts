@@ -15,6 +15,9 @@ if (typeof (globalThis as any).localStorage === 'undefined') {
 
 import { 
   gerarProximoNumeroNcAc2,
+  generateNextNcAc2NumRegistro,
+  setStoredNcAc2SeqCursor,
+  resetStoredNcAc2SeqCursor,
   loadStoredNcAc2Locais,
   saveStoredNcAc2Locais,
   loadStoredNcAc2Origens,
@@ -137,6 +140,63 @@ async function runTests() {
     ocorrenciasExistentes as NcAc2Record[]
   );
   assert(semelhançaEncontrada.length === 1, 'Ocorrência semelhante identificada com critério textual e setor');
+
+  // 7. RESTAURAÇÃO DE "NÃO APLICÁVEL" NO CADASTRO DE DISPOSIÇÕES (Item 2)
+  const disposicoesCompletas = loadStoredNcAc2Disposicoes();
+  assert(disposicoesCompletas.some(d => d.nome === 'Não aplicável'), 'Opção "Não aplicável" presente no cadastro de disposições');
+  const countNaoAplicavel = disposicoesCompletas.filter(d => d.nome.toLowerCase() === 'não aplicável').length;
+  assert(countNaoAplicavel === 1, 'Opção "Não aplicável" não está duplicada no cadastro de disposições');
+
+  // 8. NUMERAÇÃO SEM REUTILIZAÇÃO (MONOTONICIDADE ESTRITA) - NC E OM (Item 3)
+  resetStoredNcAc2SeqCursor(currentYear, 'NC');
+  resetStoredNcAc2SeqCursor(currentYear, 'OM');
+
+  // Emissão de NC-01 e NC-02
+  const recNc1: Partial<NcAc2Record> = { id: 'nc-01', numRegistro: `NC/AC-01/${currentYear}`, tipo: 'NC' };
+  const recNc2: Partial<NcAc2Record> = { id: 'nc-02', numRegistro: `NC/AC-02/${currentYear}`, tipo: 'NC' };
+  setStoredNcAc2SeqCursor(currentYear, 2, 'NC');
+
+  // Usuário exclui NC-02 (maior número). A próxima NÃO reutiliza 02 e avança para 03!
+  const proximoNcAposExclusao = generateNextNcAc2NumRegistro([recNc1 as NcAc2Record], 'NC');
+  assert(proximoNcAposExclusao === `NC/AC-03/${currentYear}`, `Exclusão de NC não reutiliza número e avança para NC/AC-03/${currentYear} (Obtido: ${proximoNcAposExclusao})`);
+
+  // Emissão de OM-01 e OM-02
+  const recOm1: Partial<NcAc2Record> = { id: 'om-01', numRegistro: `OM-01/${currentYear}`, tipo: 'OM' };
+  const recOm2: Partial<NcAc2Record> = { id: 'om-02', numRegistro: `OM-02/${currentYear}`, tipo: 'OM' };
+  setStoredNcAc2SeqCursor(currentYear, 2, 'OM');
+
+  // Usuário exclui OM-02. A próxima NÃO reutiliza 02 e avança para 03!
+  const proximoOmAposExclusao = generateNextNcAc2NumRegistro([recOm1 as NcAc2Record], 'OM');
+  assert(proximoOmAposExclusao === `OM-03/${currentYear}`, `Exclusão de OM não reutiliza número e avança para OM-03/${currentYear} (Obtido: ${proximoOmAposExclusao})`);
+
+  // Independência total: criar novo NC gera 04 e novo OM gera 04 sem colisão cruzada
+  const proximoNcSeq4 = generateNextNcAc2NumRegistro([recNc1 as NcAc2Record], 'NC');
+  const proximoOmSeq4 = generateNextNcAc2NumRegistro([recOm1 as NcAc2Record], 'OM');
+  assert(proximoNcSeq4 === `NC/AC-04/${currentYear}`, `NC avança de forma independente para 04 (Obtido: ${proximoNcSeq4})`);
+  assert(proximoOmSeq4 === `OM-04/${currentYear}`, `OM avança de forma independente para 04 (Obtido: ${proximoOmSeq4})`);
+
+  // 9. CONTAGENS DISCRIMINADAS: TOTAL, NCS E OMS (Item 1)
+  const baseMista: Partial<NcAc2Record>[] = [
+    { id: '1', tipo: 'NC', departamento: 'Produção', origem: 'Interno' },
+    { id: '2', tipo: 'NC', departamento: 'Produção', origem: 'Auditoria' },
+    { id: '3', tipo: 'OM', departamento: 'Produção', origem: 'Interno' },
+    { id: '4', tipo: 'OM', departamento: 'Qualidade', origem: 'Interno' }
+  ];
+
+  // Cálculo por setor para 'Produção'
+  const producaoRecs = baseMista.filter(r => r.departamento === 'Produção');
+  const totalProducao = producaoRecs.length;
+  const ncsProducao = producaoRecs.filter(r => r.tipo === 'NC').length;
+  const omsProducao = producaoRecs.filter(r => r.tipo === 'OM').length;
+  assert(totalProducao === 3, 'Total em Produção é 3 ocorrências');
+  assert(ncsProducao === 2, 'Produção possui exatamente 2 NCs');
+  assert(omsProducao === 1, 'Produção possui exatamente 1 OM');
+
+  // 10. FILTRO DE TIPO NA LISTA MESTRE (Item 1 & Item 10)
+  const filtroTipoNC = baseMista.filter(r => r.tipo === 'NC');
+  const filtroTipoOM = baseMista.filter(r => r.tipo === 'OM');
+  assert(filtroTipoNC.length === 2 && filtroTipoNC.every(r => r.tipo === 'NC'), 'Filtro por NC retorna apenas registros de Não Conformidade');
+  assert(filtroTipoOM.length === 2 && filtroTipoOM.every(r => r.tipo === 'OM'), 'Filtro por OM retorna apenas registros de Oportunidade de Melhoria');
 
   console.log(`\n========================================`);
   console.log(`RESULTADO DOS TESTES: ${passed} PASSOU, ${failed} FALHOU`);

@@ -170,7 +170,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [quantidade, setQuantidade] = useState('');
 
   // 1.3 Disposição do Lote / Produto com seleção predefinida
-  const [disposicao, setDisposicao] = useState<NcAc2Disposicao>('Retrabalho');
+  const [disposicao, setDisposicao] = useState<NcAc2Disposicao>(initialTipo === 'OM' ? 'Não aplicável' : 'Não aplicável');
   const [disposicaoDescricaoOutro, setDisposicaoDescricaoOutro] = useState('');
 
   // 1.4 Origem do Desvio consolidada e condicionais
@@ -346,7 +346,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setAcaoImediataTexto('');
     setLote('');
     setQuantidade('');
-    setDisposicao('Retrabalho');
+    setDisposicao(initialTipo === 'OM' ? 'Não aplicável' : 'Não aplicável');
     setDisposicaoDescricaoOutro('');
     setOrigem('Interno');
     setOrigemEmpresa('');

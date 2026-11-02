@@ -472,6 +472,7 @@ export type NcAc2FiltroTipoDado = 'TODOS' | 'OPERACIONAIS' | 'TESTES';
 export interface NcAc2FiltrosState {
   searchTerm: string;
   statusFilter: string;
+  tipoFilter?: 'TODOS' | 'NC' | 'OM';
   origemFilter: string;
   deptoFilter: string;
   gravidadeFilter: string;

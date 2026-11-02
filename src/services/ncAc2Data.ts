@@ -560,6 +560,7 @@ export function saveStoredNcAc2Origens(origens: NcAc2OrigemItem[]): void {
 export const STORAGE_KEY_NCAC2_DISPOSICOES = 'caprinexus_ncac2_disposicoes_v1';
 
 export const INITIAL_NCAC2_DISPOSICOES: NcAc2DisposicaoItem[] = [
+  { id: 'disp-0', nome: 'Não aplicável', descricao: 'Ocorrência ou melhoria de processo sem afetação física de lote ou produto', ativo: true, criadoEm: '2026-01-01' },
   { id: 'disp-1', nome: 'Retrabalho', descricao: 'Rebeneficiar, reprocessar ou repassar na linha de maquinação', ativo: true, criadoEm: '2026-01-01' },
   { id: 'disp-2', nome: 'Refugo / Descarte', descricao: 'Eliminação segura do material sem aproveitamento', ativo: true, criadoEm: '2026-01-01' },
   { id: 'disp-3', nome: 'Segregação / Quarentena', descricao: 'Isolamento físico do lote aguardando testes laboratoriais', ativo: true, criadoEm: '2026-01-01' },
@@ -575,6 +576,16 @@ export function loadStoredNcAc2Disposicoes(): NcAc2DisposicaoItem[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
+        // Assegura preservação e restauração da opção 'Não aplicável' sem duplicar
+        const hasNaoAplicavel = parsed.some(d => d.nome && d.nome.toLowerCase() === 'não aplicável');
+        if (!hasNaoAplicavel) {
+          const comNaoAplicavel: NcAc2DisposicaoItem[] = [
+            { id: 'disp-0', nome: 'Não aplicável', descricao: 'Ocorrência ou melhoria de processo sem afetação física de lote ou produto', ativo: true, criadoEm: '2026-01-01' },
+            ...parsed
+          ];
+          saveStoredNcAc2Disposicoes(comNaoAplicavel);
+          return comNaoAplicavel;
+        }
         return parsed;
       }
     }
@@ -1392,9 +1403,10 @@ export function getMaxActiveNcAc2Seq(
 }
 
 /**
- * Reconcilia o cursor armazenado com a base real ativa por tipo e ano.
- * Se o cursor estiver à frente do maior registro ativo (ex: exclusão da NC da vez ou reinício),
- * ajusta o cursor para refletir o maior registro ativo real.
+ * Reconcilia o cursor armazenado com a base real por tipo e ano.
+ * Regra Operacional Estrita: Na operação normal, identificadores NÃO são reutilizados ao excluir ocorrências.
+ * O cursor somente avança se houver registros ativos com sequência superior à registrada.
+ * Ele NUNCA é recuado ou devolvido na operação normal.
  */
 export function reconcileNcAc2SeqCursor(
   records: NcAc2Record[], 
@@ -1404,7 +1416,7 @@ export function reconcileNcAc2SeqCursor(
   const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
   const maxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
   const currentCursor = getStoredNcAc2SeqCursor(year, normTipo);
-  if (currentCursor > maxActive) {
+  if (maxActive > currentCursor) {
     setStoredNcAc2SeqCursor(year, maxActive, normTipo);
     return maxActive;
   }
@@ -1439,6 +1451,7 @@ export async function resetNcAc2SequenceNow(
  * - OM-01/2026 para Oportunidades de Melhoria.
  * - Mínimo 2 dígitos (01, 02.. 99, 100), sem limite em 99.
  * - Sequências independentes por tipo e ano.
+ * - Monotonicidade estrita: identificadores NUNCA são reutilizados após exclusão na operação normal.
  * - Preservação intacta de registros existentes.
  */
 export function generateNextNcAc2NumRegistro(
@@ -1453,22 +1466,16 @@ export function generateNextNcAc2NumRegistro(
   const maxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
 
   // 2. Consulta o cursor atual persistido para este tipo
-  let currentCursor = getStoredNcAc2SeqCursor(year, normTipo);
+  const currentCursor = getStoredNcAc2SeqCursor(year, normTipo);
 
-  // 3. Se o cursor estiver descolado além do maior ativo da base, sincroniza com o maior ativo real
-  if (currentCursor > maxActive) {
-    currentCursor = maxActive;
-    setStoredNcAc2SeqCursor(year, maxActive, normTipo);
-  }
-
-  // 4. A sequência base é o maior valor entre os ativos e o cursor
+  // 3. A sequência base é o maior valor entre os ativos e o cursor histórico (nunca recua)
   const baseSeq = Math.max(maxActive, currentCursor);
   const nextSeq = baseSeq + 1;
 
-  // 5. Registra o novo cursor
+  // 4. Registra o novo cursor (sempre crescente)
   setStoredNcAc2SeqCursor(year, nextSeq, normTipo);
 
-  // 6. Formata com no mínimo 2 dígitos sem limitar a 99 (01, 02.. 99, 100)
+  // 5. Formata com no mínimo 2 dígitos sem limitar a 99 (01, 02.. 99, 100)
   const seqPadded = String(nextSeq).padStart(2, '0');
   return `${prefix}-${seqPadded}/${year}`;
 }

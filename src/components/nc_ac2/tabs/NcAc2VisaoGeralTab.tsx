@@ -245,24 +245,40 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     });
   }, [records]);
 
-  // Distribuição por Setor
+  // Distribuição por Setor com contagem de ocorrências e discriminação de NCs e OMs
   const setorDist = useMemo(() => {
-    const counts: Record<string, number> = {};
+    const counts: Record<string, { total: number; ncs: number; oms: number }> = {};
     records.forEach(r => {
       const dep = r.departamento || 'Não especificado';
-      counts[dep] = (counts[dep] || 0) + 1;
+      if (!counts[dep]) {
+        counts[dep] = { total: 0, ncs: 0, oms: 0 };
+      }
+      counts[dep].total += 1;
+      if (r.tipo === 'OM') {
+        counts[dep].oms += 1;
+      } else {
+        counts[dep].ncs += 1;
+      }
     });
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    return Object.entries(counts).sort((a, b) => b[1].total - a[1].total);
   }, [records]);
 
-  // Distribuição das 10 Origens Oficiais (SGQ / ISO 9001)
+  // Distribuição das 10 Origens Oficiais (SGQ / ISO 9001) com discriminação de NCs e OMs
   const origemDist = useMemo(() => {
-    const counts: Record<string, number> = {};
+    const counts: Record<string, { total: number; ncs: number; oms: number }> = {};
     records.forEach(r => {
       const orig = r.origem || 'Interno';
-      counts[orig] = (counts[orig] || 0) + 1;
+      if (!counts[orig]) {
+        counts[orig] = { total: 0, ncs: 0, oms: 0 };
+      }
+      counts[orig].total += 1;
+      if (r.tipo === 'OM') {
+        counts[orig].oms += 1;
+      } else {
+        counts[orig].ncs += 1;
+      }
     });
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    return Object.entries(counts).sort((a, b) => b[1].total - a[1].total);
   }, [records]);
 
   // Estado do Modal de Detalhamento 6M (Exibe as NCs e causas que justificam o indicador)
@@ -1095,7 +1111,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-            {setorDist.map(([dep, count]) => (
+            {setorDist.map(([dep, data]) => (
               <button
                 key={dep}
                 type="button"
@@ -1105,9 +1121,16 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
                   {dep}
                 </div>
-                <div className="text-lg font-black font-mono text-slate-900 dark:text-white mt-1">
-                  {count} <span className="text-[10px] font-normal text-slate-400">NC{count === 1 ? '' : 's'}</span>
+                <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-1">
+                  {data.total} <span className="text-[10px] font-normal text-slate-400">{data.total === 1 ? 'ocorrência' : 'ocorrências'}</span>
                 </div>
+                {(data.ncs > 0 || data.oms > 0) && (
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold mt-1">
+                    {data.ncs > 0 && <span className="text-amber-500 dark:text-amber-400">{data.ncs} NC{data.ncs > 1 ? 's' : ''}</span>}
+                    {data.ncs > 0 && data.oms > 0 && <span className="text-slate-400 dark:text-slate-500">•</span>}
+                    {data.oms > 0 && <span className="text-emerald-500 dark:text-emerald-400">{data.oms} OM{data.oms > 1 ? 's' : ''}</span>}
+                  </div>
+                )}
               </button>
             ))}
           </div>
@@ -1132,9 +1155,9 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             </p>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {origemDist.map(([orig, count]) => {
+              {origemDist.map(([orig, data]) => {
                 const badge = getOrigemBadge(orig);
-                const perc = totalRecords > 0 ? Math.round((count / totalRecords) * 100) : 0;
+                const perc = totalRecords > 0 ? Math.round((data.total / totalRecords) * 100) : 0;
                 return (
                   <button
                     key={orig}
@@ -1150,8 +1173,15 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                       <span className="text-[10px] font-mono text-slate-400 font-bold">{perc}%</span>
                     </div>
                     <div className="text-base font-black font-mono text-slate-900 dark:text-white mt-1.5">
-                      {count} <span className="text-[10px] font-normal text-slate-400">NC{count === 1 ? '' : 's'}</span>
+                      {data.total} <span className="text-[10px] font-normal text-slate-400">{data.total === 1 ? 'ocorrência' : 'ocorrências'}</span>
                     </div>
+                    {(data.ncs > 0 || data.oms > 0) && (
+                      <div className="flex items-center gap-1.5 text-[10px] font-semibold mt-1">
+                        {data.ncs > 0 && <span className="text-amber-500 dark:text-amber-400">{data.ncs} NC{data.ncs > 1 ? 's' : ''}</span>}
+                        {data.ncs > 0 && data.oms > 0 && <span className="text-slate-400 dark:text-slate-500">•</span>}
+                        {data.oms > 0 && <span className="text-emerald-500 dark:text-emerald-400">{data.oms} OM{data.oms > 1 ? 's' : ''}</span>}
+                      </div>
+                    )}
                   </button>
                 );
               })}
