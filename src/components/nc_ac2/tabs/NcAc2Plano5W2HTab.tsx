@@ -51,7 +51,8 @@ import {
   isValidEvidenceUrl,
   formatEvidenceUrl,
   getLocalDateStr,
-  formatLocalDateBr
+  formatLocalDateBr,
+  isCausaRaizConfirmada
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -249,10 +250,12 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   const handleOpenNewActionModal = () => {
     setEditingActionId(null);
     setFormWhat('');
-    const causaRaizApurada = 
-      activeRecord.cincoPorques?.causaRaizFinal || 
-      activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
-      activeRecord.ishikawa?.causaRaizConclusiva;
+    const causaRaizApurada = isCausaRaizConfirmada(activeRecord)
+      ? (activeRecord.causaRaizFinal || 
+         activeRecord.cincoPorques?.causaRaizFinal || 
+         activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
+         activeRecord.ishikawa?.causaRaizConclusiva)
+      : '';
     setFormWhy(causaRaizApurada ? `Eliminar causa raiz apurada: ${causaRaizApurada}` : '');
     setFormWhere(activeRecord.onde || 'Setor / Área Operacional');
     setFormWhenStart(hojeStr);
@@ -922,10 +925,13 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
       {/* PAINEL INFORMATIVO DA NC ATIVA */}
       {scopeFilter === 'nc_ativa' && (() => {
         const origemInfo = getOrigemBadge(activeRecord.origem);
-        const causaRaizApurada = 
-          activeRecord.cincoPorques?.causaRaizFinal || 
-          activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
-          activeRecord.ishikawa?.causaRaizConclusiva;
+        const causaConfirmada = isCausaRaizConfirmada(activeRecord);
+        const causaRaizApurada = causaConfirmada
+          ? (activeRecord.causaRaizFinal || 
+             activeRecord.cincoPorques?.causaRaizFinal || 
+             activeRecord.ishikawa?.cincoPorques?.causaRaizFinal || 
+             activeRecord.ishikawa?.causaRaizConclusiva)
+          : '';
         const metodoOrigem = activeRecord.cincoPorques?.causaRaizFinal ? '5 Porquês' : (activeRecord.ishikawa?.categoriaPrincipal || '6M Ishikawa');
 
         return (
@@ -951,11 +957,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   </span>
 
                   {(() => {
-                    const temCausa = Boolean(
-                      activeRecord.cincoPorques?.causaRaizFinal?.trim() ||
-                      activeRecord.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
-                      activeRecord.ishikawa?.causaRaizConclusiva?.trim()
-                    );
+                    const temCausa = causaConfirmada;
                     const totalPlanos = activeRecord.planos5W2H?.length || 0;
                     const st = (temCausa && totalPlanos === 0 && activeRecord.status !== 'ENCERRADA')
                       ? 'Aguardando Plano de Ação'

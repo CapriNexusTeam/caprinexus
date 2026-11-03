@@ -44,7 +44,8 @@ import {
   addNcAc2Log, 
   NcAc2FiltroTipoDado,
   isNcAc2TestRecord,
-  getEficaciaEAprovacaoStatus
+  getEficaciaEAprovacaoStatus,
+  isCausaRaizConfirmada
 } from '../../../services/ncAc2Data';
 
 interface NcAc2VisaoGeralTabProps {
@@ -296,9 +297,11 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     records.forEach(r => {
       let chave = '';
       if (paretoDimensao === 'causa_raiz') {
-        chave = r.cincoPorques?.causaRaizFinal?.trim() || 
-                r.ishikawa?.cincoPorques?.causaRaizFinal?.trim() || 
-                r.ishikawa?.causaRaizConclusiva?.trim() || '';
+        chave = isCausaRaizConfirmada(r)
+          ? (r.cincoPorques?.causaRaizFinal?.trim() || 
+             r.ishikawa?.cincoPorques?.causaRaizFinal?.trim() || 
+             r.ishikawa?.causaRaizConclusiva?.trim() || '')
+          : '';
       } else if (paretoDimensao === 'tipo') {
         chave = r.tipo || 'NC';
       } else if (paretoDimensao === 'setor') {
@@ -371,9 +374,12 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
       mapeamento.forEach(({ cat, lista }) => {
         const causasConfirmadas = (lista || []).filter(c => Boolean(c && c.trim()));
         
-        // Verifica também se foi eleita a causa raiz nesta categoria
-        const ehCausaRaiz = (cincoP?.categoriaInvestigada === cat && cincoP?.causaRaizFinal?.trim()) ||
-          (ish?.categoriaPrincipal === cat && ish?.causaRaizConclusiva?.trim());
+        // Verifica também se foi homologada a causa raiz nesta categoria
+        const causaConfirmada = isCausaRaizConfirmada(r);
+        const ehCausaRaiz = causaConfirmada && (
+          (cincoP?.categoriaInvestigada === cat && cincoP?.causaRaizFinal?.trim()) ||
+          (ish?.categoriaPrincipal === cat && ish?.causaRaizConclusiva?.trim())
+        );
 
         if (causasConfirmadas.length > 0 || ehCausaRaiz) {
           const todasCausas = [...causasConfirmadas];
@@ -849,7 +855,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
         ) : (
           <div className="space-y-2.5 max-h-[380px] overflow-y-auto overscroll-contain pr-1.5 scrollbar-thin">
             {registrosFluxoExibidos.map(rec => {
-              const temCausa = Boolean(rec.ishikawa?.causaRaizConclusiva || rec.cincoPorques?.causaRaizFinal);
+              const temCausa = isCausaRaizConfirmada(rec);
               const totalPlanos = rec.planos5W2H?.length || 0;
               const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
               const hojeStr = new Date().toISOString().split('T')[0];

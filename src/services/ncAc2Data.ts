@@ -991,6 +991,28 @@ export interface NcAc2ValidacaoEncerramento {
 }
 
 /**
+ * Verifica se a causa raiz da ocorrência foi formalmente homologada e confirmada.
+ * Rascunhos de porquês ou hipóteses não confirmadas NÃO constituem causa homologada.
+ */
+export function isCausaRaizConfirmada(nc: NcAc2Record): boolean {
+  if (nc.dispensaInvestigacao) return true;
+  if (nc.causaRaizConfirmada) {
+    return Boolean(
+      nc.causaRaizFinal?.trim() ||
+      nc.cincoPorques?.causaRaizFinal?.trim() ||
+      nc.ishikawa?.causaRaizConclusiva?.trim()
+    );
+  }
+  // Retrocompatibilidade para registros históricos homologados antes da flag explícita
+  if (nc.cincoPorques?.concluidoEm && nc.cincoPorques?.causaRaizFinal?.trim()) return true;
+  if (nc.ishikawa?.causaRaizConfirmadaEm && nc.ishikawa?.causaRaizConclusiva?.trim()) return true;
+  if (nc.status === 'ENCERRADA' && (nc.cincoPorques?.causaRaizFinal?.trim() || nc.ishikawa?.causaRaizConclusiva?.trim())) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Valida todos os critérios de encerramento seguro de uma Não Conformidade:
  * - Ações 5W2H vencidas ou pendentes
  * - Causa raiz obrigatória
@@ -1004,11 +1026,7 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
   const exigencias = getExigenciasCriticidade(nc.gravidade || 'Média');
   const hojeStr = getLocalDateStr();
 
-  const causaRaizApurada = Boolean(
-    nc.cincoPorques?.causaRaizFinal?.trim() ||
-    nc.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
-    nc.ishikawa?.causaRaizConclusiva?.trim()
-  );
+  const causaRaizApurada = isCausaRaizConfirmada(nc);
 
   const totalPlanos = nc.planos5W2H?.length || 0;
   const planosNaoConcluidos = (nc.planos5W2H || []).filter(p => p.status !== 'Concluído');
@@ -1807,6 +1825,24 @@ export function calcularProximaEntrega(record: NcAc2Record): string {
     return 'Homologar encerramento formal da ocorrência';
   }
 
+  // 1. Atribuição e Condução (Etapa 2) — pré-requisito sequencial obrigatório
+  const temAtribuicaoDefinida = Boolean(
+    record.atribuicaoConfirmada ||
+    record.responsavelTratamento || 
+    (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
+  );
+
+  if (!temAtribuicaoDefinida && record.nivel !== 'SIMPLES') {
+    return 'Definir liderança responsável e atribuição do tratamento';
+  }
+
+  // 2. Investigação e Causa Raiz (Etapa 3) — requer homologação formal explícita
+  const causaConfirmada = isCausaRaizConfirmada(record);
+  if (!causaConfirmada && record.nivel !== 'SIMPLES') {
+    return 'Investigar causas e apurar causa raiz conclusiva';
+  }
+
+  // 3. Plano de Ação 5W2H (Etapa 4)
   const totalAcoes = record.planos5W2H?.length || 0;
   const acoesConcluidas = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
 
@@ -1822,19 +1858,8 @@ export function calcularProximaEntrega(record: NcAc2Record): string {
     return 'Executar e comprovar ações do plano 5W2H com evidências';
   }
 
-  const causaRaiz = record.ishikawa?.causaRaizConclusiva || record.cincoPorques?.causaRaizFinal;
-  if (causaRaiz && causaRaiz.trim()) {
+  if (causaConfirmada) {
     return 'Elaborar plano de ação 5W2H vinculado à causa raiz apurada';
-  }
-
-  // Se ainda estiver na fase inicial de atribuição/condução
-  const temAtribuicaoDefinida = Boolean(
-    record.responsavelTratamento || 
-    (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
-  );
-
-  if (temAtribuicaoDefinida) {
-    return 'Investigar causas e apurar causa raiz conclusiva';
   }
 
   return 'Definir liderança responsável e atribuição do tratamento';

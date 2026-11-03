@@ -749,6 +749,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                   if (!recEmTratamento) return null;
                   return (
                     <NcAc2TratamentoView
+                      key={recEmTratamento.id}
                       record={recEmTratamento}
                       records={records}
                       onBack={() => setTratamentoRecordId(null)}

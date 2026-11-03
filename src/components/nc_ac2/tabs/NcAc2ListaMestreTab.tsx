@@ -48,7 +48,9 @@ import {
   getExigenciasCriticidade,
   NcAc2FiltroTipoDado,
   getEficaciaEAprovacaoStatus,
-  isNcAc2TestRecord
+  isNcAc2TestRecord,
+  isCausaRaizConfirmada,
+  calcularProximaEntrega
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -270,11 +272,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') return 'ENCERRADA';
     if (r.status === 'CANCELADA') return 'CANCELADA';
 
-    const temCausaRaiz = Boolean(
-      r.cincoPorques?.causaRaizFinal?.trim() ||
-      r.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
-      r.ishikawa?.causaRaizConclusiva?.trim()
-    );
+    const temCausaRaiz = isCausaRaizConfirmada(r);
     const totalPlanos = r.planos5W2H?.length || 0;
 
     // Quando a causa raiz estiver homologada e ainda não existir plano 5W2H
@@ -875,17 +873,23 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             </span>
                             <div className="flex items-center gap-2 text-[10px] text-slate-400 flex-wrap">
                               <span>Emitente: {rec.emitente}</span>
-                              {(rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) && (
-                                <>
-                                  <span>•</span>
-                                  <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
-                                    <Sparkles className="w-2.5 h-2.5 text-purple-500" />
-                                    <span className="truncate max-w-[200px]" title={rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva}>
-                                      Causa: {rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva}
+                              {(() => {
+                                const causaHomologada = isCausaRaizConfirmada(rec) 
+                                  ? (rec.causaRaizFinal || rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) 
+                                  : null;
+                                if (!causaHomologada) return null;
+                                return (
+                                  <>
+                                    <span>•</span>
+                                    <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
+                                      <Sparkles className="w-2.5 h-2.5 text-purple-500" />
+                                      <span className="truncate max-w-[200px]" title={causaHomologada}>
+                                        Causa: {causaHomologada}
+                                      </span>
                                     </span>
-                                  </span>
-                                </>
-                              )}
+                                  </>
+                                );
+                              })()}
                               {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
                                 <>
                                   <span>•</span>
@@ -1417,13 +1421,17 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 // Próxima etapa válida
                 const proximaEtapaValida = (() => {
                   if (rec.status === 'ENCERRADA') return 'Processo Concluído';
-                  const temCausa = Boolean(
-                    rec.cincoPorques?.causaRaizFinal?.trim() ||
-                    rec.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
-                    rec.ishikawa?.causaRaizConclusiva?.trim()
+                  const temAtribuicao = Boolean(
+                    rec.atribuicaoConfirmada ||
+                    rec.responsavelTratamento ||
+                    (rec.workflowStage && rec.workflowStage !== 'aberto' && rec.workflowStage !== 'tratamento_atribuicao')
                   );
-                  if (!temCausa && (!rec.ishikawa?.categoriaPrincipal && categorias6MConfirmadas.length === 0)) {
-                    return 'Investigar 6M / Ishikawa';
+                  if (!temAtribuicao && rec.nivel !== 'SIMPLES') {
+                    return 'Definir Tratamento e Atribuição';
+                  }
+                  const temCausa = isCausaRaizConfirmada(rec);
+                  if (!temCausa && !rec.dispensaInvestigacao) {
+                    return 'Investigar Causa Raiz';
                   }
                   if (temCausa && totalPlanos === 0) {
                     return 'Criar plano 5W2H';
@@ -1765,7 +1773,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             {(() => {
                               const ob = getOrigemBadge(rec.origem);
                               const emp = rec.empresaOrigem || rec.origemEmpresa;
-                              const causa = rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva;
+                              const causa = isCausaRaizConfirmada(rec) ? (rec.causaRaizFinal || rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) : '';
                               return (
                                 <div className="space-y-1">
                                   <div className="flex items-center gap-1 flex-wrap">
@@ -1800,11 +1808,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             {/* Status Contextual e Próxima Ação */}
                             {(() => {
                               const stReal = getStatusReal(rec);
-                              const temCausa = Boolean(
-                                rec.cincoPorques?.causaRaizFinal?.trim() ||
-                                rec.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
-                                rec.ishikawa?.causaRaizConclusiva?.trim()
-                              );
+                              const temCausa = isCausaRaizConfirmada(rec);
                               const proximaAcao = temCausa && totalPlanos === 0 ? 'Criar plano 5W2H' : null;
 
                               return (

@@ -66,6 +66,7 @@ export interface NcAc2CincoPorques {
   p4: string; r4: string;
   p5: string; r5: string;
   causaRaizFinal: string;
+  hipoteseRascunho?: string;
   concluidoEm?: string;
   responsavel?: string;
   nivelEncerramento?: number;
@@ -93,6 +94,9 @@ export interface NcAc2IshikawaData {
   medicao: string[];
   meioAmbiente: string[];
   causaRaizConclusiva: string;
+  hipoteseRascunho?: string;
+  causaRaizConfirmadaEm?: string;
+  causaRaizConfirmadaPor?: string;
   categoriaPrincipal?: 'Método' | 'Máquina' | 'Mão de Obra' | 'Material' | 'Medição' | 'Meio Ambiente';
   cincoPorques?: NcAc2CincoPorques;
   causasConfirmadas?: NcAc2CausaConfirmadaItem[];
@@ -346,8 +350,12 @@ export interface NcAc2Record {
   // Condução, Atribuição e Histórico de Etapas
   responsavelTratamento?: string;
   atribuicaoConfirmada?: boolean;
+  motivoTransferenciaRascunho?: string;
   historicoPassagens?: NcAc2PassagemItem[];
   causaRaizFinal?: string;
+  causaRaizConfirmada?: boolean;
+  causaRaizConfirmadaEm?: string;
+  causaRaizConfirmadaPor?: string;
 
   // Metadados
   criadoEm: string;

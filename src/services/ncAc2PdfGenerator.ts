@@ -15,7 +15,8 @@ import {
   getExigenciasCriticidade, 
   obterIdentificacaoAnalisePorques, 
   formatNcAc2TipoLabel,
-  carregarNcAc2FotoCompleta
+  carregarNcAc2FotoCompleta,
+  isCausaRaizConfirmada
 } from './ncAc2Data';
 
 /**
@@ -675,24 +676,29 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   }
 
   // Causa Raiz Conclusiva
-  let causaRaizFinal = record.causaRaizFinal || record.ishikawa?.causaRaizConclusiva;
-  if (!causaRaizFinal || !causaRaizFinal.trim()) {
+  const causaConfirmadaValida = isCausaRaizConfirmada(record);
+  let causaRaizFinal = '';
+  let labelCausa = 'Causa Raiz Conclusiva Homologada:';
+
+  if (causaConfirmadaValida) {
+    causaRaizFinal = record.causaRaizFinal || record.ishikawa?.causaRaizConclusiva || record.cincoPorques?.causaRaizFinal || '';
+    if (record.dispensaInvestigacao || (record as any).tratamentoSimplificado) {
+      causaRaizFinal = record.justificativaDispensaInvestigacao 
+        ? `Dispensada formalmente (Tratamento simplificado): ${record.justificativaDispensaInvestigacao}`
+        : 'Dispensada formalmente (Tratamento simplificado)';
+    }
+  } else {
+    labelCausa = isEncerrada ? 'Causa Raiz no Encerramento:' : 'Situação da Causa Raiz:';
     if (isEncerrada) {
-      if (record.dispensaInvestigacao || (record as any).tratamentoSimplificado) {
-        causaRaizFinal = record.justificativaDispensaInvestigacao 
-          ? `Dispensada formalmente (Tratamento simplificado): ${record.justificativaDispensaInvestigacao}`
-          : 'Dispensada formalmente (Tratamento simplificado)';
-      } else {
-        causaRaizFinal = 'Não informada no encerramento';
-      }
+      causaRaizFinal = 'Não informada no encerramento';
     } else {
-      causaRaizFinal = 'Investigação em andamento.';
+      causaRaizFinal = 'Investigação em andamento (Causa Raiz não homologada).';
     }
   }
 
   const causaRaizBody: RowInput[] = [
     [
-      { content: 'Causa Raiz Conclusiva Homologada:', styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [240, 253, 244] } },
+      { content: labelCausa, styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [240, 253, 244] } },
       { content: causaRaizFinal, styles: { fontStyle: 'bold', textColor: [15, 23, 42] } }
     ]
   ];

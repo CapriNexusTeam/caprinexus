@@ -36,7 +36,8 @@ import {
   isValidEvidenceUrl, 
   formatEvidenceUrl,
   getExigenciasCriticidade,
-  validarEncerramentoNc
+  validarEncerramentoNc,
+  isCausaRaizConfirmada
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 
@@ -109,11 +110,7 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
 
   const totalPlanos = activeRecord.planos5W2H?.length || 0;
   const concluidosPlanos = activeRecord.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
-  const temCausaRaiz = Boolean(
-    activeRecord.cincoPorques?.causaRaizFinal?.trim() || 
-    activeRecord.ishikawa?.cincoPorques?.causaRaizFinal?.trim() || 
-    activeRecord.ishikawa?.causaRaizConclusiva?.trim()
-  );
+  const temCausaRaiz = isCausaRaizConfirmada(activeRecord);
   const temFmea = Boolean(activeRecord.fmea && activeRecord.fmea.length > 0);
   const temPlanos = totalPlanos > 0;
   const planosTodosConcluidos = temPlanos && concluidosPlanos === totalPlanos;
@@ -127,7 +124,7 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '1',
       id: 'abertura',
-      label: '1. Abertura & Contenção',
+      label: '1. Abertura e Contenção',
       sublabel: activeRecord.dataAbertura ? `Aberto em ${activeRecord.dataAbertura.split('-').reverse().slice(0, 2).join('/')}` : 'Ficha Inicial',
       responsavel: activeRecord.emitente || 'Emissor',
       icon: Layers,
@@ -138,7 +135,7 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '2',
       id: 'analise',
-      label: '2. Investigação & Causa',
+      label: '2. Investigação e Causa',
       sublabel: temCausaRaiz 
         ? (activeRecord.cincoPorques?.causaRaizFinal ? 'Causa Raiz (5 Porquês)' : 'Causa Raiz (6M)') 
         : (exigencias.requerIshikawa ? 'Investigar Causa (Obrigatório)' : 'Análise Simplificada'),
@@ -151,7 +148,7 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
     {
       num: '3',
       id: 'plano_de_acao',
-      label: '3. Plano 5W2H & Execução',
+      label: '3. Plano 5W2H e Execução',
       sublabel: temPlanos ? `${concluidosPlanos}/${totalPlanos} Concluídas` : (exigencias.requerPlano5W2H ? 'Plano Obrigatório' : 'Plano Simplificado'),
       responsavel: activeRecord.planos5W2H?.[0]?.who || activeRecord.responsavelInicial || 'Operação',
       icon: Target,

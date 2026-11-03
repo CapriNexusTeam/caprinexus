@@ -34,7 +34,8 @@ import {
   formatNcAc2TipoLabel,
   getExigenciasCriticidade,
   obterIdentificacaoAnalisePorques,
-  carregarNcAc2FotoFullData
+  carregarNcAc2FotoFullData,
+  isCausaRaizConfirmada
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 import { downloadNcAc2DossiePdf } from '../../../services/ncAc2PdfGenerator';
@@ -439,7 +440,8 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           {/* D3 & D4: Causa Raiz (Ishikawa 6M & 5 Porquês) */}
           {(() => {
             const cp = record.cincoPorques || record.ishikawa?.cincoPorques;
-            const causaRaizOficial = cp?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva;
+            const causaHomologada = isCausaRaizConfirmada(record);
+            const causaRaizOficial = causaHomologada ? (cp?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva) : '';
 
             return (
               <div className="space-y-4">

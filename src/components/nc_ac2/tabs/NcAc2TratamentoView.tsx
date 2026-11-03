@@ -69,7 +69,8 @@ import {
   validarEncerramentoNc,
   getExigenciasCriticidade,
   calcularProximaEntrega,
-  uploadNcAc2FotoEvidencia
+  uploadNcAc2FotoEvidencia,
+  isCausaRaizConfirmada
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
@@ -138,9 +139,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     causaRaizFinal: ''
   };
 
-  const causaRaizPrincipal = ishikawa.causaRaizConclusiva || cincoPorques.causaRaizFinal || '';
+  // Validação formal de causa raiz homologada (Item 1: Rascunhos NÃO constituem causa homologada)
+  const isCausaConfirmada = Boolean(
+    record.causaRaizConfirmada ||
+    (cincoPorques.concluidoEm && cincoPorques.causaRaizFinal?.trim()) ||
+    (ishikawa.causaRaizConfirmadaEm && ishikawa.causaRaizConclusiva?.trim()) ||
+    (statusAtual === 'ENCERRADA' && (ishikawa.causaRaizConclusiva?.trim() || cincoPorques.causaRaizFinal?.trim())) ||
+    record.dispensaInvestigacao
+  );
 
-  // Determinar Etapa Ativa e Próximo Passo (6 Etapas Oficiais)
+  const causaRaizPrincipal = isCausaConfirmada 
+    ? (record.causaRaizFinal || ishikawa.causaRaizConclusiva || cincoPorques.causaRaizFinal || '')
+    : '';
+
+  // Determinar Etapa Ativa e Próximo Passo (6 Etapas Oficiais em Fluxo Sequencial Estrito — sem pular etapas anteriores)
   const determinacaoEtapa = useMemo(() => {
     if (statusAtual === 'ENCERRADA') {
       return { 
@@ -149,7 +161,71 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
       };
     }
-    
+
+    if (nivelAtual === 'SIMPLES') {
+      if (!record.acaoImediataContencao) {
+        return { 
+          etapa: 1, 
+          passo: isOM ? 'Registrar Ação Inicial da Proposta' : 'Registrar Ação Imediata / Contenção', 
+          labelEtapa: isOM ? 'Identificação' : 'Abertura e Contenção' 
+        };
+      }
+      return { 
+        etapa: 6, 
+        passo: isOM ? 'Concluir Melhoria Simples (Ação Executada)' : 'Encerrar NC Simples (Contenção Executada)', 
+        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
+      };
+    }
+
+    // 1. ABERTURA (Etapa 1)
+    if (!record.acaoImediataContencao && !record.dataAbertura) {
+      return {
+        etapa: 1,
+        passo: isOM ? 'Registrar Ação Inicial da Proposta' : 'Registrar Ação Imediata / Contenção',
+        labelEtapa: isOM ? 'Identificação' : 'Abertura e Contenção'
+      };
+    }
+
+    // 2. TRATAMENTO E ATRIBUIÇÃO (Etapa 2) — Pré-requisito obrigatório para avançar no fluxo
+    const temAtribuicaoDefinida = Boolean(
+      record.atribuicaoConfirmada ||
+      record.responsavelTratamento || 
+      (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
+    );
+    if (!temAtribuicaoDefinida) {
+      return { etapa: 2, passo: 'Definir Área Responsável e Liderança da Condução', labelEtapa: 'Tratamento e Atribuição' };
+    }
+
+    // 3. INVESTIGAÇÃO (Etapa 3) — Pré-requisito obrigatório para o Plano de Ação
+    if (!isCausaConfirmada && !record.dispensaInvestigacao) {
+      return { 
+        etapa: 3, 
+        passo: isOM ? 'Analisar Oportunidade e Definir Melhoria Fundamental' : 'Investigar Possíveis Causas e Definir Causa Raiz', 
+        labelEtapa: isOM ? 'Análise da Oportunidade' : 'Investigação' 
+      };
+    }
+
+    // 4. PLANO DE AÇÃO 5W2H (Etapa 4)
+    const totalAcoes = record.planos5W2H?.length || 0;
+    const acoesConcluidas = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+
+    if (totalAcoes === 0) {
+      return { 
+        etapa: 4, 
+        passo: isOM ? 'Criar Plano de Ação 5W2H para a Melhoria' : 'Criar Plano de Ação 5W2H para a Causa Raiz', 
+        labelEtapa: 'Plano de Ação' 
+      };
+    }
+
+    if (acoesConcluidas < totalAcoes) {
+      const temAtrasada = record.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr);
+      if (temAtrasada) {
+        return { etapa: 4, passo: 'Executar / Atualizar Ação 5W2H Atrasada', labelEtapa: 'Plano de Ação' };
+      }
+      return { etapa: 4, passo: 'Executar e Concluir Ações do Plano 5W2H', labelEtapa: 'Plano de Ação' };
+    }
+
+    // 5. EFICÁCIA (Etapa 5)
     // F04: Ineficácia comprovada prevalece e conduz à revisão/re-investigação do tratamento
     if (record.eficacia?.status === 'Ineficaz') {
       return { 
@@ -172,73 +248,34 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       };
     }
 
-    const totalAcoes = record.planos5W2H?.length || 0;
-    const acoesConcluidas = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+    return { etapa: 5, passo: 'Verificar Eficácia das Ações Concluídas', labelEtapa: 'Verificação de Eficácia' };
+  }, [statusAtual, record, isCausaConfirmada, nivelAtual, hojeStr, isOM]);
 
-    if (totalAcoes > 0 && acoesConcluidas === totalAcoes) {
-      return { etapa: 5, passo: 'Verificar Eficácia das Ações Concluídas', labelEtapa: 'Verificação de Eficácia' };
-    }
-    if (totalAcoes > 0) {
-      const temAtrasada = record.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr);
-      if (temAtrasada) {
-        return { etapa: 4, passo: 'Executar / Atualizar Ação 5W2H Atrasada', labelEtapa: 'Plano de Ação' };
-      }
-      return { etapa: 4, passo: 'Executar e Concluir Ações do Plano 5W2H', labelEtapa: 'Plano de Ação' };
-    }
-    if (causaRaizPrincipal) {
-      return { 
-        etapa: 4, 
-        passo: isOM ? 'Criar Plano de Ação 5W2H para a Melhoria' : 'Criar Plano de Ação 5W2H para a Causa Raiz', 
-        labelEtapa: 'Plano de Ação' 
-      };
-    }
-    if (nivelAtual === 'SIMPLES') {
-      if (!record.acaoImediataContencao) {
-        return { 
-          etapa: 1, 
-          passo: isOM ? 'Registrar Ação Inicial da Proposta' : 'Registrar Ação Imediata / Contenção', 
-          labelEtapa: isOM ? 'Identificação' : 'Abertura e Contenção' 
-        };
-      }
-      return { 
-        etapa: 6, 
-        passo: isOM ? 'Concluir Melhoria Simples (Ação Executada)' : 'Encerrar NC Simples (Contenção Executada)', 
-        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
-      };
-    }
-    const temAtribuicaoDefinida = Boolean(
-      record.responsavelTratamento || 
-      record.atribuicaoConfirmada ||
-      (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
-    );
-    if (temAtribuicaoDefinida) {
-      return { 
-        etapa: 3, 
-        passo: isOM ? 'Analisar Oportunidade e Definir Melhoria Fundamental' : 'Investigar Possíveis Causas e Definir Causa Raiz', 
-        labelEtapa: isOM ? 'Análise da Oportunidade' : 'Investigação' 
-      };
-    }
-    return { etapa: 2, passo: 'Definir Área Responsável e Liderança da Condução', labelEtapa: 'Tratamento e Atribuição' };
-  }, [statusAtual, record, causaRaizPrincipal, nivelAtual, hojeStr, isOM]);
-
-  // Progresso calculado das etapas (Item 18)
+  // Progresso calculado das etapas (Item 18 — rigor sequencial SGQ)
   const etapasCalculadas = useMemo(() => {
     const e1 = Boolean(record.acaoImediataContencao || record.dataAbertura);
     const e2 = Boolean(
-      (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao') ||
+      record.atribuicaoConfirmada ||
       record.responsavelTratamento ||
-      record.atribuicaoConfirmada
+      (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
     );
-    const e3 = Boolean(causaRaizPrincipal);
-    const e4 = Boolean((record.planos5W2H?.length || 0) > 0 && record.planos5W2H?.every(p => p.status === 'Concluído'));
-    const e5 = Boolean(record.eficacia?.status === 'Eficaz' || record.dispensaEficacia);
+    // e3 só é concluída se a e2 anterior foi concluída E a causa foi confirmada (ou dispensada)
+    const e3 = e2 && Boolean(record.dispensaInvestigacao || isCausaConfirmada);
+    // e4 só é concluída se a e3 anterior foi concluída E há ações 5W2H e todas estão concluídas
+    const e4 = e3 && Boolean((record.planos5W2H?.length || 0) > 0 && record.planos5W2H?.every(p => p.status === 'Concluído'));
+    // e5 só é concluída se a e4 anterior foi concluída E a eficácia é Eficaz (ou dispensada) sem reavaliação pendente
+    const e5 = e4 && Boolean(
+      (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) &&
+      !record.eficacia?.reavaliacaoNecessaria &&
+      record.eficacia?.status !== 'Ineficaz'
+    );
     const e6 = Boolean(statusAtual === 'ENCERRADA');
 
     const concluidasCount = e6 ? 6 : [e1, e2, e3, e4, e5, e6].filter(Boolean).length;
     const percentual = Math.round((concluidasCount / 6) * 100);
 
-    return { concluidasCount, percentual };
-  }, [record, causaRaizPrincipal, statusAtual]);
+    return { concluidasCount, percentual, e1, e2, e3, e4, e5, e6 };
+  }, [record, isCausaConfirmada, statusAtual]);
 
   // Aba / Etapa aberta para visualização/edição interna
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
@@ -261,7 +298,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [responsavelConducaoTemp, setResponsavelConducaoTemp] = useState(record.responsavelEtapaAtual || record.responsavelInicial || '');
   const [prazoEtapaTemp, setPrazoEtapaTemp] = useState(record.prazoEtapaAtual || record.prazoInicial || '');
   const [proximaEntregaTemp, setProximaEntregaTemp] = useState(record.proximaEntrega || '');
-  const [motivoTransferenciaTemp, setMotivoTransferenciaTemp] = useState('');
+  const [motivoTransferenciaTemp, setMotivoTransferenciaTemp] = useState(record.motivoTransferenciaRascunho || '');
 
   // Estados locais para Dispensa Formal de Eficácia (Etapa 5)
   const [dispensaEficaciaAtiva, setDispensaEficaciaAtiva] = useState(record.dispensaEficacia || false);
@@ -294,6 +331,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [r4, setR4] = useState(cincoPorques.r4 || '');
   const [p5, setP5] = useState(cincoPorques.p5 || 'Por que o processo permitiu a ocorrência?');
   const [r5, setR5] = useState(cincoPorques.r5 || '');
+  const [hipoteseCausaTemp, setHipoteseCausaTemp] = useState(
+    cincoPorques.hipoteseRascunho || 
+    ishikawa.hipoteseRascunho || 
+    (!isCausaConfirmada ? (record.causaRaizFinal || cincoPorques.causaRaizFinal || ishikawa.causaRaizConclusiva || '') : '')
+  );
   const [causaRaizDefinida, setCausaRaizDefinida] = useState(causaRaizPrincipal);
 
   // FMEA Contextual (Obrigatório se exigencias.requerFmea)
@@ -381,7 +423,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
   };
 
-  // Funções para Salvar Progresso (Item 17: sem avançar de etapa nem exigir conclusão)
+  // Funções para Salvar Progresso (sem avançar de etapa nem exigir conclusão)
   const handleSalvarProgressoAtribuicao = () => {
     if (statusAtual === 'ENCERRADA') {
       showMsg('Bloqueio SGQ: Não é permitido alterar ocorrência encerrada.', 'erro');
@@ -393,11 +435,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
       prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
       proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
+      motivoTransferenciaRascunho: motivoTransferenciaTemp.trim(),
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
-    showMsg('Progresso da atribuição salvo com sucesso.');
+    showMsg('Progresso da atribuição salvo com sucesso (Rascunho preservado).');
   };
 
   const handleSalvarProgressoInvestigacao = () => {
@@ -405,39 +448,50 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       showMsg('Bloqueio SGQ: Não é permitido alterar ocorrência encerrada.', 'erro');
       return;
     }
-    const causaRaizPreenchida = (document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement)?.value?.trim() || r5 || r4 || r3 || r2 || r1 || causaRaizDefinida;
+    const hipoteseDigitada = hipoteseCausaTemp.trim() || (document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement)?.value?.trim() || '';
+
+    // Se a causa raiz já foi formalmente homologada anteriormente, mantém o valor confirmado;
+    // Rascunhos de porquês ou hipóteses NÃO confirmadas NUNCA são promovidos a causa conclusiva em salvamento de progresso!
+    const causaJaConfirmada = isCausaConfirmada ? (record.causaRaizFinal || ishikawa.causaRaizConclusiva || cincoPorques.causaRaizFinal || '') : '';
 
     const updatedCincoPorques: NcAc2CincoPorques = {
-      p1: 'Por que aconteceu?',
+      ...cincoPorques,
+      causaInvestigada: causaInvestigadaTemp,
+      categoriaInvestigada: categoriaInvestigadaTemp,
+      p1: p1 || 'Por que este desvio aconteceu?',
       r1: r1.trim(),
-      p2: 'Por quê?',
+      p2: p2 || 'Por que isso ocorreu?',
       r2: r2.trim(),
-      p3: 'Por quê?',
+      p3: p3 || 'Por que a condição anterior persistiu?',
       r3: r3.trim(),
-      p4: 'Por quê?',
+      p4: p4 || 'Por que isso não foi evitado?',
       r4: r4.trim(),
-      p5: 'Por quê?',
+      p5: p5 || 'Por que o processo permitiu a ocorrência?',
       r5: r5.trim(),
-      causaRaizFinal: causaRaizPreenchida,
+      hipoteseRascunho: hipoteseDigitada,
+      causaRaizFinal: causaJaConfirmada,
       metodoEscolhido: profundidadePorques
     };
 
     const updatedIshikawa = {
       ...ishikawa,
-      causaRaizConclusiva: causaRaizPreenchida || ishikawa.causaRaizConclusiva
+      hipoteseRascunho: hipoteseDigitada,
+      causaRaizConclusiva: causaJaConfirmada,
+      cincoPorques: updatedCincoPorques
     };
 
     const updated: NcAc2Record = {
       ...record,
       cincoPorques: updatedCincoPorques,
       ishikawa: updatedIshikawa,
+      causaRaizFinal: causaJaConfirmada || undefined,
       fmea: record.fmea,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
 
     onSaveRecord(updated);
-    showMsg('Progresso da investigação salvo com sucesso.');
+    showMsg('Progresso da investigação salvo com sucesso (Rascunho preservado sem avançar etapas).');
   };
 
   const handleSalvarProgressoEficacia = () => {
@@ -747,6 +801,23 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // CONFIRMAR CAUSA RAIZ NOS PORQUÊS
   // ---------------------------------------------------------------------------
   const handleConfirmarCausaRaiz = (causaConfirmada: string) => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('A ocorrência está encerrada. Modificações bloqueadas pelo SGQ.', 'erro');
+      return;
+    }
+
+    // Regra SGQ: Transição sequencial estrita — Tratamento e Atribuição deve estar concluída antes de confirmar a Causa Raiz
+    const temAtribuicaoDefinida = Boolean(
+      record.atribuicaoConfirmada ||
+      record.responsavelTratamento || 
+      (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
+    );
+    if (!temAtribuicaoDefinida && nivelAtual !== 'SIMPLES') {
+      showMsg('Bloqueio SGQ: É obrigatório concluir a etapa de Tratamento e Atribuição antes de confirmar a Causa Raiz.', 'erro');
+      setEtapaVisualizacao(2);
+      return;
+    }
+
     if (!causaConfirmada.trim()) {
       showMsg('Informe a causa raiz identificada antes de confirmar.', 'erro');
       return;
@@ -765,6 +836,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       r5: r5 || cincoPorques.r5 || '',
       metodoEscolhido: profundidadePorques,
       causaRaizFinal: causaConfirmada.trim(),
+      hipoteseRascunho: causaConfirmada.trim(),
       concluidoEm: hojeStr,
       responsavel: currentUserName,
       nivelEncerramento: profundidadePorques === 5 && (r5 || cincoPorques.r5) ? 5 : (r4 || cincoPorques.r4) ? 4 : r3 ? 3 : r2 ? 2 : 1
@@ -773,6 +845,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     const updatedIshikawa = {
       ...ishikawa,
       causaRaizConclusiva: causaConfirmada.trim(),
+      hipoteseRascunho: causaConfirmada.trim(),
+      causaRaizConfirmadaEm: hojeStr,
+      causaRaizConfirmadaPor: currentUserName,
       cincoPorques: updatedCincoPorques
     };
 
@@ -807,6 +882,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     const updated: NcAc2Record = {
       ...record,
       status: novoStatus,
+      workflowStage: 'plano_5w2h',
+      causaRaizConfirmada: true,
+      causaRaizConfirmadaEm: hojeStr,
+      causaRaizConfirmadaPor: currentUserName,
+      causaRaizFinal: causaConfirmada.trim(),
       ishikawa: updatedIshikawa,
       cincoPorques: updatedCincoPorques,
       eficacia: updatedEficacia,
@@ -815,6 +895,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     setCausaRaizDefinida(causaConfirmada.trim());
+    setHipoteseCausaTemp(causaConfirmada.trim());
     if (!fmeaCausa) setFmeaCausa(causaConfirmada.trim());
     if (!fmeaModoFalha) setFmeaModoFalha(record.titulo || record.descricaoDesvio || '');
     if (!acaoWhy) setAcaoWhy(`Eliminar a causa raiz: ${causaConfirmada.trim()}`);
@@ -829,7 +910,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     showMsg(causaMudou 
       ? 'Causa Raiz revisada! O parecer de eficácia anterior foi arquivado e uma nova avaliação é requerida.' 
       : 'Causa Raiz confirmada com sucesso! Ela foi integrada ao Plano de Ação.');
-    setEtapaVisualizacao(3);
+    setEtapaVisualizacao(4);
   };
 
   // ---------------------------------------------------------------------------
@@ -1574,20 +1655,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
         <div className="flex items-center justify-between overflow-x-auto pb-1 gap-2 text-xs sm:text-sm">
           {[
-            { num: 1, label: isOM ? '1. Identificação' : '1. Abertura', statusEtapa: record.acaoImediataContencao || record.dataAbertura ? 'concluida' : 'pendente' },
+            { num: 1, label: isOM ? '1. Identificação' : '1. Abertura', statusEtapa: etapasCalculadas.e1 ? 'concluida' : 'pendente' },
             { 
               num: 2, 
               label: '2. Tratamento e atribuição', 
-              statusEtapa: (
-                (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao') ||
-                record.responsavelTratamento ||
-                record.atribuicaoConfirmada
-              ) ? 'concluida' : (determinacaoEtapa.etapa === 2 ? 'em_andamento' : 'pendente')
+              statusEtapa: etapasCalculadas.e2 ? 'concluida' : (determinacaoEtapa.etapa === 2 ? 'em_andamento' : 'pendente')
             },
-            { num: 3, label: isOM ? '3. Análise' : '3. Investigação', statusEtapa: causaRaizPrincipal ? 'concluida' : (determinacaoEtapa.etapa === 3 ? 'em_andamento' : 'pendente') },
-            { num: 4, label: '4. Plano e execução', statusEtapa: (record.planos5W2H?.length || 0) > 0 ? (record.planos5W2H?.every(p => p.status === 'Concluído') ? 'concluida' : 'em_andamento') : (determinacaoEtapa.etapa === 4 ? 'em_andamento' : 'pendente') },
-            { num: 5, label: '5. Eficácia', statusEtapa: (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) ? 'concluida' : (determinacaoEtapa.etapa === 5 ? 'em_andamento' : 'pendente') },
-            { num: 6, label: isOM ? '6. Conclusão' : '6. Encerramento', statusEtapa: statusAtual === 'ENCERRADA' ? 'concluida' : 'pendente' }
+            { num: 3, label: isOM ? '3. Análise' : '3. Investigação', statusEtapa: etapasCalculadas.e3 ? 'concluida' : (determinacaoEtapa.etapa === 3 ? 'em_andamento' : 'pendente') },
+            { num: 4, label: '4. Plano e execução', statusEtapa: etapasCalculadas.e4 ? 'concluida' : (determinacaoEtapa.etapa === 4 ? 'em_andamento' : 'pendente') },
+            { num: 5, label: '5. Eficácia', statusEtapa: etapasCalculadas.e5 ? 'concluida' : (determinacaoEtapa.etapa === 5 ? 'em_andamento' : 'pendente') },
+            { num: 6, label: isOM ? '6. Conclusão' : '6. Encerramento', statusEtapa: etapasCalculadas.e6 ? 'concluida' : 'pendente' }
           ].map((et) => {
             const isEmVisualizacao = etapaVisualizacao === et.num;
             const isOperacionalAtual = determinacaoEtapa.etapa === et.num;
@@ -2208,16 +2285,33 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
             {/* CONFIRMAÇÃO DA CAUSA RAIZ */}
             <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 rounded-xl space-y-3">
-              <label className="text-xs font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-200">
-                Esta é a Causa Raiz identificada?
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-200">
+                  {isOM ? 'Hipótese ou Causa Fundamental da Melhoria' : 'Esta é a Causa Raiz identificada?'}
+                </label>
+                {isCausaConfirmada ? (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
+                    <Check className="w-3 h-3" /> Causa Raiz Homologada
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                    Em Investigação (Rascunho não homologado)
+                  </span>
+                )}
+              </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   disabled={statusAtual === 'ENCERRADA'}
-                  defaultValue={causaRaizDefinida || r5 || r4 || r3 || r2 || r1}
+                  value={causaRaizDefinida ? causaRaizDefinida : hipoteseCausaTemp}
+                  onChange={(e) => {
+                    if (causaRaizDefinida) {
+                      setCausaRaizDefinida(e.target.value);
+                    }
+                    setHipoteseCausaTemp(e.target.value);
+                  }}
                   id="input_causa_raiz_confirmar"
-                  placeholder="Digite ou confirme a Causa Raiz definitiva desta ocorrência..."
+                  placeholder="Digite a hipótese ou confirme a Causa Raiz definitiva desta ocorrência..."
                   className="w-full p-2.5 text-xs sm:text-sm rounded-lg border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
                 />
                 <button
@@ -2234,7 +2328,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   disabled={statusAtual === 'ENCERRADA'}
                   onClick={() => {
                     const el = document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement;
-                    handleConfirmarCausaRaiz(el?.value || '');
+                    const valorAConfirmar = el?.value?.trim() || causaRaizDefinida || hipoteseCausaTemp || '';
+                    handleConfirmarCausaRaiz(valorAConfirmar);
                   }}
                   className="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shrink-0 shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
@@ -2407,10 +2502,24 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
 
           {/* Causa raiz em foco */}
-          {causaRaizDefinida && (
+          {causaRaizDefinida ? (
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2">
               <span className="font-bold text-slate-800 dark:text-slate-200">Causa Raiz Atrelada:</span>
               <span>{causaRaizDefinida}</span>
+            </div>
+          ) : nivelAtual !== 'SIMPLES' && (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Atenção: A Causa Raiz definitiva ainda não foi homologada na Etapa 3 (Investigação). Hipóteses em rascunho não são vinculadas ao plano.</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEtapaVisualizacao(3)}
+                className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+              >
+                Ir para Investigação
+              </button>
             </div>
           )}
 
