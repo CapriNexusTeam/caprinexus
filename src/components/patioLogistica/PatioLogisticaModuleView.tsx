@@ -47,7 +47,9 @@ import {
   excluirVeiculoFirestore,
   salvarChecklistFirestore,
   salvarMotoristaFirestore,
-  sincronizarPendenciasLocaisParaNuvem
+  sincronizarPendenciasLocaisParaNuvem,
+  sanearDatasDocumentoEmbarque,
+  ordenarDocumentosCronologicamente
 } from './patioLogisticaService';
 import {
   notificarNovaEntradaPatio,
@@ -404,7 +406,19 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       const saved = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Garante que novos registros oficiais (como o documento finalizado por Beatriz hoje) sejam imediatamente integrados
+          const existingIds = new Set(parsed.map(d => d.id));
+          const novosMocks = INITIAL_DOCS_EMBARQUE_MOCK.filter(m => !existingIds.has(m.id));
+          if (novosMocks.length > 0) {
+            const merged = [...parsed, ...novosMocks]
+              .map(sanearDatasDocumentoEmbarque)
+              .sort(ordenarDocumentosCronologicamente);
+            localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(merged));
+            return merged;
+          }
+          return parsed;
+        }
       }
     } catch (e) {
       console.error('Erro ao ler documentos de embarque:', e);

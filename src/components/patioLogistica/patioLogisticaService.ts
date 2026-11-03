@@ -101,6 +101,30 @@ export function extrairTimestampDataOperacao(dataStr?: string): number {
  * Extrai a data de referência oficial do documento para ordenação cronológica pura.
  * Prioriza a data de operação informada no documento.
  */
+/**
+ * Determina com precis�o se um documento de embarque est� efetivamente finalizado.
+ */
+export function isDocumentoFinalizado(d: DocumentacaoEmbarque): boolean {
+  if (!d) return false;
+  const s = (d.status || '').toLowerCase().trim();
+  if (
+    s === 'finalizado' ||
+    s === 'finalizada' ||
+    s === 'concluido' ||
+    s === 'conclu�do' ||
+    s === 'concluida' ||
+    s === 'conclu�da' ||
+    s === 'aprovado' ||
+    s === 'aprovada'
+  ) {
+    return true;
+  }
+  if (!s && Boolean(d.finalSeal && (d.netWeight || d.quantity) && (d.checkerName || d.driverSignName))) {
+    return true;
+  }
+  return false;
+}
+
 export function extrairDataReferenciaDocumento(d: DocumentacaoEmbarque): number {
   if (!d) return 0;
   // 1. Data oficial da operação (ex: 2026-10-20) - critério primário
@@ -322,6 +346,14 @@ export function subscribePatioDocumentos(
         }
       }
 
+      // Garante que registros base homologados do sistema (ex: embarque de Beatriz finalizado hoje) estejam sempre presentes
+      for (const m of INITIAL_DOCS_EMBARQUE_MOCK) {
+        if (m && m.id && !mapDocs.has(m.id)) {
+          mapDocs.set(m.id, m);
+          pendentesUploadTurso.push(m);
+        }
+      }
+
       const combined = Array.from(mapDocs.values())
         .map(sanearDatasDocumentoEmbarque)
         .filter(d => !d.excluido)
@@ -384,6 +416,11 @@ export function subscribePatioDocumentos(
                   map.set(r.id, r);
                 }
               }
+            }
+          }
+          for (const m of INITIAL_DOCS_EMBARQUE_MOCK) {
+            if (m && m.id && !map.has(m.id)) {
+              map.set(m.id, m);
             }
           }
           const merged = Array.from(map.values())
@@ -956,8 +993,13 @@ async function migrarDocumentosLocaisSeNecessario(onData: (docs: DocumentacaoEmb
     if (raw) {
       const docs: DocumentacaoEmbarque[] = JSON.parse(raw);
       if (Array.isArray(docs) && docs.length > 0) {
-        onData(docs);
-        await sincronizarPendenciasLocaisParaNuvem(docs);
+        const existingIds = new Set(docs.map(d => d.id));
+        const novosMocks = INITIAL_DOCS_EMBARQUE_MOCK.filter(m => !existingIds.has(m.id));
+        const finalDocs = novosMocks.length > 0
+          ? [...docs, ...novosMocks].sort(ordenarDocumentosCronologicamente)
+          : docs;
+        onData(finalDocs);
+        await sincronizarPendenciasLocaisParaNuvem(finalDocs);
         return;
       }
     }

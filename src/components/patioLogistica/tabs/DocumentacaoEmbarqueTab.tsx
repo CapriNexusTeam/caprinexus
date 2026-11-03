@@ -64,7 +64,7 @@ import {
   SystemCustomerEmail
 } from '../signatureService';
 import { DocumentacaoEmbarque, FotoEvidencia, VeiculoPatio } from '../types';
-import { ordenarDocumentosCronologicamente } from '../patioLogisticaService';
+import { ordenarDocumentosCronologicamente, isDocumentoFinalizado } from '../patioLogisticaService';
 import { parseTextoEasy } from '../constants';
 import {
   extractTextFromPdf,
@@ -186,7 +186,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   // Estados para Gestão de Salvos (Rascunhos e Finalizados)
   const [modalSalvosAberto, setModalSalvosAberto] = useState(false);
   const [filtroBuscaSalvos, setFiltroBuscaSalvos] = useState('');
-  const [abaSalvosAtiva, setAbaSalvosAtiva] = useState<'rascunhos' | 'finalizados'>('rascunhos');
+  const [abaSalvosAtiva, setAbaSalvosAtiva] = useState<'todos' | 'finalizados' | 'rascunhos'>('todos');
   const [docEmEdicaoId, setDocEmEdicaoId] = useState<string | null>(null);
   const [statusEmEdicao, setStatusEmEdicao] = useState<'rascunho' | 'finalizado'>('rascunho');
   const [processandoFotos, setProcessandoFotos] = useState(false);
@@ -1412,28 +1412,6 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   // (20/10 primeiro, 15/10 segundo, 08/10 terceiro). Selecionar ou abrir NUNCA altera a ordem.
 
   // Classificação resiliente e insensível a maiúsculas de Documentos Finalizados
-  const isDocumentoFinalizado = (d: DocumentacaoEmbarque): boolean => {
-    if (!d) return false;
-    const s = (d.status || '').toLowerCase().trim();
-    if (
-      s === 'finalizado' ||
-      s === 'finalizada' ||
-      s === 'concluido' ||
-      s === 'concluído' ||
-      s === 'concluida' ||
-      s === 'concluída' ||
-      s === 'aprovado' ||
-      s === 'aprovada'
-    ) {
-      return true;
-    }
-    // Caso o campo status não esteja presente (registros legados), detecta por evidências completas
-    if (!s && Boolean(d.finalSeal && (d.netWeight || d.quantity) && (d.checkerName || d.driverSignName))) {
-      return true;
-    }
-    return false;
-  };
-
   // Listas filtradas e organizadas de Documentos Salvos estritamente por ordem cronológica (mais recentes primeiro)
   // Abrir ou visualizar documentos NUNCA altera sua posição na lista.
   const docsRascunhos = React.useMemo(() => {
@@ -1448,7 +1426,15 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       .sort(ordenarDocumentosCronologicamente);
   }, [documentos]);
 
-  const docsAtuais = abaSalvosAtiva === 'rascunhos' ? docsRascunhos : docsFinalizados;
+  const docsTodos = React.useMemo(() => {
+    return [...(documentos || [])].sort(ordenarDocumentosCronologicamente);
+  }, [documentos]);
+
+  const docsAtuais = abaSalvosAtiva === 'todos'
+    ? docsTodos
+    : abaSalvosAtiva === 'rascunhos'
+      ? docsRascunhos
+      : docsFinalizados;
 
   const docsFiltradosPorBusca = React.useMemo(() => {
     if (!filtroBuscaSalvos.trim()) return docsAtuais;
@@ -1597,7 +1583,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full lg:w-auto">
           <button
             type="button"
-            onClick={() => setModalSalvosAberto(true)}
+            onClick={() => { setAbaSalvosAtiva('todos'); setModalSalvosAberto(true); }}
             className="h-11 px-3.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-black shadow-xs transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
             title="Abrir janela de Rascunhos e Finalizados Salvos"
           >
@@ -3488,27 +3474,27 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
               </button>
             </div>
 
-            {/* Abas Rascunhos / Finalizados e Campo de Busca */}
+            {/* Abas Todos / Finalizados / Rascunhos e Campo de Busca */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div className="flex items-center gap-6 text-sm">
+              <div className="flex items-center gap-5 sm:gap-6 text-sm">
                 <button
                   type="button"
-                  onClick={() => setAbaSalvosAtiva('rascunhos')}
+                  onClick={() => setAbaSalvosAtiva('todos')}
                   className={`relative pb-1 transition cursor-pointer flex items-center gap-2 ${
-                    abaSalvosAtiva === 'rascunhos'
+                    abaSalvosAtiva === 'todos'
                       ? 'text-pink-500 font-bold'
                       : 'text-slate-400 hover:text-slate-200 font-semibold'
                   }`}
                 >
-                  <span>Rascunhos</span>
-                  {docsRascunhos.length > 0 && (
+                  <span>Todos</span>
+                  {docsTodos.length > 0 && (
                     <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                      abaSalvosAtiva === 'rascunhos' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
+                      abaSalvosAtiva === 'todos' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
                     }`}>
-                      {docsRascunhos.length}
+                      {docsTodos.length}
                     </span>
                   )}
-                  {abaSalvosAtiva === 'rascunhos' && (
+                  {abaSalvosAtiva === 'todos' && (
                     <span className="absolute -bottom-[13px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
                   )}
                 </button>
@@ -3534,9 +3520,30 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                     <span className="absolute -bottom-[13px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAbaSalvosAtiva('rascunhos')}
+                  className={`relative pb-1 transition cursor-pointer flex items-center gap-2 ${
+                    abaSalvosAtiva === 'rascunhos'
+                      ? 'text-pink-500 font-bold'
+                      : 'text-slate-400 hover:text-slate-200 font-semibold'
+                  }`}
+                >
+                  <span>Rascunhos</span>
+                  {docsRascunhos.length > 0 && (
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                      abaSalvosAtiva === 'rascunhos' ? 'bg-pink-500/20 text-pink-300' : 'bg-white/10 text-slate-400'
+                    }`}>
+                      {docsRascunhos.length}
+                    </span>
+                  )}
+                  {abaSalvosAtiva === 'rascunhos' && (
+                    <span className="absolute -bottom-[13px] left-0 right-0 h-0.5 bg-pink-500 rounded-full" />
+                  )}
+                </button>
               </div>
 
-              {/* Input de Busca Rápida */}
               <div className="relative w-full sm:w-64">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -3555,7 +3562,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                 <div className="py-12 text-center text-slate-400 text-xs space-y-2">
                   {filtroBuscaSalvos
                     ? 'Nenhum documento encontrado com este filtro de busca.'
-                    : `Nenhum documento ${abaSalvosAtiva === 'rascunhos' ? 'em rascunho' : 'finalizado'} no momento.`}
+                    : `Nenhum documento ${abaSalvosAtiva === 'todos' ? 'salvo' : abaSalvosAtiva === 'rascunhos' ? 'em rascunho' : 'finalizado'} no momento.`}
                   {abaSalvosAtiva === 'rascunhos' && docsFinalizados.length > 0 && (
                     <div className="pt-2">
                       <button
