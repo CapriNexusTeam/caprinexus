@@ -26,6 +26,7 @@ import { MovimentacoesTab } from './tabs/MovimentacoesTab';
 import { ParametrosTab } from './tabs/ParametrosTab';
 import { LeiaMeTab } from './tabs/LeiaMeTab';
 import { ChecklistsAcessoTab } from './tabs/ChecklistsAcessoTab';
+import { ChecklistLimpezaLinhaTab } from './checklistLimpeza/ChecklistLimpezaLinhaTab';
 import { GestaoPatioTab } from './tabs/GestaoPatioTab';
 import {
 
@@ -39,7 +40,8 @@ import {
   Warehouse,
   Boxes,
   ClipboardCheck,
-  Truck
+  Truck,
+  Sparkles
 } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -53,7 +55,7 @@ const STORAGE_KEYS = {
 
 export const LogisticaArmazemModuleView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'controle_ruas' | 'resumo_setores' | 'mapa' | 'movimentacoes' | 'checklists' | 'gestao_patio' | 'parametros' | 'leia_me'
+    'dashboard' | 'controle_ruas' | 'resumo_setores' | 'mapa' | 'movimentacoes' | 'checklists' | 'limpeza_linha' | 'gestao_patio' | 'parametros' | 'leia_me'
   >('dashboard');
 
   const [isResetRuasModalOpen, setIsResetRuasModalOpen] = useState(false);
@@ -250,6 +252,7 @@ export const LogisticaArmazemModuleView: React.FC = () => {
     { id: 'mapa', label: 'Mapa do Armazém', icon: Map },
     { id: 'movimentacoes', label: 'Movimentações', icon: ArrowLeftRight },
     { id: 'checklists', label: 'Checklists por Acesso', icon: ClipboardCheck },
+    { id: 'limpeza_linha', label: 'Limpeza da Linha', icon: Sparkles },
     { id: 'gestao_patio', label: 'Gestão de Pátio', icon: Truck },
     { id: 'parametros', label: 'Parâmetros e Fórmulas', icon: Settings },
     { id: 'leia_me', label: 'Leia-me (Documentação)', icon: BookOpen }
@@ -352,6 +355,10 @@ export const LogisticaArmazemModuleView: React.FC = () => {
             registros={checklists}
             onSalvar={handleSalvarChecklist}
           />
+        )}
+
+        {activeTab === 'limpeza_linha' && (
+          <ChecklistLimpezaLinhaTab />
         )}
 
         {activeTab === 'gestao_patio' && (
