@@ -386,6 +386,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'horas_extras', label: 'Horas Extras', icon: <Clock size={18} />, group: 'gestao' },
   { view: 'nuvem_ideias', label: 'Nuvem de Ideias', icon: <Lightbulb size={18} />, group: 'gestao' },
   { view: 'despesas_viagem', label: 'DESPESAS DE VIAGEM', icon: <DollarSign size={18} />, group: 'gestao' },
+  { view: 'projects', label: 'Projetos e Melhoria Contínua', icon: <Target size={18} />, group: 'gestao' },
 
   // Operações Armazém
   { view: 'boletim_producao', label: 'Boletim de Produção', icon: <FileSpreadsheet size={18} />, group: 'operacoes_armazem' },

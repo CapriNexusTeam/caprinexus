@@ -483,10 +483,51 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------
-    // 12. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
+    // 12. MÓDULO PROJETOS E MELHORIA CONTÍNUA (PDCA)
+    // -------------------------------------------------------------
+    match /projetos_pdca/{docId} {
+      allow read: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow create: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow update: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('projects') && resource.data.criadorId == request.auth.uid);
+    }
+
+    match /projetos_pdca_atividades/{docId} {
+      allow read: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow create, update: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('projects'));
+    }
+
+    match /projetos_pdca_indicadores/{docId} {
+      allow read: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow create, update: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('projects'));
+    }
+
+    match /projetos_pdca_medicoes/{docId} {
+      allow read: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow create, update: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('projects'));
+    }
+
+    match /projetos_pdca_counters/{docId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /projetos_pdca_logs/{docId} {
+      allow read, create: if isAuthenticated() && (hasPermission('projects') || isAdmin());
+      allow update: if false; // Imutável
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 13. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
     // -------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
+

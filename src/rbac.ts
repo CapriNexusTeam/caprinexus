@@ -59,6 +59,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'projects',
+    label: 'Projetos e Melhoria Contínua',
+    category: 'Gestão',
+    description: 'Gestão de projetos corporativos e melhoria contínua através da metodologia PDCA',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'rdv' as any,
     label: 'RDV — Relatório de Viagem',
     category: 'Operações Manutenção',

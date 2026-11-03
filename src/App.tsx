@@ -22,7 +22,7 @@ const AuditingView = lazyRetry(() => import('./components/AuditingView'), 'Audit
 const BackupView = lazyRetry(() => import('./components/BackupView'), 'BackupView');
 const UserManagementView = lazyRetry(() => import('./components/UserManagementView'), 'UserManagementView');
 const ReportsView = lazyRetry(() => import('./components/ReportsView'), 'ReportsView');
-const ProjectsView = lazyRetry(() => import('./components/ProjectsView'), 'ProjectsView');
+const ProjectsView = lazyRetry(() => import('./components/projetos/ProjetosPdcaModuleView'), 'ProjectsView');
 const WelcomeView = lazyRetry(() => import('./components/WelcomeView'), 'WelcomeView'); 
 const BoletimView = lazyRetry(() => import('./components/BoletimView'), 'BoletimView');
 const NcAcView = lazyRetry(() => import('./components/NcAcView'), 'NcAcView');

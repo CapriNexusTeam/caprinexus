@@ -133,6 +133,17 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
       { id: 'despesas_aprovar', label: 'Aprovar Despesas', description: 'Autorização financeira para aprovação de reembolsos' }
     ]
   },
+  {
+    id: 'projects',
+    aliases: ['projetos', 'projetos_melhoria', 'projetos-melhoria'],
+    label: 'Projetos e Melhoria Contínua',
+    group: 'gestao',
+    groupLabel: 'Gestão',
+    route: '/projects',
+    order: 7,
+    iconName: 'Target',
+    permissionNode: true
+  },
 
   // --- OPERAÇÕES ARMAZÉM ---
   {
