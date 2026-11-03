@@ -2,7 +2,7 @@
 // Aba Oficial de Cadastros Centralizados da NC e Melhorias
 // Gerencia: Setores, Locais (desvinculados), Origens, Disposições e Tipos de Falha (Itens 12 e 13)
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Building2, 
   Plus, 
