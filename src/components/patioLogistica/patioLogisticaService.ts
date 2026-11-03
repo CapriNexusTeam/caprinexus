@@ -65,6 +65,92 @@ export function sanitizeFirestoreDoc<T extends Record<string, any>>(obj: T): T {
  * 4. atualizadoEm / dataAtualizacao: registro puramente técnico da última sincronização/edição
  * Preserva datas históricas verdadeiras e sinaliza anomalias com precisaConferenciaData.
  */
+
+/**
+ * Converte data de operação (AAAA-MM-DD ou DD/MM/AAAA) em timestamp numérico estável.
+ */
+export function extrairTimestampDataOperacao(dataStr?: string): number {
+  if (!dataStr) return 0;
+  const limpo = dataStr.trim();
+  // Formato DD/MM/AAAA ou DD-MM-AAAA
+  if (limpo.includes('/') || (limpo.includes('-') && limpo.split('-')[0].length <= 2)) {
+    const separador = limpo.includes('/') ? '/' : '-';
+    const parts = limpo.split(separador);
+    if (parts.length === 3) {
+      const dia = parseInt(parts[0], 10);
+      const mes = parseInt(parts[1], 10) - 1;
+      const ano = parseInt(parts[2], 10);
+      const t = new Date(ano, mes, dia).getTime();
+      if (!isNaN(t)) return t;
+    }
+  }
+  // Formato AAAA-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}/.test(limpo)) {
+    const ano = parseInt(limpo.slice(0, 4), 10);
+    const mes = parseInt(limpo.slice(5, 7), 10) - 1;
+    const dia = parseInt(limpo.slice(8, 10), 10);
+    const t = new Date(ano, mes, dia).getTime();
+    if (!isNaN(t)) return t;
+  }
+  const isoDate = new Date(limpo);
+  const time = isoDate.getTime();
+  return isNaN(time) ? 0 : time;
+}
+
+/**
+ * Extrai a data de referência oficial do documento para ordenação cronológica pura.
+ * Prioriza a data de operação informada no documento.
+ */
+export function extrairDataReferenciaDocumento(d: DocumentacaoEmbarque): number {
+  if (!d) return 0;
+  // 1. Data oficial da operação (ex: 2026-10-20) - critério primário
+  if (d.date) {
+    const t = extrairTimestampDataOperacao(d.date);
+    if (t > 0) return t;
+  }
+  // 2. Data de finalização (se finalizado)
+  if (d.dataFinalizacao) {
+    const t = extrairTimestampDataOperacao(d.dataFinalizacao);
+    if (t > 0) return t;
+  }
+  // 3. Data de lançamento
+  if (d.dataLancamento) {
+    const t = extrairTimestampDataOperacao(d.dataLancamento);
+    if (t > 0) return t;
+  }
+  // 4. Data de criação original (imutável)
+  if (d.dataCriacao || d.criadoEm) {
+    const t = extrairTimestampDataOperacao(d.dataCriacao || d.criadoEm);
+    if (t > 0) return t;
+  }
+  return 0;
+}
+
+/**
+ * Ordena documentos rigorosamente por ordem cronológica decrescente:
+ * Mais recente para o mais antigo (ex: 20/10 primeiro, 15/10 segundo, 08/10 terceiro).
+ * Abrir, visualizar ou selecionar um documento NUNCA altera sua posição.
+ * Carimbos de atualização técnica (atualizadoEm) NUNCA são usados para ordenação.
+ */
+export function ordenarDocumentosCronologicamente(a: DocumentacaoEmbarque, b: DocumentacaoEmbarque): number {
+  const tA = extrairDataReferenciaDocumento(a);
+  const tB = extrairDataReferenciaDocumento(b);
+
+  if (tA !== tB) {
+    return tB - tA; // Mais recente primeiro
+  }
+
+  // Desempate 1: Data de criação original imutável (mais recente primeiro)
+  const tCriadoA = extrairTimestampDataOperacao(a.dataCriacao || a.criadoEm);
+  const tCriadoB = extrairTimestampDataOperacao(b.dataCriacao || b.criadoEm);
+  if (tCriadoA !== tCriadoB) {
+    return tCriadoB - tCriadoA;
+  }
+
+  // Desempate 2: ID determinístico para estabilidade absoluta
+  return (b.id || '').localeCompare(a.id || '');
+}
+
 export function sanearDatasDocumentoEmbarque(doc: DocumentacaoEmbarque): DocumentacaoEmbarque {
   if (!doc) return doc;
   const clone: DocumentacaoEmbarque = { ...doc };
@@ -219,7 +305,8 @@ export function subscribePatioDocumentos(
 
       const combined = Array.from(mapDocs.values())
         .map(sanearDatasDocumentoEmbarque)
-        .filter(d => !d.excluido);
+        .filter(d => !d.excluido)
+        .sort(ordenarDocumentosCronologicamente);
       if (combined.length > 0 && !isUnmounted) {
         onData(combined);
         try {

@@ -64,6 +64,7 @@ import {
   SystemCustomerEmail
 } from '../signatureService';
 import { DocumentacaoEmbarque, FotoEvidencia, VeiculoPatio } from '../types';
+import { ordenarDocumentosCronologicamente } from '../patioLogisticaService';
 import { parseTextoEasy } from '../constants';
 import {
   extractTextFromPdf,
@@ -1382,25 +1383,8 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     return isNaN(time) ? 0 : time;
   };
 
-  // Timestamp consolidado considerando quando o registro foi alterado, criado ou sua data de operação
-  const extrairTimestampMaisRecente = (d: DocumentacaoEmbarque): number => {
-    const tAtualizado = extrairTimestampData(d.atualizadoEm);
-    const tCriado = extrairTimestampData(d.criadoEm);
-    const tDocId = d.id && d.id.startsWith('doc_') ? Number(d.id.replace('doc_', '')) : 0;
-    const tDate = extrairTimestampData(d.date);
-    // Prioriza o momento em que foi salvo/atualizado pelo usuário (ex: hoje 27/10/2026)
-    return Math.max(tAtualizado, tCriado, tDocId, tDate);
-  };
-
-  // Ordena documentos da atividade mais recente para a mais antiga (registros de hoje sempre no topo)
-  const ordenarPorDataMaisRecente = (a: DocumentacaoEmbarque, b: DocumentacaoEmbarque): number => {
-    const tRecenteA = extrairTimestampMaisRecente(a);
-    const tRecenteB = extrairTimestampMaisRecente(b);
-    if (tRecenteA !== tRecenteB) {
-      return tRecenteB - tRecenteA;
-    }
-    return extrairTimestampData(b.date) - extrairTimestampData(a.date);
-  };
+  // Ordenação cronológica estrita delegada para ordenarDocumentosCronologicamente
+  // (20/10 primeiro, 15/10 segundo, 08/10 terceiro). Selecionar ou abrir NUNCA altera a ordem.
 
   // Classificação resiliente e insensível a maiúsculas de Documentos Finalizados
   const isDocumentoFinalizado = (d: DocumentacaoEmbarque): boolean => {
@@ -1425,17 +1409,18 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     return false;
   };
 
-  // Listas filtradas e organizadas de Documentos Salvos (mais recentes primeiro)
+  // Listas filtradas e organizadas de Documentos Salvos estritamente por ordem cronológica (mais recentes primeiro)
+  // Abrir ou visualizar documentos NUNCA altera sua posição na lista.
   const docsRascunhos = React.useMemo(() => {
     return (documentos || [])
       .filter(d => !isDocumentoFinalizado(d))
-      .sort(ordenarPorDataMaisRecente);
+      .sort(ordenarDocumentosCronologicamente);
   }, [documentos]);
 
   const docsFinalizados = React.useMemo(() => {
     return (documentos || [])
       .filter(d => isDocumentoFinalizado(d))
-      .sort(ordenarPorDataMaisRecente);
+      .sort(ordenarDocumentosCronologicamente);
   }, [documentos]);
 
   const docsAtuais = abaSalvosAtiva === 'rascunhos' ? docsRascunhos : docsFinalizados;
