@@ -32,6 +32,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 14;
   const contentWidth = pageWidth - (margin * 2);
+  const isOM = record.tipo === 'OM';
 
   let currentY = margin;
   const renderedHeaderPages = new Set<number>();
@@ -151,12 +152,12 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
   const resumoBody: RowInput[] = [
     [
-      { content: `Título da Ocorrência: ${record.titulo || record.descricaoDesvio?.slice(0, 70) || '-'}`, colSpan: 3, styles: { fontStyle: 'bold', fontSize: 9, textColor: [15, 23, 42] } },
+      { content: `${isOM ? 'Título da Proposta:' : 'Título da Ocorrência:'} ${record.titulo || record.descricaoDesvio?.slice(0, 70) || '-'}`, colSpan: 3, styles: { fontStyle: 'bold', fontSize: 9, textColor: [15, 23, 42] } },
       { content: `Status: ${statusStr}`, styles: { fontStyle: 'bold', halign: 'right', fontSize: 9, textColor: statusStr === 'ENCERRADA' ? [16, 185, 129] : [225, 29, 72] } }
     ],
     [
       `Tipo: ${tipoStr}`,
-      `Criticidade: ${gravidadeStr}`,
+      `${isOM ? 'Prioridade:' : 'Criticidade:'} ${gravidadeStr}`,
       `Data de Abertura: ${formatLocalDateBr(record.dataAbertura)}`,
       `Data do Ocorrido: ${formatLocalDateBr(record.dataOcorrido || record.dataAbertura)}`
     ]
@@ -174,7 +175,6 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 1: ABERTURA DO DESVIO OU IDENTIFICAÇÃO DA MELHORIA
   // =========================================================================
-  const isOM = record.tipo === 'OM';
   drawSectionHeader(isOM ? 'Identificação da Proposta de Melhoria' : 'Abertura do Desvio e Contenção Imediata', '1', 22);
 
   const aberturaData: RowInput[] = [
@@ -199,11 +199,11 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     [
       { content: 'Lote / Safra:', styles: { fontStyle: 'bold' } },
       { content: record.lote || '-' },
-      { content: 'Quantidade Afetada:', styles: { fontStyle: 'bold' } },
+      { content: isOM ? 'Volume / Escopo Aplicável:' : 'Quantidade Afetada:', styles: { fontStyle: 'bold' } },
       { content: record.quantidade || record.quantidadeLoteAfetado || '-' }
     ],
     [
-      { content: 'Disposição do Lote:', styles: { fontStyle: 'bold' } },
+      { content: isOM ? 'Disposição / Destino:' : 'Disposição do Lote:', styles: { fontStyle: 'bold' } },
       { content: `${record.disposicao || 'Não informada'}${record.disposicaoOutros ? ` (${record.disposicaoOutros})` : ''}` },
       { content: 'Equipamento / Tag:', styles: { fontStyle: 'bold' } },
       { content: record.equipamentoTag ? `${record.equipamentoTag} - ${record.equipamentoNome || ''}` : 'Não vinculado a máquina' }
@@ -217,18 +217,24 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     alternateRowStyles: { fillColor: [248, 250, 252] },
     rowPageBreak: 'avoid'
-  }, { title: 'Abertura do Desvio e Contenção Imediata', stepNumber: '1' });
+  }, { title: isOM ? 'Identificação da Proposta de Melhoria' : 'Abertura do Desvio e Contenção Imediata', stepNumber: '1' });
 
-  // Descrição do Desvio e Contenção Imediata
+  // Descrição do Desvio / Oportunidade e Contenção / Ação Inicial
   checkPageBreak(22);
   const desvioContencaoBody: RowInput[] = [
     [
-      { content: 'Descrição Detalhada do Desvio:', styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [241, 245, 249] } },
-      { content: record.descricaoDesvio || 'Sem descrição cadastrada.', styles: { textColor: [15, 23, 42] } }
+      { 
+        content: isOM ? 'Descrição Detalhada da Oportunidade de Melhoria:' : 'Descrição Detalhada do Desvio:', 
+        styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [241, 245, 249] } 
+      },
+      { content: record.descricaoDesvio || (isOM ? 'Sem descrição da proposta cadastrada.' : 'Sem descrição cadastrada.'), styles: { textColor: [15, 23, 42] } }
     ],
     [
-      { content: 'Ação Imediata de Contenção:', styles: { fontStyle: 'bold', fillColor: [254, 242, 242] } },
-      { content: record.acaoImediataContencao || 'Nenhuma ação imediata registrada.', styles: { textColor: [15, 23, 42] } }
+      { 
+        content: isOM ? 'Ação Inicial da Proposta:' : 'Ação Imediata de Contenção:', 
+        styles: { fontStyle: 'bold', fillColor: isOM ? [240, 253, 244] : [254, 242, 242] } 
+      },
+      { content: record.acaoImediataContencao || (isOM ? 'Nenhuma ação inicial registrada.' : 'Nenhuma ação imediata registrada.'), styles: { textColor: [15, 23, 42] } }
     ]
   ];
 
@@ -238,7 +244,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     body: desvioContencaoBody,
     styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  }, { title: 'Abertura do Desvio e Contenção Imediata', stepNumber: '1' });
+  }, { title: isOM ? 'Identificação da Proposta de Melhoria' : 'Abertura do Desvio e Contenção Imediata', stepNumber: '1' });
 
   // Fotos e Evidências Anexadas
   const fotosEvidencias = (record.evidencias || []).filter(e => 
@@ -429,7 +435,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // =========================================================================
   // SEÇÃO 2: CONDUÇÃO E ATRIBUIÇÃO
   // =========================================================================
-  drawSectionHeader('Condução e Atribuição da Tratativa', '2', 26);
+  drawSectionHeader(isOM ? 'Condução e Atribuição da Melhoria' : 'Condução e Atribuição da Tratativa', '2', 26);
 
   const isEncerrada = record.status === 'ENCERRADA' || record.workflowStage === 'encerrada';
   const liderConducao = record.responsavelTratamento || record.responsavelEtapaAtual || record.responsavelInicial || (isEncerrada ? 'Conduzida e concluída' : 'Pendente');
@@ -450,7 +456,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   }
 
   const proximaEntregaTexto = isEncerrada
-    ? 'Ocorrência concluída e encerrada (Sem pendências)'
+    ? (isOM ? 'Oportunidade de melhoria concluída (Sem pendências)' : 'Ocorrência concluída e encerrada (Sem pendências)')
     : (calcularProximaEntrega ? calcularProximaEntrega(record) : (record.proximaEntrega || 'Em condução'));
 
   const atribuicaoBody: RowInput[] = [
@@ -474,7 +480,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     body: atribuicaoBody,
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  }, { title: 'Condução e Atribuição da Tratativa', stepNumber: '2' });
+  }, { title: isOM ? 'Condução e Atribuição da Melhoria' : 'Condução e Atribuição da Tratativa', stepNumber: '2' });
 
   // Histórico de Passagens de Bastão
   if (record.historicoPassagens && record.historicoPassagens.length > 0) {
@@ -493,13 +499,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    }, { title: 'Condução e Atribuição da Tratativa', stepNumber: '2' });
+    }, { title: isOM ? 'Condução e Atribuição da Melhoria' : 'Condução e Atribuição da Tratativa', stepNumber: '2' });
   }
 
   // =========================================================================
-  // SEÇÃO 3: INVESTIGAÇÃO E ANÁLISE DE CAUSA RAIZ
+  // SEÇÃO 3: INVESTIGAÇÃO E ANÁLISE DE CAUSA RAIZ / ANÁLISE DA OPORTUNIDADE
   // =========================================================================
-  drawSectionHeader('Investigação e Análise de Causa Raiz', '3', 28);
+  drawSectionHeader(isOM ? 'Análise da Oportunidade e Causa Fundamental' : 'Investigação e Análise de Causa Raiz', '3', 28);
 
   const ish = record.ishikawa || {} as any;
   const causasConfirmadasList = ish.causasConfirmadas || [];
@@ -530,16 +536,16 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         const isConfirmada = Boolean(confirmadaObj || (typeof item === 'object' && item.confirmada));
         let evidencia = '-';
         if (confirmadaObj) {
-          evidencia = confirmadaObj.evidenciaComprobatoria || confirmadaObj.evidenciaOuJustificativa || 'Evidência confirmada no sistema';
+          evidencia = confirmadaObj.evidenciaComprobatoria || confirmadaObj.evidenciaOuJustificativa || (isOM ? 'Evidência confirmada da melhoria' : 'Evidência confirmada no sistema');
         } else if (typeof item === 'object') {
           evidencia = item.evidenciaConfirmacao || item.evidenciaDescarte || item.evidenciaComprobatoria || '-';
         }
 
         const statusDesc = isConfirmada
-          ? 'Causa Confirmada'
+          ? (isOM ? 'Oportunidade Confirmada' : 'Causa Confirmada')
           : (record.status === 'ENCERRADA' || record.status === 'EM EXECUÇÃO' || record.status === 'AGUARDANDO EFICÁCIA'
-              ? 'Hipótese Não Confirmada'
-              : 'Em Análise / Descartada');
+              ? (isOM ? 'Ideia Não Priorizada' : 'Hipótese Não Confirmada')
+              : (isOM ? 'Em Análise / Descartada' : 'Em Análise / Descartada'));
 
         tabela6MRows.push([
           dim.nome,
@@ -562,8 +568,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       tabela6MRows.push([
         cat,
         texto,
-        'Causa Confirmada',
-        cc.evidenciaComprobatoria || cc.evidenciaOuJustificativa || 'Evidência confirmada no sistema'
+        isOM ? 'Oportunidade Confirmada' : 'Causa Confirmada',
+        cc.evidenciaComprobatoria || cc.evidenciaOuJustificativa || (isOM ? 'Evidência confirmada da melhoria' : 'Evidência confirmada no sistema')
       ]);
       causasProcessadas.add(key);
     }
@@ -572,7 +578,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   if (tabela6MRows.length > 0) {
     renderAutoTable({
       startY: currentY,
-      head: [['Dimensão 6M', 'Hipótese Levantada', 'Status', 'Evidência / Justificativa Técnica']],
+      head: [[isOM ? 'Dimensão Operacional' : 'Dimensão 6M', isOM ? 'Hipótese / Oportunidade Levantada' : 'Hipótese Levantada', 'Status', isOM ? 'Evidência / Justificativa da Melhoria' : 'Evidência / Justificativa Técnica']],
       body: tabela6MRows,
       theme: 'grid',
       headStyles: { fillColor: [71, 85, 105], fontSize: 7, textColor: [255, 255, 255], fontStyle: 'bold' },
@@ -587,26 +593,60 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       rowPageBreak: 'avoid',
       didParseCell: (data: any) => {
         if (data.section === 'body' && data.column.index === 2) {
-          if (data.cell.raw === 'Causa Confirmada') {
+          if (data.cell.raw === 'Causa Confirmada' || data.cell.raw === 'Oportunidade Confirmada') {
             data.cell.styles.textColor = [16, 185, 129];
             data.cell.styles.fontStyle = 'bold';
           }
         }
       }
-    }, { title: 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
+    }, { title: isOM ? 'Análise da Oportunidade e Causa Fundamental' : 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
   }
 
-  // Investigação nos Porquês
+  // Investigação nos Porquês (com adequação semântica estrita para OM vs NC)
   const cp = record.cincoPorques || record.ishikawa?.cincoPorques;
   const identificacaoPorques = obterIdentificacaoAnalisePorques(cp, record);
   const cpList: { num: number; p: string; r: string }[] = [];
   if (cp) {
     const limitePerguntas = (cp.metodoEscolhido === 3 || (record.nivel === 'INTERMEDIÁRIA' && !cp.metodoEscolhido)) ? 3 : 5;
-    if ((cp.r1 || '').trim()) cpList.push({ num: 1, p: cp.p1 || 'Por que este desvio aconteceu?', r: cp.r1.trim() });
-    if ((cp.r2 || '').trim()) cpList.push({ num: 2, p: cp.p2 || 'Por que isso ocorreu?', r: cp.r2.trim() });
-    if ((cp.r3 || '').trim()) cpList.push({ num: 3, p: cp.p3 || 'Por que a condição anterior persistiu?', r: cp.r3.trim() });
-    if (limitePerguntas >= 4 && (cp.r4 || '').trim()) cpList.push({ num: 4, p: cp.p4 || 'Por que isso não foi evitado?', r: cp.r4.trim() });
-    if (limitePerguntas >= 5 && (cp.r5 || '').trim()) cpList.push({ num: 5, p: cp.p5 || 'Por que o processo permitiu a ocorrência?', r: cp.r5.trim() });
+
+    const getPerguntaDefault = (num: number) => {
+      if (isOM) {
+        switch (num) {
+          case 1: return 'Por que esta oportunidade foi identificada?';
+          case 2: return 'Por que esta condição existe no processo?';
+          case 3: return 'Por que esta melhoria não foi adotada anteriormente?';
+          case 4: return 'Por que o padrão atual permite essa oportunidade?';
+          case 5: return 'Por que a gestão ou sistema pode evoluir nesse ponto?';
+          default: return `Por que (${num}º)?`;
+        }
+      }
+      switch (num) {
+        case 1: return 'Por que este desvio aconteceu?';
+        case 2: return 'Por que isso ocorreu?';
+        case 3: return 'Por que a condição anterior persistiu?';
+        case 4: return 'Por que isso não foi evitado?';
+        case 5: return 'Por que o processo permitiu a ocorrência?';
+        default: return `Por que (${num}º)?`;
+      }
+    };
+
+    const normalizePergunta = (p: string | undefined, num: number) => {
+      const defNC = num === 1 ? 'Por que este desvio aconteceu?'
+                  : num === 2 ? 'Por que isso ocorreu?'
+                  : num === 3 ? 'Por que a condição anterior persistiu?'
+                  : num === 4 ? 'Por que isso não foi evitado?'
+                  : 'Por que o processo permitiu a ocorrência?';
+      if (!p || !p.trim() || (isOM && p.trim() === defNC)) {
+        return getPerguntaDefault(num);
+      }
+      return p.trim();
+    };
+
+    if ((cp.r1 || '').trim()) cpList.push({ num: 1, p: normalizePergunta(cp.p1, 1), r: cp.r1.trim() });
+    if ((cp.r2 || '').trim()) cpList.push({ num: 2, p: normalizePergunta(cp.p2, 2), r: cp.r2.trim() });
+    if ((cp.r3 || '').trim()) cpList.push({ num: 3, p: normalizePergunta(cp.p3, 3), r: cp.r3.trim() });
+    if (limitePerguntas >= 4 && (cp.r4 || '').trim()) cpList.push({ num: 4, p: normalizePergunta(cp.p4, 4), r: cp.r4.trim() });
+    if (limitePerguntas >= 5 && (cp.r5 || '').trim()) cpList.push({ num: 5, p: normalizePergunta(cp.p5, 5), r: cp.r5.trim() });
   }
 
   if (cpList.length > 0) {
@@ -619,7 +659,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
     renderAutoTable({
       startY: currentY,
-      head: [['Etapa', 'Pergunta Investigativa', 'Resposta / Causa Identificada']],
+      head: [['Etapa', isOM ? 'Pergunta da Oportunidade' : 'Pergunta Investigativa', isOM ? 'Resposta / Causa Fundamental' : 'Resposta / Causa Identificada']],
       body: cpList.map(item => [
         `${item.num}º Porquê:`,
         item.p,
@@ -630,13 +670,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    }, { title: 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
+    }, { title: isOM ? 'Análise da Oportunidade e Causa Fundamental' : 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
   } else {
     checkPageBreak(8);
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139);
-    doc.text('Análise de Porquês não registrada', margin, currentY + 2.5);
+    doc.text(isOM ? 'Análise de Porquês da Oportunidade não registrada' : 'Análise de Porquês não registrada', margin, currentY + 2.5);
     currentY += 4.5;
   }
 
@@ -672,13 +712,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    }, { title: 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
+    }, { title: isOM ? 'Análise da Oportunidade e Causa Fundamental' : 'Investigação e Análise de Causa Raiz', stepNumber: '3' });
   }
 
-  // Causa Raiz Conclusiva
+  // Causa Raiz Conclusiva ou Causa Fundamental da Melhoria
   const causaConfirmadaValida = isCausaRaizConfirmada(record);
   let causaRaizFinal = '';
-  let labelCausa = 'Causa Raiz Conclusiva Homologada:';
+  let labelCausa = isOM ? 'Causa Fundamental / Oportunidade Homologada:' : 'Causa Raiz Conclusiva Homologada:';
 
   if (causaConfirmadaValida) {
     causaRaizFinal = record.causaRaizFinal || record.ishikawa?.causaRaizConclusiva || record.cincoPorques?.causaRaizFinal || '';
@@ -688,11 +728,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         : 'Dispensada formalmente (Tratamento simplificado)';
     }
   } else {
-    labelCausa = isEncerrada ? 'Causa Raiz no Encerramento:' : 'Situação da Causa Raiz:';
+    labelCausa = isEncerrada 
+      ? (isOM ? 'Causa Fundamental na Conclusão:' : 'Causa Raiz no Encerramento:') 
+      : (isOM ? 'Situação da Análise:' : 'Situação da Causa Raiz:');
     if (isEncerrada) {
-      causaRaizFinal = 'Não informada no encerramento';
+      causaRaizFinal = isOM ? 'Não informada na conclusão' : 'Não informada no encerramento';
     } else {
-      causaRaizFinal = 'Investigação em andamento (Causa Raiz não homologada).';
+      causaRaizFinal = isOM ? 'Análise em andamento (Causa fundamental ainda não homologada).' : 'Investigação em andamento (Causa Raiz não homologada).';
     }
   }
 
@@ -769,13 +811,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
           }
         }
       }
-    }, { title: 'Plano de Ação Corretiva (5W2H)', stepNumber: '4' });
+    }, { title: isOM ? 'Plano de Ação de Melhoria (5W2H)' : 'Plano de Ação Corretiva (5W2H)', stepNumber: '4' });
   }
 
   // =========================================================================
   // SEÇÃO 5: EFICÁCIA E APROVAÇÃO FORMAL
   // =========================================================================
-  drawSectionHeader('Avaliação de Eficácia e Aprovação Formal', '5', 38);
+  drawSectionHeader(isOM ? 'Avaliação de Eficácia e Ganhos da Proposta' : 'Avaliação de Eficácia e Aprovação Formal', '5', 38);
 
   const ef = record.eficacia || {} as any;
   const isDispensada = Boolean(record.dispensaEficacia);
@@ -793,7 +835,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       [
         { content: 'Data da Dispensa:', styles: { fontStyle: 'bold' } },
         { content: formatLocalDateBr(record.dispensadoEm) },
-        { content: 'Criticidade do Desvio:', styles: { fontStyle: 'bold' } },
+        { content: isOM ? 'Prioridade da Proposta:' : 'Criticidade do Desvio:', styles: { fontStyle: 'bold' } },
         { content: `${record.gravidade} (Dispensa fundamentada conforme política do SGQ)` }
       ],
       [
@@ -851,7 +893,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     theme: 'grid',
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  }, { title: 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
+  }, { title: isOM ? 'Avaliação de Eficácia e Ganhos da Proposta' : 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
 
   // Histórico de Reavaliações de Eficácia
   if (ef.historicoPareceres && ef.historicoPareceres.length > 0) {
@@ -870,7 +912,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       styles: { fontSize: 7, cellPadding: 1.8, lineColor: [226, 232, 240] },
       showHead: 'everyPage',
       rowPageBreak: 'avoid'
-    }, { title: 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
+    }, { title: isOM ? 'Avaliação de Eficácia e Ganhos da Proposta' : 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
   }
 
   // Aprovação Formal da Eficácia / Liderança
@@ -885,7 +927,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     const aprovadorNome = record.aprovacao?.aprovador?.trim() || (record.aprovacao as any)?.aprovadoPor || (isNaoExigida ? 'Não exigido' : 'Pendente');
     const dataAprovacaoStr = record.aprovacao?.dataAprovacao ? formatLocalDateBr(record.aprovacao.dataAprovacao) : (isNaoExigida ? 'N/A' : 'Pendente');
     const parecerAprovacao = isNaoExigida
-      ? `Aprovação formal de liderança não exigida para ocorrência de criticidade ${record.gravidade || 'Média'}.`
+      ? `Aprovação formal de liderança não exigida para ${isOM ? 'proposta' : 'ocorrência'} de ${isOM ? 'prioridade' : 'criticidade'} ${record.gravidade || 'Média'}.`
       : (record.aprovacao?.parecer?.trim() || (record.aprovacao?.status === 'Aprovado' ? 'Aprovação registrada formalmente pela liderança.' : 'Aguardando parecer formal da liderança.'));
 
     const aprovacaoBody: RowInput[] = [
@@ -920,36 +962,36 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       theme: 'grid',
       styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
       rowPageBreak: 'avoid'
-    }, { title: 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
+    }, { title: isOM ? 'Avaliação de Eficácia e Ganhos da Proposta' : 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
   }
 
   // =========================================================================
-  // SEÇÃO 6: ENCERRAMENTO E AUDITORIA
+  // SEÇÃO 6: ENCERRAMENTO E AUDITORIA / CONCLUSÃO DA MELHORIA
   // =========================================================================
   drawSectionHeader(isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', '6', 24);
 
   const isEfetivamenteEncerrada = (record.status === 'ENCERRADA' || record.workflowStage === 'encerrada') && Boolean(record.dataEncerramento || record.encerradoPor);
 
-  let dataEncerramentoTexto = 'Não encerrada';
-  let autorEncerramentoTexto = 'Não encerrada';
+  let dataEncerramentoTexto = isOM ? 'Não concluída' : 'Não encerrada';
+  let autorEncerramentoTexto = isOM ? 'Não concluída' : 'Não encerrada';
 
   if (isEfetivamenteEncerrada) {
     dataEncerramentoTexto = record.dataEncerramento ? formatLocalDateBr(record.dataEncerramento) : 'Data não informada';
     autorEncerramentoTexto = record.encerradoPor || (record.status === 'ENCERRADA' && record.atualizadoPor ? record.atualizadoPor : 'Autor não informado');
   } else {
-    dataEncerramentoTexto = 'Não encerrada';
-    autorEncerramentoTexto = 'Não encerrada';
+    dataEncerramentoTexto = isOM ? 'Não concluída' : 'Não encerrada';
+    autorEncerramentoTexto = isOM ? 'Não concluída' : 'Não encerrada';
   }
 
   const abrangenciaTexto = record.abrangenciaAvaliada
-    ? `Sim - ${record.abrangenciaOndeMais?.trim() || 'Sem desvios similares em outras áreas'}`
+    ? `Sim - ${record.abrangenciaOndeMais?.trim() || (isOM ? 'Sem outras áreas com oportunidade similar identificada' : 'Sem desvios similares em outras áreas')}`
     : 'Não avaliada';
 
   const encerramentoData: RowInput[] = [
     [
-      { content: 'Data do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 38 } },
+      { content: isOM ? 'Data da Conclusão:' : 'Data do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 38 } },
       { content: dataEncerramentoTexto, styles: { cellWidth: 52 } },
-      { content: 'Autoria do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 32 } },
+      { content: isOM ? 'Autoria da Conclusão:' : 'Autoria do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 32 } },
       { content: autorEncerramentoTexto, styles: { cellWidth: 60 } }
     ],
     [
@@ -966,7 +1008,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     theme: 'grid',
     styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
     rowPageBreak: 'avoid'
-  }, { title: 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
+  }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
 
   // Retificações pós-encerramento (se houver)
   if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
@@ -1006,7 +1048,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'auto'
-    }, { title: 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
+    }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
   }
 
   // --- CABEÇALHO E RODAPÉ COM PAGINAÇÃO EM TODAS AS PÁGINAS ---
@@ -1027,7 +1069,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139); // slate-500
     doc.text(
-      `Caprinexus SGQ  |  Ocorrência ${record.numRegistro || 'NC/AC'}  |  Emitido em: ${dataEmissaoStr}`,
+      `Caprinexus SGQ  |  ${isOM ? 'Oportunidade de Melhoria' : 'Ocorrência'} ${record.numRegistro || (isOM ? 'OM' : 'NC/AC')}  |  Emitido em: ${dataEmissaoStr}`,
       margin,
       pageHeight - 7
     );

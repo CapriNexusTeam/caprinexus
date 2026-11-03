@@ -1431,6 +1431,11 @@ export function reconcileNcAc2SeqCursor(
   year: number = new Date().getFullYear(),
   tipo?: 'NC' | 'OM'
 ): number {
+  if (!tipo) {
+    const curNc = reconcileNcAc2SeqCursor(records, year, 'NC');
+    const curOm = reconcileNcAc2SeqCursor(records, year, 'OM');
+    return Math.max(curNc, curOm);
+  }
   const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
   const maxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
   const currentCursor = getStoredNcAc2SeqCursor(year, normTipo);

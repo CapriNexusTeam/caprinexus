@@ -40,6 +40,7 @@ import {
   extractNcAc2Seq,
   getMaxActiveNcAc2Seq,
   setStoredNcAc2SeqCursor,
+  updateStoredNcAc2SeqCursor,
   reconcileNcAc2SeqCursor
 } from '../../services/ncAc2Data';
 
@@ -401,7 +402,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       } else {
         // Validação estrita de unicidade atômica para novos registros (Item 1)
         const outros = prev.filter(r => r.id !== savedRecord.id);
-        const { numRegistro, wasCollided } = validateAndEnsureUniqueNcAc2NumRegistro(savedRecord.numRegistro, outros);
+        const { numRegistro, wasCollided } = validateAndEnsureUniqueNcAc2NumRegistro(savedRecord.numRegistro, outros, savedRecord.tipo);
         if (wasCollided) {
           finalRecord = {
             ...savedRecord,
@@ -453,7 +454,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return { success: !syncError, isRemoteConfirmed, error: syncError };
   };
 
-  // Excluir Registro definitivamente com sincronização remota e devolução de sequência para a NC da vez
+  // Excluir Registro definitivamente com sincronização remota e estrita monotonicidade de sequência (sem reutilização)
   const handleDeleteRecord = async (id: string) => {
     const currentYear = new Date().getFullYear();
     const targetRecord = records.find(r => r.id === id);
@@ -463,14 +464,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       const updated = prev.filter(r => r.id !== id);
       saveStoredNcAc2Records(updated);
 
-      // DEVOLUÇÃO DE SEQUÊNCIA PARA A "NC DA VEZ":
-      // Se a ocorrência excluída era a maior sequência do ano atual, devolve a sequência para que
-      // a próxima ocorrência gerada reaproveite o número. Se for registro intermediário, o cursor é preservado.
-      if (deletedSeq !== null) {
-        const remainingMax = getMaxActiveNcAc2Seq(updated, currentYear);
-        if (deletedSeq > remainingMax) {
-          setStoredNcAc2SeqCursor(currentYear, remainingMax);
-        }
+      // NÃO REUTILIZAÇÃO DE NÚMERO / MONOTONICIDADE ESTRITA:
+      // A exclusão de uma ocorrência nunca deve devolver ou retroceder a sequência anual.
+      // O cursor para o tipo correspondente (NC ou OM) é mantido no mínimo igual à sequência excluída.
+      if (deletedSeq !== null && deletedSeq > 0) {
+        const normTipo: 'NC' | 'OM' = (targetRecord?.tipo === 'OM' || targetRecord?.numRegistro.startsWith('OM-')) ? 'OM' : 'NC';
+        updateStoredNcAc2SeqCursor(currentYear, deletedSeq, normTipo);
       }
 
       if (activeRecordId === id) {

@@ -647,7 +647,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       const notif: NcAc2NotificacaoItem = {
         id: `notif-${Date.now()}`,
         tipo: 'NOVA_NC',
-        titulo: `Não Conformidade Registrada: ${numRegistro}`,
+        titulo: tipo === 'OM' ? `Oportunidade de Melhoria Registrada: ${numRegistro}` : `Não Conformidade Registrada: ${numRegistro}`,
         detalhes: `${newRecord.titulo} • Setor: ${newRecord.departamento}`,
         subdetalhes: `Gravidade: ${newRecord.gravidade} | Emitente: ${currentUserName}${numeroOsGerada ? ` | O.S.: ${numeroOsGerada}` : ''}`,
         dataHora: `${new Date().toLocaleDateString('pt-BR')} ${agoraStr}`,
