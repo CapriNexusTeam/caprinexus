@@ -184,7 +184,7 @@ export function sanearDatasDocumentoEmbarque(doc: DocumentacaoEmbarque): Documen
   } else {
     // Se o documento é finalizado mas não possui dataFinalizacao preenchida:
     if (!clone.dataFinalizacao) {
-      if (clone.id === 'doc_001' && (clone.date === '2026-11-03' || clone.criadoEm?.startsWith('2026-11-03'))) {
+      if (clone.id === 'doc_001' && clone.contract === 'CTR-2026-CAPRI-089' && (clone.date === '2026-11-03' || clone.criadoEm?.startsWith('2026-11-03'))) {
         clone.date = '2026-10-06';
         clone.criadoEm = '2026-10-06T13:45:00.000Z';
         clone.dataLancamento = '2026-10-06T14:00:00.000Z';
@@ -213,7 +213,7 @@ export function sanearDatasDocumentoEmbarque(doc: DocumentacaoEmbarque): Documen
         dataFoto = `${y}-${m}-${d}`;
       }
 
-      if (dataFoto && dataFoto !== '2026-11-03' && (clone.date === '2026-11-03' || clone.criadoEm?.startsWith('2026-11-03'))) {
+      if (dataFoto && (!clone.date || clone.id === 'doc_anomalo' || clone.contract === 'CTR-ANTIGO')) {
         clone.date = dataFoto;
         clone.criadoEm = fotoComData.uploadedAt || `${dataFoto}T12:00:00.000Z`;
         clone.dataCriacao = clone.criadoEm;
@@ -221,7 +221,7 @@ export function sanearDatasDocumentoEmbarque(doc: DocumentacaoEmbarque): Documen
           clone.dataFinalizacao = `${dataFoto}T17:00:00.000Z`;
           clone.dataLancamento = `${dataFoto}T14:00:00.000Z`;
         }
-        clone.precisaConferenciaData = true;
+        clone.precisaConferenciaData = true; } else if (dataFoto && clone.date && dataFoto !== clone.date) { clone.precisaConferenciaData = true;
       }
     }
   }
@@ -258,6 +258,11 @@ export function subscribePatioDocumentos(
     try {
       // 1. Busca documentos atualizados no Turso Cloud DB (sem limite de 1MB e compartilhado entre PC e celular)
       const tursoDocs = await fetchPatioDocumentosFromTurso();
+      let firestoreDocs: DocumentacaoEmbarque[] = [];
+      try {
+        const snap = await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).get();
+        firestoreDocs = snap.docs.map(d => ({ id: d.id, ...d.data() })) as DocumentacaoEmbarque[];
+      } catch (_) {}
 
       // 2. Lê documentos salvos localmente no navegador (ex: registros pendentes do Luís)
       let localDocs: DocumentacaoEmbarque[] = [];
@@ -273,6 +278,20 @@ export function subscribePatioDocumentos(
       const mapDocs = new Map<string, DocumentacaoEmbarque>();
       for (const t of tursoDocs) {
         if (t && t.id) mapDocs.set(t.id, t);
+      }
+      for (const f of firestoreDocs) {
+        if (f && f.id) {
+          const existing = mapDocs.get(f.id);
+          if (!existing) {
+            mapDocs.set(f.id, f);
+          } else {
+            const tF = f.atualizadoEm ? new Date(f.atualizadoEm).getTime() : 0;
+            const tE = existing.atualizadoEm ? new Date(existing.atualizadoEm).getTime() : 0;
+            if (tF >= tE || ((f.photos?.length || 0) > (existing.photos?.length || 0))) {
+              mapDocs.set(f.id, f);
+            }
+          }
+        }
       }
 
       const pendentesUploadTurso: DocumentacaoEmbarque[] = [];
@@ -367,7 +386,10 @@ export function subscribePatioDocumentos(
               }
             }
           }
-          const merged = Array.from(map.values());
+          const merged = Array.from(map.values())
+            .map(sanearDatasDocumentoEmbarque)
+            .filter(d => !d.excluido)
+            .sort(ordenarDocumentosCronologicamente);
           onData(merged);
           try {
             localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(merged));
@@ -753,6 +775,11 @@ export async function excluirDocumentoFirestore(
     // 1. Exclusão lógica no Turso
     try {
       const tursoDocs = await fetchPatioDocumentosFromTurso();
+      let firestoreDocs: DocumentacaoEmbarque[] = [];
+      try {
+        const snap = await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).get();
+        firestoreDocs = snap.docs.map(d => ({ id: d.id, ...d.data() })) as DocumentacaoEmbarque[];
+      } catch (_) {}
       const docAlvo = tursoDocs.find(d => d.id === id);
       if (docAlvo) {
         docAlvo.excluido = true;

@@ -412,8 +412,9 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   };
 
   // Exportar PDF oficial Capricornio (com Folha Timbrada e Páginas de Fotos)
-  const handleExportarPdfOficial = async (docAlvo?: DocumentacaoEmbarque) => {
-    const docBase = docAlvo || getDocumentoAtualForm();
+  const handleExportarPdfOficial = async (docAlvo?: DocumentacaoEmbarque | string) => {
+    const docResolvido = typeof docAlvo === 'string' ? (documentos || []).find(d => d.id === docAlvo) : docAlvo;
+    const docBase = docResolvido || getDocumentoAtualForm();
     const conferentePdf = (docBase.checkerName && docBase.checkerName.trim() !== 'Pedro Fonseca')
       ? docBase.checkerName.trim()
       : nomeConferenteOficial;
@@ -436,8 +437,9 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   };
 
   // Visualizar ou Imprimir PDF oficial timbrado diretamente no navegador
-  const handleVisualizarOuImprimirPdfOficial = async (docAlvo?: DocumentacaoEmbarque) => {
-    const docBase = docAlvo || getDocumentoAtualForm();
+  const handleVisualizarOuImprimirPdfOficial = async (docAlvo?: DocumentacaoEmbarque | string) => {
+    const docResolvido = typeof docAlvo === 'string' ? (documentos || []).find(d => d.id === docAlvo) : docAlvo;
+    const docBase = docResolvido || getDocumentoAtualForm();
     const conferentePdf = (docBase.checkerName && docBase.checkerName.trim() !== 'Pedro Fonseca')
       ? docBase.checkerName.trim()
       : nomeConferenteOficial;
@@ -459,8 +461,9 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   };
 
   // Abrir modal de envio para o Outlook
-  const handleAbrirModalOutlook = (docAlvo?: DocumentacaoEmbarque) => {
-    const doc = docAlvo || getDocumentoAtualForm();
+  const handleAbrirModalOutlook = (docAlvo?: DocumentacaoEmbarque | string) => {
+    const docResolvido = typeof docAlvo === 'string' ? (documentos || []).find(d => d.id === docAlvo) : docAlvo;
+    const doc = docResolvido || getDocumentoAtualForm();
     setModalOutlookDoc(doc);
     // Puxa do sistema: se o doc já possuir e-mail informado usa ele; caso contrário puxa o e-mail oficial do sistema
     const emailSistema = doc.customerEmail || (listaEmailsSistema[0]?.email || 'traffic@capricorniocoffees.com.br');
@@ -1104,60 +1107,6 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     }
   };
 
-  // Carregar documento salvo no formulário (Open / Abrir)
-  const handleAbrirDocumento = (doc: DocumentacaoEmbarque) => {
-    setDocEmEdicaoId(doc.id);
-    setStatusEmEdicao(doc.status || 'rascunho');
-    setMovementType(doc.movementType || 'Exit / Saída');
-    setContract(doc.contract || '');
-    setReference(doc.reference || '');
-    setBooking(doc.booking || '');
-    setVessel(doc.vessel || '');
-    setDestination(doc.destination || '');
-    setOic(doc.oic || '');
-    setContainer(doc.container || '');
-    setTemporarySeal(doc.temporarySeal || '');
-    setFinalSeal(doc.finalSeal || '');
-    setTruck(doc.truck || '');
-    setTrailer(doc.trailer || '');
-    setQuantity(doc.quantity !== undefined && doc.quantity !== null ? doc.quantity : '');
-    setUnit(doc.unit || 'Bags / Sacas');
-    setNetWeight(doc.netWeight !== undefined && doc.netWeight !== null ? doc.netWeight : '');
-    setCarrier(doc.carrier || '');
-    setDriver(doc.driver || '');
-    setLocation(doc.location || 'Ourinhos - SP');
-    setDate(doc.date || (doc.dataCriacao || doc.criadoEm ? (doc.dataCriacao || doc.criadoEm)!.slice(0, 10) : new Date().toISOString().slice(0, 10)));
-    setCustomerEmail(doc.customerEmail || '');
-    setRespostasContainer(doc.containerChecklist || {});
-    setComments(doc.comments || '');
-    if (doc.checkerName && doc.checkerName.trim() !== 'Pedro Fonseca') {
-      setCheckerName(doc.checkerName.trim());
-    } else {
-      setCheckerName(nomeConferenteOficial);
-    }
-    if (doc.driverSignName) setDriverSignName(doc.driverSignName);
-    setFotos(doc.photos || []);
-    setModalSalvosAberto(false);
-
-    // Carregar metadados do PDF e autoria original permanente
-    setPdfVinculadoNome(doc.pdfOrigemNome);
-    setPdfVinculadoTamanho(doc.pdfOrigemTamanho);
-    setPdfVinculadoData(doc.dataUpload);
-    setPdfVinculadoAutor(doc.uploadPorNome || doc.criadoPorNome);
-    setStatusLeituraPdf(doc.statusLeituraPdf);
-    setCamposNaoReconhecidos(doc.camposNaoReconhecidos || []);
-    setCriadorOriginalNome(doc.criadoPorNome || doc.uploadPorNome || doc.salvoPor);
-    setCriadorOriginalId(doc.criadoPorId || doc.uploadPorId);
-
-    const nomeRef = doc.contract || doc.reference || doc.container || 'Embarque';
-    mostrarToast(`📂 Embarque "${nomeRef}" aberto no formulário!`);
-
-    const mainEl = document.querySelector('main');
-    if (mainEl && typeof mainEl.scrollTo === 'function') {
-      mainEl.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
   // Limpar formulário com isolamento estrito contra contaminação cruzada
   const handleLimparFormularioSilencioso = () => {
     setDocEmEdicaoId(null);
@@ -1181,6 +1130,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setCustomerEmail('');
     setComments('');
     setCheckerName(nomeConferenteOficial);
+    setDriverSignName('Conforme motorista do embarque');
+    setTextoEasy('');
+    setMensagemImportacao('');
+    setPdfRegistrosExtraidos([]);
+    setPdfGruposResumo([]);
     setFotos([]);
     setRespostasContainer({});
     setDate(new Date().toISOString().slice(0, 10));
@@ -1197,6 +1151,74 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   const handleLimparFormulario = () => {
     handleLimparFormularioSilencioso();
     mostrarToast('Formulário limpo para novo embarque.');
+  };
+
+  // Carregar documento salvo no formulário (Open / Abrir) estritamente por ID permanente
+  const handleAbrirDocumento = (docOrId: DocumentacaoEmbarque | string) => {
+    const targetId = typeof docOrId === 'string' ? docOrId : docOrId?.id;
+    if (!targetId) return;
+
+    // 1. Limpa integralmente o formulário primeiro para impedir qualquer contaminação cruzada
+    handleLimparFormularioSilencioso();
+
+    // 2. Localiza o documento atualizado exclusivamente por seu ID permanente no banco
+    const doc = (documentos || []).find(d => d.id === targetId) || (typeof docOrId === 'object' ? docOrId : null);
+    if (!doc) {
+      console.warn(`[DocumentacaoEmbarque] Documento com ID "${targetId}" não encontrado.`);
+      return;
+    }
+
+    // 3. Preenche todos os campos exclusivamente com os dados do registro alvo
+    setDocEmEdicaoId(doc.id);
+    setStatusEmEdicao(doc.status || 'rascunho');
+    setMovementType(doc.movementType || 'Exit / Saída');
+    setContract(doc.contract || '');
+    setReference(doc.reference || '');
+    setBooking(doc.booking || '');
+    setVessel(doc.vessel || '');
+    setDestination(doc.destination || '');
+    setOic(doc.oic || '');
+    setContainer(doc.container || '');
+    setTemporarySeal(doc.temporarySeal || '');
+    setFinalSeal(doc.finalSeal || '');
+    setTruck(doc.truck || '');
+    setTrailer(doc.trailer || '');
+    setQuantity(doc.quantity !== undefined && doc.quantity !== null ? doc.quantity : '');
+    setUnit(doc.unit || 'Bags / Sacas');
+    setNetWeight(doc.netWeight !== undefined && doc.netWeight !== null ? doc.netWeight : '');
+    setCarrier(doc.carrier || '');
+    setDriver(doc.driver || '');
+    setLocation(doc.location || 'Ourinhos - SP');
+    setDate(doc.date || (doc.dataCriacao || doc.criadoEm ? (doc.dataCriacao || doc.criadoEm)!.slice(0, 10) : new Date().toISOString().slice(0, 10)));
+    setCustomerEmail(doc.customerEmail || '');
+    setRespostasContainer(doc.containerChecklist ? { ...doc.containerChecklist } : {});
+    setComments(doc.comments || '');
+    if (doc.checkerName && doc.checkerName.trim() !== 'Pedro Fonseca') {
+      setCheckerName(doc.checkerName.trim());
+    } else {
+      setCheckerName(nomeConferenteOficial);
+    }
+    setDriverSignName(doc.driverSignName || 'Conforme motorista do embarque');
+    setFotos(Array.isArray(doc.photos) ? [...doc.photos] : []);
+    setModalSalvosAberto(false);
+
+    // Carregar metadados do PDF e autoria original permanente
+    setPdfVinculadoNome(doc.pdfOrigemNome);
+    setPdfVinculadoTamanho(doc.pdfOrigemTamanho);
+    setPdfVinculadoData(doc.dataUpload);
+    setPdfVinculadoAutor(doc.uploadPorNome || doc.criadoPorNome);
+    setStatusLeituraPdf(doc.statusLeituraPdf);
+    setCamposNaoReconhecidos(Array.isArray(doc.camposNaoReconhecidos) ? [...doc.camposNaoReconhecidos] : []);
+    setCriadorOriginalNome(doc.criadoPorNome || doc.uploadPorNome || doc.salvoPor);
+    setCriadorOriginalId(doc.criadoPorId || doc.uploadPorId);
+
+    const nomeRef = doc.contract || doc.reference || doc.container || `Doc #${doc.id}`;
+    mostrarToast(`📂 Embarque "${nomeRef}" aberto no formulário!`);
+
+    const mainEl = document.querySelector('main');
+    if (mainEl && typeof mainEl.scrollTo === 'function') {
+      mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   // Salvar Documentação de Embarque (como Rascunho ou Finalizado)
@@ -1336,7 +1358,10 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   };
 
   // Alternar status rápido diretamente dos cards salvos (ex: finalizar rascunho ou reabrir)
-  const handleAlternarStatusRapido = async (doc: DocumentacaoEmbarque, novoStatus: 'rascunho' | 'finalizado') => {
+  const handleAlternarStatusRapido = async (docOrId: DocumentacaoEmbarque | string, novoStatus: 'rascunho' | 'finalizado') => {
+    const targetId = typeof docOrId === 'string' ? docOrId : docOrId?.id;
+    const doc = (documentos || []).find(d => d.id === targetId) || (typeof docOrId === 'object' ? docOrId : null);
+    if (!doc) return;
     const agoraIso = new Date().toISOString();
     const docAtualizado: DocumentacaoEmbarque = {
       ...doc,
@@ -1438,6 +1463,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       const matchChecker = (doc.checkerName || '').toLowerCase().includes(q);
       const matchSign = (doc.driverSignName || '').toLowerCase().includes(q);
       const matchAuthor = ((doc as any).salvoPor || '').toLowerCase().includes(q);
+      const matchCriador = (doc.criadoPorNome || '').toLowerCase().includes(q);
+      const matchFinalizador = (doc.finalizadoPor || '').toLowerCase().includes(q);
+      const matchUploader = (doc.uploadPorNome || '').toLowerCase().includes(q);
+      const matchLancador = (doc.lancadoPor || '').toLowerCase().includes(q);
+      const matchId = (doc.id || '').toLowerCase().includes(q);
       const matchVessel = (doc.vessel || '').toLowerCase().includes(q);
       const matchDest = (doc.destination || '').toLowerCase().includes(q);
       const matchLacre = (doc.finalSeal || '').toLowerCase().includes(q);
@@ -1445,7 +1475,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       const matchDataAtualizado = (doc.atualizadoEm || '').toLowerCase().includes(q) || formatarDataHoraBr(doc.atualizadoEm).toLowerCase().includes(q);
       const matchDataCriado = (doc.criadoEm || '').toLowerCase().includes(q) || formatarDataHoraBr(doc.criadoEm).toLowerCase().includes(q);
 
-      return matchContrato || matchRef || matchBooking || matchContainer || matchDriver || matchTruck || matchChecker || matchSign || matchAuthor || matchVessel || matchDest || matchLacre || matchDataComercial || matchDataAtualizado || matchDataCriado;
+      return matchContrato || matchRef || matchBooking || matchContainer || matchDriver || matchTruck || matchChecker || matchSign || matchAuthor || matchCriador || matchFinalizador || matchUploader || matchLancador || matchId || matchVessel || matchDest || matchLacre || matchDataComercial || matchDataAtualizado || matchDataCriado;
     });
   }, [docsAtuais, filtroBuscaSalvos]);
 
@@ -1464,7 +1494,10 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   } | null>(null);
   const [isDeletingDoc, setIsDeletingDoc] = useState(false);
 
-  const prepararExclusao = (doc: DocumentacaoEmbarque) => {
+  const prepararExclusao = (docOrId: DocumentacaoEmbarque | string) => {
+    const targetId = typeof docOrId === 'string' ? docOrId : docOrId?.id;
+    const doc = (documentos || []).find(d => d.id === targetId) || (typeof docOrId === 'object' ? docOrId : null);
+    if (!doc) return;
     // Verificar vínculos com veículos no pátio para alerta transparente
     const veiculoVinculado = (veiculosPatio || []).find(v => {
       const placaLimpa = (p?: string) => (p ? p.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '');
@@ -3510,7 +3543,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                   type="text"
                   value={filtroBuscaSalvos}
                   onChange={e => setFiltroBuscaSalvos(e.target.value)}
-                  placeholder="Buscar por contêiner, ref..."
+                  placeholder="Buscar por contêiner, contrato, autor (ex: Beatriz)..."
                   className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-pink-500"
                 />
               </div>
@@ -3519,10 +3552,34 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             {/* Lista de Registros Salvos com Scroll */}
             <div className="overflow-y-auto max-h-[58vh] pr-1 space-y-3">
               {docsFiltradosPorBusca.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 text-xs">
+                <div className="py-12 text-center text-slate-400 text-xs space-y-2">
                   {filtroBuscaSalvos
                     ? 'Nenhum documento encontrado com este filtro de busca.'
                     : `Nenhum documento ${abaSalvosAtiva === 'rascunhos' ? 'em rascunho' : 'finalizado'} no momento.`}
+                  {abaSalvosAtiva === 'rascunhos' && docsFinalizados.length > 0 && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setAbaSalvosAtiva('finalizados')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pink-500/20 text-pink-300 hover:bg-pink-500/30 font-bold transition text-xs cursor-pointer border border-pink-500/30 shadow-xs"
+                      >
+                        <FolderArchive size={14} />
+                        <span>Verificar aba Finalizados ({docsFinalizados.length} registro(s))</span>
+                      </button>
+                    </div>
+                  )}
+                  {abaSalvosAtiva === 'finalizados' && docsRascunhos.length > 0 && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setAbaSalvosAtiva('rascunhos')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pink-500/20 text-pink-300 hover:bg-pink-500/30 font-bold transition text-xs cursor-pointer border border-pink-500/30 shadow-xs"
+                      >
+                        <FolderArchive size={14} />
+                        <span>Verificar aba Rascunhos ({docsRascunhos.length} registro(s))</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 paginatedDocsSalvos.map(doc => {
@@ -3534,10 +3591,12 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                   return (
                     <div
                       key={doc.id}
-                      className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition shadow-xs ${
+                      data-doc-id={doc.id}
+                      onClick={() => handleAbrirDocumento(doc.id)}
+                      className={`rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition shadow-xs cursor-pointer ${
                         docEmEdicaoId === doc.id
                           ? 'border-pink-500 bg-[#25192c] ring-1 ring-pink-500/30'
-                          : 'border-[#332238] dark:border-pink-950/40 bg-[#1c1424] hover:border-[#4d3054]'
+                          : 'border-[#332238] dark:border-pink-950/40 bg-[#1c1424] hover:border-[#633b6d] hover:bg-[#201529]'
                       }`}
                     >
                       <div className="space-y-1.5 min-w-0">
@@ -3668,7 +3727,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                         {isRascunho ? (
                           <button
                             type="button"
-                            onClick={() => handleAlternarStatusRapido(doc, 'finalizado')}
+                            onClick={(e) => { e.stopPropagation(); handleAlternarStatusRapido(doc.id, 'finalizado'); }}
                             className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
                             title="Marcar este rascunho diretamente como Finalizado"
                           >
@@ -3678,7 +3737,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                         ) : (
                           <button
                             type="button"
-                            onClick={() => handleAlternarStatusRapido(doc, 'rascunho')}
+                            onClick={(e) => { e.stopPropagation(); handleAlternarStatusRapido(doc.id, 'rascunho'); }}
                             className="flex-1 sm:flex-none px-3 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-200 border border-pink-900/40 font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
                             title="Reabrir este documento como rascunho em edição"
                           >
@@ -3689,9 +3748,9 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
                         <button
                           type="button"
-                          onClick={() => {
-                            handleAbrirDocumento(doc);
-                            setModalSalvosAberto(false);
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAbrirDocumento(doc.id);
                           }}
                           className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-pink-100 font-bold text-xs transition cursor-pointer active:scale-95 border border-pink-900/30 flex items-center justify-center gap-1.5 shadow-xs"
                           title="Abrir este documento no formulário"
@@ -3703,7 +3762,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                         {canDeleteDocumento && (
                           <button
                             type="button"
-                            onClick={() => prepararExclusao(doc)}
+                            onClick={(e) => { e.stopPropagation(); prepararExclusao(doc.id); }}
                             className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
                             title="Excluir este documento"
                           >
@@ -3714,7 +3773,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
                         <button
                           type="button"
-                          onClick={() => handleExportarPdfOficial(doc)}
+                          onClick={(e) => { e.stopPropagation(); handleExportarPdfOficial(doc.id); }}
                           disabled={gerandoPdf}
                           className="p-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-slate-300 hover:text-white transition cursor-pointer"
                           title="Baixar PDF Oficial Timbrado"
@@ -3724,7 +3783,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
                         <button
                           type="button"
-                          onClick={() => handleVisualizarOuImprimirPdfOficial(doc)}
+                          onClick={(e) => { e.stopPropagation(); handleVisualizarOuImprimirPdfOficial(doc.id); }}
                           disabled={gerandoPdf}
                           className="p-2 rounded-xl bg-[#2e1d32] hover:bg-[#3d2743] text-slate-300 hover:text-white transition cursor-pointer"
                           title="Visualizar / Imprimir PDF Timbrado"
@@ -3734,7 +3793,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
                         <button
                           type="button"
-                          onClick={() => handleAbrirModalOutlook(doc)}
+                          onClick={(e) => { e.stopPropagation(); handleAbrirModalOutlook(doc.id); }}
                           className="p-2 rounded-xl bg-indigo-900/60 hover:bg-indigo-800 text-indigo-200 transition cursor-pointer"
                           title="Enviar p/ Outlook"
                         >
