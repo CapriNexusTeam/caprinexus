@@ -201,7 +201,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth < 800);
   };
 
-  // Estados de importação de PDF
+  // Estados de importação de PDF e auditoria permanente
   const [pdfCarregando, setPdfCarregando] = useState(false);
   const [pdfProgressoTexto, setPdfProgressoTexto] = useState('');
   const [pdfRegistrosExtraidos, setPdfRegistrosExtraidos] = useState<PdfExtractedRecord[]>([]);
@@ -209,6 +209,16 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   const [arrastandoPdf, setArrastandoPdf] = useState(false);
   const [modalVisualizadorPdf, setModalVisualizadorPdf] = useState<{ url: string; nome: string; scanned: boolean } | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Metadados do PDF vinculado ao documento atual e autoria imutável
+  const [pdfVinculadoNome, setPdfVinculadoNome] = useState<string | undefined>(undefined);
+  const [pdfVinculadoTamanho, setPdfVinculadoTamanho] = useState<number | undefined>(undefined);
+  const [pdfVinculadoData, setPdfVinculadoData] = useState<string | undefined>(undefined);
+  const [pdfVinculadoAutor, setPdfVinculadoAutor] = useState<string | undefined>(undefined);
+  const [statusLeituraPdf, setStatusLeituraPdf] = useState<'pendente' | 'processando' | 'sucesso' | 'parcial' | 'erro' | 'digitalizado' | undefined>(undefined);
+  const [camposNaoReconhecidos, setCamposNaoReconhecidos] = useState<string[]>([]);
+  const [criadorOriginalNome, setCriadorOriginalNome] = useState<string | undefined>(undefined);
+  const [criadorOriginalId, setCriadorOriginalId] = useState<string | undefined>(undefined);
 
   // 01. Shipment data
   const [movementType, setMovementType] = useState<'Entry / Entrada' | 'Exit / Saída'>('Exit / Saída');
@@ -647,7 +657,51 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setPdfGruposResumo(grupos);
 
     setPdfCarregando(false);
-    setPdfProgressoTexto(`✓ ${todos.length} PDF(s) carregado(s) e interpretado(s) com sucesso! Confira abaixo.`);
+    setPdfProgressoTexto(`✓ ${todos.length} PDF(s) carregado(s) e interpretado(s) com sucesso!`);
+
+    // PREENCHIMENTO AUTOMÁTICO IMEDIATO NO FORMULÁRIO:
+    if (novosRegistros.length === 1) {
+      const rec = novosRegistros[0];
+      if (rec.contract) setContract(rec.contract);
+      if (rec.reference) setReference(rec.reference);
+      if (rec.booking) setBooking(rec.booking);
+      if (rec.vessel) setVessel(rec.vessel);
+      if (rec.destination) setDestination(rec.destination);
+      if (rec.oic) setOic(rec.oic);
+      if (rec.container) setContainer(rec.container);
+      if (rec.temporarySeal) setTemporarySeal(rec.temporarySeal);
+      if (rec.finalSeal) setFinalSeal(rec.finalSeal);
+      if (rec.truck) setTruck(rec.truck);
+      if (rec.trailer) setTrailer(rec.trailer);
+      if (rec.quantity) setQuantity(rec.quantity);
+      if (rec.netWeight) setNetWeight(rec.netWeight);
+      if (rec.carrier) setCarrier(rec.carrier);
+      if (rec.driver) setDriver(rec.driver);
+      if (rec.date) setDate(rec.date);
+      if (rec.movementType) setMovementType(rec.movementType);
+
+      setPdfVinculadoNome(rec.name);
+      setPdfVinculadoTamanho(rec.fileSize);
+      setPdfVinculadoData(new Date().toISOString());
+      setPdfVinculadoAutor(currentUserName);
+      setStatusLeituraPdf(rec.statusLeituraPdf);
+      setCamposNaoReconhecidos(rec.camposNaoReconhecidos || []);
+
+      if (rec.statusLeituraPdf === 'sucesso') {
+        setMensagemImportacao(`✓ PDF "${rec.name}" lido e preenchido automaticamente! Confira os campos abaixo.`);
+        setPainelPdfAberto(false);
+      } else if (rec.statusLeituraPdf === 'parcial') {
+        const faltantes = (rec.camposNaoReconhecidos || []).join(', ');
+        setMensagemImportacao(`⚠️ PDF "${rec.name}" lido parcialmente. Campos preenchidos; complete os itens: ${faltantes || 'conferência necessária'}.`);
+      } else if (rec.statusLeituraPdf === 'digitalizado') {
+        setMensagemImportacao(`ℹ️ Documento digitalizado (imagem). Verifique o documento original anexado para conferir os campos.`);
+      } else {
+        setMensagemImportacao(`⚠️ Não foi possível extrair dados estruturados de "${rec.name}". Preencha os campos manualmente.`);
+      }
+      setTimeout(() => setMensagemImportacao(''), 8000);
+    } else if (novosRegistros.length > 1) {
+      aplicarTodosPdfsNoFormulario();
+    }
   };
 
   // Ler e processar arquivos PDF pelo seletor de arquivos
@@ -1084,6 +1138,16 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setFotos(doc.photos || []);
     setModalSalvosAberto(false);
 
+    // Carregar metadados do PDF e autoria original permanente
+    setPdfVinculadoNome(doc.pdfOrigemNome);
+    setPdfVinculadoTamanho(doc.pdfOrigemTamanho);
+    setPdfVinculadoData(doc.dataUpload);
+    setPdfVinculadoAutor(doc.uploadPorNome || doc.criadoPorNome);
+    setStatusLeituraPdf(doc.statusLeituraPdf);
+    setCamposNaoReconhecidos(doc.camposNaoReconhecidos || []);
+    setCriadorOriginalNome(doc.criadoPorNome || doc.uploadPorNome || doc.salvoPor);
+    setCriadorOriginalId(doc.criadoPorId || doc.uploadPorId);
+
     const nomeRef = doc.contract || doc.reference || doc.container || 'Embarque';
     mostrarToast(`📂 Embarque "${nomeRef}" aberto no formulário!`);
 
@@ -1093,10 +1157,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     }
   };
 
-  // Limpar formulário para iniciar um novo embarque do zero
-  const handleLimparFormulario = () => {
+  // Limpar formulário com isolamento estrito contra contaminação cruzada
+  const handleLimparFormularioSilencioso = () => {
     setDocEmEdicaoId(null);
     setStatusEmEdicao('rascunho');
+    setMovementType('Exit / Saída');
     setContract('');
     setReference('');
     setBooking('');
@@ -1118,6 +1183,18 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setFotos([]);
     setRespostasContainer({});
     setDate(new Date().toISOString().slice(0, 10));
+    setPdfVinculadoNome(undefined);
+    setPdfVinculadoTamanho(undefined);
+    setPdfVinculadoData(undefined);
+    setPdfVinculadoAutor(undefined);
+    setStatusLeituraPdf(undefined);
+    setCamposNaoReconhecidos([]);
+    setCriadorOriginalNome(undefined);
+    setCriadorOriginalId(undefined);
+  };
+
+  const handleLimparFormulario = () => {
+    handleLimparFormularioSilencioso();
     mostrarToast('Formulário limpo para novo embarque.');
   };
 
@@ -1133,7 +1210,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setSalvandoDocumento(true);
 
     try {
-      const docId = docEmEdicaoId || `doc_${Date.now()}`;
+      const docId = docEmEdicaoId || `doc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       const docExistente = (documentos || []).find(d => d.id === docId);
       const conferenteParaSalvar = (checkerName && checkerName.trim() !== 'Pedro Fonseca')
         ? checkerName.trim()
@@ -1143,11 +1220,35 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       const criadoEmOriginal = docExistente?.criadoEm || docExistente?.dataCriacao || agoraIso;
       const dataCriacaoOriginal = docExistente?.dataCriacao || criadoEmOriginal;
 
-      // Separação estrita dos 4 tipos de data:
-      // 1. Criação: imutável
-      // 2. Lançamento: quando realmente lançado
-      // 3. Finalização: apenas se finalizado, nunca em rascunho
-      // 4. Atualização: renovada na gravação técnica sem sobrescrever lançamento/finalização
+      // Responsável original pelo upload e criação (imutável por regras do sistema):
+      const criadoPorNomeFinal = docExistente?.criadoPorNome
+        || criadorOriginalNome
+        || docExistente?.uploadPorNome
+        || currentUserName;
+
+      const criadoPorIdFinal = docExistente?.criadoPorId
+        || criadorOriginalId
+        || docExistente?.uploadPorId
+        || (user as any)?.id;
+
+      const uploadPorNomeFinal = docExistente?.uploadPorNome
+        || pdfVinculadoAutor
+        || (pdfVinculadoNome ? currentUserName : undefined);
+
+      const uploadPorIdFinal = docExistente?.uploadPorId
+        || (pdfVinculadoNome ? (user as any)?.id : undefined);
+
+      const dataUploadFinal = docExistente?.dataUpload
+        || pdfVinculadoData
+        || (pdfVinculadoNome ? agoraIso : undefined);
+
+      const pdfOrigemNomeFinal = pdfVinculadoNome || docExistente?.pdfOrigemNome;
+      const pdfOrigemTamanhoFinal = pdfVinculadoTamanho || docExistente?.pdfOrigemTamanho;
+      const statusLeituraPdfFinal = statusLeituraPdf || docExistente?.statusLeituraPdf;
+      const camposNaoReconhecidosFinal = camposNaoReconhecidos.length > 0
+        ? camposNaoReconhecidos
+        : (docExistente?.camposNaoReconhecidos || []);
+
       const dataLancamento = novoStatus === 'finalizado'
         ? (docExistente?.dataLancamento || agoraIso)
         : docExistente?.dataLancamento;
@@ -1194,14 +1295,24 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         photos: fotos,
         criadoEm: criadoEmOriginal,
         dataCriacao: dataCriacaoOriginal,
+        criadoPorNome: criadoPorNomeFinal,
+        criadoPorId: criadoPorIdFinal,
+        uploadPorNome: uploadPorNomeFinal,
+        uploadPorId: uploadPorIdFinal,
+        dataUpload: dataUploadFinal,
+        pdfOrigemNome: pdfOrigemNomeFinal,
+        pdfOrigemTamanho: pdfOrigemTamanhoFinal,
+        statusLeituraPdf: statusLeituraPdfFinal,
+        camposNaoReconhecidos: camposNaoReconhecidosFinal,
         dataLancamento,
         dataFinalizacao,
         atualizadoEm: agoraIso,
         dataAtualizacao: agoraIso,
-        salvoPor: (docExistente as any)?.salvoPor || currentUserName,
+        salvoPor: currentUserName,
         lancadoPor,
         finalizadoPor,
-        precisaConferenciaData: docExistente?.precisaConferenciaData
+        precisaConferenciaData: docExistente?.precisaConferenciaData,
+        historicoEventos: docExistente?.historicoEventos
       };
 
       await onSalvarDocumento(novoDoc);
@@ -1850,6 +1961,63 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-2">
           <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
           <span>{mensagemImportacao}</span>
+        </div>
+      )}
+
+      {/* BANNER DE AUDITORIA DO PDF VINCULADO */}
+      {pdfVinculadoNome && (
+        <div className="bg-slate-900 border border-slate-700 rounded-2xl p-4 text-xs space-y-2.5 shadow-md">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="flex items-center gap-2">
+              <span className="text-base">📄</span>
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">PDF Vinculado ao Documento</span>
+                <strong className="text-white font-mono text-xs">{pdfVinculadoNome}</strong>
+                {pdfVinculadoTamanho && (
+                  <span className="text-slate-500 text-[11px] ml-2 font-normal">
+                    ({(pdfVinculadoTamanho / 1024).toFixed(1)} KB)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {statusLeituraPdf === 'sucesso' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 flex items-center gap-1">
+                  ✓ Leitura Concluída
+                </span>
+              )}
+              {statusLeituraPdf === 'parcial' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800 flex items-center gap-1">
+                  ⚠️ Leitura Parcial ({camposNaoReconhecidos.length} pendentes)
+                </span>
+              )}
+              {statusLeituraPdf === 'digitalizado' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-950 text-blue-300 border border-blue-800 flex items-center gap-1">
+                  ℹ️ Documento Digitalizado (Imagem)
+                </span>
+              )}
+              {statusLeituraPdf === 'erro' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-950 text-rose-300 border border-rose-800 flex items-center gap-1">
+                  ❌ Erro no Processamento
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
+            {pdfVinculadoAutor && (
+              <span>Upload por: <strong className="text-slate-300">{pdfVinculadoAutor}</strong></span>
+            )}
+            {pdfVinculadoData && (
+              <span>Data upload: <strong className="text-slate-300">{formatarDataHoraBr(pdfVinculadoData)}</strong></span>
+            )}
+            {camposNaoReconhecidos.length > 0 && (
+              <span className="text-amber-300/80">
+                Campos p/ conferência: <strong>{camposNaoReconhecidos.slice(0, 4).join(', ')}{camposNaoReconhecidos.length > 4 ? '...' : ''}</strong>
+              </span>
+            )}
+          </div>
         </div>
       )}
 
@@ -3408,6 +3576,14 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                           )}
                         </div>
 
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 pb-1">
+                          <span>Criado por: <strong className="text-slate-300">{doc.criadoPorNome || doc.uploadPorNome || doc.salvoPor || 'Usuário'}</strong></span>
+                          {doc.pdfOrigemNome && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800 text-pink-300 font-mono text-[10px] border border-slate-700">
+                              📄 {doc.pdfOrigemNome}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
                           <span>Data Operação: <strong className="text-slate-300">{formatarDataBr(doc.date)}</strong></span>
                           {isFinalizado ? (

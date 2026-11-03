@@ -36,6 +36,10 @@ export interface FotoEvidencia {
   url: string;
   descricao: string;
   data: string;
+  uploadedAt?: string;
+  timestamp?: string;
+  label?: string;
+  type?: string;
 }
 
 export interface VeiculoPatio {
@@ -160,6 +164,29 @@ export interface DocumentacaoEmbarque {
   salvoPor?: string;
   lancadoPor?: string;
   finalizadoPor?: string;
+
+  // Responsabilidade original e permanente pelo upload/criação:
+  criadoPorId?: string;
+  criadoPorNome?: string;
+  dataUpload?: string;
+  uploadPorId?: string;
+  uploadPorNome?: string;
+
+  // Metadados e status do processamento do PDF:
+  pdfOrigemNome?: string;
+  pdfOrigemTamanho?: number;
+  pdfOrigemBase64?: string;
+  statusLeituraPdf?: 'pendente' | 'processando' | 'sucesso' | 'parcial' | 'erro' | 'digitalizado';
+  camposNaoReconhecidos?: string[];
+
+  // Trilha de auditoria e histórico de eventos do documento:
+  historicoEventos?: Array<{
+    evento: string;
+    usuario: string;
+    usuarioId?: string;
+    dataHora: string;
+    detalhes?: string;
+  }>;
 
   // Exclusão Lógica e Rastreabilidade:
   excluido?: boolean;

@@ -69,11 +69,25 @@ export function sanearDatasDocumentoEmbarque(doc: DocumentacaoEmbarque): Documen
   if (!doc) return doc;
   const clone: DocumentacaoEmbarque = { ...doc };
 
-  // 1. Data de Criação: se não existir, define com base no date ou fallback histórico
+  // 1. Data de Criação e Autoria Original Imutável
   if (!clone.criadoEm) {
     clone.criadoEm = clone.date ? `${clone.date}T12:00:00.000Z` : new Date().toISOString();
   }
   clone.dataCriacao = clone.criadoEm;
+
+  // Preservar responsabilidade permanente pelo upload e criação
+  if (clone.uploadPorNome && !clone.criadoPorNome) {
+    clone.criadoPorNome = clone.uploadPorNome;
+    clone.criadoPorId = clone.uploadPorId;
+  }
+  if (!clone.criadoPorNome && clone.salvoPor) {
+    clone.criadoPorNome = clone.salvoPor;
+  }
+
+  // Inicializar ou preservar trilha de auditoria e histórico de eventos
+  if (!Array.isArray(clone.historicoEventos)) {
+    clone.historicoEventos = [];
+  }
 
   // 2. Status e Data de Finalização
   const isFinalizado = (clone.status || '').toLowerCase().trim() === 'finalizado';
@@ -550,10 +564,56 @@ export function subscribePatioMotoristas(
 
 export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promise<void> {
   const saneado = sanearDatasDocumentoEmbarque(doc);
+  const nowIso = new Date().toISOString();
+
+  // Registrar evento na trilha de auditoria
+  const eventos = Array.isArray(saneado.historicoEventos) ? [...saneado.historicoEventos] : [];
+  const autorAtual = doc.salvoPor || 'Usuário do Sistema';
+
+  if (eventos.length === 0) {
+    eventos.push({
+      evento: 'Criação',
+      usuario: saneado.criadoPorNome || autorAtual,
+      usuarioId: saneado.criadoPorId,
+      dataHora: saneado.criadoEm || nowIso,
+      detalhes: 'Documentação criada no sistema'
+    });
+  }
+
+  if (saneado.pdfOrigemNome && !eventos.some(e => e.evento === 'Upload PDF' && e.detalhes?.includes(saneado.pdfOrigemNome || ''))) {
+    eventos.push({
+      evento: 'Upload PDF',
+      usuario: saneado.uploadPorNome || autorAtual,
+      usuarioId: saneado.uploadPorId,
+      dataHora: saneado.dataUpload || nowIso,
+      detalhes: `Arquivo: ${saneado.pdfOrigemNome} (${saneado.statusLeituraPdf || 'processado'})`
+    });
+  }
+
+  if (saneado.status === 'finalizado' && !eventos.some(e => e.evento === 'Finalização')) {
+    eventos.push({
+      evento: 'Finalização',
+      usuario: saneado.finalizadoPor || autorAtual,
+      dataHora: saneado.dataFinalizacao || nowIso,
+      detalhes: 'Embarque finalizado oficialmente'
+    });
+  } else {
+    eventos.push({
+      evento: 'Atualização Técnica',
+      usuario: autorAtual,
+      dataHora: nowIso,
+      detalhes: 'Alteração salva e sincronizada na nuvem'
+    });
+  }
+
+  // Limitar histórico para não estourar payload
+  const historicoLimitado = eventos.slice(-30);
+
   const docParaSalvar: DocumentacaoEmbarque = {
     ...saneado,
-    atualizadoEm: new Date().toISOString(),
-    dataAtualizacao: new Date().toISOString()
+    historicoEventos: historicoLimitado,
+    atualizadoEm: nowIso,
+    dataAtualizacao: nowIso
   };
 
   // 1. Gravação garantida no Turso Cloud DB (persistência completa com fotos)
