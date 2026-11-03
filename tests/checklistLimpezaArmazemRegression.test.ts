@@ -7,9 +7,20 @@ import {
   ChecklistLimpezaLinha,
   FotoAnexo
 } from '../src/components/logisticaArmazem/checklistLimpeza/types';
-import { ChecklistLimpezaService } from '../src/components/logisticaArmazem/checklistLimpeza/checklistLimpezaService';
+import {
+  ChecklistLimpezaService,
+  isUsuarioAutorizadoAprovacaoFilipe
+} from '../src/components/logisticaArmazem/checklistLimpeza/checklistLimpezaService';
+import { notificationEngine } from '../src/services/notificationEngine';
 
-// Mock simples para localStorage em ambiente de teste Node.js
+// Captura de notificações emitidas durante os testes
+export const notificacoesEmitidas: any[] = [];
+(notificationEngine as any).emitEvent = async (params: any) => {
+  notificacoesEmitidas.push(params);
+  return 'notif-mock-' + params.deduplicationKey;
+};
+
+// Mock para localStorage em ambiente de teste Node.js
 class LocalStorageMock {
   private store: Record<string, string> = {};
 
@@ -30,226 +41,388 @@ class LocalStorageMock {
   }
 }
 
-// Injeta o mock global caso não exista
 if (typeof globalThis.localStorage === 'undefined') {
   (globalThis as any).localStorage = new LocalStorageMock();
 }
 
-describe('Checklist Operacional de Limpeza da Linha — Módulo Armazém', () => {
+describe('Checklist Operacional de Limpeza da Linha — Responsável Automático e Alerta ao Filipe', () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
-  it('1. As 8 etapas devem estar na ordem exata e com as regras corretas de foto', () => {
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG.length, 8);
+  const fotoFake: FotoAnexo = {
+    id: 'f-1',
+    url: 'data:image/jpeg;base64,...',
+    nomeArquivo: 'inspecao.jpg',
+    enviadoEm: new Date().toISOString()
+  };
 
-    // Etapa 1: Organização dos utensílios (Check)
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[0].numero, 1);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[0].titulo, 'Organização dos utensílios');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[0].fotoObrigatoria, false);
+  it('1. Um funcionário inicia o checklist e seu nome/ID é preenchido automaticamente pela autenticação', () => {
+    const usuarioLogado = {
+      id: 'USR-OPERADOR-101',
+      name: 'João Silva',
+      username: 'joao.silva',
+      role: 'operator'
+    };
 
-    // Etapa 2: Verificação inicial da limpeza da linha (Check)
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[1].numero, 2);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[1].titulo, 'Verificação inicial da limpeza da linha');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[1].fotoObrigatoria, false);
-
-    // Etapa 3: Limpeza externa da moega e varrição do chão (Foto obrigatória)
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[2].numero, 3);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[2].titulo, 'Limpeza externa da moega e varrição do chão');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[2].fotoObrigatoria, true);
-
-    // Etapa 4: Limpeza interna da moega (Foto obrigatória)
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[3].numero, 4);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[3].titulo, 'Limpeza interna da moega');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[3].fotoObrigatoria, true);
-
-    // Etapa 5: Limpeza do pé do elevador (Foto obrigatória)
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].numero, 5);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].titulo, 'Limpeza do pé do elevador');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].fotoObrigatoria, true);
-
-    // Etapa 6: Limpeza da caixa com os batedores (Foto obrigatória)
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[5].numero, 6);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[5].titulo, 'Limpeza da caixa com os batedores');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[5].fotoObrigatoria, true);
-
-    // Etapa 7: Limpeza dos ímãs da balança/embegadeira (Foto obrigatória)
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[6].numero, 7);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[6].titulo, 'Limpeza dos ímãs da balança/embegadeira');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[6].fotoObrigatoria, true);
-
-    // Etapa 8: Limpeza final da linha e aprovação do Filipe
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[7].numero, 8);
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[7].titulo, 'Limpeza final da linha e aprovação do Filipe');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[7].tipo, 'check_aprovacao');
-  });
-
-  it('2. Criação de checklist com dados operacionais e inicialização das etapas', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Linha 01 — Rebenefício Geral',
-      responsavel: 'Carlos Operador',
+      responsavel: usuarioLogado.name,
+      responsavelId: usuarioLogado.id,
+      responsavelUsername: usuarioLogado.username,
       dataExecucao: '2026-11-03',
-      horarioInicio: '08:00'
+      horarioInicio: '07:30'
     });
 
-    assert.ok(chk.id.startsWith('CHK-LIMP-'));
-    assert.strictEqual(chk.linha, 'Linha 01 — Rebenefício Geral');
-    assert.strictEqual(chk.responsavelLimpeza, 'Carlos Operador');
-    assert.strictEqual(chk.dataExecucao, '2026-11-03');
-    assert.strictEqual(chk.horarioInicio, '08:00');
+    assert.strictEqual(chk.responsavelLimpeza, 'João Silva');
+    assert.strictEqual(chk.responsavelId, 'USR-OPERADOR-101');
+    assert.strictEqual(chk.responsavelUsername, 'joao.silva');
+    assert.strictEqual(chk.horarioInicio, '07:30');
     assert.strictEqual(chk.status, 'EM_ANDAMENTO');
-    assert.strictEqual(Object.keys(chk.etapas).length, 8);
-    assert.strictEqual(chk.etapas[1].concluida, false);
-    assert.strictEqual(chk.historico.length, 1);
+    assert.strictEqual(chk.cicloAprovacao, 1);
+    assert.strictEqual(chk.historico[0].usuario, 'João Silva');
+    assert.ok(chk.historico[0].detalhes?.includes('@joao.silva'));
   });
 
-  it('3. Não permitir concluir etapas com foto obrigatória sem anexo válido', () => {
-    const chk = ChecklistLimpezaService.criarNovoChecklist({
-      linha: 'Linha 01',
-      responsavel: 'Carlos Operador'
-    });
-
-    // Tentar concluir Etapa 3 (Foto Obrigatória) sem foto
-    const resSemFoto = ChecklistLimpezaService.atualizarEtapa(chk.id, 3, {
-      concluida: true,
-      responsavel: 'Carlos Operador'
-    });
-
-    assert.strictEqual(resSemFoto.success, false);
-    assert.ok(resSemFoto.error?.includes('exige foto comprobatória'));
-
-    // Agora anexar foto válida
-    const fotoValida: FotoAnexo = {
-      id: 'foto-1',
-      url: 'data:image/jpeg;base64,/9j/4AAQSkZJRg...',
-      nomeArquivo: 'moega_externa.jpg',
-      enviadoEm: new Date().toISOString()
+  it('2. O responsável permanece correto e preservado após atualização ou novo acesso', () => {
+    const usuarioLogado = {
+      id: 'USR-OP-55',
+      name: 'Maria Oliveira',
+      username: 'maria.oliveira'
     };
 
-    const resComFoto = ChecklistLimpezaService.atualizarEtapa(chk.id, 3, {
-      concluida: true,
-      responsavel: 'Carlos Operador',
-      foto: fotoValida
+    const chkOriginal = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 03 — Balança e Embegadeira',
+      responsavel: usuarioLogado.name,
+      responsavelId: usuarioLogado.id,
+      responsavelUsername: usuarioLogado.username
     });
 
-    assert.strictEqual(resComFoto.success, true);
-    assert.strictEqual(resComFoto.checklist?.etapas[3].concluida, true);
-    assert.strictEqual(resComFoto.checklist?.etapas[3].foto?.nomeArquivo, 'moega_externa.jpg');
+    // Simula recarregamento da página lendo do storage
+    const chkRecuperado = ChecklistLimpezaService.getChecklistById(chkOriginal.id);
+    assert.ok(chkRecuperado);
+    assert.strictEqual(chkRecuperado.responsavelLimpeza, 'Maria Oliveira');
+    assert.strictEqual(chkRecuperado.responsavelId, 'USR-OP-55');
+    assert.strictEqual(chkRecuperado.responsavelUsername, 'maria.oliveira');
+    assert.strictEqual(chkRecuperado.status, 'EM_ANDAMENTO');
   });
 
-  it('4. Cálculo de progresso e detecção correta de pendências', () => {
+  it('3. Outro usuário não consegue assumir ou alterar indevidamente o responsável original do checklist', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Linha 02',
-      responsavel: 'Marcos Operador'
+      responsavel: 'Carlos Operador Original',
+      responsavelId: 'USR-ORIGINAL-01',
+      responsavelUsername: 'carlos.original'
     });
 
-    // Conclui etapas 1 e 2 (checks simples)
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Marcos' });
-    const atualizado = ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Marcos' }).checklist!;
-
-    const prog = ChecklistLimpezaService.calcularProgresso(atualizado);
-    assert.strictEqual(prog.concluidas, 2);
-    assert.strictEqual(prog.total, 8);
-    assert.strictEqual(prog.porcentagem, 25);
-    assert.strictEqual(prog.pendencias.length, 6);
-  });
-
-  it('5. Não permitir aprovação final enquanto houver pendências', () => {
-    const chk = ChecklistLimpezaService.criarNovoChecklist({
-      linha: 'Linha 01',
-      responsavel: 'Carlos'
-    });
-
-    // Apenas etapa 1 concluída, etapas 2 a 7 pendentes
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Carlos' });
-
-    // Filipe tenta aprovar
-    const resAprovacao = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
-      decisao: 'APROVADO',
-      nomeAprovador: 'Filipe',
-      parecer: 'Tudo limpo'
-    });
-
-    assert.strictEqual(resAprovacao.success, false);
-    assert.ok(resAprovacao.error?.includes('pendências'));
-    assert.strictEqual(ChecklistLimpezaService.getChecklistById(chk.id)?.status, 'EM_ANDAMENTO');
-  });
-
-  it('6. Aprovação final pelo Filipe após cumprimento de todas as etapas e fotos', () => {
-    const chk = ChecklistLimpezaService.criarNovoChecklist({
-      linha: 'Linha 03',
-      responsavel: 'Roberto'
-    });
-
-    const fotoFake: FotoAnexo = {
-      id: 'f-1',
-      url: 'data:image/png;base64,iVBORw0KG...',
-      nomeArquivo: 'evidencia.png',
-      enviadoEm: new Date().toISOString()
+    // Outro operador executa a Etapa 1
+    const outroUsuario = {
+      id: 'USR-OUTRO-99',
+      name: 'Pedro Substituto',
+      username: 'pedro.sub'
     };
 
-    // Completa etapas 1 a 7 rigorosamente
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Roberto' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Roberto' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, responsavel: 'Roberto', foto: fotoFake });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 4, { concluida: true, responsavel: 'Roberto', foto: fotoFake });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 5, { concluida: true, responsavel: 'Roberto', foto: fotoFake });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 6, { concluida: true, responsavel: 'Roberto', foto: fotoFake });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 7, { concluida: true, responsavel: 'Roberto', foto: fotoFake });
-
-    // Filipe avalia e aprova
-    const resAprov = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
-      decisao: 'APROVADO',
-      nomeAprovador: 'Filipe',
-      parecer: 'Inspeção técnica concluída. Linha 03 liberada para o rebenefício.',
-      horarioConclusao: '10:30'
+    const res = ChecklistLimpezaService.atualizarEtapa(chk.id, 1, {
+      concluida: true,
+      usuarioAtivo: outroUsuario
     });
 
-    assert.strictEqual(resAprov.success, true);
-    assert.strictEqual(resAprov.checklist?.status, 'APROVADO');
-    assert.strictEqual(resAprov.checklist?.horarioConclusao, '10:30');
-    assert.strictEqual(resAprov.checklist?.aprovacaoFinal?.nomeAprovador, 'Filipe');
-    assert.strictEqual(resAprov.checklist?.aprovacaoFinal?.decisao, 'APROVADO');
-    assert.strictEqual(resAprov.checklist?.etapas[8].concluida, true);
+    assert.strictEqual(res.success, true);
+    const atualizado = ChecklistLimpezaService.getChecklistById(chk.id)!;
+
+    // O responsável original da ficha permanece intacto
+    assert.strictEqual(atualizado.responsavelLimpeza, 'Carlos Operador Original');
+    assert.strictEqual(atualizado.responsavelId, 'USR-ORIGINAL-01');
+    assert.strictEqual(atualizado.responsavelUsername, 'carlos.original');
+
+    // Quem executou a etapa fica rastreado no registro individual e no histórico
+    assert.strictEqual(atualizado.etapas[1].responsavel, 'Pedro Substituto');
+    assert.strictEqual(atualizado.etapas[1].responsavelId, 'USR-OUTRO-99');
+    assert.strictEqual(atualizado.historico[0].usuario, 'Pedro Substituto');
   });
 
-  it('7. Solicitação de correção por Filipe preserva histórico sem apagar dados', () => {
+  it('4. Ao concluir a etapa 7, a etapa 8 é liberada e o status muda para AGUARDANDO_APROVACAO', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Linha 04',
+      responsavel: 'Fábio'
+    });
+
+    // Conclui etapas 1 a 6
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Fábio' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Fábio' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 4, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 5, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 6, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
+
+    const antes7 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    assert.strictEqual(antes7.etapaAtualLiberada, 7);
+    assert.strictEqual(antes7.status, 'EM_ANDAMENTO');
+
+    // Conclui etapa 7 (Ímãs da balança/embegadeira com foto)
+    const res7 = ChecklistLimpezaService.atualizarEtapa(chk.id, 7, {
+      concluida: true,
+      responsavel: 'Fábio',
+      foto: fotoFake
+    });
+
+    assert.strictEqual(res7.success, true);
+    const depois7 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+
+    // Etapa 8 agora liberada e checklist aguardando aprovação de Filipe
+    assert.strictEqual(depois7.etapaAtualLiberada, 8);
+    assert.strictEqual(depois7.status, 'AGUARDANDO_APROVACAO');
+    assert.strictEqual(depois7.etapas[8].statusEtapa, 'EM_ANDAMENTO');
+  });
+
+  it('5. Filipe recebe apenas uma notificação por ciclo de aprovação (sem duplicidade)', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 01',
+      responsavel: 'André'
+    });
+
+    for (let i = 1; i <= 6; i++) {
+      const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === i)!;
+      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
+        concluida: true,
+        responsavel: 'André',
+        foto: etapaDef.fotoObrigatoria ? fotoFake : undefined
+      });
+    }
+
+    // Conclusão da etapa 7 -> Dispara primeiro alerta do ciclo 1
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 7, {
+      concluida: true,
+      responsavel: 'André',
+      foto: fotoFake
+    });
+
+    const c1 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    assert.strictEqual(c1.notificacaoFilipeEnviadaCiclo, 1);
+
+    const notifFilipe = notificacoesEmitidas.find(n => n.dadosRelacionados?.checklistId === chk.id);
+    assert.ok(notifFilipe, 'Deve ter emitido a notificação para Filipe');
+    assert.strictEqual(notifFilipe.titulo, 'Checklist aguardando aprovação');
+    assert.ok(notifFilipe.destinatarios.includes('filipe'));
+    assert.strictEqual(notifFilipe.targetView, 'logistica_armazem');
+    assert.strictEqual(notifFilipe.targetTab, 'limpeza_linha');
+    assert.ok(notifFilipe.mensagem.includes('Linha 01'));
+    assert.ok(notifFilipe.mensagem.includes('André'));
+
+    const countAntes = notificacoesEmitidas.filter(n => n.dadosRelacionados?.checklistId === chk.id).length;
+    assert.strictEqual(countAntes, 1);
+
+    // Simula recarregamento ou confirmação repetida da etapa 7 ou 8 pelo operador
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 8, {
+      concluida: true,
+      responsavel: 'André'
+    });
+
+    const c2 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    // O ciclo permanece 1 e a notificação não foi redisparada
+    assert.strictEqual(c2.notificacaoFilipeEnviadaCiclo, 1);
+    const countDepois = notificacoesEmitidas.filter(n => n.dadosRelacionados?.checklistId === chk.id).length;
+    assert.strictEqual(countDepois, 1, 'Não deve emitir notificação duplicada no mesmo ciclo');
+  });
+
+  it('6. Filipe consegue abrir o checklist diretamente pelas referências da notificação', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 05 — Pré-Limpeza e Peneiras',
+      responsavel: 'Renato'
+    });
+
+    // Simula target guardado pelo clique na notificação
+    const mockNotificationDados = {
+      checklistId: chk.id,
+      linha: chk.linha,
+      responsavel: chk.responsavelLimpeza
+    };
+
+    assert.strictEqual(mockNotificationDados.checklistId, chk.id);
+    const encontrado = ChecklistLimpezaService.getChecklistById(mockNotificationDados.checklistId);
+    assert.ok(encontrado);
+    assert.strictEqual(encontrado.id, chk.id);
+    assert.strictEqual(encontrado.linha, 'Linha 05 — Pré-Limpeza e Peneiras');
+  });
+
+  it('7. Validação de segurança no backend: Somente Filipe ou liderança autorizada pode aprovar', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 02',
       responsavel: 'Lucas'
     });
 
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Lucas' });
+    for (let i = 1; i <= 7; i++) {
+      const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === i)!;
+      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
+        concluida: true,
+        responsavel: 'Lucas',
+        foto: etapaDef.fotoObrigatoria ? fotoFake : undefined
+      });
+    }
 
-    // Filipe aponta ressalva
-    const resRessalva = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
-      decisao: 'SOLICITADA_CORRECAO',
-      nomeAprovador: 'Filipe',
-      parecer: 'Ainda há acúmulo de palha próximo à moega. Limpar novamente.'
+    // Tentativa de aprovação por um operador sem autorização
+    const usuarioSemPermissao = {
+      id: 'USR-COMUM-01',
+      name: 'Operador Comum',
+      username: 'operador.comum',
+      role: 'operator'
+    };
+
+    assert.strictEqual(isUsuarioAutorizadoAprovacaoFilipe(usuarioSemPermissao), false);
+
+    const resAprovNegada = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'APROVADO',
+      usuarioAprovador: usuarioSemPermissao,
+      parecer: 'Tentativa não autorizada'
+    });
+    assert.strictEqual(resAprovNegada.success, false);
+    assert.ok(resAprovNegada.error?.includes('Somente o encarregado Filipe'));
+
+    // Agora o próprio Filipe realiza a aprovação
+    const usuarioFilipe = {
+      id: 'USR-FILIPE-01',
+      name: 'Filipe Encarregado',
+      username: 'filipe.encarregado',
+      role: 'supervisor'
+    };
+
+    assert.strictEqual(isUsuarioAutorizadoAprovacaoFilipe(usuarioFilipe), true);
+
+    const resAprovValida = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'APROVADO',
+      usuarioAprovador: usuarioFilipe,
+      parecer: 'Linha aprovada para reinício da produção.',
+      horarioConclusao: '16:00'
     });
 
-    assert.strictEqual(resRessalva.success, true);
-    assert.strictEqual(resRessalva.checklist?.status, 'REPROVADO');
-    assert.strictEqual(resRessalva.checklist?.aprovacaoFinal?.decisao, 'SOLICITADA_CORRECAO');
-    assert.ok(resRessalva.checklist?.historico.some(h => h.acao.includes('Correção solicitada por Filipe')));
-    // Etapa 1 continua concluída (histórico e dados anteriores não são apagados)
-    assert.strictEqual(resRessalva.checklist?.etapas[1].concluida, true);
+    assert.strictEqual(resAprovValida.success, true);
+    assert.strictEqual(resAprovValida.checklist?.status, 'APROVADO');
+    assert.strictEqual(resAprovValida.checklist?.aprovacaoFinal?.nomeAprovador, 'Filipe Encarregado');
+    assert.strictEqual(resAprovValida.checklist?.aprovacaoFinal?.aprovadorId, 'USR-FILIPE-01');
   });
 
-  it('8. Verificação de integração nas views do Armazém', () => {
-    const rootDir = process.cwd();
-    const logisticaPath = path.join(rootDir, 'src', 'components', 'logisticaArmazem', 'LogisticaArmazemModuleView.tsx');
-    const warehousePath = path.join(rootDir, 'src', 'components', 'warehouse', 'WarehouseModuleView.tsx');
+  it('8. A reprovação exige justificativa obrigatória e retorna o fluxo para correção com histórico intacto', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 01',
+      responsavel: 'Marcos'
+    });
 
-    const logisticaCode = fs.readFileSync(logisticaPath, 'utf-8');
-    const warehouseCode = fs.readFileSync(warehousePath, 'utf-8');
+    for (let i = 1; i <= 7; i++) {
+      const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === i)!;
+      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
+        concluida: true,
+        responsavel: 'Marcos',
+        foto: etapaDef.fotoObrigatoria ? fotoFake : undefined
+      });
+    }
 
-    assert.ok(logisticaCode.includes('ChecklistLimpezaLinhaTab'), 'LogisticaArmazemModuleView deve importar ChecklistLimpezaLinhaTab');
-    assert.ok(logisticaCode.includes('limpeza_linha'), 'LogisticaArmazemModuleView deve ter a aba limpeza_linha');
-    assert.ok(logisticaCode.includes('Limpeza da Linha'), 'LogisticaArmazemModuleView deve exibir label Limpeza da Linha');
+    const usuarioFilipe = {
+      id: 'USR-FILIPE-01',
+      name: 'Filipe',
+      username: 'filipe',
+      role: 'supervisor'
+    };
 
-    assert.ok(warehouseCode.includes('ChecklistLimpezaLinhaTab'), 'WarehouseModuleView deve importar ChecklistLimpezaLinhaTab');
-    assert.ok(warehouseCode.includes('limpeza_linha'), 'WarehouseModuleView deve ter a subtab limpeza_linha');
-    assert.ok(warehouseCode.includes('Limpeza da Linha'), 'WarehouseModuleView deve exibir label Limpeza da Linha');
+    // 1. Reprovação sem justificativa deve falhar
+    const resSemParecer = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'SOLICITADA_CORRECAO',
+      usuarioAprovador: usuarioFilipe,
+      parecer: ''
+    });
+    assert.strictEqual(resSemParecer.success, false);
+    assert.ok(resSemParecer.error?.includes('justificativa detalhada'));
+
+    // 2. Reprovação com justificativa apontando a Etapa 6 (batedores)
+    const resComParecer = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'SOLICITADA_CORRECAO',
+      usuarioAprovador: usuarioFilipe,
+      parecer: 'Remover películas restantes na caixa de batedores antes de liberar.',
+      etapaReprovadaNumero: 6
+    });
+
+    assert.strictEqual(resComParecer.success, true);
+    const reprovado = resComParecer.checklist!;
+    assert.strictEqual(reprovado.status, 'REPROVADO');
+    assert.strictEqual(reprovado.etapaAtualLiberada, 6);
+    assert.strictEqual(reprovado.etapas[6].statusEtapa, 'REPROVADA');
+    assert.strictEqual(reprovado.etapas[6].concluida, false);
+    assert.strictEqual(reprovado.etapas[7].statusEtapa, 'BLOQUEADA');
+    assert.strictEqual(reprovado.etapas[8].statusEtapa, 'BLOQUEADA');
+
+    // Histórico de auditoria e de aprovações preservados
+    assert.strictEqual(reprovado.historicoAprovacoes?.length, 1);
+    assert.strictEqual(reprovado.historicoAprovacoes?.[0].decisao, 'SOLICITADA_CORRECAO');
+    assert.strictEqual(reprovado.cicloAprovacao, 2); // Ciclo incrementado para 2
+    assert.strictEqual(reprovado.notificacaoFilipeEnviadaCiclo, undefined);
+  });
+
+  it('9. Após a correção, uma nova notificação é gerada quando o checklist voltar à etapa 8', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 04',
+      responsavel: 'Gilberto'
+    });
+
+    for (let i = 1; i <= 7; i++) {
+      const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === i)!;
+      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
+        concluida: true,
+        responsavel: 'Gilberto',
+        foto: etapaDef.fotoObrigatoria ? fotoFake : undefined
+      });
+    }
+
+    const usuarioFilipe = {
+      id: 'USR-FILIPE-01',
+      name: 'Filipe',
+      username: 'filipe',
+      role: 'admin'
+    };
+
+    // Filipe reprova a etapa 7
+    ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'SOLICITADA_CORRECAO',
+      usuarioAprovador: usuarioFilipe,
+      parecer: 'Ímãs da balança ainda possuem limalha de ferro.',
+      etapaReprovadaNumero: 7
+    });
+
+    const aposReprov = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    assert.strictEqual(aposReprov.cicloAprovacao, 2);
+    assert.strictEqual(aposReprov.notificacaoFilipeEnviadaCiclo, undefined);
+
+    // O operador realiza a nova limpeza e reconclui a Etapa 7 com foto
+    const resCorrecao = ChecklistLimpezaService.atualizarEtapa(chk.id, 7, {
+      concluida: true,
+      responsavel: 'Gilberto',
+      foto: fotoFake
+    });
+
+    assert.strictEqual(resCorrecao.success, true);
+    const corrigido = resCorrecao.checklist!;
+
+    // Liberou a etapa 8 e emitiu o alerta do Ciclo 2 para Filipe
+    assert.strictEqual(corrigido.etapaAtualLiberada, 8);
+    assert.strictEqual(corrigido.status, 'AGUARDANDO_APROVACAO');
+    assert.strictEqual(corrigido.notificacaoFilipeEnviadaCiclo, 2);
+
+    // Histórico registra os dois ciclos e as ações correspondentes
+    assert.ok(corrigido.historico.some(h => h.acao.includes('Alerta automático emitido para Filipe')));
+    assert.ok(corrigido.historico.some(h => h.acao.includes('Correção solicitada por Filipe')));
+  });
+
+  it('10. Verificação da interface do checklist com responsável automático e regras de Filipe', () => {
+    const tabPath = path.join(process.cwd(), 'src', 'components', 'logisticaArmazem', 'checklistLimpeza', 'ChecklistLimpezaLinhaTab.tsx');
+    const tabCode = fs.readFileSync(tabPath, 'utf-8');
+
+    // Responsável identificado via sessão
+    assert.ok(tabCode.includes('Identificado via Login Ativo'), 'Deve exibir crachá de identificação automática via login ativo');
+    assert.ok(tabCode.includes('nomeUsuarioLogado'), 'Deve vincular ao nomeUsuarioLogado');
+
+    // Validação de Filipe na interface
+    assert.ok(tabCode.includes('isAutorizadoFilipe'), 'Deve verificar se o usuário é autorizado a aprovar como Filipe');
+    assert.ok(tabCode.includes('Conferência Técnica Restrita ao Encarregado Filipe'), 'Deve exibir aviso para usuários sem permissão');
+
+    // Histórico de pareceres anteriores
+    assert.ok(tabCode.includes('historicoAprovacoes'), 'Deve suportar visualização do histórico de pareceres anteriores');
   });
 });

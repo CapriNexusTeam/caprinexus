@@ -4,6 +4,8 @@ export type ChecklistLimpezaStatus =
   | 'APROVADO'
   | 'REPROVADO';
 
+export type EtapaStatus = 'CONCLUIDA' | 'EM_ANDAMENTO' | 'BLOQUEADA' | 'REPROVADA';
+
 export type EtapaLimpezaTipo = 'check' | 'foto' | 'check_aprovacao';
 
 export interface EtapaLimpezaDef {
@@ -37,30 +39,43 @@ export interface HistoricoEventoLimpeza {
 export interface RegistroEtapaLimpeza {
   numero: number;
   concluida: boolean;
+  statusEtapa: EtapaStatus;
   responsavel?: string;
+  responsavelId?: string;
+  responsavelUsername?: string;
   dataHoraConclusao?: string; // ISO string
   foto?: FotoAnexo;
   observacoes?: string;
+  motivoReprovacao?: string;
 }
 
 export interface AprovacaoFinalFilipe {
   conferidoPorFilipe: boolean;
-  nomeAprovador: string; // "Filipe"
+  nomeAprovador: string; // "Filipe" ou nome do aprovador
+  aprovadorId?: string;
+  aprovadorUsername?: string;
   dataHora: string; // ISO string
   parecer?: string;
   decisao: 'APROVADO' | 'SOLICITADA_CORRECAO';
+  etapaReprovadaNumero?: number;
 }
 
 export interface ChecklistLimpezaLinha {
   id: string;
   dataExecucao: string; // YYYY-MM-DD
-  linha: string; // ex: "Linha 01 - Rebenefício", "Linha 02", etc.
+  linha: string; // ex: "Linha 01 — Rebenefício Geral", "Linha 02", etc.
   responsavelLimpeza: string;
+  responsavelId?: string;
+  responsavelUsername?: string;
   horarioInicio: string; // HH:mm
   horarioConclusao?: string; // HH:mm
   status: ChecklistLimpezaStatus;
+  etapaAtualLiberada: number; // 1 a 8
   etapas: Record<number, RegistroEtapaLimpeza>;
   aprovacaoFinal?: AprovacaoFinalFilipe;
+  historicoAprovacoes?: AprovacaoFinalFilipe[];
+  cicloAprovacao: number; // Inicia em 1, incrementado a cada solicitação de correção
+  notificacaoFilipeEnviadaCiclo?: number; // Armazena qual ciclo já disparou alerta para evitar duplicidade
   historico: HistoricoEventoLimpeza[];
   criadoEm: string; // ISO string
   atualizadoEm: string; // ISO string
@@ -124,7 +139,7 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
   {
     numero: 8,
     titulo: 'Limpeza final da linha e aprovação do Filipe',
-    descricao: 'O responsável pela limpeza atesta a conclusão de todo o processo e o encarregado Filipe realiza a conferência técnica final e aprovação.',
+    descricao: 'O responsável pela limpeza confirma a conclusão e o encarregado Filipe realiza a conferência técnica final e aprovação.',
     tipo: 'check_aprovacao',
     fotoObrigatoria: false
   }

@@ -1,4 +1,5 @@
 import {
+  AprovacaoFinalFilipe,
   ChecklistLimpezaLinha,
   ChecklistLimpezaStatus,
   ETAPAS_LIMPEZA_CONFIG,
@@ -6,8 +7,56 @@ import {
   HistoricoEventoLimpeza,
   RegistroEtapaLimpeza
 } from './types';
+import { notificationEngine, EmitNotificationParams } from '../../../services/notificationEngine';
 
 const STORAGE_KEY = 'capricornio_armazem_checklist_limpeza_v1';
+
+/**
+ * Valida se um determinado usuário autenticado é o Filipe ou possui autorização
+ * de gestão/liderança para emitir parecer de aprovação ou solicitar correção na etapa 8.
+ */
+export function isUsuarioAutorizadoAprovacaoFilipe(user?: {
+  id?: string;
+  username?: string;
+  name?: string;
+  displayName?: string;
+  email?: string;
+  role?: string;
+  isMaster?: boolean;
+  cargo?: string;
+} | null): boolean {
+  if (!user) return false;
+  if (user.role === 'admin' || user.isMaster) return true;
+
+  const nome = (user.name || user.displayName || '').toLowerCase().trim();
+  const username = (user.username || '').toLowerCase().trim();
+  const email = (user.email || '').toLowerCase().trim();
+  const cargo = (user.cargo || '').toLowerCase().trim();
+
+  // Verificação nominal de Filipe
+  if (
+    username.includes('filipe') ||
+    nome.includes('filipe') ||
+    email.includes('filipe') ||
+    cargo.includes('filipe')
+  ) {
+    return true;
+  }
+
+  // Perfis de liderança e encarregatura de armazém autorizados
+  if (
+    user.role === 'supervisor' ||
+    user.role === 'manager' ||
+    cargo.includes('encarregado') ||
+    cargo.includes('coordenador') ||
+    cargo.includes('lider') ||
+    cargo.includes('líder')
+  ) {
+    return true;
+  }
+
+  return false;
+}
 
 export class ChecklistLimpezaService {
   /**
@@ -48,11 +97,14 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Inicia um novo checklist de limpeza com as 8 etapas inicializadas em ordem.
+   * Inicia um novo checklist de limpeza com a Etapa 1 liberada e as demais 2 a 8 estritamente bloqueadas.
+   * O responsável é vinculado à sessão do usuário autenticado no sistema.
    */
   static criarNovoChecklist(params: {
     linha: string;
     responsavel: string;
+    responsavelId?: string;
+    responsavelUsername?: string;
     dataExecucao?: string;
     horarioInicio?: string;
   }): ChecklistLimpezaLinha {
@@ -66,7 +118,8 @@ export class ChecklistLimpezaService {
     ETAPAS_LIMPEZA_CONFIG.forEach(cfg => {
       etapasIniciais[cfg.numero] = {
         numero: cfg.numero,
-        concluida: false
+        concluida: false,
+        statusEtapa: cfg.numero === 1 ? 'EM_ANDAMENTO' : 'BLOQUEADA'
       };
     });
 
@@ -76,9 +129,10 @@ export class ChecklistLimpezaService {
       id: `EVT-${Date.now()}-1`,
       dataHora: now.toISOString(),
       usuario: params.responsavel.trim(),
-      acao: 'Checklist de limpeza da linha iniciado',
-      detalhes: `Iniciado para a ${params.linha} às ${horaPadrao}.`,
-      statusNovo: 'EM_ANDAMENTO'
+      acao: 'Checklist de limpeza iniciado — Etapa 1 liberada',
+      detalhes: `Iniciado por ${params.responsavel.trim()}${params.responsavelUsername ? ` (@${params.responsavelUsername})` : ''} para a ${params.linha} às ${horaPadrao}. Etapa 1 disponível para execução.`,
+      statusNovo: 'EM_ANDAMENTO',
+      etapaNumero: 1
     };
 
     const novoChecklist: ChecklistLimpezaLinha = {
@@ -86,9 +140,14 @@ export class ChecklistLimpezaService {
       dataExecucao: dataPadrao,
       linha: params.linha.trim(),
       responsavelLimpeza: params.responsavel.trim(),
+      responsavelId: params.responsavelId,
+      responsavelUsername: params.responsavelUsername,
       horarioInicio: horaPadrao,
       status: 'EM_ANDAMENTO',
+      etapaAtualLiberada: 1,
       etapas: etapasIniciais,
+      cicloAprovacao: 1,
+      historicoAprovacoes: [],
       historico: [historicoInicial],
       criadoEm: now.toISOString(),
       atualizadoEm: now.toISOString()
@@ -102,6 +161,57 @@ export class ChecklistLimpezaService {
   }
 
   /**
+   * Emite a notificação oficial para o encarregado Filipe quando o checklist
+   * conclui as etapas anteriores e libera a etapa 8 para conferência técnica final.
+   * Não emite notificações duplicadas no mesmo ciclo de aprovação.
+   */
+  static async dispararNotificacaoFilipe(checklist: ChecklistLimpezaLinha): Promise<boolean> {
+    try {
+      const now = new Date();
+      const horaFormatada = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const dataFormatada = checklist.dataExecucao || now.toLocaleDateString('pt-BR');
+      const ciclo = checklist.cicloAprovacao || 1;
+      const deduplicationKey = `checklist_limpeza:${checklist.id}:ciclo_${ciclo}`;
+
+      const params: EmitNotificationParams = {
+        deduplicationKey,
+        tipo: 'CHECKLIST_LIMPEZA_AGUARDANDO_APROVACAO',
+        prioridade: 'IMPORTANTE',
+        titulo: 'Checklist aguardando aprovação',
+        mensagem: `A limpeza da ${checklist.linha} foi concluída pelo responsável ${checklist.responsavelLimpeza} (${dataFormatada} às ${horaFormatada}). Todas as etapas anteriores foram cumpridas e o checklist está aguardando sua conferência final.`,
+        modulo: 'ARMAZEM',
+        moduloLabel: 'Armazém',
+        entityType: 'armazem',
+        entityId: checklist.id,
+        destinatarios: ['filipe', 'filipe@caprinexus.local', 'admin'],
+        recipientType: 'user',
+        recipientId: 'filipe',
+        targetView: 'logistica_armazem',
+        targetTab: 'limpeza_linha',
+        dadosRelacionados: {
+          checklistId: checklist.id,
+          linha: checklist.linha,
+          responsavel: checklist.responsavelLimpeza,
+          responsavelId: checklist.responsavelId,
+          cicloAprovacao: ciclo,
+          dataExecucao: dataFormatada,
+          horario: horaFormatada,
+          etapasConcluidas: 7
+        },
+        acoes: [
+          { label: 'Conferir Checklist', action: 'VIEW' }
+        ]
+      };
+
+      await notificationEngine.emitEvent(params);
+      return true;
+    } catch (e) {
+      console.warn('[ChecklistLimpezaService] Erro ao emitir notificação para Filipe:', e);
+      return false;
+    }
+  }
+
+  /**
    * Calcula o progresso das 8 etapas e lista as pendências remanescentes.
    */
   static calcularProgresso(checklist: ChecklistLimpezaLinha): {
@@ -109,6 +219,7 @@ export class ChecklistLimpezaService {
     total: number;
     porcentagem: number;
     pendencias: string[];
+    etapaAtual: number;
   } {
     const total = 8;
     const pendencias: string[] = [];
@@ -133,13 +244,54 @@ export class ChecklistLimpezaService {
       concluidas,
       total,
       porcentagem,
-      pendencias
+      pendencias,
+      etapaAtual: checklist.etapaAtualLiberada || 1
     };
   }
 
   /**
+   * Valida se a etapa solicitada pode ser executada com base na regra bloqueante estrita:
+   * A etapa 1 precisa ser concluída para liberar a etapa 2, e assim sucessivamente até a etapa 8.
+   */
+  static validarLiberacaoEtapa(checklist: ChecklistLimpezaLinha, etapaNumero: number): {
+    podeExecutar: boolean;
+    motivoBloqueio?: string;
+  } {
+    if (etapaNumero < 1 || etapaNumero > 8) {
+      return { podeExecutar: false, motivoBloqueio: 'Número de etapa inválido.' };
+    }
+
+    // Etapa 1 sempre pode ser executada se o checklist estiver ativo
+    if (etapaNumero === 1) {
+      return { podeExecutar: true };
+    }
+
+    // Para qualquer etapa N > 1, todas as etapas anteriores (1 até N - 1) DEVEM estar concluídas
+    for (let i = 1; i < etapaNumero; i++) {
+      const etapaAnt = checklist.etapas[i];
+      const etapaAntDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === i)!;
+
+      if (!etapaAnt || !etapaAnt.concluida) {
+        return {
+          podeExecutar: false,
+          motivoBloqueio: `A Etapa ${i} (${etapaAntDef.titulo}) precisa ser concluída para liberar a Etapa ${etapaNumero}.`
+        };
+      }
+
+      if (etapaAntDef.fotoObrigatoria && (!etapaAnt.foto || !etapaAnt.foto.url)) {
+        return {
+          podeExecutar: false,
+          motivoBloqueio: `A Etapa ${i} (${etapaAntDef.titulo}) exige foto obrigatória antes de liberar a Etapa ${etapaNumero}.`
+        };
+      }
+    }
+
+    return { podeExecutar: true };
+  }
+
+  /**
    * Verifica se o checklist pode ser submetido à aprovação final de Filipe.
-   * Não permite submissão se houver etapas 1 a 7 incompletas ou sem foto obrigatória.
+   * Exige que todas as etapas de 1 a 7 estejam rigorosamente concluídas com fotos válidas.
    */
   static podeSubmeterAprovacao(checklist: ChecklistLimpezaLinha): {
     pode: boolean;
@@ -148,7 +300,6 @@ export class ChecklistLimpezaService {
   } {
     const pendencias: string[] = [];
 
-    // Etapas 1 a 7 devem estar rigorosamente concluídas e com fotos válidas
     for (let num = 1; num <= 7; num++) {
       const etapaConfig = ETAPAS_LIMPEZA_CONFIG.find(c => c.numero === num)!;
       const reg = checklist.etapas[num];
@@ -175,15 +326,24 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Atualiza o estado de uma etapa individual.
-   * Se a etapa exigir foto obrigatória e não tiver foto, rejeita a conclusão com erro explícito.
+   * Atualiza o estado de uma etapa individual com validação bloqueante no backend/serviço.
+   * Bloqueia qualquer tentativa de pular etapas ou concluir sem foto obrigatória.
+   * Preserva a identificação original do responsável pelo checklist e registra quem executou a etapa.
+   * Dispara automaticamente notificação para o Filipe quando a etapa 7 for concluída e liberar a etapa 8.
    */
   static atualizarEtapa(
     checklistId: string,
     etapaNumero: number,
     dados: {
       concluida: boolean;
-      responsavel: string;
+      responsavel?: string;
+      usuarioAtivo?: {
+        id?: string;
+        username?: string;
+        name?: string;
+        displayName?: string;
+        role?: string;
+      };
       foto?: FotoAnexo;
       observacoes?: string;
     }
@@ -200,28 +360,51 @@ export class ChecklistLimpezaService {
       return { success: false, error: 'Número de etapa inválido.' };
     }
 
-    // Regra rígida: Não permitir concluir etapas com fotos obrigatórias sem anexos
-    if (dados.concluida && etapaDef.fotoObrigatoria) {
-      const fotoExistente = checklist.etapas[etapaNumero]?.foto;
-      const fotoNova = dados.foto;
-      const temFoto = (fotoNova && fotoNova.url) || (fotoExistente && fotoExistente.url);
-
-      if (!temFoto) {
+    // REGRA DE SEGURANÇA BACKEND: Valida se a etapa está liberada sequencialmente
+    if (dados.concluida) {
+      const validacaoSequencial = this.validarLiberacaoEtapa(checklist, etapaNumero);
+      if (!validacaoSequencial.podeExecutar) {
         return {
           success: false,
-          error: `A ${etapaDef.titulo} exige foto comprobatória obrigatória para ser concluída.`
+          error: validacaoSequencial.motivoBloqueio || 'Etapa bloqueada. Conclua as etapas anteriores na sequência.'
         };
+      }
+
+      // Regra de foto obrigatória
+      if (etapaDef.fotoObrigatoria) {
+        const fotoExistente = checklist.etapas[etapaNumero]?.foto;
+        const fotoNova = dados.foto;
+        const temFoto = (fotoNova && fotoNova.url) || (fotoExistente && fotoExistente.url);
+
+        if (!temFoto) {
+          return {
+            success: false,
+            error: `A ${etapaDef.titulo} exige foto comprobatória obrigatória para ser concluída.`
+          };
+        }
       }
     }
 
     const now = new Date();
+    const nomeExecutor = (
+      dados.usuarioAtivo?.name ||
+      dados.usuarioAtivo?.displayName ||
+      dados.usuarioAtivo?.username ||
+      dados.responsavel ||
+      checklist.responsavelLimpeza
+    ).trim();
+
     const etapaAtualizada: RegistroEtapaLimpeza = {
       numero: etapaNumero,
       concluida: dados.concluida,
-      responsavel: dados.responsavel.trim(),
+      statusEtapa: dados.concluida ? 'CONCLUIDA' : 'EM_ANDAMENTO',
+      responsavel: nomeExecutor,
+      responsavelId: dados.usuarioAtivo?.id,
+      responsavelUsername: dados.usuarioAtivo?.username,
       dataHoraConclusao: dados.concluida ? now.toISOString() : undefined,
       foto: dados.foto !== undefined ? dados.foto : checklist.etapas[etapaNumero]?.foto,
-      observacoes: dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes
+      observacoes: dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes,
+      motivoReprovacao: undefined
     };
 
     checklist.etapas = {
@@ -229,28 +412,76 @@ export class ChecklistLimpezaService {
       [etapaNumero]: etapaAtualizada
     };
 
-    checklist.atualizadoEm = now.toISOString();
+    // Atualiza a etapa atualmente liberada e os status bloqueados/liberados das próximas
+    if (dados.concluida) {
+      const proximaEtapa = etapaNumero + 1;
+      if (proximaEtapa <= 8) {
+        checklist.etapaAtualLiberada = proximaEtapa;
+        if (checklist.etapas[proximaEtapa] && !checklist.etapas[proximaEtapa].concluida) {
+          checklist.etapas[proximaEtapa] = {
+            ...checklist.etapas[proximaEtapa],
+            statusEtapa: 'EM_ANDAMENTO'
+          };
+        }
+      }
 
-    // Se estiver reabrindo uma etapa após reprovação, volta para EM_ANDAMENTO
-    if (!dados.concluida && (checklist.status === 'REPROVADO' || checklist.status === 'AGUARDANDO_APROVACAO')) {
-      checklist.status = 'EM_ANDAMENTO';
+      // Se a etapa concluída foi a etapa 7, a etapa 8 é liberada e entra em AGUARDANDO_APROVACAO
+      if (etapaNumero === 7) {
+        checklist.status = 'AGUARDANDO_APROVACAO';
+
+        // Dispara notificação para Filipe se ainda não foi disparada neste ciclo
+        const cicloAtual = checklist.cicloAprovacao || 1;
+        if (checklist.notificacaoFilipeEnviadaCiclo !== cicloAtual) {
+          checklist.notificacaoFilipeEnviadaCiclo = cicloAtual;
+          // Emissão do alerta pelo NotificationEngine
+          this.dispararNotificacaoFilipe(checklist);
+
+          checklist.historico.unshift({
+            id: `EVT-${Date.now()}-notif`,
+            dataHora: now.toISOString(),
+            usuario: 'Sistema',
+            acao: 'Alerta automático emitido para Filipe',
+            detalhes: `Etapas 1 a 7 concluídas por ${nomeExecutor}. Notificação gerada para aprovação final da ${checklist.linha}.`,
+            etapaNumero: 8
+          });
+        }
+      }
+    } else {
+      // Se reabrir uma etapa, as etapas subsequentes voltam para BLOQUEADA
+      checklist.etapaAtualLiberada = etapaNumero;
+      for (let j = etapaNumero + 1; j <= 8; j++) {
+        if (checklist.etapas[j]) {
+          checklist.etapas[j] = {
+            ...checklist.etapas[j],
+            concluida: false,
+            statusEtapa: 'BLOQUEADA'
+          };
+        }
+      }
+      if (checklist.status === 'REPROVADO' || checklist.status === 'AGUARDANDO_APROVACAO') {
+        checklist.status = 'EM_ANDAMENTO';
+      }
     }
 
-    // Histórico detalhado
+    checklist.atualizadoEm = now.toISOString();
+
+    // Histórico de auditoria
     const historicoEvento: HistoricoEventoLimpeza = {
       id: `EVT-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
       dataHora: now.toISOString(),
-      usuario: dados.responsavel.trim(),
+      usuario: nomeExecutor,
       acao: dados.concluida
         ? `Etapa ${etapaNumero} concluída: ${etapaDef.titulo}`
-        : `Etapa ${etapaNumero} reaberta / desmarcada: ${etapaDef.titulo}`,
-      detalhes: dados.foto ? `Foto anexada (${dados.foto.nomeArquivo}).` : dados.observacoes,
+        : `Etapa ${etapaNumero} reaberta para revisão: ${etapaDef.titulo}`,
+      detalhes: dados.foto
+        ? `Foto anexada (${dados.foto.nomeArquivo}).`
+        : dados.observacoes || (dados.concluida ? 'Conclusão registrada com sucesso.' : 'Etapa reaberta.'),
       etapaNumero
     };
 
     checklist.historico = [historicoEvento, ...checklist.historico];
 
-    // Atualiza status se todas as 7 primeiras etapas foram cumpridas e o responsável confirma a etapa 8
+    // Se a etapa 8 for concluída pelo operador, coloca em AGUARDANDO_APROVACAO
     if (etapaNumero === 8 && dados.concluida) {
       const validacao7 = this.podeSubmeterAprovacao(checklist);
       if (validacao7.pode && checklist.status === 'EM_ANDAMENTO') {
@@ -258,9 +489,9 @@ export class ChecklistLimpezaService {
         checklist.historico.unshift({
           id: `EVT-${Date.now()}-sub`,
           dataHora: now.toISOString(),
-          usuario: dados.responsavel.trim(),
+          usuario: nomeExecutor,
           acao: 'Checklist enviado para aprovação do Filipe',
-          detalhes: 'Todas as etapas foram concluídas pelo responsável e aguardam parecer final de Filipe.'
+          detalhes: 'Todas as etapas foram concluídas pelo responsável e aguardam conferência final de Filipe.'
         });
       }
     }
@@ -272,17 +503,31 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Avaliação final realizada por Filipe.
+   * Avaliação final realizada pelo Filipe.
    * Não permite aprovação final enquanto houver qualquer pendência nas etapas 1 a 7.
-   * Permite solicitar correções (reprovar/apontar ressalva) mantendo todo o histórico preservado.
+   * Valida autorização de Filipe / gestão no backend para impedir aprovação indevida.
+   * Permite solicitar correções (reprovar etapa específica ou linha geral), recuando o checklist
+   * para a etapa correspondente e mantendo todo o histórico intacto.
+   * Incrementa o ciclo de aprovação em caso de reprovação para gerar novo alerta após correção.
    */
   static avaliarPorFilipe(
     checklistId: string,
     params: {
       decisao: 'APROVADO' | 'SOLICITADA_CORRECAO';
+      usuarioAprovador?: {
+        id?: string;
+        username?: string;
+        name?: string;
+        displayName?: string;
+        email?: string;
+        role?: string;
+        isMaster?: boolean;
+        cargo?: string;
+      };
       nomeAprovador?: string; // Padrão "Filipe"
       parecer?: string;
       horarioConclusao?: string;
+      etapaReprovadaNumero?: number;
     }
   ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
     const todos = this.getChecklists();
@@ -292,11 +537,40 @@ export class ChecklistLimpezaService {
     }
 
     const checklist = { ...todos[idx] };
-    const nomeAprovador = (params.nomeAprovador || 'Filipe').trim();
+
+    // REGRA DE SEGURANÇA BACKEND: Validar se quem está aprovando é o Filipe ou autorizado
+    const userParaValidar = params.usuarioAprovador || (params.nomeAprovador ? {
+      username: params.nomeAprovador,
+      name: params.nomeAprovador
+    } : null);
+
+    if (!isUsuarioAutorizadoAprovacaoFilipe(userParaValidar)) {
+      return {
+        success: false,
+        error: 'Acesso negado: Somente o encarregado Filipe ou usuários expressamente autorizados podem aprovar ou reprovar o checklist.'
+      };
+    }
+
+    // Na reprovação, justificativa é obrigatória
+    if (params.decisao === 'SOLICITADA_CORRECAO') {
+      if (!params.parecer || !params.parecer.trim()) {
+        return {
+          success: false,
+          error: 'É obrigatório informar a justificativa detalhada para solicitar a correção da linha.'
+        };
+      }
+    }
+
+    const nomeAprovador = (
+      params.usuarioAprovador?.name ||
+      params.usuarioAprovador?.displayName ||
+      params.usuarioAprovador?.username ||
+      params.nomeAprovador ||
+      'Filipe'
+    ).trim();
     const now = new Date();
 
     if (params.decisao === 'APROVADO') {
-      // Regra de segurança: Não permitir finalizar enquanto houver pendências
       const checagem = this.podeSubmeterAprovacao(checklist);
       if (!checagem.pode) {
         return {
@@ -311,52 +585,98 @@ export class ChecklistLimpezaService {
 
       checklist.status = 'APROVADO';
       checklist.horarioConclusao = horaConclusao;
+      checklist.etapaAtualLiberada = 8;
 
-      // Marca etapa 8 como concluída
       checklist.etapas[8] = {
         numero: 8,
         concluida: true,
-        responsavel: checklist.responsavelLimpeza,
+        statusEtapa: 'CONCLUIDA',
+        responsavel: nomeAprovador,
+        responsavelId: params.usuarioAprovador?.id,
+        responsavelUsername: params.usuarioAprovador?.username,
         dataHoraConclusao: now.toISOString(),
         observacoes: params.parecer
       };
 
-      checklist.aprovacaoFinal = {
+      const registroAprovacao: AprovacaoFinalFilipe = {
         conferidoPorFilipe: true,
         nomeAprovador,
+        aprovadorId: params.usuarioAprovador?.id,
+        aprovadorUsername: params.usuarioAprovador?.username,
         dataHora: now.toISOString(),
         parecer: params.parecer,
         decisao: 'APROVADO'
       };
+
+      checklist.aprovacaoFinal = registroAprovacao;
+      checklist.historicoAprovacoes = [registroAprovacao, ...(checklist.historicoAprovacoes || [])];
 
       checklist.historico.unshift({
         id: `EVT-${Date.now()}-aprov`,
         dataHora: now.toISOString(),
         usuario: nomeAprovador,
         acao: `Checklist de Limpeza Aprovado por ${nomeAprovador}`,
-        detalhes: params.parecer || 'Conferência final aprovada sem ressalvas.',
+        detalhes: params.parecer || 'Conferência técnica final aprovada sem ressalvas. Linha liberada para operação.',
         statusAnterior: checklist.status,
         statusNovo: 'APROVADO'
       });
     } else {
-      // Solicitação de correções / Ressalvas sem apagar histórico
+      // Reprovação / Solicitação de Correção com etapa alvo
+      const etapaAlvo = params.etapaReprovadaNumero && params.etapaReprovadaNumero >= 1 && params.etapaReprovadaNumero <= 8
+        ? params.etapaReprovadaNumero
+        : 7; // Recua por padrão para conferência dos ímãs/moega
+
       checklist.status = 'REPROVADO';
-      checklist.aprovacaoFinal = {
+      checklist.etapaAtualLiberada = etapaAlvo;
+
+      // Marca a etapa alvo como REPROVADA e não concluída para exigir nova execução
+      if (checklist.etapas[etapaAlvo]) {
+        checklist.etapas[etapaAlvo] = {
+          ...checklist.etapas[etapaAlvo],
+          concluida: false,
+          statusEtapa: 'REPROVADA',
+          motivoReprovacao: params.parecer || 'Correção solicitada por Filipe.'
+        };
+      }
+
+      // Bloqueia as etapas posteriores à etapa reprovada
+      for (let k = etapaAlvo + 1; k <= 8; k++) {
+        if (checklist.etapas[k]) {
+          checklist.etapas[k] = {
+            ...checklist.etapas[k],
+            concluida: false,
+            statusEtapa: 'BLOQUEADA'
+          };
+        }
+      }
+
+      const registroReprovacao: AprovacaoFinalFilipe = {
         conferidoPorFilipe: true,
         nomeAprovador,
+        aprovadorId: params.usuarioAprovador?.id,
+        aprovadorUsername: params.usuarioAprovador?.username,
         dataHora: now.toISOString(),
         parecer: params.parecer || 'Correções solicitadas na linha de limpeza.',
-        decisao: 'SOLICITADA_CORRECAO'
+        decisao: 'SOLICITADA_CORRECAO',
+        etapaReprovadaNumero: etapaAlvo
       };
+
+      checklist.aprovacaoFinal = registroReprovacao;
+      checklist.historicoAprovacoes = [registroReprovacao, ...(checklist.historicoAprovacoes || [])];
+
+      // Incrementa o ciclo de aprovação para que, após a nova conclusão, um novo alerta seja gerado
+      checklist.cicloAprovacao = (checklist.cicloAprovacao || 1) + 1;
+      checklist.notificacaoFilipeEnviadaCiclo = undefined;
 
       checklist.historico.unshift({
         id: `EVT-${Date.now()}-corr`,
         dataHora: now.toISOString(),
         usuario: nomeAprovador,
-        acao: `Correção solicitada por ${nomeAprovador}`,
-        detalhes: params.parecer || 'Foram apontadas divergências ou necessidade de nova limpeza antes da liberação.',
+        acao: `Correção solicitada por ${nomeAprovador} (Etapa ${etapaAlvo})`,
+        detalhes: params.parecer || `Foram apontadas divergências na Etapa ${etapaAlvo}. Necessária nova limpeza antes da liberação.`,
         statusAnterior: checklist.status,
-        statusNovo: 'REPROVADO'
+        statusNovo: 'REPROVADO',
+        etapaNumero: etapaAlvo
       });
     }
 

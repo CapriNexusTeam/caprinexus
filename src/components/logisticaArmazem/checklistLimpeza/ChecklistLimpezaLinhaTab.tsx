@@ -1,48 +1,62 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useAuth } from '../../../context/AuthContext';
 import {
   ChecklistLimpezaLinha,
   ChecklistLimpezaStatus,
   ETAPAS_LIMPEZA_CONFIG,
   FotoAnexo,
-  LINHAS_ARMAZEM_PRESET
+  LINHAS_ARMAZEM_PRESET,
+  EtapaStatus
 } from './types';
-import { ChecklistLimpezaService } from './checklistLimpezaService';
+import { ChecklistLimpezaService, isUsuarioAutorizadoAprovacaoFilipe } from './checklistLimpezaService';
 import {
   Sparkles,
   ClipboardCheck,
   CheckCircle2,
   Clock,
   Camera,
+  Image as ImageIcon,
   Eye,
   AlertTriangle,
   XCircle,
   Plus,
   ShieldCheck,
-  UserCheck,
+  ShieldAlert,
   Calendar,
   Layers,
-  ArrowRight,
-  Maximize2,
+  Lock,
   X,
   History,
   FileCheck,
   RefreshCw,
   Search,
-  Filter
+  ChevronRight,
+  User,
+  UserCheck,
+  SlidersHorizontal,
+  ChevronDown
 } from 'lucide-react';
 
 export const ChecklistLimpezaLinhaTab: React.FC = () => {
+  const { user } = useAuth();
   const [checklists, setChecklists] = useState<ChecklistLimpezaLinha[]>([]);
   const [selectedChecklistId, setSelectedChecklistId] = useState<string | null>(null);
 
+  // Usuário autenticado
+  const nomeUsuarioLogado = user?.name || user?.displayName || user?.username || 'Operador Armazém';
+  const idUsuarioLogado = user?.id || '';
+  const usernameLogado = user?.username || '';
+  const isAutorizadoFilipe = useMemo(() => isUsuarioAutorizadoAprovacaoFilipe(user), [user]);
+
   // Modais
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
+  const [isHistoricoModalOpen, setIsHistoricoModalOpen] = useState(false);
+  const [isSeletorModalOpen, setIsSeletorModalOpen] = useState(false);
   const [fotoVisualizando, setFotoVisualizando] = useState<{ url: string; titulo: string; dataHora?: string } | null>(null);
 
   // Formulário de Novo Checklist
   const [novoLinha, setNovoLinha] = useState(LINHAS_ARMAZEM_PRESET[0]);
   const [novoLinhaCustom, setNovoLinhaCustom] = useState('');
-  const [novoResponsavel, setNovoResponsavel] = useState('');
   const [novaData, setNovaData] = useState(() => new Date().toISOString().slice(0, 10));
   const [novoHorario, setNovoHorario] = useState(() => {
     const d = new Date();
@@ -51,22 +65,35 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
   // Filtros
   const [filtroStatus, setFiltroStatus] = useState<string>('TODOS');
-  const [filtroLinha, setFiltroLinha] = useState<string>('TODOS');
   const [buscaTexto, setBuscaTexto] = useState<string>('');
 
   // Formulário de Parecer de Filipe
   const [parecerFilipe, setParecerFilipe] = useState('');
   const [nomeAprovador, setNomeAprovador] = useState('Filipe');
+  const [etapaReprovarSelecionada, setEtapaReprovarSelecionada] = useState<number>(7);
   const [erroOperacao, setErroOperacao] = useState<string | null>(null);
   const [sucessoOperacao, setSucessoOperacao] = useState<string | null>(null);
 
-  // File input refs por etapa
-  const fileInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  // File input refs por etapa (um para Câmera direta e outro para Galeria)
+  const cameraInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const galleryInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   const carregarDados = () => {
     const lista = ChecklistLimpezaService.getChecklists();
     setChecklists(lista);
-    if (!selectedChecklistId && lista.length > 0) {
+
+    // Suporte a abertura direta via notificação do sistema
+    let targetChecklistId: string | null = null;
+    try {
+      targetChecklistId = sessionStorage.getItem('capri_target_checklist_id');
+      if (targetChecklistId) {
+        sessionStorage.removeItem('capri_target_checklist_id');
+      }
+    } catch (_) {}
+
+    if (targetChecklistId && lista.some(c => c.id === targetChecklistId)) {
+      setSelectedChecklistId(targetChecklistId);
+    } else if (!selectedChecklistId && lista.length > 0) {
       setSelectedChecklistId(lista[0].id);
     }
   };
@@ -94,7 +121,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const checklistsFiltrados = useMemo(() => {
     return checklists.filter(c => {
       if (filtroStatus !== 'TODOS' && c.status !== filtroStatus) return false;
-      if (filtroLinha !== 'TODOS' && c.linha !== filtroLinha) return false;
       if (buscaTexto.trim()) {
         const termo = buscaTexto.toLowerCase();
         const matchLinha = c.linha.toLowerCase().includes(termo);
@@ -104,14 +130,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       }
       return true;
     });
-  }, [checklists, filtroStatus, filtroLinha, buscaTexto]);
+  }, [checklists, filtroStatus, buscaTexto]);
 
   const handleCriarNovoChecklist = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!novoResponsavel.trim()) {
-      setErroOperacao('Por favor, informe o responsável pela limpeza da linha.');
-      return;
-    }
 
     const linhaFinal = novoLinha === 'OUTRA' ? novoLinhaCustom.trim() : novoLinha;
     if (!linhaFinal) {
@@ -121,7 +143,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     const criado = ChecklistLimpezaService.criarNovoChecklist({
       linha: linhaFinal,
-      responsavel: novoResponsavel,
+      responsavel: nomeUsuarioLogado,
+      responsavelId: idUsuarioLogado,
+      responsavelUsername: usernameLogado,
       dataExecucao: novaData,
       horarioInicio: novoHorario
     });
@@ -129,9 +153,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     setChecklists(ChecklistLimpezaService.getChecklists());
     setSelectedChecklistId(criado.id);
     setIsNovoModalOpen(false);
-    setNovoResponsavel('');
     setNovoLinhaCustom('');
-    setSucessoOperacao(`Checklist criado com sucesso para ${linhaFinal}!`);
+    setSucessoOperacao(`Checklist iniciado com sucesso por ${nomeUsuarioLogado} para a ${linhaFinal}! Etapa 1 liberada.`);
     setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
@@ -144,7 +167,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
       concluida: novoEstado,
-      responsavel: checklistAtivo.responsavelLimpeza
+      responsavel: nomeUsuarioLogado,
+      usuarioAtivo: {
+        id: idUsuarioLogado,
+        username: usernameLogado,
+        name: nomeUsuarioLogado,
+        role: user?.role
+      }
     });
 
     if (!res.success) {
@@ -153,15 +182,22 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
 
     carregarDados();
-    setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) atualizada com sucesso.`);
-    setTimeout(() => setSucessoOperacao(null), 3000);
+    if (novoEstado) {
+      if (numero === 7) {
+        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado Filipe.`);
+      } else {
+        setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) concluída com sucesso! Próxima etapa liberada.`);
+      }
+    } else {
+      setSucessoOperacao(`Etapa ${numero} reaberta.`);
+    }
+    setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
   const handleUploadFotoEtapa = (numero: number, file: File) => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
-    // Validação de tipo de arquivo
     if (!file.type.startsWith('image/')) {
       setErroOperacao('O arquivo selecionado deve ser uma imagem (JPG, PNG, WEBP).');
       return;
@@ -180,10 +216,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         tamanhoBytes: file.size
       };
 
-      // Atualiza a etapa salvando a foto e marcando como concluída
       const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
         concluida: true,
-        responsavel: checklistAtivo.responsavelLimpeza,
+        responsavel: nomeUsuarioLogado,
+        usuarioAtivo: {
+          id: idUsuarioLogado,
+          username: usernameLogado,
+          name: nomeUsuarioLogado,
+          role: user?.role
+        },
         foto: fotoAnexo
       });
 
@@ -193,8 +234,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       }
 
       carregarDados();
-      setSucessoOperacao(`Foto da etapa ${numero} anexada e validada com sucesso!`);
-      setTimeout(() => setSucessoOperacao(null), 3000);
+      if (numero === 7) {
+        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e alerta enviado automaticamente para o Filipe.`);
+      } else {
+        setSucessoOperacao(`Foto da etapa ${numero} anexada e validada! Próxima etapa liberada.`);
+      }
+      setTimeout(() => setSucessoOperacao(null), 4000);
     };
 
     reader.readAsDataURL(file);
@@ -209,7 +254,20 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     const res = ChecklistLimpezaService.avaliarPorFilipe(checklistAtivo.id, {
       decisao: 'APROVADO',
-      nomeAprovador,
+      usuarioAprovador: user ? {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        displayName: user.displayName,
+        email: user.email,
+        role: user.role,
+        isMaster: user.isMaster,
+        cargo: user.cargo
+      } : {
+        id: 'user-filipe',
+        username: 'filipe',
+        name: 'Filipe'
+      },
       parecer: parecerFilipe.trim() || 'Linha inspecionada e aprovada para operação.',
       horarioConclusao: horaAgora
     });
@@ -221,7 +279,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     carregarDados();
     setParecerFilipe('');
-    setSucessoOperacao(`Checklist aprovado com sucesso por ${nomeAprovador}! Linha liberada.`);
+    setSucessoOperacao(`Checklist aprovado por ${nomeUsuarioLogado}! Linha 100% liberada para rebenefício.`);
     setTimeout(() => setSucessoOperacao(null), 5000);
   };
 
@@ -234,8 +292,22 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     const res = ChecklistLimpezaService.avaliarPorFilipe(checklistAtivo.id, {
       decisao: 'SOLICITADA_CORRECAO',
-      nomeAprovador,
-      parecer: parecerFilipe.trim()
+      usuarioAprovador: user ? {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        displayName: user.displayName,
+        email: user.email,
+        role: user.role,
+        isMaster: user.isMaster,
+        cargo: user.cargo
+      } : {
+        id: 'user-filipe',
+        username: 'filipe',
+        name: 'Filipe'
+      },
+      parecer: parecerFilipe.trim(),
+      etapaReprovadaNumero: etapaReprovarSelecionada
     });
 
     if (!res.success) {
@@ -245,7 +317,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     carregarDados();
     setParecerFilipe('');
-    setSucessoOperacao('Solicitação de correção registrada no histórico. O checklist foi marcado como Reprovado / Em Correção.');
+    setSucessoOperacao(`Correção solicitada para a Etapa ${etapaReprovarSelecionada}. O checklist retornou para essa etapa e preservou o histórico.`);
     setTimeout(() => setSucessoOperacao(null), 5000);
   };
 
@@ -253,26 +325,26 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     switch (status) {
       case 'APROVADO':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
             <CheckCircle2 size={13} /> Aprovado por Filipe
           </span>
         );
       case 'AGUARDANDO_APROVACAO':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse">
-            <Clock size={13} /> Aguardando Aprovação
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse">
+            <Clock size={13} /> Aguardando Filipe
           </span>
         );
       case 'REPROVADO':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
             <XCircle size={13} /> Correção Solicitada
           </span>
         );
       case 'EM_ANDAMENTO':
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
             <RefreshCw size={13} className="animate-spin" /> Em Andamento
           </span>
         );
@@ -280,83 +352,735 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header Card */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-teal-50/90 via-slate-50 to-white dark:border-teal-900/60 dark:from-teal-950/30 dark:via-slate-900/80 dark:to-slate-900 shadow-xs">
-        <div className="flex items-start gap-3">
-          <div className="p-3 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 shrink-0">
-            <Sparkles size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white uppercase tracking-wide">
-                Checklist Operacional de Limpeza da Linha
-              </h2>
-              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800">
-                8 Etapas Oficiais
-              </span>
+    <div className="w-full max-w-4xl mx-auto space-y-5 px-2 sm:px-4 pb-12">
+      {/* 1. TOPO CENTRALIZADO: TÍTULO, IDENTIFICAÇÃO E AÇÃO */}
+      <div className="p-4 sm:p-5 rounded-2xl border border-teal-200/90 bg-gradient-to-br from-teal-50/90 via-white to-slate-50 dark:border-teal-900/60 dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-2xl bg-teal-600 text-white shadow-md shadow-teal-600/20 shrink-0">
+              <Sparkles size={22} />
             </div>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 max-w-2xl">
-              Roteiro operacional de inspeção, higienização de moega, pé de elevador, caixa de batedores, ímãs e liberação técnica final da linha pelo encarregado Filipe.
-            </p>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">
+                  Checklist de Limpeza da Linha
+                </h2>
+                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800">
+                  Fluxo Sequencial (8 Etapas)
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                Moega, pé de elevador, caixa com batedores, ímãs e aprovação final de Filipe.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-stretch sm:self-auto">
+            {/* Botão de Histórico / Alternar Checklist */}
+            <button
+              type="button"
+              onClick={() => setIsSeletorModalOpen(true)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Trocar checklist ativo ou consultar histórico"
+            >
+              <History size={16} className="text-teal-600" />
+              <span>Registros ({checklists.length})</span>
+            </button>
+
+            {/* Botão de Iniciar Novo Checklist */}
+            <button
+              type="button"
+              onClick={() => setIsNovoModalOpen(true)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
+            >
+              <Plus size={18} />
+              <span>Novo Checklist</span>
+            </button>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setIsNovoModalOpen(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 shrink-0"
-        >
-          <Plus size={16} />
-          <span>Novo Checklist de Limpeza</span>
-        </button>
       </div>
 
-      {/* Alertas de Operação */}
+      {/* Alertas de Operação (Feedback) */}
       {erroOperacao && (
-        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold animate-in fade-in">
-          <AlertTriangle size={16} className="shrink-0" />
-          <span>{erroOperacao}</span>
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold animate-in fade-in">
+          <AlertTriangle size={17} className="shrink-0" />
+          <span className="flex-1">{erroOperacao}</span>
+          <button type="button" onClick={() => setErroOperacao(null)} className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900/40 rounded-lg">
+            <X size={14} />
+          </button>
         </div>
       )}
 
       {sucessoOperacao && (
-        <div className="flex items-center gap-2 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold animate-in fade-in">
-          <CheckCircle2 size={16} className="shrink-0" />
-          <span>{sucessoOperacao}</span>
+        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold animate-in fade-in">
+          <CheckCircle2 size={17} className="shrink-0" />
+          <span className="flex-1">{sucessoOperacao}</span>
+          <button type="button" onClick={() => setSucessoOperacao(null)} className="p-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 rounded-lg">
+            <X size={14} />
+          </button>
         </div>
       )}
 
-      {/* Main Grid: Lista de Checklists (Esquerda) + Detalhes do Checklist Ativo (Direita) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Painel Esquerdo: Seleção e Histórico de Checklists */}
-        <div className="lg:col-span-4 space-y-4">
-          <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <FileCheck size={15} className="text-teal-600" />
-                Registros de Limpeza ({checklistsFiltrados.length})
-              </h3>
+      {checklistAtivo ? (
+        <>
+          {/* 2. CARD PRINCIPAL CENTRALIZADO: IDENTIFICAÇÃO E PROGRESSO DAS 8 ETAPAS */}
+          <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400">
+                    {checklistAtivo.id}
+                  </span>
+                  {renderStatusBadge(checklistAtivo.status)}
+                </div>
+                <h3 className="text-base sm:text-xl font-black text-slate-900 dark:text-slate-100">
+                  {checklistAtivo.linha}
+                </h3>
+              </div>
+
+              {/* Informações Resumidas */}
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-3 sm:gap-4 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
+                  <strong className="font-mono">{checklistAtivo.dataExecucao.split('-').reverse().join('/')}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Início</span>
+                  <strong className="font-mono">{checklistAtivo.horarioInicio}</strong>
+                </div>
+                {checklistAtivo.horarioConclusao && (
+                  <div>
+                    <span className="block text-[10px] uppercase font-bold text-slate-400">Conclusão</span>
+                    <strong className="font-mono text-emerald-600 dark:text-emerald-400">{checklistAtivo.horarioConclusao}</strong>
+                  </div>
+                )}
+                <div className="col-span-2 sm:col-span-1">
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Responsável</span>
+                  <strong className="font-semibold truncate block max-w-[150px]">{checklistAtivo.responsavelLimpeza}</strong>
+                </div>
+              </div>
             </div>
 
-            {/* Filtros de Busca */}
-            <div className="space-y-2">
+            {/* Barra de Progresso Visual e Contagem */}
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1.5 font-bold">
+                <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <ClipboardCheck size={15} className="text-teal-600" />
+                  Progresso da Limpeza:
+                </span>
+                <span className="font-mono text-teal-700 dark:text-teal-400 text-sm">
+                  {progresso?.concluidas} de 8 concluídas ({progresso?.porcentagem}%)
+                </span>
+              </div>
+
+              <div className="w-full h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden p-0.5 border border-slate-200 dark:border-slate-700">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    progresso?.porcentagem === 100
+                      ? 'bg-emerald-500'
+                      : checklistAtivo.status === 'REPROVADO'
+                      ? 'bg-amber-500'
+                      : 'bg-teal-600'
+                  }`}
+                  style={{ width: `${progresso?.porcentagem || 0}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Stepper Visual Centralizado (8 passos) */}
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 pt-1">
+              {ETAPAS_LIMPEZA_CONFIG.map(et => {
+                const reg = checklistAtivo.etapas[et.numero];
+                const isConcluida = Boolean(reg?.concluida);
+                const isLiberada = reg?.statusEtapa === 'EM_ANDAMENTO' || (!isConcluida && checklistAtivo.etapaAtualLiberada === et.numero);
+                const isReprovada = reg?.statusEtapa === 'REPROVADA';
+                const isBloqueada = !isConcluida && !isLiberada && !isReprovada;
+
+                return (
+                  <div
+                    key={et.numero}
+                    className={`flex flex-col items-center justify-center p-2 rounded-xl text-center border transition-all ${
+                      isConcluida
+                        ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
+                        : isLiberada
+                        ? 'border-teal-500 bg-teal-50 dark:border-teal-600 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 ring-2 ring-teal-500/30'
+                        : isReprovada
+                        ? 'border-rose-300 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300'
+                        : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40 text-slate-400 opacity-60'
+                    }`}
+                  >
+                    <span className="text-xs font-black">
+                      {isConcluida ? '✓' : isBloqueada ? <Lock size={12} className="inline" /> : et.numero}
+                    </span>
+                    <span className="text-[9px] font-bold uppercase truncate max-w-full">
+                      {et.numero === 8 ? 'Filipe' : `Etapa ${et.numero}`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Pendências de liberação */}
+            {progresso && progresso.pendencias.length > 0 && checklistAtivo.status !== 'APROVADO' && (
+              <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200 text-xs space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle size={15} className="text-amber-600 shrink-0" />
+                  Próxima ação requerida:
+                </div>
+                <p className="text-[11px] font-medium pl-5">
+                  Execute e confirme a <strong>Etapa {checklistAtivo.etapaAtualLiberada}</strong> para desbloquear a sequência.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* 3. LISTAGEM CENTRALIZADA DAS 8 ETAPAS BLOQUEANTES */}
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between px-1">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                <Layers size={15} />
+                Etapas Operacionais em Sequência (1 a 8)
+              </h4>
+              <span className="text-[11px] text-slate-400">
+                Cada etapa só é liberada após a conclusão da anterior
+              </span>
+            </div>
+
+            {ETAPAS_LIMPEZA_CONFIG.map(etapaDef => {
+              const reg = checklistAtivo.etapas[etapaDef.numero];
+              const isConcluida = Boolean(reg?.concluida);
+              const isReprovada = reg?.statusEtapa === 'REPROVADA';
+              const isLiberada =
+                !isConcluida &&
+                (checklistAtivo.etapaAtualLiberada === etapaDef.numero || reg?.statusEtapa === 'EM_ANDAMENTO');
+              const isBloqueada = !isConcluida && !isLiberada && !isReprovada;
+              const isEtapaFoto = etapaDef.fotoObrigatoria;
+              const temFoto = Boolean(reg?.foto?.url);
+
+              return (
+                <div
+                  key={etapaDef.numero}
+                  className={`p-4 sm:p-5 rounded-2xl border transition-all ${
+                    isConcluida
+                      ? 'border-emerald-200 bg-emerald-50/20 dark:border-emerald-900/60 dark:bg-emerald-950/10'
+                      : isLiberada
+                      ? 'border-2 border-teal-500 bg-teal-50/30 dark:border-teal-500 dark:bg-teal-950/20 shadow-md ring-2 ring-teal-500/20'
+                      : isReprovada
+                      ? 'border-2 border-rose-400 bg-rose-50/40 dark:border-rose-800 dark:bg-rose-950/30'
+                      : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/40 opacity-70'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    {/* Indicador Numérico e Textos da Etapa */}
+                    <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${
+                          isConcluida
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : isLiberada
+                            ? 'bg-teal-600 text-white shadow-md animate-pulse'
+                            : isReprovada
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {isConcluida ? (
+                          <CheckCircle2 size={18} />
+                        ) : isBloqueada ? (
+                          <Lock size={16} />
+                        ) : (
+                          etapaDef.numero
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words">
+                            {etapaDef.numero}. {etapaDef.titulo}
+                          </h5>
+
+                          {/* Badges de Estado */}
+                          {isConcluida && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                              ✓ Concluída
+                            </span>
+                          )}
+
+                          {isLiberada && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 animate-pulse">
+                              ● Liberada para Execução
+                            </span>
+                          )}
+
+                          {isBloqueada && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                              <Lock size={10} /> Bloqueada
+                            </span>
+                          )}
+
+                          {isReprovada && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
+                              ✕ Correção Solicitada
+                            </span>
+                          )}
+
+                          {etapaDef.fotoObrigatoria && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300">
+                              <Camera size={11} /> Foto Obrigatória
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {etapaDef.descricao}
+                        </p>
+
+                        {/* Motivo de Reprovação (se houver) */}
+                        {isReprovada && reg?.motivoReprovacao && (
+                          <div className="p-2.5 rounded-xl bg-rose-100/80 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-900 text-rose-900 dark:text-rose-200 text-xs">
+                            <strong>Ressalva de Filipe:</strong> {reg.motivoReprovacao}
+                          </div>
+                        )}
+
+                        {/* Data/Hora de Conclusão */}
+                        {isConcluida && reg?.dataHoraConclusao && (
+                          <div className="flex items-center gap-2 pt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                            <span>Concluída por: <strong>{reg.responsavel || checklistAtivo.responsavelLimpeza}</strong></span>
+                            <span>•</span>
+                            <span className="font-mono">{new Date(reg.dataHoraConclusao).toLocaleString('pt-BR')}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* AÇÕES DA ETAPA (RESPONSIVIDADE E BOTÕES TÁTEIS) */}
+                    <div className="self-stretch sm:self-center shrink-0 pt-2 sm:pt-0">
+                      {/* ESTADO BLOQUEADO: BOTÃO DESABILITADO */}
+                      {isBloqueada && (
+                        <div className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400 text-xs font-bold cursor-not-allowed">
+                          <Lock size={14} />
+                          <span>Bloqueada</span>
+                        </div>
+                      )}
+
+                      {/* ETAPAS 1 e 2: CHECK SIMPLES */}
+                      {!isEtapaFoto && etapaDef.numero !== 8 && !isBloqueada && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleEtapaCheck(etapaDef.numero, isConcluida)}
+                          className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 ${
+                            isConcluida
+                              ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
+                              : 'bg-teal-600 text-white shadow-md hover:bg-teal-500'
+                          }`}
+                        >
+                          <CheckCircle2 size={16} />
+                          <span>{isConcluida ? 'Concluída (Reabrir)' : 'Confirmar e Concluir'}</span>
+                        </button>
+                      )}
+
+                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA OU GALERIA) */}
+                      {isEtapaFoto && !isBloqueada && (
+                        <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
+                          {/* Inputs invisíveis: Câmera vs Galeria */}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            ref={el => {
+                              cameraInputRefs.current[etapaDef.numero] = el;
+                            }}
+                            onChange={e => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadFotoEtapa(etapaDef.numero, file);
+                            }}
+                            className="hidden"
+                          />
+                          <input
+                            type="file"
+                            accept="image/*"
+                            ref={el => {
+                              galleryInputRefs.current[etapaDef.numero] = el;
+                            }}
+                            onChange={e => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadFotoEtapa(etapaDef.numero, file);
+                            }}
+                            className="hidden"
+                          />
+
+                          {temFoto && reg?.foto ? (
+                            <div className="flex items-center gap-2 w-full sm:w-auto">
+                              {/* Thumbnail da foto */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFotoVisualizando({
+                                    url: reg.foto!.url,
+                                    titulo: `${etapaDef.numero}. ${etapaDef.titulo}`,
+                                    dataHora: reg.foto!.enviadoEm
+                                  })
+                                }
+                                className="group relative w-12 h-12 rounded-xl overflow-hidden border-2 border-teal-500 shadow-sm shrink-0 cursor-pointer"
+                                title="Ver foto em tamanho expandido"
+                              >
+                                <img
+                                  src={reg.foto.url}
+                                  alt={etapaDef.titulo}
+                                  className="w-full h-full object-cover"
+                                />
+                                <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                  <Eye size={18} className="text-white" />
+                                </div>
+                              </button>
+
+                              {/* Ações para trocar foto */}
+                              <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
+                                <button
+                                  type="button"
+                                  onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
+                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+                                  title="Tirar nova foto com a câmera"
+                                >
+                                  <Camera size={14} />
+                                  <span>Câmera</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
+                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+                                  title="Escolher nova foto da galeria"
+                                >
+                                  <ImageIcon size={14} />
+                                  <span>Galeria</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2 w-full sm:w-auto">
+                              <button
+                                type="button"
+                                onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95"
+                              >
+                                <Camera size={16} />
+                                <span>Tirar Foto</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold cursor-pointer active:scale-95"
+                              >
+                                <ImageIcon size={16} />
+                                <span>Galeria</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* ETAPA 8: CONFIRMAÇÃO DO RESPONSÁVEL */}
+                      {etapaDef.numero === 8 && !isBloqueada && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleEtapaCheck(8, isConcluida)}
+                          className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 ${
+                            isConcluida
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-teal-600 text-white shadow-md'
+                          }`}
+                        >
+                          <CheckCircle2 size={16} />
+                          <span>{isConcluida ? 'Limpeza Confirmada' : 'Confirmar Limpeza'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 4. PAINEL CENTRALIZADO: CONFERÊNCIA E APROVAÇÃO FINAL DO FILIPE */}
+          <div className="p-4 sm:p-6 rounded-2xl border-2 border-teal-400/80 dark:border-teal-700 bg-gradient-to-br from-teal-50/70 via-white to-slate-50 dark:from-teal-950/30 dark:via-slate-900 dark:to-slate-900 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-teal-100 dark:border-teal-900/60">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-xs shrink-0">
+                  <ShieldCheck size={22} />
+                </div>
+                <div>
+                  <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
+                    Conferência Técnica e Aprovação Final — Filipe
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Inspeção presencial dos pontos críticos para autorização de reinício das operações.
+                  </p>
+                </div>
+              </div>
+
+              {checklistAtivo.aprovacaoFinal && (
+                <div className="text-left sm:text-right">
+                  {checklistAtivo.aprovacaoFinal.decisao === 'APROVADO' ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                      <CheckCircle2 size={14} /> Aprovado por {checklistAtivo.aprovacaoFinal.nomeAprovador}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
+                      <XCircle size={14} /> Correção Solicitada por {checklistAtivo.aprovacaoFinal.nomeAprovador}
+                    </span>
+                  )}
+                  <span className="block text-[10px] text-slate-400 mt-0.5">
+                    {new Date(checklistAtivo.aprovacaoFinal.dataHora).toLocaleString('pt-BR')}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Alerta de Autorização de Usuário */}
+            {isAutorizadoFilipe ? (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-teal-100/70 dark:bg-teal-950/60 border border-teal-300 dark:border-teal-800 text-xs">
+                <UserCheck size={16} className="text-teal-700 dark:text-teal-300 shrink-0" />
+                <div className="text-slate-800 dark:text-slate-100">
+                  <span className="font-bold">Aprovador Autorizado Reconhecido:</span>{' '}
+                  <span className="font-extrabold text-teal-800 dark:text-teal-200">{nomeUsuarioLogado}</span>{' '}
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">(@{usernameLogado || 'sistema'})</span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200">
+                <ShieldAlert size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block font-bold">Conferência Técnica Restrita ao Encarregado Filipe</strong>
+                  <span>
+                    Apenas o encarregado Filipe ou liderança operacional autorizada possuem permissão para registrar parecer técnico e aprovar/reprovar a limpeza da linha. Conectado atualmente como <strong>{nomeUsuarioLogado}</strong>.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Parecer mais recente */}
+            {checklistAtivo.aprovacaoFinal?.parecer && (
+              <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                <div className="flex items-center justify-between">
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    Último Parecer Registrado por {checklistAtivo.aprovacaoFinal.nomeAprovador}:
+                  </strong>
+                  <span className="text-[10px] text-slate-400">
+                    Ciclo {checklistAtivo.cicloAprovacao || 1}
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                  {checklistAtivo.aprovacaoFinal.parecer}
+                </p>
+              </div>
+            )}
+
+            {/* Histórico completo de aprovações/reprovações do checklist */}
+            {checklistAtivo.historicoAprovacoes && checklistAtivo.historicoAprovacoes.length > 1 && (
+              <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 text-xs space-y-2">
+                <span className="font-bold text-slate-700 dark:text-slate-300 block text-[11px] uppercase tracking-wider">
+                  Histórico de Pareceres Anteriores ({checklistAtivo.historicoAprovacoes.length})
+                </span>
+                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                  {checklistAtivo.historicoAprovacoes.map((ap, i) => (
+                    <div key={i} className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
+                      <div className="flex items-center justify-between font-semibold">
+                        <span className={ap.decisao === 'APROVADO' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}>
+                          {ap.decisao === 'APROVADO' ? 'Aprovado' : 'Correção Solicitada'} • {ap.nomeAprovador}
+                        </span>
+                        <span className="text-slate-400">{new Date(ap.dataHora).toLocaleString('pt-BR')}</span>
+                      </div>
+                      {ap.parecer && <p className="text-slate-600 dark:text-slate-300 mt-0.5">{ap.parecer}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Formulário de Ação do Filipe */}
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Encarregado / Aprovador
+                  </label>
+                  <input
+                    type="text"
+                    disabled
+                    value={nomeUsuarioLogado}
+                    className="w-full text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Horário da Inspeção
+                  </label>
+                  <input
+                    type="text"
+                    disabled
+                    value={new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                    className="w-full text-xs h-11 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/60 text-slate-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Parecer Técnico ou Justificativa de Correção *
+                </label>
+                <textarea
+                  rows={2}
+                  disabled={!isAutorizadoFilipe}
+                  value={parecerFilipe}
+                  onChange={e => setParecerFilipe(e.target.value)}
+                  placeholder={
+                    isAutorizadoFilipe
+                      ? "Descreva a avaliação presencial da moega, elevador, batedores e ímãs..."
+                      : "Apenas o encarregado Filipe ou supervisores autorizados podem registrar parecer técnico."
+                  }
+                  className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500 disabled:opacity-50 disabled:bg-slate-100 dark:disabled:bg-slate-900"
+                />
+              </div>
+
+              {/* Seção de Reprovação de Etapa Específica */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                    Se solicitar correção, apontar etapa:
+                  </span>
+                  <select
+                    disabled={!isAutorizadoFilipe}
+                    value={etapaReprovarSelecionada}
+                    onChange={e => setEtapaReprovarSelecionada(Number(e.target.value))}
+                    className="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-50"
+                  >
+                    {ETAPAS_LIMPEZA_CONFIG.map(et => (
+                      <option key={et.numero} value={et.numero}>
+                        Etapa {et.numero} — {et.titulo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    disabled={!isAutorizadoFilipe}
+                    onClick={handleSolicitarCorrecaoPorFilipe}
+                    className="w-full sm:w-auto h-11 px-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Solicitar Correção
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!submissaoStatus.pode || !isAutorizadoFilipe}
+                    onClick={handleAprovarPorFilipe}
+                    className="w-full sm:w-auto h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {!isAutorizadoFilipe
+                      ? 'Aprovação Restrita a Filipe'
+                      : submissaoStatus.pode
+                      ? 'Aprovar e Liberar Linha (Filipe)'
+                      : 'Aprovação Bloqueada (Pendências 1 a 7)'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 5. HISTÓRICO DE AUDITORIA CENTRALIZADO */}
+          <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3">
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <History size={15} className="text-teal-600" />
+              Histórico Cronológico e Imutável de Auditoria ({checklistAtivo.historico.length})
+            </h4>
+
+            <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+              {checklistAtivo.historico.map(evt => (
+                <div
+                  key={evt.id}
+                  className="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 text-xs flex flex-col sm:flex-row sm:items-start justify-between gap-1.5"
+                >
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-slate-800 dark:text-slate-200">
+                      {evt.acao}
+                    </div>
+                    {evt.detalhes && (
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                        {evt.detalhes}
+                      </div>
+                    )}
+                    <div className="text-[10px] text-slate-400">
+                      Por: <strong className="text-slate-600 dark:text-slate-300">{evt.usuario}</strong>
+                    </div>
+                  </div>
+
+                  <span className="text-[10px] font-mono text-slate-400 self-end sm:self-auto shrink-0">
+                    {new Date(evt.dataHora).toLocaleString('pt-BR')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+          <ClipboardCheck size={38} className="mx-auto text-teal-600" />
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+            Nenhum checklist de limpeza em andamento
+          </h3>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            Inicie um novo checklist de limpeza para acompanhar as 8 etapas operacionais da linha.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsNovoModalOpen(true)}
+            className="inline-flex items-center gap-1.5 h-11 px-5 rounded-xl bg-teal-600 text-white text-xs font-bold cursor-pointer"
+          >
+            <Plus size={16} /> Iniciar Novo Checklist
+          </button>
+        </div>
+      )}
+
+      {/* MODAL: SELETOR DE CHECKLISTS E HISTÓRICO */}
+      {isSeletorModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="relative w-full max-w-xl max-h-[85vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <FileCheck size={18} className="text-teal-600" />
+                Registros de Limpeza ({checklistsFiltrados.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsSeletorModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Filtros no modal */}
+            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 space-y-2">
               <div className="relative">
-                <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                <Search size={14} className="absolute left-3 top-3 text-slate-400" />
                 <input
                   type="text"
                   value={buscaTexto}
                   onChange={e => setBuscaTexto(e.target.value)}
-                  placeholder="Pesquisar linha ou responsável..."
-                  className="w-full text-xs pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-teal-500"
+                  placeholder="Pesquisar por linha ou responsável..."
+                  className="w-full text-xs pl-8 pr-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-2">
                 <select
                   value={filtroStatus}
                   onChange={e => setFiltroStatus(e.target.value)}
-                  className="text-[11px] font-medium px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none"
+                  className="flex-1 text-xs h-10 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none"
                 >
                   <option value="TODOS">Todos os Status</option>
                   <option value="EM_ANDAMENTO">Em Andamento</option>
@@ -364,25 +1088,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   <option value="APROVADO">Aprovados</option>
                   <option value="REPROVADO">Com Ressalvas</option>
                 </select>
-
-                <select
-                  value={filtroLinha}
-                  onChange={e => setFiltroLinha(e.target.value)}
-                  className="text-[11px] font-medium px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none"
-                >
-                  <option value="TODOS">Todas as Linhas</option>
-                  {LINHAS_ARMAZEM_PRESET.map(l => (
-                    <option key={l} value={l}>{l.split('—')[0].trim()}</option>
-                  ))}
-                </select>
               </div>
             </div>
 
             {/* Lista dos Checklists */}
-            <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
+            <div className="p-3.5 space-y-2.5 overflow-y-auto flex-1">
               {checklistsFiltrados.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                  Nenhum checklist de limpeza encontrado com os filtros selecionados.
+                <div className="p-8 text-center text-xs text-slate-500">
+                  Nenhum checklist encontrado com os filtros informados.
                 </div>
               ) : (
                 checklistsFiltrados.map(chk => {
@@ -392,11 +1105,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   return (
                     <div
                       key={chk.id}
-                      onClick={() => setSelectedChecklistId(chk.id)}
+                      onClick={() => {
+                        setSelectedChecklistId(chk.id);
+                        setIsSeletorModalOpen(false);
+                      }}
                       className={`p-3.5 rounded-xl border transition-all cursor-pointer text-left ${
                         isSelected
-                          ? 'border-teal-500 bg-teal-50/60 dark:bg-teal-950/40 shadow-xs ring-1 ring-teal-500/30'
-                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700'
+                          ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 shadow-xs ring-1 ring-teal-500/30'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -406,37 +1122,20 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         {renderStatusBadge(chk.status)}
                       </div>
 
-                      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="flex items-center gap-1 font-medium">
-                          <Calendar size={12} />
-                          {chk.dataExecucao.split('-').reverse().join('/')}
-                        </span>
-                        <span className="flex items-center gap-1 font-medium">
-                          <Clock size={12} />
-                          {chk.horarioInicio} {chk.horarioConclusao ? `às ${chk.horarioConclusao}` : ''}
-                        </span>
+                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                        <span>Data: {chk.dataExecucao.split('-').reverse().join('/')} ({chk.horarioInicio})</span>
+                        <span className="font-semibold">{chk.responsavelLimpeza}</span>
                       </div>
 
-                      <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-300 truncate">
-                        Resp.: <strong className="font-semibold">{chk.responsavelLimpeza}</strong>
-                      </div>
-
-                      {/* Progresso visual */}
                       <div className="mt-2 flex items-center gap-2">
                         <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all ${
-                              prog.porcentagem === 100
-                                ? 'bg-emerald-500'
-                                : chk.status === 'REPROVADO'
-                                ? 'bg-rose-500'
-                                : 'bg-teal-500'
-                            }`}
+                            className="h-full bg-teal-500 rounded-full"
                             style={{ width: `${prog.porcentagem}%` }}
                           />
                         </div>
-                        <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                          {prog.concluidas}/8
+                        <span className="text-[10px] font-mono font-bold text-slate-400">
+                          {prog.concluidas}/8 etapas
                         </span>
                       </div>
                     </div>
@@ -446,437 +1145,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
           </div>
         </div>
-
-        {/* Painel Direito: Execução e Detalhes do Checklist Ativo */}
-        <div className="lg:col-span-8 space-y-5">
-          {checklistAtivo ? (
-            <>
-              {/* Card de Identificação e Progresso Geral */}
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400 uppercase">
-                        {checklistAtivo.id}
-                      </span>
-                      {renderStatusBadge(checklistAtivo.status)}
-                    </div>
-                    <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 mt-1">
-                      {checklistAtivo.linha}
-                    </h3>
-                  </div>
-
-                  <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
-                    <div>
-                      <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
-                      <strong className="font-mono">{checklistAtivo.dataExecucao.split('-').reverse().join('/')}</strong>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] uppercase font-bold text-slate-400">Início</span>
-                      <strong className="font-mono">{checklistAtivo.horarioInicio}</strong>
-                    </div>
-                    {checklistAtivo.horarioConclusao && (
-                      <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Conclusão</span>
-                        <strong className="font-mono">{checklistAtivo.horarioConclusao}</strong>
-                      </div>
-                    )}
-                    <div>
-                      <span className="block text-[10px] uppercase font-bold text-slate-400">Responsável</span>
-                      <strong className="font-semibold">{checklistAtivo.responsavelLimpeza}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Barra de Progresso das 8 Etapas */}
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                      <ClipboardCheck size={14} className="text-teal-600" />
-                      Progresso Operacional
-                    </span>
-                    <span className="font-mono font-extrabold text-teal-600 dark:text-teal-400">
-                      {progresso?.concluidas} de 8 etapas ({progresso?.porcentagem}%)
-                    </span>
-                  </div>
-
-                  <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        progresso?.porcentagem === 100
-                          ? 'bg-emerald-500'
-                          : checklistAtivo.status === 'REPROVADO'
-                          ? 'bg-amber-500'
-                          : 'bg-teal-600'
-                      }`}
-                      style={{ width: `${progresso?.porcentagem || 0}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Alerta de Pendências (quando houver) */}
-                {progresso && progresso.pendencias.length > 0 && checklistAtivo.status !== 'APROVADO' && (
-                  <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-200 text-xs space-y-1">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <AlertTriangle size={14} className="text-amber-600" />
-                      Pendências para liberação da linha ({progresso.pendencias.length}):
-                    </div>
-                    <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-amber-900 dark:text-amber-300 font-medium">
-                      {progresso.pendencias.map((pen, idx) => (
-                        <li key={idx}>{pen}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-
-              {/* As 8 Etapas do Checklist na Ordem Oficial */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 px-1">
-                  <Layers size={14} />
-                  Etapas do Checklist (1 a 8)
-                </h4>
-
-                {ETAPAS_LIMPEZA_CONFIG.map(etapaDef => {
-                  const reg = checklistAtivo.etapas[etapaDef.numero];
-                  const isConcluida = Boolean(reg?.concluida);
-                  const isEtapaFoto = etapaDef.fotoObrigatoria;
-                  const temFoto = Boolean(reg?.foto?.url);
-
-                  return (
-                    <div
-                      key={etapaDef.numero}
-                      className={`p-4 rounded-2xl border transition-all ${
-                        isConcluida
-                          ? 'border-emerald-200/90 dark:border-emerald-900/60 bg-emerald-50/20 dark:bg-emerald-950/10'
-                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                        {/* Indicador de Número e Título */}
-                        <div className="flex items-start gap-3">
-                          <div
-                            className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                              isConcluida
-                                ? 'bg-emerald-600 text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                            }`}
-                          >
-                            {isConcluida ? <CheckCircle2 size={16} /> : etapaDef.numero}
-                          </div>
-
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h5 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                                {etapaDef.numero}. {etapaDef.titulo}
-                              </h5>
-
-                              {etapaDef.fotoObrigatoria && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800">
-                                  <Camera size={11} /> Foto Obrigatória
-                                </span>
-                              )}
-
-                              {etapaDef.numero === 8 && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
-                                  <ShieldCheck size={11} /> Aprovação do Filipe
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="text-xs text-slate-600 dark:text-slate-400">
-                              {etapaDef.descricao}
-                            </p>
-
-                            {/* Informações da Conclusão */}
-                            {isConcluida && reg?.dataHoraConclusao && (
-                              <div className="flex items-center gap-3 pt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                                <span>Concluído por: <strong>{reg.responsavel || checklistAtivo.responsavelLimpeza}</strong></span>
-                                <span>•</span>
-                                <span>{new Date(reg.dataHoraConclusao).toLocaleString('pt-BR')}</span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Ações da Etapa */}
-                        <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                          {/* Botão de Check para Etapas sem Foto Obrigatória (1 e 2) */}
-                          {!isEtapaFoto && etapaDef.numero !== 8 && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleEtapaCheck(etapaDef.numero, isConcluida)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                                isConcluida
-                                  ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
-                                  : 'border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-750'
-                              }`}
-                            >
-                              <CheckCircle2 size={14} />
-                              <span>{isConcluida ? 'Concluído' : 'Marcar Concluído'}</span>
-                            </button>
-                          )}
-
-                          {/* Seção de Foto Obrigatória (Etapas 3 a 7) */}
-                          {isEtapaFoto && (
-                            <div className="flex items-center gap-2">
-                              {/* Input invisível de arquivo */}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                capture="environment"
-                                ref={el => {
-                                  fileInputRefs.current[etapaDef.numero] = el;
-                                }}
-                                onChange={e => {
-                                  const file = e.target.files?.[0];
-                                  if (file) handleUploadFotoEtapa(etapaDef.numero, file);
-                                }}
-                                className="hidden"
-                              />
-
-                              {temFoto && reg?.foto ? (
-                                <div className="flex items-center gap-2">
-                                  {/* Thumbnail com clique para ampliar */}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setFotoVisualizando({
-                                        url: reg.foto!.url,
-                                        titulo: `${etapaDef.numero}. ${etapaDef.titulo}`,
-                                        dataHora: reg.foto!.enviadoEm
-                                      })
-                                    }
-                                    className="group relative w-11 h-11 rounded-xl overflow-hidden border border-teal-500/50 shadow-xs hover:scale-105 transition-all cursor-pointer"
-                                    title="Clique para visualizar a foto em tamanho expandido"
-                                  >
-                                    <img
-                                      src={reg.foto.url}
-                                      alt={etapaDef.titulo}
-                                      className="w-full h-full object-cover"
-                                    />
-                                    <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                      <Eye size={16} className="text-white" />
-                                    </div>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => fileInputRefs.current[etapaDef.numero]?.click()}
-                                    className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
-                                    title="Substituir foto"
-                                  >
-                                    Trocar Foto
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => fileInputRefs.current[etapaDef.numero]?.click()}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
-                                >
-                                  <Camera size={14} />
-                                  <span>Anexar Foto</span>
-                                </button>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Etapa 8: Check do Responsável pela Limpeza */}
-                          {etapaDef.numero === 8 && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleEtapaCheck(8, isConcluida)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                                isConcluida
-                                  ? 'bg-emerald-600 text-white shadow-xs'
-                                  : 'border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100'
-                              }`}
-                            >
-                              <CheckCircle2 size={14} />
-                              <span>{isConcluida ? 'Limpeza Concluída' : 'Confirmar Limpeza'}</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* PAINEL DE CONFERÊNCIA E APROVAÇÃO DO FILIPE */}
-              <div className="p-5 rounded-2xl border-2 border-teal-300 dark:border-teal-800 bg-gradient-to-br from-teal-50/70 via-white to-slate-50 dark:from-teal-950/30 dark:via-slate-900/90 dark:to-slate-900 shadow-sm space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-xs">
-                      <ShieldCheck size={20} />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-wide">
-                        Conferência e Aprovação Final — Filipe
-                      </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Inspeção de qualidade e autorização de reinício das operações na linha.
-                      </p>
-                    </div>
-                  </div>
-
-                  {checklistAtivo.aprovacaoFinal && (
-                    <div className="text-right">
-                      {checklistAtivo.aprovacaoFinal.decisao === 'APROVADO' ? (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                          <CheckCircle2 size={14} /> Aprovado por {checklistAtivo.aprovacaoFinal.nomeAprovador}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
-                          <XCircle size={14} /> Correção Solicitada por {checklistAtivo.aprovacaoFinal.nomeAprovador}
-                        </span>
-                      )}
-                      <span className="block text-[10px] text-slate-400 mt-0.5">
-                        {new Date(checklistAtivo.aprovacaoFinal.dataHora).toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Exibição do Parecer Existente */}
-                {checklistAtivo.aprovacaoFinal?.parecer && (
-                  <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs">
-                    <strong className="block text-slate-700 dark:text-slate-300 mb-1">
-                      Parecer Registrado por {checklistAtivo.aprovacaoFinal.nomeAprovador}:
-                    </strong>
-                    <p className="text-slate-600 dark:text-slate-300 font-medium whitespace-pre-wrap">
-                      {checklistAtivo.aprovacaoFinal.parecer}
-                    </p>
-                  </div>
-                )}
-
-                {/* Área de Avaliação (quando não aprovado ou permitindo nova avaliação) */}
-                <div className="space-y-3 pt-2">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Aprovador Responsável
-                      </label>
-                      <input
-                        type="text"
-                        value={nomeAprovador}
-                        onChange={e => setNomeAprovador(e.target.value)}
-                        placeholder="Nome do aprovador"
-                        className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Horário da Conferência
-                      </label>
-                      <input
-                        type="text"
-                        disabled
-                        value={new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                        className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/60 text-slate-500 font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Parecer de Liberação ou Apontamento de Correções
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={parecerFilipe}
-                      onChange={e => setParecerFilipe(e.target.value)}
-                      placeholder="Descreva o parecer técnico da inspeção ou aponte ressalvas para correção..."
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
-                    />
-                  </div>
-
-                  {/* Ações de Aprovação / Reprovação */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={handleSolicitarCorrecaoPorFilipe}
-                      className="px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-bold transition-all cursor-pointer"
-                    >
-                      Solicitar Correção / Apontar Ressalva
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={!submissaoStatus.pode}
-                      onClick={handleAprovarPorFilipe}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {submissaoStatus.pode
-                        ? 'Aprovar e Liberar Linha (Filipe)'
-                        : 'Aprovação Bloqueada (Pendências nas Etapas 1 a 7)'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* HISTÓRICO COMPLETO DE CONFIRMAÇÕES E RESSALVAS */}
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-xs space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <History size={14} className="text-teal-600" />
-                  Histórico de Auditoria e Confirmações ({checklistAtivo.historico.length})
-                </h4>
-
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                  {checklistAtivo.historico.map(evt => (
-                    <div
-                      key={evt.id}
-                      className="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 text-xs flex items-start justify-between gap-3"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="font-bold text-slate-800 dark:text-slate-200">
-                          {evt.acao}
-                        </div>
-                        {evt.detalhes && (
-                          <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                            {evt.detalhes}
-                          </div>
-                        )}
-                        <div className="text-[10px] text-slate-400">
-                          Por: <strong className="text-slate-600 dark:text-slate-300">{evt.usuario}</strong>
-                        </div>
-                      </div>
-
-                      <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                        {new Date(evt.dataHora).toLocaleString('pt-BR')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="p-12 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 space-y-3">
-              <ClipboardCheck size={36} className="mx-auto text-teal-600" />
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                Nenhum checklist de limpeza selecionado
-              </h3>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Crie um novo checklist para registrar a limpeza da moega, pé do elevador e batedores ou selecione um registro ao lado.
-              </p>
-              <button
-                type="button"
-                onClick={() => setIsNovoModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold cursor-pointer"
-              >
-                <Plus size={15} /> Novo Checklist
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* MODAL: NOVO CHECKLIST DE LIMPEZA */}
       {isNovoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
-          <div className="relative w-full max-w-md p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="relative w-full max-w-md p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Sparkles size={18} className="text-teal-600" />
@@ -887,7 +1161,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 onClick={() => setIsNovoModalOpen(false)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
-                <X size={18} />
+                <X size={20} />
               </button>
             </div>
 
@@ -899,7 +1173,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <select
                   value={novoLinha}
                   onChange={e => setNovoLinha(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+                  className="w-full text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
                 >
                   {LINHAS_ARMAZEM_PRESET.map(l => (
                     <option key={l} value={l}>{l}</option>
@@ -919,23 +1193,40 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     value={novoLinhaCustom}
                     onChange={e => setNovoLinhaCustom(e.target.value)}
                     placeholder="Ex: Linha Especial de Descasque"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+                    className="w-full text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
                   />
                 </div>
               )}
 
+              {/* IDENTIFICAÇÃO AUTOMÁTICA DO RESPONSÁVEL VIA SESSÃO */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Responsável pela Limpeza *
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                  <span>Responsável pela Limpeza</span>
+                  <span className="text-[10px] text-teal-600 dark:text-teal-400 font-semibold flex items-center gap-1">
+                    <UserCheck size={12} /> Identificado via Login Ativo
+                  </span>
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={novoResponsavel}
-                  onChange={e => setNovoResponsavel(e.target.value)}
-                  placeholder="Nome do colaborador responsável"
-                  className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
-                />
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-teal-100 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 shrink-0">
+                    <User size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {nomeUsuarioLogado}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300/50">
+                        {user?.role ? user.role.toUpperCase() : 'USUÁRIO'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      Login: @{usernameLogado || 'sistema'} {idUsuarioLogado ? `• ID: ${idUsuarioLogado}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  O responsável é preenchido automaticamente pela sua sessão e ficará vinculado permanentemente a este checklist.
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -948,7 +1239,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     required
                     value={novaData}
                     onChange={e => setNovaData(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+                    className="w-full text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
                   />
                 </div>
 
@@ -961,7 +1252,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     required
                     value={novoHorario}
                     onChange={e => setNovoHorario(e.target.value)}
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+                    className="w-full text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
@@ -970,13 +1261,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsNovoModalOpen(false)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 cursor-pointer"
+                  className="h-11 px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 cursor-pointer"
                 >
                   Iniciar Checklist
                 </button>
@@ -988,7 +1279,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL LIGHTBOX: VISUALIZADOR DE FOTO EM TAMANHO EXPANDIDO */}
       {fotoVisualizando && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-xs animate-in fade-in">
           <div className="relative w-full max-w-2xl p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
@@ -1004,17 +1295,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setFotoVisualizando(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="w-full max-h-[70vh] rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center">
+            <div className="w-full max-h-[75vh] rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center">
               <img
                 src={fotoVisualizando.url}
                 alt={fotoVisualizando.titulo}
-                className="max-w-full max-h-[70vh] object-contain"
+                className="max-w-full max-h-[75vh] object-contain"
               />
             </div>
           </div>

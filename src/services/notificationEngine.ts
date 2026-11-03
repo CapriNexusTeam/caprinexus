@@ -11,7 +11,7 @@ export interface EmitNotificationParams {
   mensagem: string;
   modulo?: string;
   moduloLabel?: string;
-  entityType: 'os' | 'he' | 'nc_ac' | 'plano_acao' | 'almoxarifado' | 'fog' | 'sistema' | 'patio';
+  entityType: 'os' | 'he' | 'nc_ac' | 'plano_acao' | 'almoxarifado' | 'fog' | 'sistema' | 'patio' | 'armazem' | 'checklist';
   entityId: string;
   destinatarios?: string[]; // Ex: ['admin', 'manutencao'] ou ['user@email.com']
   recipientType?: 'user' | 'role' | 'all';
@@ -189,6 +189,26 @@ export function canUserAccessNotification(
       hasPermission(user, 'logistica_balanca', 'view') ||
       hasPermission(user, 'controle_lotes', 'view') ||
       hasPermission(user, 'calculadora_paletizacao', 'view')
+    );
+  }
+
+  // Armazém / Checklist de Limpeza
+  if (
+    modUpper === 'ARMAZÉM' ||
+    modUpper === 'ARMAZEM' ||
+    modUpper === 'CHECKLIST' ||
+    targetView === 'logistica_armazem' ||
+    entityType === 'armazem' ||
+    entityType === 'checklist'
+  ) {
+    const isFilipe = 
+      userName.includes('filipe') || 
+      userEmail.includes('filipe') || 
+      (user.name || '').toLowerCase().includes('filipe');
+    return (
+      isFilipe ||
+      hasPermission(user, 'logistica_armazem', 'view') ||
+      hasPermission(user, 'almoxarifado', 'view')
     );
   }
 

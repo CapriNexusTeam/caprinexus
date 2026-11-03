@@ -137,6 +137,11 @@ const NotificationCard: React.FC<NotificationCardProps> = ({ notification, onRea
 
   const handleAction = () => {
     onRead(notification.id);
+    if (notification.dadosRelacionados?.checklistId) {
+      try {
+        sessionStorage.setItem('capri_target_checklist_id', String(notification.dadosRelacionados.checklistId));
+      } catch (_) {}
+    }
     if (notification.targetView) {
       onNavigate(notification.targetView);
     }
