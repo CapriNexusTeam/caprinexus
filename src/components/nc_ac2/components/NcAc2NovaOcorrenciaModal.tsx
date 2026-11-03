@@ -396,27 +396,105 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setFotosEvidencias([]);
   };
 
-  const handleCloseModal = () => {
-    if (isSubmitting) return; // Impede fechar enquanto há upload ou salvamento ativo
+  // Controle do modal de confirmação de descarte de dados não salvos
+  const [showConfirmDiscard, setShowConfirmDiscard] = useState(false);
+
+  // Verificação de alterações não salvas (proteção contra fechamento acidental)
+  const hasUnsavedChanges = useMemo(() => {
+    return Boolean(
+      titulo.trim() ||
+      descricaoDesvio.trim() ||
+      localOcorrido.trim() ||
+      localEspecifico.trim() ||
+      atividade.trim() ||
+      lote.trim() ||
+      quantidade.trim() ||
+      acaoImediataTexto.trim() ||
+      origemEmpresa.trim() ||
+      fotosEvidencias.length > 0 ||
+      descricaoFalhaMaquina.trim()
+    );
+  }, [
+    titulo,
+    descricaoDesvio,
+    localOcorrido,
+    localEspecifico,
+    atividade,
+    lote,
+    quantidade,
+    acaoImediataTexto,
+    origemEmpresa,
+    fotosEvidencias,
+    descricaoFalhaMaquina
+  ]);
+
+  // Fechamento forçado (limpa tudo e fecha)
+  const handleForceCloseModal = () => {
+    setShowConfirmDiscard(false);
     resetFormState();
     onClose();
   };
 
+  // Solicitação de fechamento: protege alterações e fecha lista suspensa primeiro se aberta
+  const handleRequestCloseModal = () => {
+    if (isSubmitting) return; // Impede fechar enquanto há upload ou salvamento ativo
+
+    // Se estiver na tela de sucesso já gravado, fecha direto
+    if (registroSucesso) {
+      handleForceCloseModal();
+      return;
+    }
+
+    // Se a lista suspensa de locais estiver aberta, fecha primeiro a lista
+    if (isLocalDropdownOpen) {
+      setIsLocalDropdownOpen(false);
+      return;
+    }
+
+    // Se houver dados digitados que ainda não foram salvos, pede confirmação
+    if (hasUnsavedChanges) {
+      setShowConfirmDiscard(true);
+      return;
+    }
+
+    handleForceCloseModal();
+  };
+
+  const handleCloseModal = handleRequestCloseModal;
+
   // Resetar completamente o formulário e status sempre que isOpen mudar
   useEffect(() => {
     if (isOpen) {
-          } else {
+      setShowConfirmDiscard(false);
+    } else {
+      setShowConfirmDiscard(false);
       resetFormState();
     }
   }, [isOpen]);
 
-  // Fechar com tecla Escape
+  // Fechar com tecla Escape (com proteção estrita: se a lista de locais estiver aberta, fecha SOMENTE ela)
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isSubmitting) {
-        handleCloseModal();
+        // Se a lista suspensa de locais estiver aberta, fecha SOMENTE a lista e preserva o formulário intacto
+        if (isLocalDropdownOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsLocalDropdownOpen(false);
+          return;
+        }
+
+        // Se o diálogo de confirmação de descarte estiver aberto, fecha apenas ele
+        if (showConfirmDiscard) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowConfirmDiscard(false);
+          return;
+        }
+
+        handleRequestCloseModal();
       }
     };
 
@@ -424,9 +502,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, isSubmitting, isLocalDropdownOpen, showConfirmDiscard, hasUnsavedChanges]);
 
-  // Ocorrências semelhantes em tempo real para alerta de reincidência (Item 28)
+    // Ocorrências semelhantes em tempo real para alerta de reincidência (Item 28)
   const ocorrenciasSemelhantes = useMemo(() => {
     if (!isOpen) return [];
     return encontrarOcorrenciasSemelhantes(
@@ -1086,7 +1164,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                               setIsLocalDropdownOpen(false);
                             }
                           } else if (e.key === 'Escape') {
-                            setIsLocalDropdownOpen(false);
+                            if (isLocalDropdownOpen) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setIsLocalDropdownOpen(false);
+                            }
                           }
                         }}
                         className="w-full pl-3 pr-16 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-slate-900 dark:text-slate-100"
@@ -1692,6 +1774,39 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           </>
         )}
 
+
+        {/* Diálogo de confirmação de descarte de alterações não salvas */}
+        {showConfirmDiscard && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs animate-fadeIn">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-scaleIn">
+              <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="w-6 h-6 shrink-0" />
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                  Descartar alterações?
+                </h3>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Você possui dados preenchidos neste formulário de {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'} que ainda não foram salvos. Deseja realmente descartar e fechar?
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmDiscard(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition cursor-pointer"
+                >
+                  Continuar Preenchendo
+                </button>
+                <button
+                  type="button"
+                  onClick={handleForceCloseModal}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition cursor-pointer shadow-lg shadow-rose-600/20"
+                >
+                  Descartar e Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

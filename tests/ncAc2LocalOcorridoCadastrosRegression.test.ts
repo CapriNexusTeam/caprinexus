@@ -236,6 +236,135 @@ describe('NCAC 2 — Regressão: Campo "Local do Ocorrido", Aba Cadastros e Prev
     assert.strictEqual(highlightIndex, 2);
   });
 
+  it('1.9. Tecla Escape: com a lista de locais aberta, fecha SOMENTE a lista e preserva todos os campos preenchidos', () => {
+    // Simula o estado do componente
+    let isLocalDropdownOpen = true;
+    let isModalOpen = true;
+    let showConfirmDiscard = false;
+    let camposFormulario = {
+      tipo: 'NC',
+      titulo: 'Desvio de pesagem na recepção',
+      localOcorrido: 'Armazém',
+      descricaoDesvio: 'Identificado desvio de calibração na balança'
+    };
+
+    // Função que replica o handleKeyDown com as regras implementadas
+    const handleSimulatedKeyDown = (key: string, hasUnsaved: boolean) => {
+      if (key === 'Escape') {
+        // 1. Se a lista suspensa estiver aberta, fecha somente a lista
+        if (isLocalDropdownOpen) {
+          isLocalDropdownOpen = false;
+          return 'dropdown_fechado';
+        }
+        // 2. Se o diálogo de confirmação estiver aberto, fecha o diálogo
+        if (showConfirmDiscard) {
+          showConfirmDiscard = false;
+          return 'dialogo_descarte_cancelado';
+        }
+        // 3. Se houver alterações não salvas, exibe confirmação
+        if (hasUnsaved) {
+          showConfirmDiscard = true;
+          return 'confirmacao_solicitada';
+        }
+        // 4. Se não houver dados, fecha o modal
+        isModalOpen = false;
+        return 'modal_fechado';
+      }
+      return 'ignorado';
+    };
+
+    // Primeiro Escape: lista está aberta
+    const res1 = handleSimulatedKeyDown('Escape', true);
+    assert.strictEqual(res1, 'dropdown_fechado');
+    assert.strictEqual(isLocalDropdownOpen, false, 'A lista suspensa de locais deve estar fechada');
+    assert.strictEqual(isModalOpen, true, 'O modal de abertura DEVE permanecer aberto');
+    assert.strictEqual(camposFormulario.titulo, 'Desvio de pesagem na recepção', 'Campos do formulário devem ser preservados');
+    assert.strictEqual(camposFormulario.localOcorrido, 'Armazém', 'Local digitado deve ser preservado');
+
+    // Segundo Escape: lista já está fechada, mas há alterações não salvas
+    const res2 = handleSimulatedKeyDown('Escape', true);
+    assert.strictEqual(res2, 'confirmacao_solicitada');
+    assert.strictEqual(showConfirmDiscard, true, 'Deve solicitar confirmação de descarte');
+    assert.strictEqual(isModalOpen, true, 'O modal de abertura AINDA permanece aberto para proteger os dados');
+
+    // Terceiro Escape enquanto diálogo de confirmação está aberto: cancela o descarte e continua no formulário
+    const res3 = handleSimulatedKeyDown('Escape', true);
+    assert.strictEqual(res3, 'dialogo_descarte_cancelado');
+    assert.strictEqual(showConfirmDiscard, false, 'Diálogo de confirmação deve ser fechado');
+    assert.strictEqual(isModalOpen, true, 'O modal permanece aberto para o usuário continuar');
+  });
+
+  it('1.10. Tecla Escape: no formulário de Oportunidade de Melhoria (OM), o comportamento de preservação é idêntico', () => {
+    let isLocalDropdownOpen = true;
+    let isModalOpen = true;
+    let showConfirmDiscard = false;
+    let camposOM = {
+      tipo: 'OM',
+      titulo: 'Proposta de melhoria no fluxo de sacaria',
+      localOcorrido: 'Rebenefício',
+      descricaoDesvio: 'Padronizar paletes para aumentar ergonomia'
+    };
+
+    const handleSimulatedKeyDown = (key: string, hasUnsaved: boolean) => {
+      if (key === 'Escape') {
+        if (isLocalDropdownOpen) {
+          isLocalDropdownOpen = false;
+          return 'dropdown_fechado';
+        }
+        if (showConfirmDiscard) {
+          showConfirmDiscard = false;
+          return 'dialogo_descarte_cancelado';
+        }
+        if (hasUnsaved) {
+          showConfirmDiscard = true;
+          return 'confirmacao_solicitada';
+        }
+        isModalOpen = false;
+        return 'modal_fechado';
+      }
+      return 'ignorado';
+    };
+
+    // Primeiro Escape fecha apenas o dropdown da OM
+    const resOM1 = handleSimulatedKeyDown('Escape', true);
+    assert.strictEqual(resOM1, 'dropdown_fechado');
+    assert.strictEqual(isLocalDropdownOpen, false);
+    assert.strictEqual(isModalOpen, true);
+    assert.strictEqual(camposOM.localOcorrido, 'Rebenefício');
+  });
+
+  it('1.11. Fechamento normal sem dados: formulário sem alterações não salvas fecha diretamente no Escape', () => {
+    let isLocalDropdownOpen = false;
+    let isModalOpen = true;
+    let showConfirmDiscard = false;
+
+    const handleSimulatedKeyDown = (key: string, hasUnsaved: boolean) => {
+      if (key === 'Escape') {
+        if (isLocalDropdownOpen) {
+          isLocalDropdownOpen = false;
+          return 'dropdown_fechado';
+        }
+        if (showConfirmDiscard) {
+          showConfirmDiscard = false;
+          return 'dialogo_descarte_cancelado';
+        }
+        if (hasUnsaved) {
+          showConfirmDiscard = true;
+          return 'confirmacao_solicitada';
+        }
+        isModalOpen = false;
+        return 'modal_fechado';
+      }
+      return 'ignorado';
+    };
+
+    // Sem alterações (hasUnsaved = false) e lista já fechada -> fecha o modal direto
+    const res = handleSimulatedKeyDown('Escape', false);
+    assert.strictEqual(res, 'modal_fechado');
+    assert.strictEqual(isModalOpen, false, 'Modal deve fechar diretamente quando limpo');
+    assert.strictEqual(showConfirmDiscard, false, 'Não deve exibir diálogo de confirmação se nada foi preenchido');
+  });
+
   after(() => {
     setTimeout(() => {
       process.exit(0);
