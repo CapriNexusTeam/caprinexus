@@ -372,22 +372,7 @@ export const INITIAL_DOCS_EMBARQUE_MOCK = [
       check_final_lining: 'SIM',
       check_corrugated_lining: 'SIM'
     },
-    photos: [
-      {
-        id: 'p_bea_01',
-        tipo: 'carga' as const,
-        url: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=400&q=80',
-        descricao: 'Contêiner inspecionado e forrado',
-        data: '2026-11-03'
-      },
-      {
-        id: 'p_bea_02',
-        tipo: 'lacre' as const,
-        url: 'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=400&q=80',
-        descricao: 'Lacre oficial BR-SEAL-554433 aplicado no contêiner',
-        data: '2026-11-03'
-      }
-    ],
+    photos: [],
     criadoEm: '2026-11-03T11:00:00.000Z',
     dataLancamento: '2026-11-03T11:30:00.000Z',
     dataFinalizacao: '2026-11-03T14:30:00.000Z',
