@@ -158,3 +158,4 @@ assert.strictEqual(docHojeBeatriz.precisaConferenciaData, true, 'Divergência de
 console.log('✓ Teste 4 passou: Datas de operação preservadas e status finalizado mantido intacto.');
 
 console.log('\n🎉 TODOS OS TESTES DE SELEÇÃO E VISIBILIDADE PASSARAM COM SUCESSO!');
+
