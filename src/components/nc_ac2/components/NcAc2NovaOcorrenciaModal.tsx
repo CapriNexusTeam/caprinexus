@@ -6,7 +6,8 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   X, 
   AlertTriangle, 
-  CheckCircle2, 
+  CheckCircle2,
+  Check,
   Calendar, 
   User, 
   Building2, 
@@ -38,6 +39,7 @@ import {
   NcAc2Origin,
   NcAc2Disposicao,
   NcAc2Setor,
+  NcAc2Local,
   NcAc2NotificacaoItem,
   NcAc2FmeaItem,
   NCAC2_SETORES_HOMOLOGADOS,
@@ -74,6 +76,7 @@ interface NcAc2NovaOcorrenciaModalProps {
   onSave: (record: NcAc2Record) => Promise<{ success: boolean; isRemoteConfirmed: boolean; error?: string } | void> | void;
   initialTipo?: NcAc2Type;
   setores?: NcAc2Setor[];
+  locais?: NcAc2Local[];
   currentUser?: {
     name?: string;
     email?: string;
@@ -90,6 +93,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   onSave,
   initialTipo = 'NC',
   setores,
+  locais,
   currentUser,
   records,
   totalExistingRecords = 0,
@@ -125,7 +129,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   }, []);
 
   // 3. Cadastros Oficiais como fonte exclusiva dos formulários (Item 12)
-  const locaisDisponiveis = useMemo(() => loadStoredNcAc2Locais().filter(l => l.ativo), []);
+  const locaisDisponiveis = useMemo(() => {
+    const base = (locais && locais.length > 0) ? locais : loadStoredNcAc2Locais();
+    return base.filter(l => l.ativo);
+  }, [locais, isOpen]);
   const origensDisponiveis = useMemo(() => loadStoredNcAc2Origens().filter(o => o.ativo), []);
   const disposicoesDisponiveis = useMemo(() => loadStoredNcAc2Disposicoes().filter(d => d.ativo), []);
   const tiposFalhaDisponiveis = useMemo(() => loadStoredNcAc2TiposFalha().filter(tf => tf.ativo), []);
@@ -276,10 +283,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setFotosEvidencias(prev => prev.map(p => p.id === id ? { ...p, descricao } : p));
   };
 
-  // Cadastros centralizados homologados (Item 12)
+  // Cadastros centralizados homologados (Item 12): Locais ativos da aba Cadastro de Locais
   const cadastrosLocais = useMemo(() => {
-    return loadStoredNcAc2Locais().filter(l => l.ativo).map(l => l.nome);
-  }, [isOpen]);
+    const base = (locais && locais.length > 0) ? locais : loadStoredNcAc2Locais();
+    return base.filter(l => l.ativo);
+  }, [locais, isOpen]);
 
   const cadastrosOrigens = useMemo(() => {
     return loadStoredNcAc2Origens().filter(o => o.ativo);
@@ -298,20 +306,42 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     return setoresDisponiveis.find(s => s.nome === departamento) || setoresDisponiveis[0];
   }, [setoresDisponiveis, departamento]);
 
-  // Locais consolidados (desvinculados de setor conforme requisito 12)
+  // Lista de nomes de locais da aba Cadastros -> Locais em ordem alfabética (sem mistura de setores)
   const locaisDisponiveisList = useMemo(() => {
-    const todos = new Set<string>();
-    cadastrosLocais.forEach(l => todos.add(l));
-    setoresDisponiveis.forEach(s => s.locais?.forEach(l => todos.add(l)));
-    return Array.from(todos).sort();
-  }, [cadastrosLocais, setoresDisponiveis]);
+    return cadastrosLocais.map(l => l.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [cadastrosLocais]);
 
-  // Atualiza local padrão seguro quando troca de setor caso o usuário não tenha definido
-  useEffect(() => {
-    if (setorAtual?.localPadrao && !localEspecifico) {
-      setLocalEspecifico(setorAtual.localPadrao);
+  // Controle do dropdown filtrável do campo "Local do Ocorrido"
+  const [isLocalDropdownOpen, setIsLocalDropdownOpen] = useState(false);
+  const [localHighlightIndex, setLocalHighlightIndex] = useState(-1);
+  const localContainerRef = useRef<HTMLDivElement>(null);
+
+  // Filtragem dinâmica dos locais da aba Cadastros -> Locais em tempo real (por nome ou descrição)
+  const locaisFiltrados = useMemo(() => {
+    const termo = (localOcorrido || localEspecifico).trim().toLowerCase();
+    if (!termo) {
+      return cadastrosLocais;
     }
-  }, [departamento, setorAtual]);
+    return cadastrosLocais.filter(l =>
+      l.nome.toLowerCase().includes(termo) ||
+      (l.descricao && l.descricao.toLowerCase().includes(termo))
+    );
+  }, [cadastrosLocais, localOcorrido, localEspecifico]);
+
+  // Fecha o dropdown de locais ao clicar fora
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (localContainerRef.current && !localContainerRef.current.contains(e.target as Node)) {
+        setIsLocalDropdownOpen(false);
+      }
+    };
+    if (isLocalDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isLocalDropdownOpen]);
 
   // Atualiza dados da máquina selecionada
   const maquinaSelecionada = useMemo(() => {
@@ -331,6 +361,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   // Limpeza completa do estado ao fechar o modal (Item 4)
   const resetFormState = () => {
     setTitulo('');
+    setIsLocalDropdownOpen(false);
+    setLocalHighlightIndex(-1);
     setDescricaoDesvio('');
     setDataOcorrido(hojeStr);
     setSetorEmitente(setoresDisponiveis[0]?.nome || 'Produção');
@@ -1009,29 +1041,143 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                      <MapPin size={13} className="text-emerald-600" />
-                      <span>Local do Ocorrido</span>
+                  <div className="relative" ref={localContainerRef}>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                      <span className="flex items-center gap-1">
+                        <MapPin size={13} className="text-emerald-600" />
+                        <span>Local do Ocorrido</span>
+                      </span>
+                      <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                        {cadastrosLocais.length} locais na aba Cadastros
+                      </span>
                     </label>
-                    <div className="relative">
+                    <div className="relative flex items-center">
                       <input
                         type="text"
-                        list="locais-setor-list-modal"
-                        placeholder="Selecione ou digite o local..."
+                        placeholder="Selecione ou digite para filtrar os locais..."
                         value={localOcorrido || localEspecifico}
+                        onFocus={() => setIsLocalDropdownOpen(true)}
                         onChange={(e) => {
-                          setLocalOcorrido(e.target.value);
-                          setLocalEspecifico(e.target.value);
+                          const val = e.target.value;
+                          setLocalOcorrido(val);
+                          setLocalEspecifico(val);
+                          setIsLocalDropdownOpen(true);
+                          setLocalHighlightIndex(0);
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            setIsLocalDropdownOpen(true);
+                            setLocalHighlightIndex(prev =>
+                              prev < locaisFiltrados.length - 1 ? prev + 1 : 0
+                            );
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            setIsLocalDropdownOpen(true);
+                            setLocalHighlightIndex(prev =>
+                              prev > 0 ? prev - 1 : locaisFiltrados.length - 1
+                            );
+                          } else if (e.key === 'Enter') {
+                            if (isLocalDropdownOpen && localHighlightIndex >= 0 && locaisFiltrados[localHighlightIndex]) {
+                              e.preventDefault();
+                              const escolhido = locaisFiltrados[localHighlightIndex];
+                              setLocalOcorrido(escolhido.nome);
+                              setLocalEspecifico(escolhido.nome);
+                              setIsLocalDropdownOpen(false);
+                            }
+                          } else if (e.key === 'Escape') {
+                            setIsLocalDropdownOpen(false);
+                          }
+                        }}
+                        className="w-full pl-3 pr-16 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-slate-900 dark:text-slate-100"
+                        aria-expanded={isLocalDropdownOpen}
+                        aria-autocomplete="list"
                       />
-                      <datalist id="locais-setor-list-modal">
-                        {locaisDisponiveisList.map((loc, idx) => (
-                          <option key={idx} value={loc} />
-                        ))}
-                      </datalist>
+                      <div className="absolute right-2 flex items-center gap-1">
+                        {(localOcorrido || localEspecifico) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLocalOcorrido('');
+                              setLocalEspecifico('');
+                              setIsLocalDropdownOpen(true);
+                            }}
+                            className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                            title="Limpar seleção"
+                            aria-label="Limpar local selecionado"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setIsLocalDropdownOpen(prev => !prev)}
+                          className="p-1 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                          title="Exibir locais cadastrados"
+                          aria-label="Abrir lista de locais cadastrados"
+                        >
+                          <ChevronDown size={16} className={`transform transition-transform ${isLocalDropdownOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      </div>
                     </div>
+
+                    {/* Dropdown Filtrável de Locais Cadastrados na aba Cadastros -> Locais */}
+                    {isLocalDropdownOpen && (
+                      <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl py-1 animate-fadeIn">
+                        <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                          <span>Aba Cadastros → Locais</span>
+                          <span>{locaisFiltrados.length} encontrado(s)</span>
+                        </div>
+
+                        {locaisFiltrados.length > 0 ? (
+                          locaisFiltrados.map((localItem, idx) => {
+                            const isSelected = (localOcorrido || localEspecifico) === localItem.nome;
+                            const isHighlighted = idx === localHighlightIndex;
+                            return (
+                              <button
+                                key={localItem.id}
+                                type="button"
+                                onClick={() => {
+                                  setLocalOcorrido(localItem.nome);
+                                  setLocalEspecifico(localItem.nome);
+                                  setIsLocalDropdownOpen(false);
+                                }}
+                                onMouseEnter={() => setLocalHighlightIndex(idx)}
+                                className={`w-full text-left px-3 py-2 transition-colors flex items-start justify-between gap-2 border-b border-slate-100/50 dark:border-slate-800/50 last:border-b-0 ${
+                                  isSelected
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300'
+                                    : isHighlighted
+                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                <div>
+                                  <div className="text-sm font-semibold flex items-center gap-1.5">
+                                    <MapPin size={12} className={isSelected ? 'text-emerald-600' : 'text-slate-400'} />
+                                    <span>{localItem.nome}</span>
+                                  </div>
+                                  {localItem.descricao && (
+                                    <div className="text-xs text-slate-500 dark:text-slate-400 pl-4 mt-0.5 line-clamp-1">
+                                      {localItem.descricao}
+                                    </div>
+                                  )}
+                                </div>
+                                {isSelected && (
+                                  <Check size={14} className="text-emerald-600 dark:text-emerald-400 mt-1 shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                            <p>Nenhum local cadastrado corresponde à busca.</p>
+                            <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                              O texto digitado será registrado na ocorrência. Para uso frequente, cadastre-o na aba <strong>Cadastros → Locais</strong>.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div>

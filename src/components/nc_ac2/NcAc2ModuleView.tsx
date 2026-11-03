@@ -10,6 +10,7 @@ import {
   NcAc2SubTab, 
   NcAc2Sugestao,
   NcAc2Setor,
+  NcAc2Local,
   NcAc2FiltrosState,
   NcAc2Type
 } from '../../types/ncAc2Types';
@@ -34,6 +35,8 @@ import {
   addNcAc2Log,
   loadStoredNcAc2Setores,
   saveStoredNcAc2Setores,
+  loadStoredNcAc2Locais,
+  saveStoredNcAc2Locais,
   validateAndEnsureUniqueNcAc2NumRegistro,
   repairAndDeduplicateNcAc2Records,
   validarEncerramentoNc,
@@ -94,6 +97,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [sugestoes, setSugestoes] = useState<NcAc2Sugestao[]>(() => loadStoredNcAc2Sugestoes());
   const [logs, setLogs] = useState(() => loadStoredNcAc2Logs());
   const [setores, setSetores] = useState<NcAc2Setor[]>(() => loadStoredNcAc2Setores());
+  const [locais, setLocais] = useState<NcAc2Local[]>(() => loadStoredNcAc2Locais());
 
   // Aba ativa: visao_geral | registros | sugestoes | cadastros | log
   const [activeTab, setActiveTab] = useState<NcAc2SubTab>(() => {
@@ -606,6 +610,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     refreshLogs();
   };
 
+  // Handlers de Cadastros de Locais
+  const handleSaveLocais = (novosLocais: NcAc2Local[]) => {
+    setLocais(novosLocais);
+    saveStoredNcAc2Locais(novosLocais);
+    refreshLogs();
+  };
+
   // Handler de Limpeza de Logs (Protegido por senha)
   const handleClearLogs = () => {
     clearStoredNcAc2Logs();
@@ -815,6 +826,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           {activeTab === 'cadastros' && (
             <NcAc2CadastrosTab
               setores={setores}
+              locais={locais}
+              onSaveLocais={handleSaveLocais}
               records={records}
               onSaveSetores={handleSaveSetores}
               currentUser={currentUser}
@@ -835,6 +848,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           onClose={() => setIsNovaOcorrenciaModalOpen(false)}
           initialTipo={modalTipoInicial}
           setores={setores}
+          locais={locais}
           onSave={async (novaNC) => {
             const res = await handleSaveRecord(novaNC);
             addNcAc2Log(

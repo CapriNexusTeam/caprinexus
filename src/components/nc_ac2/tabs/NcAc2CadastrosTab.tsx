@@ -47,6 +47,8 @@ export type NcAc2CadastrosSecao = 'setores' | 'locais' | 'origens' | 'disposicoe
 
 interface NcAc2CadastrosTabProps {
   setores: NcAc2Setor[];
+  locais?: NcAc2Local[];
+  onSaveLocais?: (locais: NcAc2Local[]) => void;
   records: NcAc2Record[];
   onSaveSetores: (setores: NcAc2Setor[]) => void;
   currentUser?: {
@@ -58,6 +60,8 @@ interface NcAc2CadastrosTabProps {
 
 export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
   setores,
+  locais: locaisProp,
+  onSaveLocais,
   records,
   onSaveSetores,
   currentUser
@@ -71,7 +75,13 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
   const [isBloqueado, setIsBloqueado] = useState(true);
 
   // Estados locais para os outros 4 cadastros centralizados
-  const [locais, setLocais] = useState<NcAc2Local[]>(() => loadStoredNcAc2Locais());
+  const [locais, setLocais] = useState<NcAc2Local[]>(() => locaisProp || loadStoredNcAc2Locais());
+
+  useEffect(() => {
+    if (locaisProp) {
+      setLocais(locaisProp);
+    }
+  }, [locaisProp]);
   const [origens, setOrigens] = useState<NcAc2OrigemItem[]>(() => loadStoredNcAc2Origens());
   const [disposicoes, setDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => loadStoredNcAc2Disposicoes());
   const [tiposFalha, setTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => loadStoredNcAc2TiposFalha());
@@ -190,6 +200,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const updated = locais.map(l => l.id === item.id ? { ...l, ativo: novoStatus } : l);
       setLocais(updated);
       saveStoredNcAc2Locais(updated);
+      onSaveLocais?.(updated);
     } else if (secaoAtiva === 'origens') {
       const updated = origens.map(o => o.id === item.id ? { ...o, ativo: novoStatus } : o);
       setOrigens(updated);
@@ -253,6 +264,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       }
       setLocais(updated);
       saveStoredNcAc2Locais(updated);
+      onSaveLocais?.(updated);
     } else if (secaoAtiva === 'origens') {
       const existeDuplicado = origens.some(o => o.nome.toLowerCase() === nomeTrim.toLowerCase() && o.id !== editingId);
       if (existeDuplicado) {
