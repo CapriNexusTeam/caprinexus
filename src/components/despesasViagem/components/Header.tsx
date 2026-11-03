@@ -95,7 +95,7 @@ export const Header: React.FC<HeaderProps> = ({
           {StorageService.canCreateRDV(activeUser) && (
             <button
               onClick={onOpenNewRDV}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-700 hover:border-rose-500/40 bg-slate-800/80 hover:bg-slate-800 text-slate-200 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-700 hover:border-rose-500/40 bg-slate-800/80 hover:bg-slate-800 text-slate-200 text-xs font-semibold shadow-xs transition-colors cursor-pointer btn-nova-viagem-pulse"
             >
               <Plus className="w-4 h-4 text-rose-400" />
               Nova Viagem

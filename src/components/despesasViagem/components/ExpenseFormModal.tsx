@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { X, Building, Calendar, DollarSign, Plus, Trash2, Check } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Building, Calendar, DollarSign, Plus, Trash2, Check, Upload, Sparkles, RefreshCw } from 'lucide-react';
 import { Expense, ExpenseCategory, PaymentMethod, ExpenseItem, RDVReport } from '../types/rdv';
 import { StorageService } from '../services/storage';
+import { processPdfDocument } from '../services/pdfService';
+import { analyzeReceiptImage } from '../services/receiptScanner';
 import { useToast } from './Toast';
 
 interface ExpenseFormModalProps {
@@ -36,6 +38,92 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   const [fiscalKey, setFiscalKey] = useState('');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<ExpenseItem[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const [receiptImageUrl, setReceiptImageUrl] = useState<string | undefined>(undefined);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAttachReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsAnalyzing(true);
+    setScanNotice(null);
+    try {
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      if (isPdf) {
+        const buffer = await file.arrayBuffer();
+        const pdfRes = await processPdfDocument(buffer);
+        setReceiptImageUrl(pdfRes.previewImageUrl);
+
+        const extracted = await analyzeReceiptImage({
+          imageBase64: pdfRes.previewImageUrl,
+          mimeType: 'application/pdf',
+          fileName: file.name,
+          fileSizeBytes: file.size,
+          pdfExtractedText: pdfRes.extractedText,
+          parsedPdfFields: pdfRes.parsedFields
+        });
+
+        if (extracted.establishment) setEstablishment(extracted.establishment);
+        if (extracted.cnpj || extracted.taxId) setCnpj(extracted.cnpj || extracted.taxId || '');
+        if (extracted.receiptNumber) setReceiptNumber(extracted.receiptNumber);
+        if (extracted.date) setDate(extracted.date);
+        if (extracted.time) setTime(extracted.time);
+        if (extracted.totalAmount > 0) setTotalAmount(extracted.totalAmount.toFixed(2));
+        if (extracted.category) setCategory(extracted.category);
+        if (extracted.paymentMethod) setPaymentMethod(extracted.paymentMethod);
+        if (extracted.fiscalKey) setFiscalKey(extracted.fiscalKey);
+        if (extracted.items && extracted.items.length > 0) setItems(extracted.items);
+
+        setScanNotice(`Nota "${file.name}" lida com sucesso! Confira e ajuste os campos antes de salvar.`);
+        toast({
+          type: 'success',
+          title: 'Leitura concluída',
+          description: `Identificado: ${extracted.establishment || 'Documento'} — R$ ${(extracted.totalAmount || 0).toFixed(2)}`
+        });
+      } else {
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const b64 = reader.result as string;
+          setReceiptImageUrl(b64);
+          const extracted = await analyzeReceiptImage({
+            imageBase64: b64,
+            mimeType: file.type || 'image/jpeg',
+            fileName: file.name,
+            fileSizeBytes: file.size
+          });
+
+          if (extracted.establishment) setEstablishment(extracted.establishment);
+          if (extracted.cnpj || extracted.taxId) setCnpj(extracted.cnpj || extracted.taxId || '');
+          if (extracted.receiptNumber) setReceiptNumber(extracted.receiptNumber);
+          if (extracted.date) setDate(extracted.date);
+          if (extracted.time) setTime(extracted.time);
+          if (extracted.totalAmount > 0) setTotalAmount(extracted.totalAmount.toFixed(2));
+          if (extracted.category) setCategory(extracted.category);
+          if (extracted.paymentMethod) setPaymentMethod(extracted.paymentMethod);
+          if (extracted.fiscalKey) setFiscalKey(extracted.fiscalKey);
+          if (extracted.items && extracted.items.length > 0) setItems(extracted.items);
+
+          setScanNotice(`Comprovante "${file.name}" lido com sucesso! Confira e ajuste os campos antes de salvar.`);
+          toast({
+            type: 'success',
+            title: 'Leitura concluída',
+            description: `Identificado: ${extracted.establishment || 'Documento'} — R$ ${(extracted.totalAmount || 0).toFixed(2)}`
+          });
+        };
+        reader.readAsDataURL(file);
+      }
+    } catch (err) {
+      toast({
+        type: 'error',
+        title: 'Erro na leitura do documento',
+        description: 'Não foi possível ler todos os dados automaticamente. Preencha manualmente os campos necessários.'
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
 
   useEffect(() => {
     if (editingExpense) {
@@ -52,6 +140,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setFiscalKey(editingExpense.fiscalKey || '');
       setNotes(editingExpense.notes || '');
       setItems(editingExpense.items || []);
+      setReceiptImageUrl(editingExpense.receiptImageUrl);
+      setScanNotice(null);
     } else {
       setRdvId(targetRdvId || (availableRdvs[0]?.id || ''));
       setEstablishment('');
@@ -66,6 +156,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setFiscalKey('');
       setNotes('');
       setItems([]);
+      setReceiptImageUrl(undefined);
+      setScanNotice(null);
     }
   }, [editingExpense, isOpen, targetRdvId, availableRdvs]);
 
@@ -117,8 +209,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           totalPrice: numAmount
         }
       ],
-      receiptImageUrl: editingExpense?.receiptImageUrl,
-      receiptThumbnail: editingExpense?.receiptThumbnail,
+      receiptImageUrl: receiptImageUrl || editingExpense?.receiptImageUrl,
+      receiptThumbnail: receiptImageUrl || editingExpense?.receiptThumbnail,
       confidence: editingExpense?.confidence,
       notes: notes.trim() || undefined,
       userId: editingExpense?.userId || activeUser.id,
@@ -155,6 +247,55 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-white dark:bg-slate-900">
+          {/* Quick OCR Scanner Trigger directly in form */}
+          <div className="p-3 rounded-xl border border-dashed border-rose-500/30 bg-rose-50/50 dark:bg-rose-950/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Preencher dados via leitura automática (PDF ou Foto)
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Faça upload do documento fiscal para preenchimento dos campos com revisão manual.
+                </p>
+              </div>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,application/pdf,.pdf"
+              onChange={handleAttachReceipt}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isAnalyzing}
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0 disabled:opacity-60"
+            >
+              {isAnalyzing ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Lendo documento...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Anexar Nota / PDF</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {scanNotice && (
+            <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2">
+              <Check className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span>{scanNotice}</span>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Vincular ao Relatório de Viagem (RDV)

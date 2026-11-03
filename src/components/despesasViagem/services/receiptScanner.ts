@@ -1,75 +1,733 @@
-import { ExtractedReceiptData, ExpenseCategory, PaymentMethod } from '../types/rdv';
+import {
+  ExtractedReceiptData,
+  ExpenseCategory,
+  PaymentMethod,
+  Expense,
+  ReceiptTechnicalLog,
+  ReceiptValidationSummary
+} from '../types/rdv';
 import { PRESET_SAMPLE_RECEIPTS } from './sampleData';
+import { extractFiscalFieldsFromText, extractTextFromSvgDataUrl, PDFProcessResult } from './pdfService';
+import { detectDuplicateReceipt } from './storage';
 
 export interface ScanReceiptOptions {
   imageBase64: string;
   mimeType?: string;
+  fileName?: string;
+  fileSizeBytes?: number;
   presetId?: string;
   pdfExtractedText?: string;
-  parsedPdfFields?: {
-    establishment?: string;
-    cnpj?: string;
-    taxId?: string;
-    receiptNumber?: string;
-    date?: string;
-    totalAmount?: number;
-    currency?: string;
-    originalAmount?: number;
-    fiscalKey?: string;
-    detectedLanguage?: string;
+  parsedPdfFields?: PDFProcessResult['parsedFields'];
+  existingExpenses?: Expense[];
+}
+
+const TECHNICAL_LOG_HISTORY_KEY = 'rdv_ocr_technical_logs_v1';
+const inMemoryTechnicalLogs: ReceiptTechnicalLog[] = [];
+
+export function recordReceiptTechnicalLog(log: Omit<ReceiptTechnicalLog, 'timestamp'>): ReceiptTechnicalLog {
+  const entry: ReceiptTechnicalLog = {
+    timestamp: new Date().toISOString(),
+    ...log
+  };
+  inMemoryTechnicalLogs.unshift(entry);
+  if (inMemoryTechnicalLogs.length > 100) {
+    inMemoryTechnicalLogs.length = 100;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TECHNICAL_LOG_HISTORY_KEY, JSON.stringify(inMemoryTechnicalLogs.slice(0, 50)));
+    }
+  } catch {
+    // Ignore storage quota errors in sandbox/test environments
+  }
+  return entry;
+}
+
+export function getReceiptTechnicalLogs(): ReceiptTechnicalLog[] {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(TECHNICAL_LOG_HISTORY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    }
+  } catch {
+    // Fallback to in-memory
+  }
+  return [...inMemoryTechnicalLogs];
+}
+
+export function inferExpenseCategory(text: string): ExpenseCategory {
+  const lower = (text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (
+    lower.includes('restaurante') ||
+    lower.includes('churrascaria') ||
+    lower.includes('refeic') ||
+    lower.includes('alimento') ||
+    lower.includes('lanche') ||
+    lower.includes('padaria') ||
+    lower.includes('buffet') ||
+    lower.includes('prato') ||
+    lower.includes('asador') ||
+    lower.includes('cafe')
+  ) {
+    return 'Alimentação';
+  }
+  if (
+    lower.includes('hotel') ||
+    lower.includes('pousada') ||
+    lower.includes('hosped') ||
+    lower.includes('marriott') ||
+    lower.includes('radisson') ||
+    lower.includes('novotel') ||
+    lower.includes('diaria') ||
+    lower.includes('lodging') ||
+    lower.includes('room')
+  ) {
+    return 'Hospedagem';
+  }
+  if (
+    lower.includes('posto') ||
+    lower.includes('combustivel') ||
+    lower.includes('gasolina') ||
+    lower.includes('etanol') ||
+    lower.includes('diesel') ||
+    lower.includes('petrobras')
+  ) {
+    return 'Combustível';
+  }
+  if (
+    lower.includes('uber') ||
+    lower.includes('taxi') ||
+    lower.includes('99pop') ||
+    lower.includes('transporte') ||
+    lower.includes('aereo') ||
+    lower.includes('passagem') ||
+    lower.includes('corrida') ||
+    lower.includes('deslocamento')
+  ) {
+    return 'Transporte';
+  }
+  if (lower.includes('pedagio') || lower.includes('concessionaria') || lower.includes('sem parar')) {
+    return 'Pedágio';
+  }
+  if (lower.includes('estacionamento') || lower.includes('parking') || lower.includes('park')) {
+    return 'Estacionamento';
+  }
+  return 'Outros';
+}
+
+/**
+ * Validates extracted receipt data without inventing missing fields.
+ * Identifies missing fields, illegible fields, item-sum vs total-amount discrepancies,
+ * fiscal format divergences, and duplicate receipts.
+ */
+export function validateExtractedReceipt(
+  data: Omit<ExtractedReceiptData, 'validationSummary'>,
+  options: {
+    fileName?: string;
+    mimeType?: string;
+    fileSizeBytes?: number;
+    existingExpenses?: Expense[];
+    illegibleMarkers?: string[];
+    sessionLogs?: ReceiptTechnicalLog[];
+  } = {}
+): ReceiptValidationSummary {
+  const logs: ReceiptTechnicalLog[] = [...(options.sessionLogs || [])];
+  const addLog = (
+    level: ReceiptTechnicalLog['level'],
+    stage: ReceiptTechnicalLog['stage'],
+    message: string,
+    details?: string
+  ) => {
+    const entry = recordReceiptTechnicalLog({ level, stage, message, details });
+    logs.push(entry);
+  };
+
+  const mime = options.mimeType || (data.extractedText?.includes('PDF') ? 'application/pdf' : 'image/jpeg');
+  const fileName = options.fileName || (mime.includes('pdf') ? 'nota-fiscal.pdf' : 'comprovante-fiscal.jpg');
+
+  let format = 'Imagem (JPG/PNG)';
+  if (mime.includes('pdf') || fileName.toLowerCase().endsWith('.pdf')) {
+    format = 'PDF (Documento Digital)';
+  } else if (mime.includes('png') || fileName.toLowerCase().endsWith('.png')) {
+    format = 'Imagem PNG';
+  } else if (mime.includes('svg')) {
+    format = 'Imagem Vetorial / Cupom Digital';
+  } else if (mime.includes('jpeg') || mime.includes('jpg') || /\.(jpe?g)$/i.test(fileName)) {
+    format = 'Imagem JPG/JPEG';
+  }
+
+  const overallConf = data.confidence?.overall ?? 0;
+  const hasIllegibleMarkers = (options.illegibleMarkers && options.illegibleMarkers.length > 0) ||
+    /\[ILEG[IÍ]VEL\]|\?\?\?|\*{3,}/i.test(data.extractedText || '') ||
+    /ileg[ií]vel/i.test(data.additionalInfo || '') ||
+    /ileg[ií]vel/i.test(data.notes || '');
+
+  let qualityLabel: ReceiptValidationSummary['documentReceived']['qualityLabel'] = 'Alta (Digital / Nítida)';
+  if (hasIllegibleMarkers || overallConf < 0.65) {
+    qualityLabel = 'Parcialmente Ilegível';
+  } else if (overallConf < 0.78 || /baixa qualidade|baixo contraste/i.test(data.notes || '')) {
+    qualityLabel = 'Baixa Qualidade';
+  } else if (overallConf < 0.93 || /celular|foto/i.test(data.notes || '')) {
+    qualityLabel = 'Média (Foto Celular)';
+  }
+
+  const identifiedFields: ReceiptValidationSummary['identifiedFields'] = [];
+  const unidentifiedFields: ReceiptValidationSummary['unidentifiedFields'] = [];
+  const fieldsRequiringReview: ReceiptValidationSummary['fieldsRequiringReview'] = [];
+
+  const cur = data.currency || 'BRL';
+  const curSymbol = cur === 'USD' ? 'US$' : cur === 'EUR' ? '€' : cur === 'GBP' ? '£' : cur === 'JPY' ? '¥' : 'R$';
+
+  // 1. Razão Social / Estabelecimento
+  if (data.establishment && data.establishment.trim().length > 0) {
+    const conf = data.confidence?.establishment ?? overallConf;
+    identifiedFields.push({
+      key: 'establishment',
+      label: 'Razão Social / Estabelecimento',
+      value: data.establishment.trim(),
+      confidence: conf
+    });
+    if (conf < 0.78) {
+      fieldsRequiringReview.push({
+        key: 'establishment',
+        label: 'Razão Social / Estabelecimento',
+        currentValue: data.establishment,
+        reason: `Baixa nitidez na leitura do nome do estabelecimento (${Math.round(conf * 100)}% de confiança). Confira a grafia.`,
+        severity: 'warning'
+      });
+    }
+  } else {
+    unidentifiedFields.push({
+      key: 'establishment',
+      label: 'Razão Social / Estabelecimento',
+      reason: 'Não identificado no documento. Campo disponível para preenchimento manual.'
+    });
+  }
+
+  // 2. CNPJ do Estabelecimento / Tax ID
+  const cnpjVal = (data.cnpj || data.taxId || '').trim();
+  if (cnpjVal.length > 0) {
+    const conf = data.confidence?.cnpj ?? overallConf;
+    identifiedFields.push({
+      key: 'cnpj',
+      label: 'CNPJ do Estabelecimento',
+      value: cnpjVal,
+      confidence: conf
+    });
+
+    // Check CNPJ format if Brazilian document
+    if ((data.detectedLanguage || 'pt') === 'pt' && cur === 'BRL') {
+      const digits = cnpjVal.replace(/\D/g, '');
+      if (digits.length !== 14 && digits.length !== 11) {
+        fieldsRequiringReview.push({
+          key: 'cnpj',
+          label: 'CNPJ do Estabelecimento',
+          currentValue: cnpjVal,
+          reason: `O CNPJ extraído ("${cnpjVal}") possui ${digits.length} dígitos numéricos (esperado: 14 dígitos para CNPJ). Verifique no documento.`,
+          severity: 'error'
+        });
+      } else if (conf < 0.78) {
+        fieldsRequiringReview.push({
+          key: 'cnpj',
+          label: 'CNPJ do Estabelecimento',
+          currentValue: cnpjVal,
+          reason: `CNPJ lido com baixa qualidade de imagem (${Math.round(conf * 100)}%). Confira os dígitos.`,
+          severity: 'warning'
+        });
+      }
+    }
+  } else {
+    unidentifiedFields.push({
+      key: 'cnpj',
+      label: 'CNPJ do Estabelecimento',
+      reason: hasIllegibleMarkers
+        ? 'Informação ilegível ou rasurada na nota fiscal. Preencha manualmente se necessário.'
+        : 'CNPJ não localizado no documento. Disponível para preenchimento manual.'
+    });
+  }
+
+  // 3. Número da Nota Fiscal
+  const numVal = (data.receiptNumber || '').trim();
+  if (numVal.length > 0) {
+    const conf = data.confidence?.receiptNumber ?? overallConf;
+    identifiedFields.push({
+      key: 'receiptNumber',
+      label: 'Número da Nota Fiscal',
+      value: numVal,
+      confidence: conf
+    });
+    if (conf < 0.75) {
+      fieldsRequiringReview.push({
+        key: 'receiptNumber',
+        label: 'Número da Nota Fiscal',
+        currentValue: numVal,
+        reason: 'Número do documento com baixa nitidez. Confira antes de confirmar.',
+        severity: 'warning'
+      });
+    }
+  } else {
+    unidentifiedFields.push({
+      key: 'receiptNumber',
+      label: 'Número da Nota Fiscal',
+      reason: 'Número da nota fiscal não identificado. Campo liberado para digitação manual.'
+    });
+  }
+
+  // 4. Data de Emissão
+  const dateVal = (data.date || '').trim();
+  if (dateVal && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
+    const conf = data.confidence?.date ?? overallConf;
+    const [yyyy, mm, dd] = dateVal.split('-');
+    identifiedFields.push({
+      key: 'date',
+      label: 'Data de Emissão',
+      value: `${dd}/${mm}/${yyyy}${data.time ? ` às ${data.time}` : ''}`,
+      confidence: conf
+    });
+    if (conf < 0.78) {
+      fieldsRequiringReview.push({
+        key: 'date',
+        label: 'Data de Emissão',
+        currentValue: `${dd}/${mm}/${yyyy}`,
+        reason: 'Data extraída de imagem com baixa nitidez. Confirme o dia e mês de emissão.',
+        severity: 'warning'
+      });
+    }
+  } else {
+    unidentifiedFields.push({
+      key: 'date',
+      label: 'Data de Emissão',
+      reason: 'Data de emissão não localizada ou ilegível. Informe a data manualmente.'
+    });
+  }
+
+  // 5. Valor Total
+  if (typeof data.totalAmount === 'number' && data.totalAmount > 0) {
+    const conf = data.confidence?.amount ?? overallConf;
+    identifiedFields.push({
+      key: 'totalAmount',
+      label: 'Valor Total',
+      value: `${curSymbol} ${data.totalAmount.toFixed(2).replace('.', ',')}`,
+      confidence: conf
+    });
+    if (conf < 0.80) {
+      fieldsRequiringReview.push({
+        key: 'totalAmount',
+        label: 'Valor Total',
+        currentValue: `${curSymbol} ${data.totalAmount.toFixed(2).replace('.', ',')}`,
+        reason: 'Valor total extraído sob baixa nitidez. Confira o valor exato no comprovante.',
+        severity: 'warning'
+      });
+    }
+  } else {
+    unidentifiedFields.push({
+      key: 'totalAmount',
+      label: 'Valor Total',
+      reason: 'Valor total não identificado na leitura automática. Preencha manualmente.'
+    });
+  }
+
+  // 6. Descrição dos Produtos ou Serviços (Itens) & Divergência de Soma
+  const validItems = Array.isArray(data.items)
+    ? data.items.filter(it => it && it.description && it.description.trim().length > 0)
+    : [];
+
+  let itemsSum = 0;
+  let hasAmountDivergence = false;
+  let amountDifference = 0;
+  let amountDivergenceMsg: string | undefined;
+
+  if (validItems.length > 0) {
+    itemsSum = Number(
+      validItems.reduce((acc, it) => acc + (Number(it.totalPrice) || Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0).toFixed(2)
+    );
+    const itemsPreview = validItems
+      .map(it => `${it.description} (${curSymbol} ${(Number(it.totalPrice) || 0).toFixed(2).replace('.', ',')})`)
+      .join('; ');
+
+    identifiedFields.push({
+      key: 'items',
+      label: 'Descrição dos Produtos / Serviços',
+      value: `${validItems.length} item(ns): ${itemsPreview}`,
+      confidence: data.confidence?.items ?? overallConf
+    });
+
+    // Item-level mathematical consistency (quantity * unitPrice == totalPrice)
+    const itemMathDiscrepancies: {
+      itemIndex: number;
+      description: string;
+      quantity: number;
+      unitPrice: number;
+      calculatedTotal: number;
+      declaredTotal: number;
+      diff: number;
+    }[] = [];
+
+    validItems.forEach((it, idx) => {
+      const qty = Number(it.quantity) || 1;
+      const unit = Number(it.unitPrice) || 0;
+      const tot = Number(it.totalPrice) || 0;
+      if (qty > 0 && unit > 0 && tot > 0) {
+        const calculated = Number((qty * unit).toFixed(2));
+        const diff = Number(Math.abs(calculated - tot).toFixed(2));
+        if (diff > 0.05) {
+          itemMathDiscrepancies.push({
+            itemIndex: idx,
+            description: it.description,
+            quantity: qty,
+            unitPrice: unit,
+            calculatedTotal: calculated,
+            declaredTotal: tot,
+            diff
+          });
+          fieldsRequiringReview.push({
+            key: `itemMath_${idx}`,
+            label: `Inconsistência matemática no item: ${it.description}`,
+            currentValue: `${qty} × ${curSymbol} ${unit.toFixed(2).replace('.', ',')} = ${curSymbol} ${calculated.toFixed(2).replace('.', ',')} (informado: ${curSymbol} ${tot.toFixed(2).replace('.', ',')})`,
+            reason: `A multiplicação de quantidade (${qty}) por valor unitário (${curSymbol} ${unit.toFixed(2).replace('.', ',')}) resulta em ${curSymbol} ${calculated.toFixed(2).replace('.', ',')}, mas o valor total do item informado é ${curSymbol} ${tot.toFixed(2).replace('.', ',')}.`,
+            severity: 'warning'
+          });
+          addLog('WARN', 'VALIDATION', `Inconsistência matemática no item ${it.description}`, `${qty} x ${unit} != ${tot}`);
+        }
+      }
+    });
+
+    // Financial Reconciliation (Subtotal + Taxes - Discounts + Shipping == Total)
+    const subtotalVal = typeof data.subtotal === 'number' && data.subtotal > 0 ? data.subtotal : itemsSum;
+    const taxVal = typeof data.taxAmount === 'number' ? data.taxAmount : 0;
+    const discVal = typeof data.discountAmount === 'number' ? data.discountAmount : 0;
+    const shipVal = typeof data.shippingAmount === 'number' ? data.shippingAmount : 0;
+    const otherVal = typeof data.otherExpensesAmount === 'number' ? data.otherExpensesAmount : 0;
+
+    const calculatedFormulaTotal = Number((subtotalVal + taxVal - discVal + shipVal + otherVal).toFixed(2));
+    const formulaDiff = Number(Math.abs(calculatedFormulaTotal - (data.totalAmount || 0)).toFixed(2));
+    const isFormulaBalanced = formulaDiff <= 0.05;
+
+    let formulaExplanation = isFormulaBalanced
+      ? `Reconciliação conferida com sucesso: Subtotal (${curSymbol} ${subtotalVal.toFixed(2).replace('.', ',')}) + Tributos (${curSymbol} ${taxVal.toFixed(2).replace('.', ',')}) - Descontos (${curSymbol} ${discVal.toFixed(2).replace('.', ',')}) + Frete/Outros (${curSymbol} ${(shipVal + otherVal).toFixed(2).replace('.', ',')}) = ${curSymbol} ${(data.totalAmount || 0).toFixed(2).replace('.', ',')}.`
+      : `Divergência matemática de ${curSymbol} ${formulaDiff.toFixed(2).replace('.', ',')} entre o valor total composto (${curSymbol} ${calculatedFormulaTotal.toFixed(2).replace('.', ',')}) e o total declarado (${curSymbol} ${(data.totalAmount || 0).toFixed(2).replace('.', ',')}).`;
+
+    (data as any)._calculatedReconciliation = {
+      subtotal: subtotalVal,
+      taxAmount: taxVal,
+      discountAmount: discVal,
+      shippingAmount: shipVal,
+      otherExpensesAmount: otherVal,
+      calculatedTotal: calculatedFormulaTotal,
+      declaredTotal: data.totalAmount || 0,
+      difference: formulaDiff,
+      isBalanced: isFormulaBalanced,
+      explanation: formulaExplanation,
+      itemMathDiscrepancies
+    };
+
+    if (data.totalAmount > 0) {
+      amountDifference = Number(Math.abs(itemsSum - data.totalAmount).toFixed(2));
+      if (amountDifference > 0.05) {
+        hasAmountDivergence = true;
+        if (isFormulaBalanced && (taxVal > 0 || discVal > 0 || shipVal > 0)) {
+          amountDivergenceMsg = `A soma dos produtos (${curSymbol} ${itemsSum.toFixed(2).replace('.', ',')}) difere do valor total em virtude de tributos (${curSymbol} ${taxVal.toFixed(2).replace('.', ',')}), descontos (${curSymbol} ${discVal.toFixed(2).replace('.', ',')}) ou frete. A equação fiscal fecha perfeitamente.`;
+          fieldsRequiringReview.push({
+            key: 'itemsSumDivergence',
+            label: 'Composição Fiscal do Valor Total',
+            currentValue: `Itens: ${curSymbol} ${itemsSum.toFixed(2).replace('.', ',')} + Tributos/Acréscimos = Total: ${curSymbol} ${data.totalAmount.toFixed(2).replace('.', ',')}`,
+            reason: amountDivergenceMsg,
+            severity: 'warning'
+          });
+          addLog('INFO', 'VALIDATION', 'Divergência entre itens e total explicada pela composição fiscal.', amountDivergenceMsg);
+        } else {
+          amountDivergenceMsg = `A soma dos produtos/serviços identificados (${curSymbol} ${itemsSum.toFixed(2).replace('.', ',')}) não corresponde ao Valor Total da nota (${curSymbol} ${data.totalAmount.toFixed(2).replace('.', ',')}). Diferença de ${curSymbol} ${amountDifference.toFixed(2).replace('.', ',')}.`;
+          fieldsRequiringReview.push({
+            key: 'itemsSumDivergence',
+            label: 'Divergência entre Soma dos Itens e Valor Total',
+            currentValue: `Itens: ${curSymbol} ${itemsSum.toFixed(2).replace('.', ',')} ≠ Total: ${curSymbol} ${data.totalAmount.toFixed(2).replace('.', ',')}`,
+            reason: amountDivergenceMsg,
+            severity: 'error'
+          });
+          addLog('WARN', 'VALIDATION', 'Divergência detectada entre soma dos itens e valor total da nota.', amountDivergenceMsg);
+        }
+      }
+    }
+  } else {
+    unidentifiedFields.push({
+      key: 'items',
+      label: 'Descrição dos Produtos ou Serviços',
+      reason: 'Itens detalhados não identificados automaticamente. Você pode adicionar ou descrever manualmente.'
+    });
+  }
+
+  // 7. Informações Adicionais Relevantes
+  const infoAdicional = (data.additionalInfo || '').trim();
+  if (infoAdicional.length > 0) {
+    identifiedFields.push({
+      key: 'additionalInfo',
+      label: 'Informações Adicionais Relevantes',
+      value: infoAdicional,
+      confidence: overallConf
+    });
+  } else {
+    unidentifiedFields.push({
+      key: 'additionalInfo',
+      label: 'Informações Adicionais Relevantes',
+      reason: 'Nenhuma observação fiscal complementar identificada no rodapé da nota.'
+    });
+  }
+
+  // 8. Chave de Acesso da NF-e (quando disponível)
+  const rawKey = (data.fiscalKey || '').trim();
+  const keyDigits = rawKey.replace(/\D/g, '');
+  if (rawKey.length > 0) {
+    if (keyDigits.length === 44) {
+      identifiedFields.push({
+        key: 'fiscalKey',
+        label: 'Chave de Acesso da NF-e (44 dígitos)',
+        value: keyDigits.replace(/(\d{4})(?=\d)/g, '$1 '),
+        confidence: data.confidence?.fiscalKey ?? overallConf
+      });
+    } else {
+      fieldsRequiringReview.push({
+        key: 'fiscalKey',
+        label: 'Chave de Acesso da NF-e Incompleta / Divergente',
+        currentValue: rawKey,
+        reason: `A chave de acesso extraída possui apenas ${keyDigits.length} dígitos (o padrão SEFAZ exige 44 dígitos). Verifique se parte da chave estava ilegível.`,
+        severity: 'warning'
+      });
+      addLog('WARN', 'VALIDATION', `Chave de acesso incompleta (${keyDigits.length}/44 dígitos).`, rawKey);
+    }
+  } else {
+    unidentifiedFields.push({
+      key: 'fiscalKey',
+      label: 'Chave de Acesso da NF-e',
+      reason: 'Não disponível neste formato de documento ou não identificada na leitura.'
+    });
+  }
+
+  // Check Illegible Markers explicitly
+  if (hasIllegibleMarkers) {
+    fieldsRequiringReview.push({
+      key: 'illegibleContent',
+      label: 'Trechos com Baixa Legibilidade / Rasura',
+      currentValue: options.illegibleMarkers?.join(' | ') || 'Área borrada ou com falha de impressão térmica',
+      reason: 'O documento apresenta informações parcialmente ilegíveis. Os campos afetados foram mantidos disponíveis para preenchimento manual.',
+      severity: 'warning'
+    });
+    addLog('WARN', 'OCR_EXTRACTION', 'Detectadas áreas parcialmente ilegíveis no documento.', options.illegibleMarkers?.join('; '));
+  }
+
+  // Check Duplicate Receipt
+  const dupResult = detectDuplicateReceipt(
+    {
+      establishment: data.establishment || '',
+      cnpj: data.cnpj || data.taxId,
+      receiptNumber: data.receiptNumber,
+      fiscalKey: keyDigits.length === 44 ? keyDigits : undefined,
+      date: data.date || '',
+      totalAmount: data.totalAmount || 0
+    },
+    options.existingExpenses || []
+  );
+
+  if (dupResult.isDuplicate) {
+    fieldsRequiringReview.push({
+      key: 'duplicate',
+      label: 'Possível Nota Fiscal Duplicada',
+      currentValue: data.receiptNumber || data.establishment,
+      reason: dupResult.reason || 'Esta nota fiscal já consta nos lançamentos registrados.',
+      severity: 'error'
+    });
+    addLog('WARN', 'DUPLICATE_CHECK', 'Possível nota fiscal duplicada identificada.', dupResult.reason);
+  }
+
+  let overallStatus: ReceiptValidationSummary['overallStatus'] = 'VALIDADO';
+  let overallStatusLabel = 'Leitura validada — Pronta para confirmação do usuário';
+
+  if (dupResult.isDuplicate) {
+    overallStatus = 'DUPLICADO';
+    overallStatusLabel = 'Alerta: Possível Nota Fiscal Duplicada';
+  } else if (hasIllegibleMarkers || qualityLabel === 'Baixa Qualidade' || qualityLabel === 'Parcialmente Ilegível') {
+    overallStatus = 'PARCIAL_BAIXA_QUALIDADE';
+    overallStatusLabel = 'Leitura parcial / baixa qualidade — Requer conferência e preenchimento manual';
+  } else if (
+    fieldsRequiringReview.length > 0 ||
+    !data.establishment ||
+    !data.totalAmount ||
+    !data.date
+  ) {
+    overallStatus = 'REVISAO_NECESSARIA';
+    overallStatusLabel = 'Requer revisão manual dos campos destacados antes de salvar';
+  }
+
+  addLog(
+    overallStatus === 'VALIDADO' ? 'INFO' : 'WARN',
+    'VALIDATION',
+    `Resumo da validação: ${overallStatusLabel} (${identifiedFields.length} identificados, ${unidentifiedFields.length} não identificados, ${fieldsRequiringReview.length} para revisão).`
+  );
+
+  return {
+    documentReceived: {
+      fileName,
+      format,
+      mimeType: mime,
+      fileSizeBytes: options.fileSizeBytes,
+      qualityLabel
+    },
+    identifiedFields,
+    unidentifiedFields,
+    fieldsRequiringReview,
+    amountDivergence: {
+      hasDivergence: hasAmountDivergence,
+      itemsSum,
+      declaredTotal: data.totalAmount || 0,
+      difference: amountDifference,
+      message: amountDivergenceMsg
+    },
+    financialReconciliation: (data as any)._calculatedReconciliation,
+    duplicateCheck: {
+      isDuplicate: dupResult.isDuplicate,
+      reason: dupResult.reason,
+      matchedExpenseId: dupResult.matchedExpense?.id
+    },
+    overallStatus,
+    overallStatusLabel,
+    technicalLogs: logs
   };
 }
 
 /**
- * Analyzes receipt image or PDF using server-side Gemini AI Vision API with graceful client fallback
+ * Analyzes receipt image or PDF using server-side AI Vision API or local text/OCR parser.
+ * Never invents data for fields that were not identified in the document.
  */
 export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<ExtractedReceiptData> {
-  const { imageBase64, mimeType = 'image/jpeg', presetId, pdfExtractedText, parsedPdfFields } = options;
+  const {
+    imageBase64,
+    mimeType = 'image/jpeg',
+    fileName,
+    fileSizeBytes,
+    presetId,
+    pdfExtractedText,
+    parsedPdfFields,
+    existingExpenses = []
+  } = options;
 
-  // If a preset was picked directly, use its golden data with realistic scan simulation
+  const sessionLogs: ReceiptTechnicalLog[] = [];
+  const logStep = (
+    level: ReceiptTechnicalLog['level'],
+    stage: ReceiptTechnicalLog['stage'],
+    message: string,
+    details?: string
+  ) => {
+    sessionLogs.push(recordReceiptTechnicalLog({ level, stage, message, details }));
+  };
+
+  logStep(
+    'INFO',
+    'UPLOAD',
+    `Documento recebido para leitura: ${fileName || (presetId ? `Modelo ${presetId}` : 'anexo')} (${mimeType}).`
+  );
+
+  // 1. If a preset was selected, load its test scenario data and run full validation
   if (presetId) {
     const preset = PRESET_SAMPLE_RECEIPTS.find(p => p.id === presetId);
     if (preset) {
-      await new Promise(r => setTimeout(r, 600)); // natural UX feeling
-      const cur = preset.mockData.currency || 'BRL';
-      const curSymbol = cur === 'USD' ? 'US$' : cur === 'EUR' ? '€' : cur === 'GBP' ? '£' : cur === 'JPY' ? '¥' : 'R$';
-      return {
+      await new Promise(r => setTimeout(r, 350));
+      logStep('INFO', 'OCR_EXTRACTION', `Cenário de teste carregado: ${preset.name}.`);
+      const baseData: Omit<ExtractedReceiptData, 'validationSummary'> = {
         ...preset.mockData,
-        extractedText: `Nota fiscal emitida por ${preset.mockData.establishment}. Identificador Fiscal: ${preset.mockData.cnpj || preset.mockData.taxId}. Total ${curSymbol} ${preset.mockData.totalAmount.toFixed(2)}.`,
+        extractedText:
+          preset.mockData.extractedText ||
+          extractTextFromSvgDataUrl(preset.imageUrl) ||
+          `Documento analisado: ${preset.mockData.establishment}`,
         rawJson: preset.mockData
+      };
+      const validationSummary = validateExtractedReceipt(baseData, {
+        fileName: `${preset.id}.${preset.formatLabel?.includes('PDF') ? 'pdf' : 'jpg'}`,
+        mimeType: preset.formatLabel?.includes('PDF') ? 'application/pdf' : 'image/jpeg',
+        existingExpenses,
+        sessionLogs
+      });
+      return {
+        ...baseData,
+        validationSummary,
+        technicalLogs: validationSummary.technicalLogs
       };
     }
   }
 
-  try {
-    const response = await fetch('/api/analyze-receipt', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        imageBase64,
-        mimeType,
-        pdfExtractedText
-      })
-    });
+  // 2. Try backend AI Vision API if imageBase64 is provided and we are in a browser environment with /api/analyze-receipt
+  if (typeof fetch !== 'undefined' && imageBase64 && !imageBase64.startsWith('data:image/svg+xml')) {
+    try {
+      const response = await fetch('/api/analyze-receipt', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          imageBase64,
+          mimeType,
+          pdfExtractedText
+        })
+      });
 
-    if (response.ok) {
-      const result = await response.json();
-      if (result.success && result.data) {
-        return normalizeExtractedData(result.data, parsedPdfFields);
+      if (response.ok) {
+        const result = await response.json();
+        if (result.success && result.data) {
+          logStep('INFO', 'OCR_EXTRACTION', 'Leitura via API de Visão concluída com sucesso.');
+          const normalized = normalizeExtractedData(result.data, parsedPdfFields);
+          const validationSummary = validateExtractedReceipt(normalized, {
+            fileName,
+            mimeType,
+            fileSizeBytes,
+            existingExpenses,
+            illegibleMarkers: parsedPdfFields?.illegibleMarkers,
+            sessionLogs
+          });
+          return {
+            ...normalized,
+            validationSummary,
+            technicalLogs: validationSummary.technicalLogs
+          };
+        }
+      } else {
+        logStep(
+          'WARN',
+          'OCR_EXTRACTION',
+          `Serviço remoto /api/analyze-receipt retornou status ${response.status}. Acionando extrator local de texto/OCR.`
+        );
       }
+    } catch (err: any) {
+      logStep(
+        'WARN',
+        'OCR_EXTRACTION',
+        'Endpoint remoto de IA indisponível no ambiente atual; executando motor local de extração documental.',
+        err?.message || String(err)
+      );
     }
-  } catch (err) {
-    console.warn('Backend OCR call failed or offline, using client heuristic scanner:', err);
   }
 
-  // Graceful fallback heuristic engine
-  return fallbackClientReceiptAnalysis(imageBase64, parsedPdfFields, pdfExtractedText);
+  // 3. Deterministic client-side extraction (from PDF text layer, SVG text nodes, or OCR text)
+  return performLocalReceiptExtraction({
+    imageBase64,
+    mimeType,
+    fileName,
+    fileSizeBytes,
+    pdfExtractedText,
+    parsedPdfFields,
+    existingExpenses,
+    sessionLogs
+  });
 }
 
-
-function normalizeExtractedData(data: any, parsedPdfFields?: ScanReceiptOptions['parsedPdfFields']): ExtractedReceiptData {
+function normalizeExtractedData(
+  data: any,
+  parsedPdfFields?: PDFProcessResult['parsedFields']
+): Omit<ExtractedReceiptData, 'validationSummary'> {
   const validCategories: ExpenseCategory[] = [
     'Alimentação',
     'Hospedagem',
@@ -80,9 +738,31 @@ function normalizeExtractedData(data: any, parsedPdfFields?: ScanReceiptOptions[
     'Outros'
   ];
 
-  const category = validCategories.includes(data.category)
+  const establishment = (data.establishment ?? parsedPdfFields?.establishment ?? '').trim();
+  const cnpj = (data.cnpj ?? parsedPdfFields?.cnpj ?? '').trim();
+  const taxId = (data.taxId ?? parsedPdfFields?.taxId ?? cnpj ?? '').trim();
+  const receiptNumber = (data.receiptNumber ?? parsedPdfFields?.receiptNumber ?? '').trim();
+  const fiscalKey = (data.fiscalKey ?? parsedPdfFields?.fiscalKey ?? '').trim();
+  const currency = data.currency || parsedPdfFields?.currency || 'BRL';
+  const detectedLanguage = data.detectedLanguage || parsedPdfFields?.detectedLanguage || 'pt';
+
+  const rawAmount = data.totalAmount ?? parsedPdfFields?.totalAmount;
+  const amount =
+    typeof rawAmount === 'number'
+      ? rawAmount
+      : parseFloat(String(rawAmount || '0').replace(',', '.')) || 0;
+
+  // Never invent today's date if date was not found in the document
+  const dateStr =
+    data.date && /^\d{4}-\d{2}-\d{2}$/.test(data.date)
+      ? data.date
+      : parsedPdfFields?.date && /^\d{4}-\d{2}-\d{2}$/.test(parsedPdfFields.date)
+      ? parsedPdfFields.date
+      : '';
+
+  const category: ExpenseCategory = validCategories.includes(data.category)
     ? (data.category as ExpenseCategory)
-    : 'Outros';
+    : inferExpenseCategory(`${establishment} ${data.extractedText || ''}`);
 
   const validPayments: PaymentMethod[] = [
     'Cartão Corporativo',
@@ -93,28 +773,26 @@ function normalizeExtractedData(data: any, parsedPdfFields?: ScanReceiptOptions[
     'Outro'
   ];
 
-  const paymentMethod = validPayments.includes(data.paymentMethod)
+  const paymentMethod: PaymentMethod = validPayments.includes(data.paymentMethod)
     ? (data.paymentMethod as PaymentMethod)
-    : 'Cartão Pessoal';
+    : parsedPdfFields?.paymentMethod || 'Cartão Pessoal';
 
-  const rawAmount = data.totalAmount ?? parsedPdfFields?.totalAmount;
-  const amount = typeof rawAmount === 'number'
-    ? rawAmount
-    : parseFloat(String(rawAmount || '0').replace(',', '.')) || 0;
+  const rawItems = Array.isArray(data.items) && data.items.length > 0
+    ? data.items
+    : parsedPdfFields?.items || [];
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const dateStr = (data.date && /^\d{4}-\d{2}-\d{2}$/.test(data.date))
-    ? data.date
-    : (parsedPdfFields?.date || todayStr);
-
-  const establishment = data.establishment || parsedPdfFields?.establishment || 'Estabelecimento Comercial';
-  const cnpj = data.cnpj || parsedPdfFields?.cnpj || '';
-  const taxId = data.taxId || parsedPdfFields?.taxId || cnpj || '';
-  const receiptNumber = data.receiptNumber || parsedPdfFields?.receiptNumber || '';
-  const fiscalKey = data.fiscalKey || parsedPdfFields?.fiscalKey || '';
-  const currency = data.currency || parsedPdfFields?.currency || 'BRL';
-  const originalAmount = data.originalAmount || parsedPdfFields?.originalAmount || amount;
-  const detectedLanguage = data.detectedLanguage || parsedPdfFields?.detectedLanguage || 'pt';
+  const items = rawItems.map((item: any, idx: number) => {
+    const qty = Number(item.quantity || 1);
+    const unit = Number(item.unitPrice ?? item.totalPrice ?? 0);
+    const tot = Number(item.totalPrice ?? qty * unit);
+    return {
+      id: item.id || `item-${Date.now()}-${idx}`,
+      description: String(item.description || '').trim(),
+      quantity: qty,
+      unitPrice: unit,
+      totalPrice: tot
+    };
+  }).filter((it: any) => it.description.length > 0);
 
   return {
     establishment,
@@ -122,184 +800,187 @@ function normalizeExtractedData(data: any, parsedPdfFields?: ScanReceiptOptions[
     taxId,
     receiptNumber,
     date: dateStr,
-    time: data.time || '12:00',
+    time: data.time || parsedPdfFields?.time || '',
     totalAmount: amount,
     currency,
-    originalAmount,
+    originalAmount: data.originalAmount || parsedPdfFields?.originalAmount || amount,
     detectedLanguage,
     category,
     paymentMethod,
-    isFiscalDocument: Boolean(data.isFiscalDocument ?? (cnpj || taxId ? true : false)),
+    isFiscalDocument: Boolean(data.isFiscalDocument ?? (cnpj || taxId || fiscalKey)),
     fiscalKey,
-    items: Array.isArray(data.items)
-      ? data.items.map((item: any, idx: number) => ({
-          id: `item-${Date.now()}-${idx}`,
-          description: String(item.description || `Item #${idx + 1}`),
-          quantity: Number(item.quantity || 1),
-          unitPrice: Number(item.unitPrice || amount),
-          totalPrice: Number(item.totalPrice || amount)
-        }))
-      : [
-          {
-            id: `item-${Date.now()}-0`,
-            description: establishment || 'Despesa de Viagem',
-            quantity: 1,
-            unitPrice: amount,
-            totalPrice: amount
-          }
-        ],
+    items,
     confidence: {
-      overall: data.confidence?.overall ?? (parsedPdfFields?.totalAmount ? 0.98 : 0.92),
-      establishment: data.confidence?.establishment ?? 0.9,
-      date: data.confidence?.date ?? 0.95,
-      amount: data.confidence?.amount ?? (parsedPdfFields?.totalAmount ? 0.99 : 0.98),
-      cnpj: data.confidence?.cnpj ?? (cnpj || taxId ? 0.95 : 0.85)
+      overall: data.confidence?.overall ?? (amount > 0 && establishment ? 0.94 : 0.65),
+      establishment: data.confidence?.establishment ?? (establishment ? 0.92 : 0),
+      date: data.confidence?.date ?? (dateStr ? 0.95 : 0),
+      amount: data.confidence?.amount ?? (amount > 0 ? 0.96 : 0),
+      cnpj: data.confidence?.cnpj ?? (cnpj || taxId ? 0.94 : 0),
+      receiptNumber: data.confidence?.receiptNumber ?? (receiptNumber ? 0.92 : 0),
+      items: data.confidence?.items ?? (items.length > 0 ? 0.9 : 0),
+      fiscalKey: data.confidence?.fiscalKey ?? (fiscalKey ? 0.95 : 0)
     },
-    extractedText: data.extractedText || `Documento ${detectedLanguage.toUpperCase()} analisado: ${establishment} | ${currency} ${amount.toFixed(2)}`,
+    extractedText: data.extractedText || '',
+    additionalInfo: data.additionalInfo || parsedPdfFields?.additionalInfo || '',
     notes: data.notes || '',
     rawJson: data
   };
 }
 
 /**
- * Intelligent client-side heuristic parser when offline or in sandbox
+ * Local receipt extraction engine.
+ * Extracts text from PDF layers, SVG receipts, or OCR text strings without inventing any missing fields.
  */
-function fallbackClientReceiptAnalysis(
-  imageBase64: string,
-  parsedPdfFields?: ScanReceiptOptions['parsedPdfFields'],
-  pdfExtractedText?: string
-): Promise<ExtractedReceiptData> {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      // If we extracted exact fields from PDF text layer, prioritize them
-      if (parsedPdfFields && (parsedPdfFields.totalAmount || parsedPdfFields.cnpj)) {
-        const est = parsedPdfFields.establishment || 'Estabelecimento Fiscal';
-        let cat: ExpenseCategory = 'Outros';
-        const lower = (est + ' ' + (pdfExtractedText || '')).toLowerCase();
+function performLocalReceiptExtraction(params: {
+  imageBase64: string;
+  mimeType: string;
+  fileName?: string;
+  fileSizeBytes?: number;
+  pdfExtractedText?: string;
+  parsedPdfFields?: PDFProcessResult['parsedFields'];
+  existingExpenses: Expense[];
+  sessionLogs: ReceiptTechnicalLog[];
+}): ExtractedReceiptData {
+  const {
+    imageBase64,
+    mimeType,
+    fileName,
+    fileSizeBytes,
+    pdfExtractedText,
+    parsedPdfFields,
+    existingExpenses,
+    sessionLogs
+  } = params;
 
-        if (lower.includes('restaurante') || lower.includes('refeic') || lower.includes('alimento') || lower.includes('lanche')) {
-          cat = 'Alimentação';
-        } else if (lower.includes('hotel') || lower.includes('pousada') || lower.includes('hosped')) {
-          cat = 'Hospedagem';
-        } else if (lower.includes('posto') || lower.includes('combustivel') || lower.includes('gasolina') || lower.includes('etanol') || lower.includes('auto posto')) {
-          cat = 'Combustível';
-        } else if (lower.includes('uber') || lower.includes('taxi') || lower.includes('transporte') || lower.includes('aereo') || lower.includes('passagem')) {
-          cat = 'Transporte';
-        } else if (lower.includes('pedagio') || lower.includes('concessionaria')) {
-          cat = 'Pedágio';
-        } else if (lower.includes('estacionamento') || lower.includes('parking')) {
-          cat = 'Estacionamento';
-        }
+  const logStep = (
+    level: ReceiptTechnicalLog['level'],
+    stage: ReceiptTechnicalLog['stage'],
+    message: string,
+    details?: string
+  ) => {
+    sessionLogs.push(recordReceiptTechnicalLog({ level, stage, message, details }));
+  };
 
-        const amt = parsedPdfFields.totalAmount || 120.0;
-        const cur = parsedPdfFields.currency || 'BRL';
-        const tId = parsedPdfFields.taxId || parsedPdfFields.cnpj || '';
-        const now = new Date();
-        const dateStr = parsedPdfFields.date || now.toISOString().split('T')[0];
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const curSymbol = cur === 'USD' ? 'US$' : cur === 'EUR' ? '€' : cur === 'GBP' ? '£' : cur === 'JPY' ? '¥' : 'R$';
+  // Extract text from SVG Data URL if applicable
+  const svgText = extractTextFromSvgDataUrl(imageBase64);
+  const combinedText = [pdfExtractedText || '', svgText].filter(Boolean).join('\n').trim();
 
-        resolve({
-          establishment: est,
-          cnpj: parsedPdfFields.cnpj || tId,
-          taxId: tId,
-          receiptNumber: parsedPdfFields.receiptNumber || `NF-${Math.floor(100000 + Math.random() * 900000)}`,
-          date: dateStr,
-          time: timeStr,
-          totalAmount: amt,
-          currency: cur,
-          originalAmount: parsedPdfFields.originalAmount || amt,
-          detectedLanguage: parsedPdfFields.detectedLanguage || 'pt',
-          category: cat,
-          paymentMethod: 'Cartão Pessoal',
-          isFiscalDocument: Boolean(parsedPdfFields.cnpj || parsedPdfFields.taxId || parsedPdfFields.fiscalKey),
-          fiscalKey: parsedPdfFields.fiscalKey || '',
-          items: [
-            {
-              id: 'it-1',
-              description: `Serviço / Produto - ${est}`,
-              quantity: 1,
-              unitPrice: amt,
-              totalPrice: amt
-            }
-          ],
-          confidence: {
-            overall: 0.98,
-            establishment: 0.95,
-            date: 0.99,
-            amount: 0.99,
-            cnpj: 0.99
-          },
-          extractedText: pdfExtractedText?.slice(0, 300) || `Nota Fiscal PDF processada: ${est} | ${curSymbol} ${amt.toFixed(2)}`,
-          notes: 'Dados extraídos com alta precisão diretamente da camada de texto digital do arquivo PDF.'
-        });
-        return;
-      }
+  // Merge parsed fields from PDF/text parser
+  const textParsed = combinedText ? extractFiscalFieldsFromText(combinedText) : {};
+  const mergedFields: PDFProcessResult['parsedFields'] = {
+    ...textParsed,
+    ...parsedPdfFields,
+    items: parsedPdfFields?.items && parsedPdfFields.items.length > 0
+      ? parsedPdfFields.items
+      : textParsed.items,
+    additionalInfo: parsedPdfFields?.additionalInfo || textParsed.additionalInfo,
+    illegibleMarkers: parsedPdfFields?.illegibleMarkers || textParsed.illegibleMarkers
+  };
 
-      // Default fallback
-      const now = new Date();
-      const dateStr = now.toISOString().split('T')[0];
-      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const hasAnyExtractedField = Boolean(
+    mergedFields.establishment ||
+      mergedFields.cnpj ||
+      mergedFields.taxId ||
+      mergedFields.receiptNumber ||
+      mergedFields.date ||
+      mergedFields.totalAmount ||
+      mergedFields.fiscalKey ||
+      (mergedFields.items && mergedFields.items.length > 0)
+  );
 
-      let establishment = 'Comprovante Comercial';
-      let category: ExpenseCategory = 'Alimentação';
-      let total = 65.5;
-      let cnpj = '14.281.902/0001-44';
-      let docType = true;
+  if (hasAnyExtractedField) {
+    logStep(
+      'INFO',
+      'FIELD_PARSING',
+      'Campos extraídos a partir do conteúdo textual/OCR do documento sem geração de dados fictícios.'
+    );
+  } else {
+    logStep(
+      'WARN',
+      'OCR_EXTRACTION',
+      'Nenhum texto estruturado pôde ser extraído automaticamente da imagem. Campos mantidos em branco para preenchimento manual.'
+    );
+  }
 
-      if (imageBase64.includes('Restaurante') || imageBase64.includes('Fogo') || imageBase64.includes('Buffet')) {
-        establishment = 'Restaurante Executivo e Grill';
-        category = 'Alimentação';
-        total = 78.9;
-      } else if (imageBase64.includes('Posto') || imageBase64.includes('Gasolina')) {
-        establishment = 'Auto Posto das Rodovias';
-        category = 'Combustível';
-        total = 195.0;
-        cnpj = '03.819.012/0003-88';
-      } else if (imageBase64.includes('Uber') || imageBase64.includes('Taxi')) {
-        establishment = 'Uber do Brasil Tecnologia Ltda';
-        category = 'Transporte';
-        total = 48.5;
-        cnpj = '17.895.646/0001-87';
-      } else if (imageBase64.includes('Hotel') || imageBase64.includes('Pousada')) {
-        establishment = 'Hotel Executivo Plaza';
-        category = 'Hospedagem';
-        total = 320.0;
-        cnpj = '12.839.102/0001-50';
-      }
+  const establishment = (mergedFields.establishment || '').trim();
+  const cnpj = (mergedFields.cnpj || mergedFields.taxId || '').trim();
+  const taxId = (mergedFields.taxId || mergedFields.cnpj || '').trim();
+  const receiptNumber = (mergedFields.receiptNumber || '').trim();
+  const dateStr = mergedFields.date || '';
+  const timeStr = mergedFields.time || '';
+  const totalAmount = mergedFields.totalAmount || 0;
+  const currency = mergedFields.currency || 'BRL';
+  const fiscalKey = (mergedFields.fiscalKey || '').trim();
+  const items = mergedFields.items || [];
+  const additionalInfo = mergedFields.additionalInfo || '';
+  const hasIllegible = Boolean(mergedFields.illegibleMarkers && mergedFields.illegibleMarkers.length > 0);
 
-      resolve({
-        establishment,
-        cnpj,
-        receiptNumber: `NF-${Math.floor(100000 + Math.random() * 900000)}`,
-        date: dateStr,
-        time: timeStr,
-        totalAmount: total,
-        category,
-        paymentMethod: 'Cartão Pessoal',
-        isFiscalDocument: docType,
-        fiscalKey: `352610${cnpj.replace(/\D/g, '')}55001000${Math.floor(100000 + Math.random() * 900000)}10091827`,
-        items: [
-          {
-            id: 'it-1',
-            description: `${category} - Consumo no Estabelecimento`,
-            quantity: 1,
-            unitPrice: total,
-            totalPrice: total
-          }
-        ],
-        confidence: {
-          overall: 0.88,
-          establishment: 0.85,
-          date: 0.95,
-          amount: 0.92,
-          cnpj: 0.8
-        },
-        extractedText: `Leitura preliminar da nota fiscal: ${establishment} | R$ ${total.toFixed(2)} | Data: ${dateStr}`,
-        notes: 'Dados interpretados via mecanismo de contingência. Verifique os valores antes de salvar.'
-      });
-    }, 600);
+  // Calculate realistic confidence based on how many core fields were actually found and whether illegibility was detected
+  const foundCount = [
+    Boolean(establishment),
+    Boolean(cnpj),
+    Boolean(receiptNumber),
+    Boolean(dateStr),
+    Boolean(totalAmount > 0),
+    Boolean(items.length > 0)
+  ].filter(Boolean).length;
+
+  let overallConfidence = foundCount === 0 ? 0 : Math.min(0.98, 0.45 + foundCount * 0.085);
+  if (hasIllegible) {
+    overallConfidence = Math.min(overallConfidence, 0.64);
+  }
+
+  const category = inferExpenseCategory(`${establishment} ${combinedText}`);
+
+  const baseData: Omit<ExtractedReceiptData, 'validationSummary'> = {
+    establishment,
+    cnpj,
+    taxId,
+    receiptNumber,
+    date: dateStr,
+    time: timeStr,
+    totalAmount,
+    currency,
+    originalAmount: mergedFields.originalAmount || totalAmount,
+    detectedLanguage: mergedFields.detectedLanguage || 'pt',
+    category,
+    paymentMethod: mergedFields.paymentMethod || 'Cartão Pessoal',
+    isFiscalDocument: Boolean(cnpj || taxId || fiscalKey || /DANFE|NF\-e|NFC\-e|NFS\-e|SAT|CUPOM\s*FISCAL/i.test(combinedText)),
+    fiscalKey,
+    items,
+    confidence: {
+      overall: Number(overallConfidence.toFixed(2)),
+      establishment: establishment ? (hasIllegible ? 0.76 : 0.96) : 0,
+      cnpj: cnpj ? (hasIllegible ? 0.72 : 0.96) : 0,
+      receiptNumber: receiptNumber ? (hasIllegible ? 0.74 : 0.95) : 0,
+      date: dateStr ? (hasIllegible ? 0.78 : 0.97) : 0,
+      amount: totalAmount > 0 ? (hasIllegible ? 0.80 : 0.98) : 0,
+      items: items.length > 0 ? (hasIllegible ? 0.70 : 0.94) : 0,
+      fiscalKey: fiscalKey.replace(/\D/g, '').length === 44 ? 0.98 : fiscalKey ? 0.45 : 0
+    },
+    extractedText: combinedText.slice(0, 800),
+    additionalInfo,
+    notes: hasIllegible
+      ? 'Documento com trechos ilegíveis. Confira os alertas de validação e preencha manualmente os campos em branco.'
+      : foundCount > 0
+      ? 'Dados extraídos do documento. Confira as informações antes de confirmar o salvamento.'
+      : 'Não foi possível identificar os dados automaticamente nesta imagem. Preencha os campos manualmente.'
+  };
+
+  const validationSummary = validateExtractedReceipt(baseData, {
+    fileName,
+    mimeType,
+    fileSizeBytes,
+    existingExpenses,
+    illegibleMarkers: mergedFields.illegibleMarkers,
+    sessionLogs
   });
+
+  return {
+    ...baseData,
+    validationSummary,
+    technicalLogs: validationSummary.technicalLogs
+  };
 }
 
 /**

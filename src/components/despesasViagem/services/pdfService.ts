@@ -1,4 +1,5 @@
 import * as pdfjsLib from 'pdfjs-dist';
+import { ExpenseItem, PaymentMethod } from '../types/rdv';
 
 // Configure the worker source using unpkg CDN matching the installed version
 // or use fallback if offline
@@ -16,11 +17,16 @@ export interface PDFProcessResult {
     taxId?: string;
     receiptNumber?: string;
     date?: string;
+    time?: string;
     totalAmount?: number;
     currency?: string;
     originalAmount?: number;
     fiscalKey?: string;
     detectedLanguage?: string;
+    paymentMethod?: PaymentMethod;
+    items?: ExpenseItem[];
+    additionalInfo?: string;
+    illegibleMarkers?: string[];
   };
 }
 
@@ -149,28 +155,59 @@ export function parseLocaleAmount(raw: string): number | null {
 }
 
 /**
- * Multilingual parser for Portuguese, English, Spanish and International receipts/invoices
+ * Extracts readable text lines from an SVG Data URL (`data:image/svg+xml;utf8,...` or `base64`)
+ */
+export function extractTextFromSvgDataUrl(dataUrl: string): string {
+  if (!dataUrl || !dataUrl.startsWith('data:image/svg+xml')) return '';
+  try {
+    let svgXml = '';
+    if (dataUrl.includes(';base64,')) {
+      const b64 = dataUrl.split(';base64,')[1] || '';
+      svgXml = typeof atob !== 'undefined' ? atob(b64) : Buffer.from(b64, 'base64').toString('utf8');
+    } else {
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx !== -1) {
+        svgXml = decodeURIComponent(dataUrl.slice(commaIdx + 1));
+      }
+    }
+    if (!svgXml) return '';
+    const matches = Array.from(svgXml.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/gi));
+    return matches
+      .map(m => m[1].replace(/<[^>]+>/g, '').trim())
+      .filter(Boolean)
+      .join('\n');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Multilingual parser for Portuguese, English, Spanish, Japanese and International receipts/invoices
  */
 export function extractFiscalFieldsFromText(text: string): PDFProcessResult['parsedFields'] {
   const result: PDFProcessResult['parsedFields'] = {};
+  if (!text || !text.trim()) return result;
 
-  // Detect Currency
-  let currency = 'BRL';
-  if (/(?:US\$|USD|\$\s*\d)/i.test(text) && !/R\$/i.test(text)) {
-    currency = 'USD';
-  } else if (/(?:EUR|€)/i.test(text)) {
-    currency = 'EUR';
-  } else if (/(?:GBP|£)/i.test(text)) {
-    currency = 'GBP';
-  } else if (/(?:JPY|¥)/i.test(text)) {
-    currency = 'JPY';
-  } else if (/R\$/i.test(text) || /CNPJ/i.test(text) || /SEFAZ/i.test(text)) {
-    currency = 'BRL';
+  // Detect illegibility markers in raw text
+  const illegibleMarkers: string[] = [];
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    if (/(\[ILEG[IÍ]VEL\]|\?\?\?|\*{3,}|#{3,}|\[BORRADO\]|\[FALHA)/i.test(line)) {
+      illegibleMarkers.push(line);
+    }
   }
-  result.currency = currency;
+  if (illegibleMarkers.length > 0) {
+    result.illegibleMarkers = illegibleMarkers;
+  }
 
-  // Detect Language
-  if (/(?:INVOICE|RECEIPT|TOTAL DUE|BALANCE DUE|AMOUNT DUE|TAX ID)/i.test(text)) {
+  // Detect Language: Japanese, English, Spanish, Portuguese
+  const hasJapaneseChars = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(text);
+  if (
+    hasJapaneseChars ||
+    /(?:領収書|請求書|合計金額|発行日|日本円|伝票番号|登録番号|株式会社)/.test(text)
+  ) {
+    result.detectedLanguage = 'ja';
+  } else if (/(?:INVOICE|RECEIPT|TOTAL DUE|BALANCE DUE|AMOUNT DUE|TAX ID|VENDOR|BILL TO)/i.test(text)) {
     result.detectedLanguage = 'en';
   } else if (/(?:FACTURA|IMPORTE TOTAL|FECHA DE EMISI[OÓ]N|BASE IMPONIBLE)/i.test(text)) {
     result.detectedLanguage = 'es';
@@ -178,12 +215,60 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     result.detectedLanguage = 'pt';
   }
 
-  // 1. Tax ID (CNPJ, CPF, US EIN, European VAT, Spanish CIF/NIF, Mexican RFC)
-  // 1.1 Brazilian CNPJ
-  const cnpjMatch = text.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}\-\d{2}\b/);
-  if (cnpjMatch) {
-    result.cnpj = cnpjMatch[0];
-    result.taxId = cnpjMatch[0];
+  // Detect Currency
+  let currency = 'BRL';
+  if (result.detectedLanguage === 'ja' || /(?:JPY|¥|円|日本円)/i.test(text)) {
+    currency = 'JPY';
+  } else if (/(?:US\$|USD|\$\s*\d)/i.test(text) && !/R\$/i.test(text)) {
+    currency = 'USD';
+  } else if (/(?:EUR|€)/i.test(text)) {
+    currency = 'EUR';
+  } else if (/(?:GBP|£)/i.test(text)) {
+    currency = 'GBP';
+  } else if (/R\$/i.test(text) || /CNPJ/i.test(text) || /SEFAZ/i.test(text)) {
+    currency = 'BRL';
+  }
+  result.currency = currency;
+
+  // 1. Tax ID (CNPJ, CPF, US EIN, European VAT, Japanese T-Registration Number, Spanish CIF/NIF, Mexican RFC)
+  // 1.0 Japanese Qualified Invoice System Registration Number (starts with T + 13 digits)
+  const jpInvoiceNumMatch = text.match(/(?:登録番号|インボイス登録番号)[\s\:\(\（[^\)\）\d]*([T]?\d{13})/i) ||
+    text.match(/\b(T\d{13})\b/);
+  if (jpInvoiceNumMatch && jpInvoiceNumMatch[1]) {
+    const taxNum = jpInvoiceNumMatch[1].startsWith('T') ? jpInvoiceNumMatch[1] : `T${jpInvoiceNumMatch[1]}`;
+    result.taxId = taxNum;
+    result.cnpj = taxNum;
+  }
+
+  // 1.1 Brazilian CNPJ (formatted XX.XXX.XXX/XXXX-XX)
+  if (!result.taxId) {
+    const cnpjMatch = text.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}\-\d{2}\b/);
+    if (cnpjMatch) {
+      result.cnpj = cnpjMatch[0];
+      result.taxId = cnpjMatch[0];
+    }
+  }
+
+  // 1.1b Unformatted 14-digit CNPJ preceded by CNPJ label
+  if (!result.cnpj) {
+    const rawCnpjMatch = text.match(/CNPJ[\s\:\-\.]*(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})\b/i);
+    if (rawCnpjMatch) {
+      const formatted = `${rawCnpjMatch[1]}.${rawCnpjMatch[2]}.${rawCnpjMatch[3]}/${rawCnpjMatch[4]}-${rawCnpjMatch[5]}`;
+      result.cnpj = formatted;
+      result.taxId = formatted;
+    }
+  }
+
+  // 1.1c Partial/corrupted CNPJ explicitly labeled
+  if (!result.cnpj) {
+    const partialCnpjLine = text.match(/CNPJ[\s\:]*([0-9\.\-\/]+)/i);
+    if (partialCnpjLine && partialCnpjLine[1]) {
+      const digitsOnly = partialCnpjLine[1].replace(/\D/g, '');
+      if (digitsOnly.length >= 8 && digitsOnly.length <= 14) {
+        result.cnpj = partialCnpjLine[1].trim();
+        result.taxId = partialCnpjLine[1].trim();
+      }
+    }
   }
 
   // 1.2 Brazilian CPF
@@ -194,18 +279,18 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
-  // 1.3 European VAT / CIF / NIF (e.g., ES-B84729104 or B-84729104 or VAT: GB123456789)
+  // 1.3 European VAT / CIF / NIF
   if (!result.taxId) {
-    const vatMatch = text.match(/(?:VAT|NIF|CIF|TVA|IVA)[\s\:\#]*([A-Z]{1,2}\-?[0-9A-Z]{7,12}|[A-Z]\-[0-9]{8})/i);
+    const vatMatch = text.match(/(?:VAT|NIF|CIF|TVA|IVA)[\s\:\#\/]*([A-Z]{1,2}\-?[0-9A-Z]{7,12}|[A-Z]\-[0-9]{8})/i);
     if (vatMatch && vatMatch[1]) {
       result.taxId = vatMatch[1].trim();
-      result.cnpj = vatMatch[1].trim(); // provide fallback
+      result.cnpj = vatMatch[1].trim();
     }
   }
 
-  // 1.4 US EIN / Tax ID (e.g., Tax ID: 12-3456789 or EIN: 12-3456789)
+  // 1.4 US EIN / Tax ID (e.g. Tax ID 00-1234567 or EIN: 12-3456789)
   if (!result.taxId) {
-    const einMatch = text.match(/(?:TAX\s*ID|EIN|TIN)[\s\:\#]*(\d{2}\-\d{7}|\d{3}\-\d{2}\-\d{4})/i);
+    const einMatch = text.match(/(?:TAX\s*ID(?:\s*\/\s*EIN)?|EIN|TIN)[\s\:\#]*(\d{2}\-\d{7}|\d{3}\-\d{2}\-\d{4})/i);
     if (einMatch && einMatch[1]) {
       result.taxId = einMatch[1].trim();
       result.cnpj = einMatch[1].trim();
@@ -222,28 +307,41 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   // 2. Chave de Acesso Fiscal (44 digits - Brazil SEFAZ)
-  const chaveMatch = text.match(/\b\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\s*\d{4}\b/);
-  if (chaveMatch) {
-    result.fiscalKey = chaveMatch[0].replace(/\s+/g, '');
+  const chave44Match = text.match(/\b(?:\d{4}[\s\.\-]*){10}\d{4}\b/);
+  if (chave44Match) {
+    const digits = chave44Match[0].replace(/\D/g, '');
+    if (digits.length === 44) {
+      result.fiscalKey = digits;
+    }
+  }
+  if (!result.fiscalKey) {
+    const labeledKeyMatch = text.match(/CHAVE\s*(?:DE\s*ACESSO)?[\s\:\-]*([0-9\s\.\-]{20,65})/i);
+    if (labeledKeyMatch && labeledKeyMatch[1]) {
+      const digits = labeledKeyMatch[1].replace(/\D/g, '');
+      if (digits.length >= 20) {
+        result.fiscalKey = digits;
+      }
+    }
   }
 
-  // 3. Valor Total (Multilingual patterns: PT, EN, ES)
+  // 3. Valor Total (Multilingual patterns: PT, EN, ES, JA)
   const valorPatterns = [
-    // Portuguese
-    /(?:VALOR\s*TOTAL|TOTAL\s*DA\s*NOTA|VALOR\s*L[IÍ]QUIDO|TOTAL\s*A\s*PAGAR|TOTAL\s*GERAL)[\s\:\=\-]*([R\$€£¥]?\s*[\d\.\,]+)/i,
+    // Japanese Total (合計金額, 合計, ご請求額, お支払金額, 小計)
+    /(?:合計金額|合計|ご請求額|お支払金額)[\s\:\=\-]*([¥円]?\s*[\d\.\,]+)/i,
+    // Portuguese specific total labels
+    /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA)?|TOTAL\s*DA\s*NOTA|VALOR\s*L[IÍ]QUIDO|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*GERAL)[\s\:\=\-]*([R\$€£¥US]*\s*[\d\.\,]+)/i,
     // English
-    /(?:TOTAL\s*AMOUNT|TOTAL\s*DUE|AMOUNT\s*DUE|BALANCE\s*DUE|GRAND\s*TOTAL|INVOICE\s*TOTAL)[\s\:\=\-]*([\$€£¥]?\s*[\d\.\,]+)/i,
+    /(?:TOTAL\s*AMOUNT|TOTAL\s*DUE|AMOUNT\s*DUE|BALANCE\s*DUE|GRAND\s*TOTAL|INVOICE\s*TOTAL)[\s\:\=\-]*([\$€£¥US]*\s*[\d\.\,]+)/i,
     // Spanish
-    /(?:IMPORTE\s*TOTAL|TOTAL\s*FACTURA|TOTAL\s*A\s*PAGAR|TOTAL\s*GENERAL)[\s\:\=\-]*([\$€£¥]?\s*[\d\.\,]+)/i,
-    // Currency followed by value
-    /(?:R\$|US\$|EUR|GBP|JPY|\$|€|£)\s*([\d\.\,]+)/i,
-    // Generic TOTAL
-    /(?:TOTAL|VALOR)[\s\:\=\-]+([\$€£¥]?\s*[\d\.\,]+)/i
+    /(?:IMPORTE\s*TOTAL|TOTAL\s*FACTURA|TOTAL\s*A\s*PAGAR|TOTAL\s*GENERAL)[\s\:\=\-]*([\$€£¥]*\s*[\d\.\,]+)/i,
+    // Generic TOTAL line
+    /(?:^|\n)\s*(?:TOTAL|VALOR(?:\s*FINAL)?|合計)[\s\:\=\-]+([R\$€£¥US]*\s*[\d\.\,]+)/i
   ];
 
   for (const pat of valorPatterns) {
     const match = text.match(pat);
     if (match && match[1]) {
+      if (/(\[ILEG|\?\?\?|\*{3})/i.test(match[0])) continue;
       const parsedAmount = parseLocaleAmount(match[1]);
       if (parsedAmount && parsedAmount > 0) {
         result.totalAmount = parsedAmount;
@@ -253,35 +351,49 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
-  // 4. Data de Emissão (Multilingual: DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, Textual)
+  // 4. Data e Hora de Emissão
+  const timeMatch = text.match(/\b([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/);
+  if (timeMatch) {
+    result.time = `${timeMatch[1]}:${timeMatch[2]}`;
+  }
+
+  // 4.0 Japanese Date: 2026年11月3日 or 2026年11月03日
+  const jpDateMatch = text.match(/(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日/);
+  if (jpDateMatch) {
+    const y = jpDateMatch[1];
+    const m = String(parseInt(jpDateMatch[2], 10)).padStart(2, '0');
+    const d = String(parseInt(jpDateMatch[3], 10)).padStart(2, '0');
+    result.date = `${y}-${m}-${d}`;
+  }
+
   // 4.1 Check ISO YYYY-MM-DD
-  const isoDate = text.match(/\b(20\d{2})[\-\/\.](0[1-9]|1[0-2])[\-\/\.](0[1-9]|[12]\d|3[01])\b/);
-  if (isoDate) {
-    result.date = `${isoDate[1]}-${isoDate[2]}-${isoDate[3]}`;
+  if (!result.date) {
+    const isoDate = text.match(/\b(20\d{2})[\-\/\.](0[1-9]|1[0-2])[\-\/\.](0[1-9]|[12]\d|3[01])\b/);
+    if (isoDate) {
+      result.date = `${isoDate[1]}-${isoDate[2]}-${isoDate[3]}`;
+    }
   }
 
   // 4.2 Standard slashed/dotted date DD/MM/YYYY or MM/DD/YYYY
   if (!result.date) {
-    const slashedMatch = text.match(/(?:DATA|DATE|FECHA)[\s\:\=]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/i) ||
-      text.match(/\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})\b/);
+    const slashedMatch = text.match(/(?:DATA(?:\s*DE\s*EMISS[ÃA]O|\/HORA)?|EMISS[ÃA]O|DATE|ISSUE\s*DATE|FECHA)[\s\:\=]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/i) ||
+      text.match(/\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})\b/);
     if (slashedMatch && slashedMatch[1]) {
       const parts = slashedMatch[1].split(/[\/\-\.]/);
       if (parts.length === 3) {
         const p1 = parseInt(parts[0], 10);
         const p2 = parseInt(parts[1], 10);
         const year = parts[2];
-        // If English detected and first number <= 12 and second number > 12 -> MM/DD/YYYY
         if (result.detectedLanguage === 'en' && p1 <= 12 && p2 > 12) {
           result.date = `${year}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
-        } else {
-          // Default DD/MM/YYYY
+        } else if (p2 >= 1 && p2 <= 12 && p1 >= 1 && p1 <= 31) {
           result.date = `${year}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
         }
       }
     }
   }
 
-  // 4.3 Textual dates (e.g. 24 Oct 2026, 22 de Outubro de 2026, Oct 24, 2026)
+  // 4.3 Textual dates (e.g. November 3, 2026 or 03 de Novembro de 2026)
   if (!result.date) {
     const monthNames: Record<string, string> = {
       jan: '01', janeiro: '01', january: '01', enero: '01',
@@ -297,72 +409,178 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
       nov: '11', novembro: '11', november: '11',
       dez: '12', dezembro: '12', december: '12', dec: '12', diciembre: '12'
     };
-    const textDateMatch = text.match(/(\d{1,2})\s*(?:de|\/|\-)?\s*([A-Za-zçÇáéíóúÁÉÍÓÚ]{3,10})\s*(?:de|\/|\-)?\s*(20\d{2})/i) ||
-      text.match(/([A-Za-z]{3,10})\s+(\d{1,2}),?\s+(20\d{2})/i);
+    const textDateMatch = text.match(/([A-Za-z]{3,10})\s+(\d{1,2}),?\s+(20\d{2})/i) ||
+      text.match(/(\d{1,2})\s*(?:de|\/|\-)?\s*([A-Za-zçÇáéíóúÁÉÍÓÚ]{3,10})\s*(?:de|\/|\-)?\s*(20\d{2})/i);
     if (textDateMatch) {
-      if (/^\d/.test(textDateMatch[1])) {
-        const day = textDateMatch[1].padStart(2, '0');
-        const monthKey = textDateMatch[2].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const year = textDateMatch[3];
-        const month = monthNames[monthKey] || '01';
-        result.date = `${year}-${month}-${day}`;
-      } else {
-        const monthKey = textDateMatch[1].toLowerCase();
+      if (/^[A-Za-z]/.test(textDateMatch[1])) {
+        const monthKey = textDateMatch[1].toLowerCase().slice(0, 3);
         const day = textDateMatch[2].padStart(2, '0');
         const year = textDateMatch[3];
-        const month = monthNames[monthKey] || '01';
+        const month = monthNames[monthKey] || '11';
+        result.date = `${year}-${month}-${day}`;
+      } else {
+        const day = textDateMatch[1].padStart(2, '0');
+        const monthKey = textDateMatch[2].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').slice(0, 3);
+        const year = textDateMatch[3];
+        const month = monthNames[monthKey] || '11';
         result.date = `${year}-${month}-${day}`;
       }
     }
   }
 
-  // 5. Número da Nota Fiscal / Invoice Number (Multilingual)
-  const numMatch = text.match(/(?:INVOICE\s*(?:NO|NUMBER|\#)|RECEIPT\s*(?:NO|\#)|CHECK\s*\#|TICKET\s*\#)[\s\:\.]*([A-Z0-9\-]+)/i) ||
-    text.match(/(?:FACTURA\s*(?:Nº|NO|\#)|Nº\s*FACTURA)[\s\:\.]*([A-Z0-9\-]+)/i) ||
-    text.match(/(?:N[ÚU]MERO(?:\s*DA\s*NOTA|\s*DO\s*DOCUMENTO)?|NF\-e|NFS\-e|NOTA\s*FISCAL\s*N[ºo]?)[\s\:\.Nºo]*(\d{3,9})/i);
-  if (numMatch && numMatch[1]) {
-    result.receiptNumber = numMatch[1].trim();
+  // 5. Número da Nota Fiscal / Document Number (Multilingual)
+  const numPatterns = [
+    /(?:伝票番号|領収書番号|請求番号)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
+    /(?:INVOICE\s*(?:NUMBER|NO|\#)|INVOICE\s*REF|RECEIPT\s*(?:NO|\#)|CHECK\s*\#|TICKET\s*\#)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
+    /(?:FACTURA\s*(?:Nº|NO|\#)|Nº\s*FACTURA)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
+    /(?:EXTRATO\s*(?:Nº?|N)|CUPOM\s*FISCAL(?:\s*Nº?)?|CCF|COO|SAT\s*Nº?)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
+    /(?:N[ÚU]MERO(?:\s*DA\s*NOTA|\s*DO\s*DOCUMENTO)?|NF\-e(?:\s*Nº?)?|NFS\-e(?:\s*Nº?)?|NFC\-e(?:\s*Nº?)?|NOTA\s*FISCAL(?:\s*ELETR[ÔO]NICA)?(?:\s*Nº?)?|Nº\s*DA\s*NF)[\s\:\.Nºo]*([A-Z0-9\.\-]{3,25})/i,
+    /(?:^|\n)\s*Número[\s\:\.]*([A-Z0-9\-]{3,25})/i
+  ];
+  for (const pat of numPatterns) {
+    const m = text.match(pat);
+    if (m && m[1]) {
+      const candidate = m[1].trim().replace(/^[\.\-\:]+|[\.\-\:]+$/g, '');
+      if (candidate && /\d/.test(candidate) && !/ILEG|\?|\*/i.test(candidate)) {
+        result.receiptNumber = candidate;
+        break;
+      }
+    }
   }
 
   // 6. Razão Social / Estabelecimento (Multilingual recognition)
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-  const corporateKeywords = [
-    // Portuguese
-    'LTDA', 'S.A.', 'S/A', 'ME', 'EPP', 'EIRELI', 'HOTEL', 'RESTAURANTE', 'POSTO', 'AEROPORTO', 'LOCADORA', 'AUTO POSTO',
-    // English
-    'INC', 'LLC', 'LTD', 'CORP', 'CORPORATION', 'HOTEL', 'INN', 'RESTAURANT', 'CAFE', 'AIRLINES', 'RENTAL', 'EXPRESS', 'CO.',
-    // Spanish
-    'S.L.', 'S.A.', 'S.A.U.', 'S.L.U.', 'RESTAURANTE', 'HOTEL', 'BAR', 'HOSTAL', 'SOCIEDAD'
+  // Check explicit labels (Vendor, Fornecedor, 発行者, 販売者, Razão Social, Prestador)
+  const explicitVendorPatterns = [
+    /(?:発行者(?:\s*[\(（]販売者[\)）])?|販売者)[\s\:\-]*([^\n\r]+)/,
+    /(?:^|\n)\s*Vendor[\s\:\-]+([^\n\r]+)/i,
+    /(?:^|\n)\s*Fornecedor[\s\:\-]+([^\n\r]+)/i,
+    /(?:RAZ[ÃA]O\s*SOCIAL|EMITENTE|ESTABELECIMENTO|PRESTADOR(?:\s*DE\s*SERVI[ÇC]OS)?|FORNECEDOR)[\s\:\-]+([^\n\r]+)/i
   ];
 
-  for (const line of lines) {
-    if (
-      line.length > 3 &&
-      line.length < 80 &&
-      !line.includes('Página') &&
-      !line.includes('DANFE') &&
-      !line.includes('DOCUMENTO AUXILIAR') &&
-      !line.includes('INVOICE') &&
-      !line.includes('RECEIPT') &&
-      !line.includes('FACTURA')
-    ) {
-      const upperLine = line.toUpperCase();
-      const hasCorpKeyword = corporateKeywords.some(kw => upperLine.includes(kw));
-      if (hasCorpKeyword) {
-        result.establishment = line;
+  for (const pat of explicitVendorPatterns) {
+    const m = text.match(pat);
+    if (m && m[1]) {
+      const clean = m[1].trim();
+      if (
+        clean.length >= 3 &&
+        !/DOCUMENTO\s*FICT[IÍ]CIO|TESTE\s*DE\s*LEITURA|SAMPLE/i.test(clean) &&
+        !/(\[ILEG|\?\?\?|\*{3})/i.test(clean)
+      ) {
+        result.establishment = clean;
         break;
       }
     }
   }
 
-  // Fallback to first non-empty header line if not detected
-  if (!result.establishment && lines.length > 0) {
-    for (const l of lines.slice(0, 5)) {
-      if (l.length >= 4 && !/P[áa]gina|DANFE|INVOICE|FACTURA|RECEIPT/i.test(l)) {
-        result.establishment = l;
-        break;
+  if (!result.establishment) {
+    const corporateKeywords = [
+      'LTDA', 'S.A.', 'S/A', 'ME', 'EPP', 'EIRELI', 'HOTEL', 'RESTAURANTE', 'POSTO', 'AEROPORTO', 'LOCADORA', 'AUTO POSTO', 'CHURRASCARIA', 'PADARIA', 'LANCHONETE', 'POUSADA', 'ESTACIONAMENTO', 'CONCESSIONARIA', 'TRANSPORTES', 'TECNOLOGIA',
+      'INC', 'LLC', 'LTD', 'CORP', 'CORPORATION', 'HOTEL', 'INN', 'RESTAURANT', 'CAFE', 'AIRLINES', 'RENTAL', 'EXPRESS', 'CO.', 'MARRIOTT', 'OFFICE SUPPLIES',
+      'S.L.', 'S.A.', 'S.A.U.', 'S.L.U.', 'RESTAURANTE', 'HOTEL', 'BAR', 'HOSTAL', 'SOCIEDAD',
+      '株式会社', '有限会社', '商事', '店', '支店'
+    ];
+
+    for (const line of lines) {
+      if (
+        line.length > 3 &&
+        line.length < 85 &&
+        !line.includes('Página') &&
+        !/^DANFE\b/i.test(line) &&
+        !line.includes('DOCUMENTO AUXILIAR') &&
+        !/DOCUMENTO\s*FICT[IÍ]CIO|SOMENTE\s*PARA\s*TESTE|SAMPLE|TESTE\s*DE\s*LEITURA/i.test(line) &&
+        !/^(?:INVOICE|RECEIPT|FACTURA|CUPOM FISCAL|NOTA FISCAL|領収書|請求明細)/i.test(line) &&
+        !/^(?:CNPJ|CPF|DATA|EXTRATO|CHAVE|TOTAL|ITEM|QTD|DESCRI|NO\.|SUBTOTAL|SALES TAX)/i.test(line) &&
+        !/(\[ILEG|\?\?\?|\*{3})/i.test(line)
+      ) {
+        const upperLine = line.toUpperCase();
+        const hasCorpKeyword = corporateKeywords.some(kw => upperLine.includes(kw) || line.includes(kw));
+        if (hasCorpKeyword) {
+          result.establishment = line;
+          break;
+        }
       }
     }
+  }
+
+  // 7. Forma de Pagamento
+  if (/クレジットカード|CART[ÃA]O\s*DE\s*CR[ÉE]DITO|CREDIT\s*CARD/i.test(text)) {
+    result.paymentMethod = /CORPORATIVO|CORPORATE/i.test(text) ? 'Cartão Corporativo' : 'Cartão Pessoal';
+  } else if (/CART[ÃA]O\s*CORPORATIVO|CORPORATE\s*(?:VISA|CARD|MASTERCARD)/i.test(text)) {
+    result.paymentMethod = 'Cartão Corporativo';
+  } else if (/\bPIX\b/i.test(text)) {
+    result.paymentMethod = 'PIX';
+  } else if (/\bDINHEIRO\b|\bESP[ÉE]CIE\b|\bCASH\b|現金/i.test(text)) {
+    result.paymentMethod = 'Dinheiro';
+  } else if (/FATURADO|BOLETO|振込/i.test(text)) {
+    result.paymentMethod = 'Faturado pela Empresa';
+  } else if (/CART[ÃA]O|CR[ÉE]DITO|D[ÉE]BITO/i.test(text)) {
+    result.paymentMethod = 'Cartão Pessoal';
+  }
+
+  // 8. Extração de Itens (Produtos ou Serviços)
+  const extractedItems: ExpenseItem[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/(?:VALOR\s*TOTAL|TOTAL\s*DA\s*NOTA|TOTAL\s*A\s*PAGAR|TOTAL\s*DUE|TOTAL\s*AMOUNT|IMPORTE\s*TOTAL|合計金額|合計|小計|SUBTOTAL|DESCONTO|DISCOUNT|TAX|消費税|CHAVE|CNPJ|TAX\s*ID|登録番号|FORMA\s*DE\s*PAG|支払方法)/i.test(line)) {
+      continue;
+    }
+
+    // Pattern 1: Table row with "Item/No." + "Description" + "Qty" + "UnitPrice" + "TotalPrice"
+    // e.g. "01 Refeição executiva 2 R$ 48,50 R$ 97,00" or "01 Portable phone charger 1 $ 24.99 $ 24.99" or "01 昼食セット 2 ¥ 1,200 ¥ 2,400"
+    const tableRowMatch = line.match(/^(?:\d{1,3}\s+)?([A-Za-zÀ-ÿ\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF0-9\s\-\/\(\)\.\,]+?)\s+(\d+(?:[\.,]\d+)?)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)$/);
+    if (tableRowMatch) {
+      const desc = tableRowMatch[1].trim();
+      const qty = parseLocaleAmount(tableRowMatch[2]) || 1;
+      const unitVal = parseLocaleAmount(tableRowMatch[3]) || 0;
+      const totVal = parseLocaleAmount(tableRowMatch[4]) || 0;
+      if (
+        desc &&
+        totVal > 0 &&
+        !/^(?:Item|No\.|Número|番号|Descrição|Description|品目|Subtotal|Total|Desconto|Tax)/i.test(desc)
+      ) {
+        extractedItems.push({
+          id: `item-parsed-${extractedItems.length + 1}`,
+          description: desc,
+          quantity: qty,
+          unitPrice: unitVal > 0 ? unitVal : Number((totVal / qty).toFixed(2)),
+          totalPrice: totVal
+        });
+        continue;
+      }
+    }
+
+    // Pattern 2: Dotted or dashed lines "Item Description .... R$ 50.00"
+    const simpleItemMatch = line.match(/^([A-Za-zÀ-ÿ\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF0-9\s\-\/\(\)\,\&]{3,55}?)[\.\s]{2,}(?:R\$|US\$|\$|€|£|¥)?\s*(\d+[\.,]?\d{0,2})$/);
+    if (simpleItemMatch) {
+      const desc = simpleItemMatch[1].replace(/\.+$/g, '').trim();
+      const totVal = parseLocaleAmount(simpleItemMatch[2]) || 0;
+      if (desc && totVal > 0 && !/^(?:TOTAL|SUBTOTAL|VALOR|TROCO|IMPOSTO|TAX|合計|小計)/i.test(desc)) {
+        extractedItems.push({
+          id: `item-parsed-${extractedItems.length + 1}`,
+          description: desc,
+          quantity: 1,
+          unitPrice: totVal,
+          totalPrice: totVal
+        });
+      }
+    }
+  }
+
+  if (extractedItems.length > 0) {
+    result.items = extractedItems;
+  }
+
+  // 9. Informações Adicionais Relevantes
+  const additionalParts: string[] = [];
+  for (const line of lines) {
+    if (/(?:INFO(?:RMA[ÇC][ÕO]ES)?|OBSERVA[ÇC][ÕO]ES|PROTOCOLO|TRIBUTOS|SALES\s*TAX|消費税|SUBTOTAL|小計|PAGAMENTO|PAYMENT|支払方法|LOCAL|LOCATION|所在地|IDENTIFICADOR|REFERENCE|参照番号)/i.test(line)) {
+      if (!/^(?:DOCUMENTO\s*FICT[IÍ]CIO|SOMENTE\s*PARA\s*TESTE)/i.test(line)) {
+        additionalParts.push(line);
+      }
+    }
+  }
+  if (additionalParts.length > 0) {
+    result.additionalInfo = additionalParts.join(' • ');
   }
 
   return result;

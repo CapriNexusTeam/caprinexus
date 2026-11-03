@@ -752,3 +752,31 @@ html.theme-solid main.is-welcome-main {
     border-color: rgba(251, 191, 36, 0.85) !important;
   }
 }
+
+/* ==========================================================================
+   DESTAQUE PULSANTE E BRILHO EM AMARELO — BOTÃO "NOVA VIAGEM"
+   Animação suave e contínua com efeito de brilho amarelo para chamar a atenção.
+   ========================================================================== */
+@keyframes pulse-nova-viagem-yellow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.4), 0 0 6px 1px rgba(250, 204, 21, 0.35);
+    border-color: rgba(234, 179, 8, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(234, 179, 8, 0.45), 0 0 18px 5px rgba(250, 204, 21, 0.85);
+    border-color: rgba(250, 204, 21, 1);
+  }
+}
+
+.btn-nova-viagem-pulse {
+  animation: pulse-nova-viagem-yellow 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-nova-viagem-pulse {
+    animation: none !important;
+    box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.5), 0 0 12px 3px rgba(250, 204, 21, 0.6) !important;
+    border-color: rgba(250, 204, 21, 0.9) !important;
+  }
+}
+

@@ -29,7 +29,8 @@ import {
   PaymentMethod,
   ExtractedReceiptData,
   ExpenseItem,
-  RDVReport
+  RDVReport,
+  ReceiptValidationSummary
 } from '../types/rdv';
 import { PRESET_SAMPLE_RECEIPTS } from '../services/sampleData';
 import { analyzeReceiptImage, rotateImage } from '../services/receiptScanner';
@@ -93,6 +94,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
   // Policy violation state
   const [policyViolations, setPolicyViolations] = useState<string[]>([]);
+  // Structured Validation Summary state
+  const [validationSummary, setValidationSummary] = useState<ReceiptValidationSummary | null>(null);
+  const [showTechnicalLogs, setShowTechnicalLogs] = useState<boolean>(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string>('');
 
   // Update targetRdvId if passed
   useEffect(() => {
@@ -169,6 +174,9 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setExtractedRawNotes('');
     setDuplicateWarning(null);
     setPolicyViolations([]);
+    setValidationSummary(null);
+    setShowTechnicalLogs(false);
+    setUploadedFileName('');
     setMobileReviewTab('documento');
   };
 
@@ -230,6 +238,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
     if (isPdf) {
       setIsProcessing(true);
+      setUploadedFileName(file.name);
       try {
         const arrayBuffer = await file.arrayBuffer();
         const pdfResult: PDFProcessResult = await processPdfDocument(arrayBuffer);
@@ -250,7 +259,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
           pdfResult.previewImageUrl,
           undefined,
           pdfResult.extractedText,
-          pdfResult.parsedFields
+          pdfResult.parsedFields,
+          file.name,
+          file.size,
+          'application/pdf'
         );
       } catch (err: any) {
         console.error('Erro ao ler PDF:', err);
@@ -264,10 +276,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       return;
     }
 
+    setUploadedFileName(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       const base64 = reader.result as string;
-      processReceiptImage(base64);
+      processReceiptImage(base64, undefined, undefined, undefined, file.name, file.size, file.type);
     };
     reader.readAsDataURL(file);
   };
@@ -275,14 +288,18 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const handlePresetSelect = (presetId: string) => {
     const preset = PRESET_SAMPLE_RECEIPTS.find(p => p.id === presetId);
     if (!preset) return;
-    processReceiptImage(preset.imageUrl, preset.id);
+    setUploadedFileName(`${preset.name}.pdf`);
+    processReceiptImage(preset.imageUrl, preset.id, undefined, undefined, `${preset.name}.pdf`);
   };
 
   const processReceiptImage = async (
     imgData: string,
     presetId?: string,
     pdfExtractedText?: string,
-    parsedPdfFields?: any
+    parsedPdfFields?: any,
+    fileName?: string,
+    fileSizeBytes?: number,
+    mimeType?: string
   ) => {
     setSelectedImage(imgData);
     setIsProcessing(true);
@@ -292,9 +309,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     try {
       const result: ExtractedReceiptData = await analyzeReceiptImage({
         imageBase64: imgData,
+        mimeType: mimeType || (imgData.startsWith('data:image/svg') ? 'image/svg+xml' : 'image/jpeg'),
         presetId,
+        fileName: fileName || uploadedFileName,
+        fileSizeBytes,
         pdfExtractedText,
-        parsedPdfFields
+        parsedPdfFields,
+        existingExpenses
       });
 
       // Populate extracted fields
@@ -314,12 +335,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setItems(result.items || []);
       setConfidence(result.confidence || { overall: 0.95 });
       setExtractedRawNotes(result.notes || result.extractedText || '');
+      setValidationSummary(result.validationSummary || null);
 
-      const curSymbol = (result.currency || 'BRL') === 'USD' ? 'US$' : (result.currency || 'BRL') === 'EUR' ? '€' : (result.currency || 'BRL') === 'GBP' ? '£' : 'R$';
+      const curSymbol = (result.currency || 'BRL') === 'USD' ? 'US$' : (result.currency || 'BRL') === 'EUR' ? '€' : (result.currency || 'BRL') === 'GBP' ? '£' : (result.currency || 'BRL') === 'JPY' ? '¥' : 'R$';
       toast({
         type: 'success',
         title: 'Nota fiscal interpretada com sucesso!',
-        description: `${result.establishment} — ${curSymbol} ${result.totalAmount.toFixed(2)} (${Math.round((result.confidence?.overall || 0.95) * 100)}% de precisão)`
+        description: `${result.establishment || 'Documento'} — ${curSymbol} ${(result.totalAmount || 0).toFixed(2)} (${Math.round((result.confidence?.overall || 0.95) * 100)}% de precisão)`
       });
     } catch (err: any) {
       toast({
@@ -785,6 +807,126 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5" /> Pronto para Validação
                     </span>
                   </div>
+
+                  {/* Resumo Estruturado do Resultado da Leitura e Validação */}
+                  {validationSummary && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 sm:p-4 space-y-3 animate-in fade-in">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`w-2.5 h-2.5 rounded-full ${
+                              validationSummary.overallStatus === 'VALIDADO'
+                                ? 'bg-emerald-400 animate-pulse'
+                                : validationSummary.overallStatus === 'DUPLICADO'
+                                ? 'bg-rose-500'
+                                : 'bg-amber-400'
+                            }`}
+                          />
+                          <h4 className="text-xs sm:text-sm font-bold text-white">
+                            Resultado da Leitura e Validação
+                          </h4>
+                        </div>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                            validationSummary.overallStatus === 'VALIDADO'
+                              ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/70'
+                              : validationSummary.overallStatus === 'DUPLICADO'
+                              ? 'bg-rose-950/70 text-rose-300 border-rose-800/70'
+                              : 'bg-amber-950/70 text-amber-300 border-amber-800/70'
+                          }`}
+                        >
+                          {validationSummary.overallStatusLabel}
+                        </span>
+                      </div>
+
+                      {/* Document Details Grid */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                          <span className="text-[10px] text-slate-400 block">Documento:</span>
+                          <span className="font-semibold text-slate-200 truncate block" title={validationSummary.documentReceived.fileName}>
+                            {validationSummary.documentReceived.fileName}
+                          </span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                          <span className="text-[10px] text-slate-400 block">Formato:</span>
+                          <span className="font-semibold text-slate-200 block">
+                            {validationSummary.documentReceived.format}
+                          </span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                          <span className="text-[10px] text-slate-400 block">Qualidade:</span>
+                          <span className="font-semibold text-rose-300 block">
+                            {validationSummary.documentReceived.qualityLabel}
+                          </span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
+                          <span className="text-[10px] text-slate-400 block">Campos:</span>
+                          <span className="font-semibold text-slate-200 block">
+                            {validationSummary.identifiedFields.length} OK · {validationSummary.unidentifiedFields.length} Manuais
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Alertas e Campos que Requerem Revisão */}
+                      {validationSummary.fieldsRequiringReview.length > 0 && (
+                        <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-800/50 text-xs space-y-1.5">
+                          <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                            Campos que precisam de conferência antes de salvar:
+                          </span>
+                          <ul className="space-y-1 pl-5 list-disc text-amber-200/90 text-[11px]">
+                            {validationSummary.fieldsRequiringReview.map((rev, idx) => (
+                              <li key={idx}>
+                                <strong>{rev.label}:</strong> {rev.reason}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Campos Não Identificados (Disponíveis para preenchimento manual) */}
+                      {validationSummary.unidentifiedFields.length > 0 && (
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs">
+                          <span className="font-semibold text-slate-300 block mb-1">
+                            Campos mantidos em branco para preenchimento manual (sem inventar dados):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {validationSummary.unidentifiedFields.map((un, idx) => (
+                              <span key={idx} className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                                {un.label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Botão de Histórico Técnico / Diagnóstico de Leitura */}
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowTechnicalLogs(!showTechnicalLogs)}
+                          className="text-[11px] font-semibold text-rose-400 hover:text-rose-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <HelpCircle className="w-3.5 h-3.5" />
+                          {showTechnicalLogs ? 'Ocultar Diagnóstico Técnico de OCR' : 'Ver Diagnóstico Técnico e Logs de Leitura'}
+                        </button>
+
+                        {showTechnicalLogs && validationSummary.technicalLogs && (
+                          <div className="mt-2 p-2.5 rounded-lg bg-slate-950 border border-slate-800 max-h-36 overflow-y-auto space-y-1 font-mono text-[10px]">
+                            {validationSummary.technicalLogs.map((log, lIdx) => (
+                              <div key={lIdx} className="flex items-start gap-2 text-slate-400">
+                                <span className="text-slate-500 shrink-0">{log.timestamp.slice(11, 19)}</span>
+                                <span className={`font-bold shrink-0 ${log.level === 'WARN' ? 'text-amber-400' : log.level === 'ERROR' ? 'text-rose-400' : 'text-emerald-400'}`}>
+                                  [{log.stage}]
+                                </span>
+                                <span className="text-slate-300">{log.message}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Duplicate Alert Banner if triggered */}
                   {duplicateWarning && (

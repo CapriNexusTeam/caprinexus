@@ -398,16 +398,47 @@ export interface PresetSampleReceipt {
   category: string;
   total: number;
   imageUrl: string;
+  formatLabel?: string;
   mockData: ExtractedReceiptData;
 }
 
 export const PRESET_SAMPLE_RECEIPTS: PresetSampleReceipt[] = [
   {
+    id: 'sample-hotel',
+    name: '1. Nota Fiscal em PDF (DANFE / NFS-e)',
+    description: 'Documento PDF digital com camada de texto, CNPJ e chave de 44 dígitos',
+    category: 'Hospedagem',
+    total: 340.0,
+    formatLabel: 'PDF Digital',
+    imageUrl: generateReceiptSvgUrl('Hotel Bristol Golden Plaza', '12.839.102/0001-50', '22/10/2026', [
+      { desc: '1 Diaria Apartamento Luxo', val: 340.0 }
+    ], 340.0, 'DANFE NF-e / NFS-e'),
+    mockData: {
+      establishment: 'Hotel Bristol Golden Plaza Ltda',
+      cnpj: '12.839.102/0001-50',
+      receiptNumber: '000049182',
+      date: '2026-10-22',
+      time: '11:00',
+      totalAmount: 340.0,
+      category: 'Hospedagem',
+      paymentMethod: 'Cartão Corporativo',
+      isFiscalDocument: true,
+      fiscalKey: '33261012839102000150550010000491821008273619',
+      items: [
+        { id: '1', description: 'Diária Single com Café da Manhã', quantity: 1, unitPrice: 340.0, totalPrice: 340.0 }
+      ],
+      confidence: { overall: 0.99, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.99, receiptNumber: 0.99, items: 0.99, fiscalKey: 0.99 },
+      additionalInfo: 'Protocolo de Autorização SEFAZ: 133260049182910 | Pagamento: Cartão Corporativo',
+      notes: 'Leitura de PDF digital com 100% dos campos fiscais e chave SEFAZ identificados.'
+    }
+  },
+  {
     id: 'sample-restaurante',
-    name: 'Nota Fiscal NFC-e Restaurante Mineiro',
-    description: 'Almoço executivo em restaurante (Alimentação)',
+    name: '2. Nota Fiscal em Imagem (JPG / PNG)',
+    description: 'Imagem nítida de NFC-e com produtos detalhados e chave de acesso',
     category: 'Alimentação',
     total: 78.9,
+    formatLabel: 'Imagem PNG/JPG',
     imageUrl: generateReceiptSvgUrl('Restaurante Rancho da Serra', '24.918.204/0001-92', '22/10/2026', [
       { desc: 'Prato Feito Especial', val: 59.9 },
       { desc: 'Suco de Maracuja 500ml', val: 14.0 },
@@ -429,16 +460,18 @@ export const PRESET_SAMPLE_RECEIPTS: PresetSampleReceipt[] = [
         { id: '2', description: 'Suco de Maracujá 500ml', quantity: 1, unitPrice: 14.0, totalPrice: 14.0 },
         { id: '3', description: 'Café Expresso Duplo', quantity: 1, unitPrice: 5.0, totalPrice: 5.0 }
       ],
-      confidence: { overall: 0.98, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.96 },
-      notes: 'Nota fiscal eletrônica legível, sem restrições ou rasuras.'
+      confidence: { overall: 0.98, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.97, receiptNumber: 0.98, items: 0.98, fiscalKey: 0.97 },
+      additionalInfo: 'Forma de Pagamento: Cartão de Crédito | Tributos aprox.: R$ 10,61',
+      notes: 'Nota fiscal eletrônica em imagem nítida, sem restrições ou rasuras.'
     }
   },
   {
     id: 'sample-posto',
-    name: 'Nota Fiscal Posto Combustível',
-    description: 'Abastecimento de etanol/gasolina (Combustível)',
+    name: '3. Nota Fotografada pelo Celular',
+    description: 'Foto de cupom de abastecimento tirada com câmera móvel (JPG)',
     category: 'Combustível',
     total: 210.0,
+    formatLabel: 'Foto Celular (JPEG)',
     imageUrl: generateReceiptSvgUrl('Posto BR Petrobras Rodovia', '03.819.012/0003-88', '22/10/2026', [
       { desc: 'Gasolina Grid 35L', val: 210.0 }
     ], 210.0),
@@ -456,70 +489,79 @@ export const PRESET_SAMPLE_RECEIPTS: PresetSampleReceipt[] = [
       items: [
         { id: '1', description: 'Gasolina Grid Comum (35,00L)', quantity: 35.0, unitPrice: 6.0, totalPrice: 210.0 }
       ],
-      confidence: { overall: 0.99, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.98 },
-      notes: 'Nota fiscal com chave SEFAZ verificada.'
+      confidence: { overall: 0.91, establishment: 0.93, date: 0.94, amount: 0.96, cnpj: 0.90, receiptNumber: 0.89, items: 0.91, fiscalKey: 0.88 },
+      additionalInfo: 'Bomba 04 - Bico 02 | Placa informada no cupom | Pagamento: Cartão de Crédito',
+      notes: 'Foto capturada por celular com leve sombra lateral; todos os campos extraídos com sucesso.'
     }
   },
   {
-    id: 'sample-uber',
-    name: 'Recibo Eletrônico de Transporte / Táxi',
-    description: 'Deslocamento aeroporto até cliente (Transporte)',
-    category: 'Transporte',
-    total: 54.3,
-    imageUrl: generateReceiptSvgUrl('Uber do Brasil Tecnologia', '17.895.646/0001-87', '22/10/2026', [
-      { desc: 'Corrida Aeroporto Santos Dumont', val: 54.3 }
-    ], 54.3, 'NFS-e'),
+    id: 'sample-baixa-qualidade',
+    name: '4. Documento com Baixa Qualidade de Imagem',
+    description: 'Cupom térmico desgastado com baixa resolução e alerta de revisão',
+    category: 'Estacionamento',
+    total: 45.0,
+    formatLabel: 'Imagem Baixa Resolução',
+    imageUrl: generateReceiptSvgUrl('Estacionamento Aeroporto Park', '19.402.811/0001-12', '22/10/2026', [
+      { desc: 'Diaria Estacionamento Coberto', val: 45.0 }
+    ], 45.0, 'RPS / Cupom Térmico'),
     mockData: {
-      establishment: 'Uber do Brasil Tecnologia Ltda',
-      cnpj: '17.895.646/0001-87',
-      receiptNumber: 'UBR-883910',
+      establishment: 'Estacionamento Aeroporto Park Ltda',
+      cnpj: '19.402.811/0001-12',
+      receiptNumber: '',
       date: '2026-10-22',
-      time: '09:25',
-      totalAmount: 54.3,
-      category: 'Transporte',
-      paymentMethod: 'Cartão Pessoal',
+      time: '18:20',
+      totalAmount: 45.0,
+      category: 'Estacionamento',
+      paymentMethod: 'PIX',
       isFiscalDocument: true,
       fiscalKey: '',
       items: [
-        { id: '1', description: 'Deslocamento UberX SDU -> Centro Empresarial', quantity: 1, unitPrice: 54.3, totalPrice: 54.3 }
+        { id: '1', description: 'Diária Estacionamento Coberto (Permanência 8h)', quantity: 1, unitPrice: 45.0, totalPrice: 45.0 }
       ],
-      confidence: { overall: 0.97, establishment: 0.99, date: 0.98, amount: 0.99, cnpj: 0.93 },
-      notes: 'Comprovante eletrônico com rota e horário identificados.'
+      confidence: { overall: 0.68, establishment: 0.74, date: 0.78, amount: 0.82, cnpj: 0.64, receiptNumber: 0 },
+      additionalInfo: 'Impressão térmica com baixo contraste. Número do recibo e chave de acesso apagados.',
+      notes: 'Documento com baixa qualidade de imagem: confira o CNPJ e preencha manualmente o Nº da Nota caso disponível.'
     }
   },
   {
-    id: 'sample-hotel',
-    name: 'NFS-e Hospedagem Executiva',
-    description: 'Diária de hotel com café da manhã (Hospedagem)',
-    category: 'Hospedagem',
-    total: 340.0,
-    imageUrl: generateReceiptSvgUrl('Hotel Bristol Golden Plaza', '12.839.102/0001-50', '22/10/2026', [
-      { desc: '1 Diaria Apartamento Luxo', val: 340.0 }
-    ], 340.0, 'NFS-e'),
+    id: 'sample-parcial-ilegivel',
+    name: '5. Nota Parcialmente Ilegível (Campos Ausentes / Divergência)',
+    description: 'CNPJ ilegível (mantido em branco) e divergência entre soma dos itens e total',
+    category: 'Alimentação',
+    total: 92.0,
+    formatLabel: 'Imagem Parcialmente Ilegível',
+    imageUrl: generateReceiptSvgUrl('Churrascaria Boi Dourado', '[ILEGIVEL - MANCHA TERMICA]', '22/10/2026', [
+      { desc: 'Rodizio Executivo', val: 65.0 },
+      { desc: 'Refrigerante Lata', val: 9.0 }
+    ], 92.0, 'NFC-e Parcialmente Ilegível'),
     mockData: {
-      establishment: 'Hotel Bristol Golden Plaza',
-      cnpj: '12.839.102/0001-50',
-      receiptNumber: 'NFS-049182',
+      establishment: 'Churrascaria Boi Dourado Ltda',
+      cnpj: '',
+      taxId: '',
+      receiptNumber: '',
       date: '2026-10-22',
-      time: '11:00',
-      totalAmount: 340.0,
-      category: 'Hospedagem',
-      paymentMethod: 'Cartão Corporativo',
+      time: '14:05',
+      totalAmount: 92.0,
+      category: 'Alimentação',
+      paymentMethod: 'Cartão Pessoal',
       isFiscalDocument: true,
-      fiscalKey: '33261012839102000150560010000491821008273619',
+      fiscalKey: '352610991827',
       items: [
-        { id: '1', description: 'Diária Single com Café da Manhã', quantity: 1, unitPrice: 340.0, totalPrice: 340.0 }
+        { id: '1', description: 'Rodízio Executivo Completo', quantity: 1, unitPrice: 65.0, totalPrice: 65.0 },
+        { id: '2', description: 'Refrigerante Lata 350ml', quantity: 1, unitPrice: 9.0, totalPrice: 9.0 }
       ],
-      confidence: { overall: 0.98, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.96 },
-      notes: 'Dentro do limite corporativo de hospedagem (R$ 420/dia).'
+      confidence: { overall: 0.62, establishment: 0.88, date: 0.90, amount: 0.85, cnpj: 0, receiptNumber: 0, items: 0.60, fiscalKey: 0.35 },
+      additionalInfo: 'Trecho do cabeçalho (CNPJ e Nº da NF) e 3º item ilegíveis por dobra/mancha no papel térmico.',
+      notes: 'Leitura parcial: CNPJ e Nº da Nota não identificados (mantidos em branco para preenchimento manual). Soma dos itens lidos (R$ 74,00) diverge do valor total da nota (R$ 92,00).'
     }
   },
   {
     id: 'sample-intl-usd',
-    name: 'Invoice Internacional (USD) - EUA',
-    description: 'Diária executiva Marriott San Francisco (Hospedagem)',
+    name: '6. Diferentes Formatos de Impressão (Cupom / Invoice)',
+    description: 'Layout alternativo de fatura hoteleira / cupom corporativo',
     category: 'Hospedagem',
     total: 185.0,
+    formatLabel: 'Layout Corporativo A4 / Invoice',
     imageUrl: generateInternationalReceiptSvgUrl(
       'Marriott Marquis San Francisco',
       'Tax ID / EIN',
@@ -553,53 +595,9 @@ export const PRESET_SAMPLE_RECEIPTS: PresetSampleReceipt[] = [
         { id: '2', description: 'City Tourism & Occupancy Tax', quantity: 1, unitPrice: 20.0, totalPrice: 20.0 }
       ],
       confidence: { overall: 0.99, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.95 },
-      notes: 'Nota internacional em Dólares (USD). Validada com Tax ID do estado da Califórnia.',
+      additionalInfo: 'Payment Method: Corporate Visa | Tax ID: 94-2819021',
+      notes: 'Nota fiscal em formato alternativo (Invoice corporativo internacional).',
       detectedLanguage: 'en'
-    }
-  },
-  {
-    id: 'sample-intl-eur',
-    name: 'Factura Restaurante (EUR) - Espanha',
-    description: 'Jantar executivo de negócios em Madri (Alimentação)',
-    category: 'Alimentação',
-    total: 74.5,
-    imageUrl: generateInternationalReceiptSvgUrl(
-      'Restaurante Botin Plaza Mayor',
-      'CIF / NIF',
-      'ES-B84729104',
-      '22/10/2026',
-      [
-        { desc: 'Menu Ejecutivo Asador', val: 58.0 },
-        { desc: 'Agua Mineral y Cafe', val: 9.0 },
-        { desc: 'IVA Discriminado (10%)', val: 7.5 }
-      ],
-      74.5,
-      '€',
-      'Factura Simplificada Española',
-      'PLAZA MAYOR · MADRID, ESPAÑA'
-    ),
-    mockData: {
-      establishment: 'Restaurante Botin Plaza Mayor S.L.',
-      cnpj: 'ES-B84729104',
-      taxId: 'ES-B84729104',
-      receiptNumber: 'FAC-ES-38291',
-      date: '2026-10-22',
-      time: '21:15',
-      totalAmount: 74.5,
-      currency: 'EUR',
-      originalAmount: 74.5,
-      category: 'Alimentação',
-      paymentMethod: 'Cartão Pessoal',
-      isFiscalDocument: true,
-      fiscalKey: '',
-      items: [
-        { id: '1', description: 'Menú Ejecutivo Asador Tradicional', quantity: 1, unitPrice: 58.0, totalPrice: 58.0 },
-        { id: '2', description: 'Agua Mineral e Café', quantity: 1, unitPrice: 9.0, totalPrice: 9.0 },
-        { id: '3', description: 'IVA Discriminado (10%)', quantity: 1, unitPrice: 7.5, totalPrice: 7.5 }
-      ],
-      confidence: { overall: 0.98, establishment: 0.99, date: 0.99, amount: 0.99, cnpj: 0.96 },
-      notes: 'Factura europea en Euros (€) con desglose de IVA y CIF verificado.',
-      detectedLanguage: 'es'
     }
   }
 ];

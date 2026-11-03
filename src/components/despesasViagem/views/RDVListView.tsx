@@ -185,7 +185,7 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewRDV}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 btn-nova-viagem-pulse"
               >
                 <Plus className="w-4 h-4" />
                 <span>Nova Viagem</span>

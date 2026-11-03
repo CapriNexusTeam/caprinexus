@@ -717,15 +717,26 @@ export function calculateRDVFinancials(rdv: RDVReport, allExpenses: Expense[], a
  * Detects duplicate receipts by matching CNPJ + ReceiptNumber OR matching (Date + Total Amount + Establishment)
  */
 export function detectDuplicateReceipt(
-  candidate: { establishment: string; cnpj?: string; receiptNumber?: string; date: string; totalAmount: number },
+  candidate: { establishment: string; cnpj?: string; receiptNumber?: string; fiscalKey?: string; date: string; totalAmount: number },
   existingExpenses: Expense[],
   currentExpenseId?: string
 ): { isDuplicate: boolean; matchedExpense?: Expense; reason?: string } {
   const cleanCnpj = candidate.cnpj ? candidate.cnpj.replace(/\D/g, '') : '';
   const cleanNum = candidate.receiptNumber ? candidate.receiptNumber.trim().toLowerCase() : '';
+  const cleanKey = candidate.fiscalKey ? candidate.fiscalKey.replace(/\D/g, '') : '';
 
   for (const exp of existingExpenses) {
     if (currentExpenseId && exp.id === currentExpenseId) continue;
+
+    // Check 0: Exact 44-digit NF-e / NFC-e Fiscal Key match
+    const expKey = exp.fiscalKey ? exp.fiscalKey.replace(/\D/g, '') : '';
+    if (cleanKey.length === 44 && expKey.length === 44 && cleanKey === expKey) {
+      return {
+        isDuplicate: true,
+        matchedExpense: exp,
+        reason: `Nota fiscal idêntica já cadastrada com a mesma Chave de Acesso SEFAZ (${cleanKey.slice(0, 8)}...${cleanKey.slice(-6)}) no valor de R$ ${exp.totalAmount.toFixed(2)}.`
+      };
+    }
 
     // Check 1: exact CNPJ and receipt number match
     const expCnpj = exp.cnpj ? exp.cnpj.replace(/\D/g, '') : '';

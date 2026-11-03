@@ -27,6 +27,7 @@ export interface ExpenseItem {
   id: string;
   description: string;
   quantity: number;
+  unitMeasure?: string; // UN, UND, PC, KG, L, LT, DIARIA, HORA, etc.
   unitPrice: number;
   totalPrice: number;
 }
@@ -35,8 +36,90 @@ export interface FieldConfidence {
   overall: number; // 0 to 1
   establishment?: number;
   cnpj?: number;
+  receiptNumber?: number;
   date?: number;
   amount?: number;
+  subtotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  shippingAmount?: number;
+  items?: number;
+  fiscalKey?: number;
+}
+
+export interface ReceiptTechnicalLog {
+  timestamp: string;
+  level: 'INFO' | 'WARN' | 'ERROR';
+  stage: 'UPLOAD' | 'OCR_EXTRACTION' | 'FIELD_PARSING' | 'VALIDATION' | 'DUPLICATE_CHECK';
+  message: string;
+  details?: string;
+}
+
+export interface FinancialReconciliation {
+  itemsSum: number;
+  subtotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  shippingAmount?: number;
+  otherExpensesAmount?: number;
+  calculatedTotal: number;
+  declaredTotal: number;
+  difference: number;
+  isBalanced: boolean;
+  explanation?: string;
+  itemMathDiscrepancies: {
+    itemIndex: number;
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    calculatedTotal: number;
+    declaredTotal: number;
+    diff: number;
+  }[];
+}
+
+export interface ReceiptValidationSummary {
+  documentReceived: {
+    fileName: string;
+    format: string;
+    mimeType: string;
+    fileSizeBytes?: number;
+    qualityLabel: 'Alta (Digital / Nítida)' | 'Média (Foto Celular)' | 'Baixa Qualidade' | 'Parcialmente Ilegível';
+  };
+  identifiedFields: {
+    key: string;
+    label: string;
+    value: string;
+    confidence: number;
+  }[];
+  unidentifiedFields: {
+    key: string;
+    label: string;
+    reason: string;
+  }[];
+  fieldsRequiringReview: {
+    key: string;
+    label: string;
+    currentValue?: string;
+    reason: string;
+    severity: 'warning' | 'error';
+  }[];
+  amountDivergence: {
+    hasDivergence: boolean;
+    itemsSum: number;
+    declaredTotal: number;
+    difference: number;
+    message?: string;
+  };
+  financialReconciliation?: FinancialReconciliation;
+  duplicateCheck: {
+    isDuplicate: boolean;
+    reason?: string;
+    matchedExpenseId?: string;
+  };
+  overallStatus: 'VALIDADO' | 'REVISAO_NECESSARIA' | 'PARCIAL_BAIXA_QUALIDADE' | 'DUPLICADO';
+  overallStatusLabel: string;
+  technicalLogs: ReceiptTechnicalLog[];
 }
 
 export type VerificationStatus =
@@ -56,6 +139,11 @@ export interface Expense {
   date: string; // YYYY-MM-DD
   time?: string; // HH:MM
   totalAmount: number;
+  subtotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  shippingAmount?: number;
+  otherExpensesAmount?: number;
   category: ExpenseCategory;
   paymentMethod: PaymentMethod;
   isFiscalDocument: boolean; // NFC-e, SAT, NF-e vs simple receipt
@@ -185,6 +273,11 @@ export interface ExtractedReceiptData {
   date: string;
   time?: string;
   totalAmount: number;
+  subtotal?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  shippingAmount?: number;
+  otherExpensesAmount?: number;
   currency?: string;
   originalAmount?: number;
   category: ExpenseCategory;
@@ -195,7 +288,10 @@ export interface ExtractedReceiptData {
   confidence: FieldConfidence;
   extractedText?: string;
   notes?: string;
+  additionalInfo?: string;
   rawJson?: any;
   detectedLanguage?: string;
+  validationSummary?: ReceiptValidationSummary;
+  technicalLogs?: ReceiptTechnicalLog[];
 }
 
