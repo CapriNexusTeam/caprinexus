@@ -407,7 +407,7 @@ export const INITIAL_DOCS_EMBARQUE_MOCK = [
     carrier: 'LogTrans Container Express',
     driver: 'Marcos Vinicius Pereira',
     location: 'Ourinhos - SP',
-    date: new Date().toISOString().slice(0, 10),
+    date: '2026-10-06',
     customerEmail: 'traffic@capricorniocoffees.com.br',
     containerChecklist: {
       check_clean_residues: 'NÃO',
@@ -425,7 +425,12 @@ export const INITIAL_DOCS_EMBARQUE_MOCK = [
         data: '2026-10-06'
       }
     ],
-    criadoEm: new Date(Date.now() - 3600000 * 2).toISOString()
+    criadoEm: '2026-10-06T13:45:00.000Z',
+    dataLancamento: '2026-10-06T14:00:00.000Z',
+    dataFinalizacao: '2026-10-06T15:30:00.000Z',
+    atualizadoEm: '2026-10-06T15:30:00.000Z',
+    salvoPor: 'Luís Henrique dos Santos',
+    finalizadoPor: 'Luís Henrique dos Santos'
   }
 ];
 

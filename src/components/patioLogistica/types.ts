@@ -147,9 +147,25 @@ export interface DocumentacaoEmbarque {
   checkerName?: string;
   driverSignName?: string;
   photos: FotoEvidencia[];
-  criadoEm: string;
-  atualizadoEm?: string;
+
+  // Separação estrita dos 4 tipos de data:
+  criadoEm: string; // 1. Data de criação: quando o registro foi efetivamente criado (ISO)
+  dataCriacao?: string; // Alias seguro para criadoEm
+  dataLancamento?: string; // 2. Data de lançamento: quando a documentação foi efetivamente lançada (ISO)
+  dataFinalizacao?: string; // 3. Data de finalização: quando o processo foi efetivamente finalizado (ISO)
+  atualizadoEm?: string; // 4. Data de atualização: quando alguma informação foi modificada (ISO)
+  dataAtualizacao?: string; // Alias seguro para atualizadoEm
+  precisaConferenciaData?: boolean; // Flag de auditoria caso a data histórica necessite conferência do usuário
+
   salvoPor?: string;
+  lancadoPor?: string;
+  finalizadoPor?: string;
+
+  // Exclusão Lógica e Rastreabilidade:
+  excluido?: boolean;
+  excluidoEm?: string;
+  excluidoPor?: string;
+  motivoExclusao?: string;
 }
 
 export interface CadastroMotoristaHistorico {

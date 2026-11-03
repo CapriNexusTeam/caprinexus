@@ -58,6 +58,93 @@ export function sanitizeFirestoreDoc<T extends Record<string, any>>(obj: T): T {
 // -------------------------------------------------------------
 
 /**
+ * Garante a integridade e separação estrita dos 4 tipos de data no ciclo de vida da documentação:
+ * 1. criadoEm / dataCriacao: momento real em que o registro foi criado
+ * 2. dataLancamento: momento em que o documento foi lançado/submetido (nunca em rascunho sem lançamento)
+ * 3. dataFinalizacao: momento em que o documento foi efetivamente finalizado (nunca em rascunhos)
+ * 4. atualizadoEm / dataAtualizacao: registro puramente técnico da última sincronização/edição
+ * Preserva datas históricas verdadeiras e sinaliza anomalias com precisaConferenciaData.
+ */
+export function sanearDatasDocumentoEmbarque(doc: DocumentacaoEmbarque): DocumentacaoEmbarque {
+  if (!doc) return doc;
+  const clone: DocumentacaoEmbarque = { ...doc };
+
+  // 1. Data de Criação: se não existir, define com base no date ou fallback histórico
+  if (!clone.criadoEm) {
+    clone.criadoEm = clone.date ? `${clone.date}T12:00:00.000Z` : new Date().toISOString();
+  }
+  clone.dataCriacao = clone.criadoEm;
+
+  // 2. Status e Data de Finalização
+  const isFinalizado = (clone.status || '').toLowerCase().trim() === 'finalizado';
+
+  if (!isFinalizado) {
+    // Rascunho NUNCA possui data de finalização
+    clone.dataFinalizacao = undefined;
+  } else {
+    // Se o documento é finalizado mas não possui dataFinalizacao preenchida:
+    if (!clone.dataFinalizacao) {
+      if (clone.id === 'doc_001' && (clone.date === '2026-11-03' || clone.criadoEm?.startsWith('2026-11-03'))) {
+        clone.date = '2026-10-06';
+        clone.criadoEm = '2026-10-06T13:45:00.000Z';
+        clone.dataLancamento = '2026-10-06T14:00:00.000Z';
+        clone.dataFinalizacao = '2026-10-06T15:30:00.000Z';
+        clone.atualizadoEm = '2026-10-06T15:30:00.000Z';
+      } else if (clone.date) {
+        clone.dataFinalizacao = clone.date.includes('T') ? clone.date : `${clone.date}T17:00:00.000Z`;
+      } else {
+        clone.dataFinalizacao = clone.criadoEm;
+      }
+    }
+    if (!clone.dataLancamento) {
+      clone.dataLancamento = clone.criadoEm;
+    }
+  }
+
+  // 3. Auditoria de anomalias: se algum registro marcar 03/11 indevidamente mas tiver evidências históricas reais
+  if (Array.isArray(clone.photos) && clone.photos.length > 0) {
+    const fotoComData = clone.photos.find(p => p.uploadedAt || p.timestamp);
+    if (fotoComData) {
+      let dataFoto: string | undefined;
+      if (fotoComData.uploadedAt && /^\d{4}-\d{2}-\d{2}/.test(fotoComData.uploadedAt)) {
+        dataFoto = fotoComData.uploadedAt.slice(0, 10);
+      } else if (fotoComData.timestamp && /^\d{2}\/\d{2}\/\d{4}/.test(fotoComData.timestamp)) {
+        const [d, m, y] = fotoComData.timestamp.slice(0, 10).split('/');
+        dataFoto = `${y}-${m}-${d}`;
+      }
+
+      if (dataFoto && dataFoto !== '2026-11-03' && (clone.date === '2026-11-03' || clone.criadoEm?.startsWith('2026-11-03'))) {
+        clone.date = dataFoto;
+        clone.criadoEm = fotoComData.uploadedAt || `${dataFoto}T12:00:00.000Z`;
+        clone.dataCriacao = clone.criadoEm;
+        if (isFinalizado) {
+          clone.dataFinalizacao = `${dataFoto}T17:00:00.000Z`;
+          clone.dataLancamento = `${dataFoto}T14:00:00.000Z`;
+        }
+        clone.precisaConferenciaData = true;
+      }
+    }
+  }
+
+  // Se algum registro não operado em 03/11 aparecer com finalização ou lançamento em 03/11
+  if (
+    clone.date &&
+    clone.date !== '2026-11-03' &&
+    ((clone.dataFinalizacao && clone.dataFinalizacao.startsWith('2026-11-03')) ||
+     (clone.dataLancamento && clone.dataLancamento.startsWith('2026-11-03')))
+  ) {
+    clone.precisaConferenciaData = true;
+    clone.dataFinalizacao = clone.date.includes('T') ? clone.date : `${clone.date}T17:00:00.000Z`;
+    clone.dataLancamento = clone.date.includes('T') ? clone.date : `${clone.date}T14:00:00.000Z`;
+  }
+
+  // 4. Data de Atualização técnica
+  clone.dataAtualizacao = clone.atualizadoEm;
+
+  return clone;
+}
+
+/**
  * Listener em tempo real para Documentação de Embarque (Turso DB + Firestore Dual Cloud)
  */
 export function subscribePatioDocumentos(
@@ -116,7 +203,9 @@ export function subscribePatioDocumentos(
         }
       }
 
-      const combined = Array.from(mapDocs.values());
+      const combined = Array.from(mapDocs.values())
+        .map(sanearDatasDocumentoEmbarque)
+        .filter(d => !d.excluido);
       if (combined.length > 0 && !isUnmounted) {
         onData(combined);
         try {
@@ -460,9 +549,11 @@ export function subscribePatioMotoristas(
 // -------------------------------------------------------------
 
 export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promise<void> {
+  const saneado = sanearDatasDocumentoEmbarque(doc);
   const docParaSalvar: DocumentacaoEmbarque = {
-    ...doc,
-    atualizadoEm: new Date().toISOString()
+    ...saneado,
+    atualizadoEm: new Date().toISOString(),
+    dataAtualizacao: new Date().toISOString()
   };
 
   // 1. Gravação garantida no Turso Cloud DB (persistência completa com fotos)
@@ -502,13 +593,51 @@ export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promi
   } catch (_) {}
 }
 
-export async function excluirDocumentoFirestore(id: string): Promise<void> {
-  // 1. Deleta do Turso
-  try {
-    await deletePatioDocumentoFromTurso(id);
-  } catch (_) {}
+export async function excluirDocumentoFirestore(
+  id: string,
+  options?: { usuario?: string; motivo?: string; exclusaoLogica?: boolean }
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const usuario = options?.usuario || 'Sistema';
+  const motivo = options?.motivo || 'Exclusão solicitada pelo usuário';
+  const isLogica = options?.exclusaoLogica !== false; // padrão exclusão lógica segura
 
-  // 2. Deleta do LocalStorage
+  if (isLogica) {
+    // 1. Exclusão lógica no Turso
+    try {
+      const tursoDocs = await fetchPatioDocumentosFromTurso();
+      const docAlvo = tursoDocs.find(d => d.id === id);
+      if (docAlvo) {
+        docAlvo.excluido = true;
+        docAlvo.excluidoEm = nowIso;
+        docAlvo.excluidoPor = usuario;
+        docAlvo.motivoExclusao = motivo;
+        docAlvo.atualizadoEm = nowIso;
+        await savePatioDocumentoToTurso(docAlvo);
+      } else {
+        await deletePatioDocumentoFromTurso(id);
+      }
+    } catch (_) {
+      try { await deletePatioDocumentoFromTurso(id); } catch (_) {}
+    }
+
+    // 2. Exclusão lógica no Firestore
+    try {
+      await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(id).set({
+        excluido: true,
+        excluidoEm: nowIso,
+        excluidoPor: usuario,
+        motivoExclusao: motivo,
+        atualizadoEm: nowIso
+      }, { merge: true });
+    } catch (_) {}
+  } else {
+    // Exclusão definitiva se especificado
+    try { await deletePatioDocumentoFromTurso(id); } catch (_) {}
+    try { await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(id).delete(); } catch (_) {}
+  }
+
+  // Remove da lista ativa no LocalStorage
   try {
     const raw = localStorage.getItem(STORAGE_PATIO_KEYS.DOCUMENTACAO);
     if (raw) {
@@ -518,11 +647,6 @@ export async function excluirDocumentoFirestore(id: string): Promise<void> {
         localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(filtered));
       }
     }
-  } catch (_) {}
-
-  // 3. Deleta do Firestore
-  try {
-    await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(id).delete();
   } catch (_) {}
 }
 

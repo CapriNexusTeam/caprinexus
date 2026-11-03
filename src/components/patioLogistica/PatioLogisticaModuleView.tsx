@@ -676,23 +676,49 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     }
   }, []);
 
-  const handleExcluirDocumento = useCallback(async (id: string) => {
-    if (window.confirm('Deseja realmente remover este documento de embarque?')) {
-      setDocumentos(prev => {
-        const atualizados = prev.filter(d => d.id !== id);
-        try {
-          localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(atualizados));
-        } catch (_) {}
-        return atualizados;
-      });
-      try {
-        await excluirDocumentoFirestore(id);
-      } catch (err) {
-        console.warn('Erro ao excluir documento do Firestore:', err);
-      }
-      registrarLog('EXCLUSAO', `Documentação excluída: ID ${id}`);
+  const handleExcluirDocumento = useCallback(async (id: string, motivo?: string) => {
+    // 1. Validação estrita de autorização
+    const canDelete = isAdmin || isLogisticaRole || hasPermission(user, 'patio_logistica', 'delete') || hasPermission(user, 'patio_documentacao', 'delete') || canDoc;
+    if (!canDelete) {
+      alert('Acesso negado: Você não possui permissão para excluir documentos de embarque.');
+      return;
     }
-  }, []);
+
+    const docAlvo = documentos.find(d => d.id === id);
+    const usuarioNome = user?.name || user?.displayName || user?.username || 'Usuário';
+
+    // 2. Remove do estado local ativo
+    setDocumentos(prev => {
+      const atualizados = prev.filter(d => d.id !== id);
+      try {
+        localStorage.setItem(STORAGE_PATIO_KEYS.DOCUMENTACAO, JSON.stringify(atualizados));
+      } catch (_) {}
+      return atualizados;
+    });
+
+    // 3. Executa exclusão lógica segura na nuvem (Firestore + Turso)
+    try {
+      await excluirDocumentoFirestore(id, {
+        usuario: usuarioNome,
+        motivo: motivo || 'Exclusão confirmada na área de Documentação de Embarque',
+        exclusaoLogica: true
+      });
+    } catch (err) {
+      console.warn('Erro ao excluir documento da nuvem:', err);
+    }
+
+    // 4. Registra histórico/auditoria completo e rastreável
+    const contratoTxt = docAlvo?.contract ? `Contrato: ${docAlvo.contract}` : 'Sem contrato';
+    const containerTxt = docAlvo?.container ? `Contêiner: ${docAlvo.container}` : 'Sem contêiner';
+    const placaTxt = docAlvo?.truck ? `Placa: ${docAlvo.truck}` : 'Sem placa';
+    const statusTxt = docAlvo?.status || 'rascunho';
+
+    registrarLog(
+      'EXCLUSAO',
+      `Documentação de embarque excluída por ${usuarioNome} (${contratoTxt} | ${containerTxt} | ${placaTxt})`,
+      `ID: ${id} | Status: ${statusTxt} | Motivo: ${motivo || 'Exclusão manual autorizada'}`
+    );
+  }, [user, isAdmin, isLogisticaRole, canDoc, documentos]);
 
   const handleNavegarParaChecklist = (veiculo: VeiculoPatio, etapaNome?: string) => {
     const mapaEtapas: Record<string, PerfilAcessoChecklist> = {
@@ -832,6 +858,8 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
             documentos={documentos}
             onSalvarDocumento={handleSalvarDocumento}
             onExcluirDocumento={handleExcluirDocumento}
+            veiculosPatio={veiculos}
+            canDeleteDocumento={isAdmin || isLogisticaRole || hasPermission(user, 'patio_logistica', 'delete') || hasPermission(user, 'patio_documentacao', 'delete')}
           />
         )}
 

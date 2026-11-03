@@ -63,7 +63,7 @@ import {
   getSystemCustomerEmails,
   SystemCustomerEmail
 } from '../signatureService';
-import { DocumentacaoEmbarque, FotoEvidencia } from '../types';
+import { DocumentacaoEmbarque, FotoEvidencia, VeiculoPatio } from '../types';
 import { parseTextoEasy } from '../constants';
 import {
   extractTextFromPdf,
@@ -73,10 +73,12 @@ import {
   PdfGroupSummary
 } from '../pdfParserService';
 
-interface DocumentacaoEmbarqueTabProps {
+export interface DocumentacaoEmbarqueTabProps {
   documentos: DocumentacaoEmbarque[];
   onSalvarDocumento: (doc: DocumentacaoEmbarque) => void | Promise<void>;
-  onExcluirDocumento: (id: string) => void | Promise<void>;
+  onExcluirDocumento: (id: string, motivo?: string) => void | Promise<void>;
+  veiculosPatio?: VeiculoPatio[];
+  canDeleteDocumento?: boolean;
 }
 
 // Lista oficial das 10 perguntas da Vistoria de Contêiner CapriFlow
@@ -169,7 +171,9 @@ const PERGUNTAS_CONTAINER_OFICIAIS: PerguntaChecklistContainer[] = [
 const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> = ({
   documentos,
   onSalvarDocumento,
-  onExcluirDocumento
+  onExcluirDocumento,
+  veiculosPatio = [],
+  canDeleteDocumento = true
 }) => {
   // Painéis auxiliares
   const [painelEasyAberto, setPainelEasyAberto] = useState(false);
@@ -1067,7 +1071,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setCarrier(doc.carrier || '');
     setDriver(doc.driver || '');
     setLocation(doc.location || 'Ourinhos - SP');
-    setDate(doc.date || new Date().toISOString().slice(0, 10));
+    setDate(doc.date || (doc.dataCriacao || doc.criadoEm ? (doc.dataCriacao || doc.criadoEm)!.slice(0, 10) : new Date().toISOString().slice(0, 10)));
     setCustomerEmail(doc.customerEmail || '');
     setRespostasContainer(doc.containerChecklist || {});
     setComments(doc.comments || '');
@@ -1135,6 +1139,31 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         ? checkerName.trim()
         : nomeConferenteOficial;
 
+      const agoraIso = new Date().toISOString();
+      const criadoEmOriginal = docExistente?.criadoEm || docExistente?.dataCriacao || agoraIso;
+      const dataCriacaoOriginal = docExistente?.dataCriacao || criadoEmOriginal;
+
+      // Separação estrita dos 4 tipos de data:
+      // 1. Criação: imutável
+      // 2. Lançamento: quando realmente lançado
+      // 3. Finalização: apenas se finalizado, nunca em rascunho
+      // 4. Atualização: renovada na gravação técnica sem sobrescrever lançamento/finalização
+      const dataLancamento = novoStatus === 'finalizado'
+        ? (docExistente?.dataLancamento || agoraIso)
+        : docExistente?.dataLancamento;
+
+      const dataFinalizacao = novoStatus === 'finalizado'
+        ? (docExistente?.dataFinalizacao || agoraIso)
+        : undefined;
+
+      const lancadoPor = novoStatus === 'finalizado'
+        ? (docExistente?.lancadoPor || currentUserName)
+        : docExistente?.lancadoPor;
+
+      const finalizadoPor = novoStatus === 'finalizado'
+        ? (docExistente?.finalizadoPor || currentUserName)
+        : undefined;
+
       const novoDoc: DocumentacaoEmbarque = {
         id: docId,
         status: novoStatus,
@@ -1163,9 +1192,16 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         checkerName: conferenteParaSalvar,
         driverSignName: driverSignName.trim() || undefined,
         photos: fotos,
-        criadoEm: docExistente?.criadoEm || new Date().toISOString(),
-        atualizadoEm: new Date().toISOString(),
-        salvoPor: (docExistente as any)?.salvoPor || currentUserName
+        criadoEm: criadoEmOriginal,
+        dataCriacao: dataCriacaoOriginal,
+        dataLancamento,
+        dataFinalizacao,
+        atualizadoEm: agoraIso,
+        dataAtualizacao: agoraIso,
+        salvoPor: (docExistente as any)?.salvoPor || currentUserName,
+        lancadoPor,
+        finalizadoPor,
+        precisaConferenciaData: docExistente?.precisaConferenciaData
       };
 
       await onSalvarDocumento(novoDoc);
@@ -1189,10 +1225,15 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
   // Alternar status rápido diretamente dos cards salvos (ex: finalizar rascunho ou reabrir)
   const handleAlternarStatusRapido = async (doc: DocumentacaoEmbarque, novoStatus: 'rascunho' | 'finalizado') => {
+    const agoraIso = new Date().toISOString();
     const docAtualizado: DocumentacaoEmbarque = {
       ...doc,
       status: novoStatus,
-      atualizadoEm: new Date().toISOString()
+      atualizadoEm: agoraIso,
+      dataAtualizacao: agoraIso,
+      dataLancamento: novoStatus === 'finalizado' ? (doc.dataLancamento || agoraIso) : doc.dataLancamento,
+      dataFinalizacao: novoStatus === 'finalizado' ? (doc.dataFinalizacao || agoraIso) : undefined,
+      finalizadoPor: novoStatus === 'finalizado' ? (doc.finalizadoPor || currentUserName) : undefined
     };
     await onSalvarDocumento(docAtualizado);
     if (novoStatus === 'finalizado') {
@@ -1314,8 +1355,57 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
   const [currentPageSalvos, setCurrentPageSalvos] = useState(1);
   const pageSizeSalvos = 12;
-  const [docParaExcluir, setDocParaExcluir] = useState<{ id: string; titulo: string } | null>(null);
+  const [docParaExcluir, setDocParaExcluir] = useState<{
+    id: string;
+    titulo: string;
+    container?: string;
+    contract?: string;
+    truck?: string;
+    driver?: string;
+    status?: string;
+    date?: string;
+    vinculoAviso?: string;
+  } | null>(null);
   const [isDeletingDoc, setIsDeletingDoc] = useState(false);
+
+  const prepararExclusao = (doc: DocumentacaoEmbarque) => {
+    // Verificar vínculos com veículos no pátio para alerta transparente
+    const veiculoVinculado = (veiculosPatio || []).find(v => {
+      const placaLimpa = (p?: string) => (p ? p.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '');
+      const docPlaca = placaLimpa(doc.truck);
+      const docCarreta = placaLimpa(doc.trailer);
+      const vPlaca = placaLimpa(v.placa);
+      const vCavalo = placaLimpa(v.cavalo);
+      const vCarreta = placaLimpa(v.carreta);
+
+      return (
+        (docPlaca && (docPlaca === vPlaca || docPlaca === vCavalo)) ||
+        (docCarreta && (docCarreta === vCarreta || docCarreta === vPlaca))
+      );
+    });
+
+    const vinculoAviso = veiculoVinculado
+      ? `O veículo de placa "${veiculoVinculado.placa}" (${veiculoVinculado.motorista}) está registrado no Pátio (status: ${veiculoVinculado.status}). A exclusão lógica deste documento removerá apenas o registro documental, preservando o histórico do veículo no pátio.`
+      : undefined;
+
+    const partes: string[] = [];
+    if (doc.contract) partes.push(`Contrato ${doc.contract}`);
+    if (doc.container) partes.push(`Contêiner ${doc.container}`);
+    if (doc.truck) partes.push(`Placa ${doc.truck}`);
+    if (doc.driver) partes.push(`Motorista ${doc.driver}`);
+
+    setDocParaExcluir({
+      id: doc.id,
+      titulo: partes.length > 0 ? partes.join(' · ') : `Documento ${doc.id}`,
+      container: doc.container,
+      contract: doc.contract,
+      truck: doc.truck,
+      driver: doc.driver,
+      status: doc.status,
+      date: doc.date,
+      vinculoAviso
+    });
+  };
 
   React.useEffect(() => {
     setCurrentPageSalvos(1);
@@ -1778,14 +1868,32 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLimparFormulario}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer self-start sm:self-auto shadow-xs active:scale-95"
-            title="Limpar formulário e iniciar um novo embarque"
-          >
-            ➕ Iniciar Novo Embarque (Limpar)
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {canDeleteDocumento && (
+              <button
+                type="button"
+                onClick={() => {
+                  const docAtual = (documentos || []).find(d => d.id === docEmEdicaoId);
+                  if (docAtual) {
+                    prepararExclusao(docAtual);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100 dark:hover:bg-rose-900/60 transition cursor-pointer shadow-xs active:scale-95"
+                title="Excluir este documento em edição"
+              >
+                <Trash2 size={13} />
+                <span>Excluir Documento</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleLimparFormulario}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer shadow-xs active:scale-95"
+              title="Limpar formulário e iniciar um novo embarque"
+            >
+              ➕ Iniciar Novo Embarque (Limpar)
+            </button>
+          </div>
         </div>
       )}
 
@@ -3301,11 +3409,45 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                         </div>
 
                         <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1 font-normal">
-                          <span>Data {formatarDataBr(doc.date)}</span>
-                          {doc.atualizadoEm && (
+                          <span>Data Operação: <strong className="text-slate-300">{formatarDataBr(doc.date)}</strong></span>
+                          {isFinalizado ? (
                             <>
                               <span>·</span>
-                              <span className="text-emerald-400 font-medium">Finalizado/Salvo em {formatarDataHoraBr(doc.atualizadoEm)}</span>
+                              <span className="text-emerald-400 font-semibold">
+                                Finalizado em {formatarDataHoraBr(doc.dataFinalizacao || doc.criadoEm)}
+                              </span>
+                              {doc.finalizadoPor && (
+                                <span className="text-slate-500 text-[11px]">({doc.finalizadoPor})</span>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <span>·</span>
+                              {doc.dataLancamento ? (
+                                <span className="text-amber-400 font-medium">
+                                  Lançado em {formatarDataHoraBr(doc.dataLancamento)}
+                                </span>
+                              ) : (
+                                <span className="text-pink-300 font-medium">
+                                  Rascunho criado em {formatarDataHoraBr(doc.criadoEm || doc.dataCriacao)}
+                                </span>
+                              )}
+                            </>
+                          )}
+                          {doc.atualizadoEm && (doc.atualizadoEm !== (doc.dataFinalizacao || doc.criadoEm)) && (
+                            <>
+                              <span>·</span>
+                              <span className="text-slate-500 text-[11px]">
+                                Atualizado em {formatarDataHoraBr(doc.atualizadoEm)}
+                              </span>
+                            </>
+                          )}
+                          {doc.precisaConferenciaData && (
+                            <>
+                              <span>·</span>
+                              <span className="text-amber-300 bg-amber-500/20 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-amber-500/30">
+                                ⚠️ Conferir data
+                              </span>
                             </>
                           )}
                           <span>·</span>
@@ -3397,15 +3539,17 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                           <span>Abrir</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => setDocParaExcluir({ id: doc.id, titulo: tituloCard })}
-                          className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
-                          title="Excluir este documento"
-                        >
-                          <Trash2 size={14} />
-                          <span>Excluir</span>
-                        </button>
+                        {canDeleteDocumento && (
+                          <button
+                            type="button"
+                            onClick={() => prepararExclusao(doc)}
+                            className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#ffebee] hover:bg-[#ffcdd2] text-[#c62828] font-bold text-xs transition cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 shadow-xs"
+                            title="Excluir este documento"
+                          >
+                            <Trash2 size={14} />
+                            <span>Excluir</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -3685,10 +3829,10 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         <ConfirmDeleteModal
           isOpen={!!docParaExcluir}
           onClose={() => setDocParaExcluir(null)}
-          onConfirm={async () => {
+          onConfirm={async (motivo) => {
             try {
               setIsDeletingDoc(true);
-              await onExcluirDocumento(docParaExcluir.id);
+              await onExcluirDocumento(docParaExcluir.id, motivo);
               if (docEmEdicaoId === docParaExcluir.id) {
                 handleLimparFormulario();
               }
@@ -3698,8 +3842,15 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             }
           }}
           title="Excluir Documento de Embarque"
-          itemDescription={`Documento: ${docParaExcluir.titulo}`}
-          impactWarning="Esta ação removerá o registro do banco de dados e os arquivos associados permanentemente."
+          itemDescription={docParaExcluir.titulo}
+          impactWarning="Esta operação executará a exclusão lógica segura na nuvem com rastreabilidade completa. Os históricos e os registros operacionais vinculados serão preservados."
+          customAlert={
+            docParaExcluir.vinculoAviso ? (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                <strong>Vínculo com Pátio detectado:</strong> {docParaExcluir.vinculoAviso}
+              </div>
+            ) : undefined
+          }
           isLoading={isDeletingDoc}
         />
       )}
