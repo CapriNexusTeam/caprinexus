@@ -1,7 +1,17 @@
 // src/services/updateCheckerService.ts
-// Monitoramento ativo e detecção em tempo real de novas versões publicadas no sistema
+// Monitoramento ativo, detecção em tempo real e controle manual oficial de atualizações do CAPRI NEXUS.
+// REGRA DO SISTEMA: Separação absoluta entre dados de runtime e atualização de versão do aplicativo.
+// A nova versão JAMAIS deve ser aplicada automaticamente ao abrir navegador, aba, PWA ou recarregar página.
+// O botão ATUALIZAR é o único gatilho para autorizar a nova versão.
 
 import { TALOS_BUILD_ID } from '../version';
+
+export type UpdateState =
+  | 'SISTEMA_ATUALIZADO'
+  | 'ATUALIZACAO_DISPONIVEL'
+  | 'APLICANDO_ATUALIZACAO'
+  | 'ATUALIZACAO_CONCLUIDA'
+  | 'ERRO_AO_ATUALIZAR';
 
 export interface RemoteVersionInfo {
   version: string;
@@ -10,14 +20,23 @@ export interface RemoteVersionInfo {
   description?: string;
 }
 
-type UpdateListener = (info: RemoteVersionInfo) => void;
+export interface UpdateStatusPayload {
+  state: UpdateState;
+  currentVersion: string;
+  availableVersion?: string;
+  versionInfo: RemoteVersionInfo | null;
+  hasWaitingWorker: boolean;
+}
+
+type UpdateListener = (status: UpdateStatusPayload) => void;
 
 class UpdateCheckerService {
   private listeners: Set<UpdateListener> = new Set();
   private checkIntervalId: any = null;
-  private hasDetectedUpdate: boolean = false;
+  private currentState: UpdateState = 'SISTEMA_ATUALIZADO';
   private detectedVersionInfo: RemoteVersionInfo | null = null;
   private lastActivityCheck: number = 0;
+  private waitingWorker: ServiceWorker | null = null;
 
   constructor() {
     this.init();
@@ -55,7 +74,7 @@ class UpdateCheckerService {
     window.addEventListener('pointerdown', handleUserActivity, { passive: true });
     window.addEventListener('keydown', handleUserActivity, { passive: true });
 
-    // 5. Interceptação de vite:preloadError nativo do Vite (disparado quando novo deploy altera hashes de chunks)
+    // 5. Interceptação de vite:preloadError nativo do Vite (novo deploy alterou hashes de chunks)
     window.addEventListener('vite:preloadError', (event: any) => {
       console.warn('[UpdateChecker] Evento vite:preloadError interceptado:', event);
       if (event && typeof event.preventDefault === 'function') {
@@ -83,19 +102,33 @@ class UpdateCheckerService {
       }
     });
 
-    // 7. Integração com Service Worker updatefound
+    // 7. Integração estrita com ciclo de vida do Service Worker (espera em WAITING)
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.ready.then((reg) => {
+        // Se já existir um worker esperando (waiting), ele é preservado sem ativação automática
+        if (reg.waiting) {
+          this.waitingWorker = reg.waiting;
+          this.triggerUpdate({
+            version: 'Nova Versão PWA',
+            buildId: 'SW-WAITING',
+            buildTime: new Date().toISOString(),
+            description: 'Novo pacote do aplicativo pronto. Clique em Atualizar para aplicar.'
+          });
+        }
+
         reg.addEventListener('updatefound', () => {
           const newWorker = reg.installing;
           if (newWorker) {
             newWorker.addEventListener('statechange', () => {
+              // Quando o novo worker terminar a instalação, ele entra em 'installed' / waiting
+              // REGRA FUNDAMENTAL: Não chamar skipWaiting()! Apenas notificar a interface.
               if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                this.waitingWorker = newWorker;
                 this.triggerUpdate({
                   version: 'Nova Versão PWA',
                   buildId: 'SW-UPDATE',
                   buildTime: new Date().toISOString(),
-                  description: 'Novo pacote de recursos instalado. Clique em Atualizar para sincronizar.'
+                  description: 'Novo pacote de recursos disponível. Clique em Atualizar para sincronizar.'
                 });
               }
             });
@@ -122,32 +155,86 @@ class UpdateCheckerService {
 
   public subscribe(listener: UpdateListener): () => void {
     this.listeners.add(listener);
-    if (this.hasDetectedUpdate && this.detectedVersionInfo) {
-      listener(this.detectedVersionInfo);
-    }
+    // Notifica imediatamente o ouvinte sobre o estado atual
+    try {
+      listener(this.getStatusPayload());
+    } catch (_) {}
     return () => {
       this.listeners.delete(listener);
     };
   }
 
+  public get state(): UpdateState {
+    return this.currentState;
+  }
+
   public get isUpdateAvailable(): boolean {
-    return this.hasDetectedUpdate;
+    return this.currentState === 'ATUALIZACAO_DISPONIVEL';
+  }
+
+  public get currentVersion(): string {
+    return TALOS_BUILD_ID;
+  }
+
+  public get availableVersion(): string {
+    return this.detectedVersionInfo?.buildId || this.detectedVersionInfo?.version || TALOS_BUILD_ID;
   }
 
   public get versionInfo(): RemoteVersionInfo | null {
     return this.detectedVersionInfo;
   }
 
-  public async checkForUpdates(): Promise<boolean> {
-    if (this.hasDetectedUpdate) return true;
+  public getStatusPayload(): UpdateStatusPayload {
+    return {
+      state: this.currentState,
+      currentVersion: this.currentVersion,
+      availableVersion: this.availableVersion,
+      versionInfo: this.detectedVersionInfo,
+      hasWaitingWorker: Boolean(this.waitingWorker)
+    };
+  }
 
+  private notifyListeners() {
+    const payload = this.getStatusPayload();
+    this.listeners.forEach((listener) => {
+      try {
+        listener(payload);
+      } catch (e) {
+        console.error('[UpdateChecker] Erro no listener:', e);
+      }
+    });
+  }
+
+  public async checkForUpdates(): Promise<boolean> {
+    // Se já estiver aplicando a atualização, não interrompe
+    if (this.currentState === 'APLICANDO_ATUALIZACAO') return true;
+
+    // 1. Verifica se há Service Worker em espera no registro
+    if ('serviceWorker' in navigator) {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const reg of regs) {
+          if (reg.waiting) {
+            this.waitingWorker = reg.waiting;
+            this.triggerUpdate({
+              version: 'Nova Versão PWA',
+              buildId: 'SW-WAITING',
+              buildTime: new Date().toISOString(),
+              description: 'Nova versão instalada e aguardando confirmação.'
+            });
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 2. Consulta o version.json do servidor com no-cache
     try {
-      // Busca version.json com timestamp para impedir qualquer cache de CDN/navegador
       const response = await fetch(`/version.json?_t=${Date.now()}`, {
         cache: 'no-store',
         headers: {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
+          Pragma: 'no-cache'
         }
       });
 
@@ -156,54 +243,88 @@ class UpdateCheckerService {
       const remoteInfo: RemoteVersionInfo = await response.json();
 
       if (remoteInfo.buildId && remoteInfo.buildId !== TALOS_BUILD_ID) {
-        console.log(`[UpdateChecker] 🚀 Nova versão detectada! Local: ${TALOS_BUILD_ID} -> Remota: ${remoteInfo.buildId}`);
+        console.log(`[UpdateChecker] 🚀 Nova versão detectada! Atual: ${TALOS_BUILD_ID} -> Remota: ${remoteInfo.buildId}`);
         this.triggerUpdate(remoteInfo);
         return true;
       }
-    } catch (err) {
-      // Ignora erros de rede silenciosamente
+    } catch (_) {
+      // Ignora erros momentâneos de rede sem quebrar a execução
     }
 
     return false;
   }
 
   public triggerUpdate(info: RemoteVersionInfo) {
-    this.hasDetectedUpdate = true;
+    this.currentState = 'ATUALIZACAO_DISPONIVEL';
     this.detectedVersionInfo = info;
-    this.listeners.forEach((listener) => {
-      try {
-        listener(info);
-      } catch (e) {
-        console.error('[UpdateChecker] Erro no listener:', e);
-      }
-    });
-    window.dispatchEvent(new CustomEvent('talos_update_available', { detail: info }));
+    this.notifyListeners();
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('talos_update_available', { detail: info }));
+    }
   }
 
   /**
-   * Limpa integralmente caches, service workers e força reload da aplicação na nova versão
+   * Gatilho oficial e exclusivo de ativação da nova versão.
+   * Acionado apenas pelo clique do operador no botão ATUALIZAR.
    */
-  public async forceUpdateAndReload(): Promise<void> {
-    try {
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
+  public async applyUpdateAndActivate(options?: {
+    confirmUnsavedPrompt?: () => Promise<boolean> | boolean;
+  }): Promise<void> {
+    // 1. Verificação de alterações não salvas antes de prosseguir
+    if (options?.confirmUnsavedPrompt) {
+      const proceed = await options.confirmUnsavedPrompt();
+      if (!proceed) {
+        console.log('[UpdateChecker] Atualização adiada pelo operador para preservar dados não salvos.');
+        return;
       }
+    }
+
+    this.currentState = 'APLICANDO_ATUALIZACAO';
+    this.notifyListeners();
+
+    try {
+      // 2. Autoriza o novo Service Worker a assumir controle (SKIP_WAITING explícito)
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
         for (const reg of regs) {
           if (reg.waiting) {
             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
           }
-          await reg.unregister();
+          if (reg.installing) {
+            reg.installing.postMessage({ type: 'SKIP_WAITING' });
+          }
         }
       }
-    } catch (e) {
-      console.warn('[UpdateChecker] Erro ao purgar cache:', e);
-    }
 
-    // Recarrega compulsoriamente a página
-    window.location.reload();
+      // 3. Expurga caches de assets antigos da aplicação
+      if ('caches' in window) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        } catch (cacheErr) {
+          console.warn('[UpdateChecker] Aviso ao limpar caches:', cacheErr);
+        }
+      }
+
+      this.currentState = 'ATUALIZACAO_CONCLUIDA';
+      this.notifyListeners();
+
+      // 4. Aguarda breve intervalo para finalização da escrita e recarrega de forma controlada
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      window.location.reload();
+    } catch (err) {
+      console.error('[UpdateChecker] Erro ao aplicar atualização:', err);
+      this.currentState = 'ERRO_AO_ATUALIZAR';
+      this.notifyListeners();
+    }
+  }
+
+  /**
+   * Mantido para compatibilidade retroativa com ErrorBoundary
+   */
+  public async forceUpdateAndReload(): Promise<void> {
+    return this.applyUpdateAndActivate();
   }
 }
 

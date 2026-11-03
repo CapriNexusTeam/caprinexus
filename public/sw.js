@@ -1,6 +1,6 @@
 // public/sw.js - Service Worker oficial do CAPRI NEXUS PWA
 
-const CACHE_VERSION = '2026.11.03-03';
+const CACHE_VERSION = '2026.11.03-04';
 const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
@@ -18,13 +18,16 @@ const STATIC_ASSETS = [
 ];
 
 // Instalação do Service Worker com pré-cache dos assets essenciais
+// REGRA DO SISTEMA: Jamais chamar skipWaiting() automaticamente durante a instalação!
+// O novo Service Worker deve permanecer em estado WAITING até confirmação explícita
+// do operador através do botão ATUALIZAR.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(STATIC_ASSETS).catch((err) => {
         console.warn('[SW] Falha ao pré-carregar recursos essenciais:', err);
       });
-    }).then(() => self.skipWaiting())
+    })
   );
 });
 
@@ -42,9 +45,10 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Suporte a comando de skipWaiting enviado pelo cliente
+// Ativação explícita disparada exclusivamente sob comando do botão ATUALIZAR
 self.addEventListener('message', (event) => {
   if (event.data && (event.data.type === 'SKIP_WAITING' || event.data === 'SKIP_WAITING')) {
+    console.log('[SW] Comando SKIP_WAITING explícito recebido do operador.');
     self.skipWaiting();
   }
 });

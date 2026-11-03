@@ -365,17 +365,44 @@ export interface NcAc2Record {
   updatedBy?: string;
 }
 
-// 5 Abas Oficiais da NCAC 2 Reestruturada
+// 6 Abas Oficiais da Melhoria (NC e OM) Reestruturada
 export type NcAc2SubTab = 
   | 'visao_geral'
   | 'registros'
-  | 'sugestoes'
+  | 'reunioes'
   | 'cadastros'
+  | 'cadastro'
+  | 'sugestoes'
   | 'log'
   // Retrocompatibilidade interna
   | 'analises'
   | 'plano_5w2h'
   | 'lista_mestre';
+
+// Entidade de Reunião Vinculada a NC ou Oportunidade de Melhoria
+export interface NcAc2Reuniao {
+  id: string;
+  tipoRegistro: 'NC' | 'OM';
+  registroId: string;
+  registroNumero: string;
+  registroTitulo?: string;
+  titulo: string;
+  data: string; // YYYY-MM-DD
+  horario: string; // HH:MM
+  local: string;
+  pauta: string;
+  participantes: string[];
+  status: 'Agendada' | 'Em Andamento' | 'Realizada' | 'Cancelada';
+  observacoes?: string;
+  decisoes?: string;
+  pendencias?: string;
+  responsaveis?: string;
+  proximosPassos?: string;
+  criadoEm: string;
+  criadoPor: string;
+  atualizadoEm?: string;
+  atualizadoPor?: string;
+}
 
 // Cadastro de Setores / Departamentos
 export interface NcAc2Setor {

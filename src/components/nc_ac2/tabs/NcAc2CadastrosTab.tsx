@@ -9,7 +9,9 @@ import {
   Search, 
   Edit2, 
   CheckCircle2, 
-  XCircle, 
+  XCircle,
+  Trash2,
+  AlertTriangle, 
   Filter, 
   Layers, 
   ShieldCheck, 
@@ -221,6 +223,106 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       `Atualização autorizada por ${currentUserName}.`,
       currentUserName
     );
+  };
+
+  
+  // Controle de Exclusão Segura com Verificação de Integridade Referencial (Item 26 e 27)
+  const [itemToDelete, setItemToDelete] = useState<any | null>(null);
+  const [deleteUsageCount, setDeleteUsageCount] = useState<number>(0);
+
+  const countItemReferences = (item: any, secao: NcAc2CadastrosSecao): number => {
+    if (!item || !item.nome) return 0;
+    const nomeLower = item.nome.trim().toLowerCase();
+    return records.filter(r => {
+      if (secao === 'setores') {
+        return (
+          (r.departamento && r.departamento.trim().toLowerCase() === nomeLower) ||
+          (r.setorEmitente && r.setorEmitente.trim().toLowerCase() === nomeLower) ||
+          (r.setorDestino && r.setorDestino.trim().toLowerCase() === nomeLower)
+        );
+      }
+      if (secao === 'locais') {
+        return (
+          (r.localOcorrido && r.localOcorrido.trim().toLowerCase() === nomeLower) ||
+          (r.localEspecifico && r.localEspecifico.trim().toLowerCase() === nomeLower)
+        );
+      }
+      if (secao === 'origens') {
+        return (
+          (r.origem && r.origem.trim().toLowerCase() === nomeLower) ||
+          (r.origemEmpresa && r.origemEmpresa.trim().toLowerCase() === nomeLower)
+        );
+      }
+      if (secao === 'disposicoes') {
+        const rAny = r as any;
+        return (
+          (r.disposicao && r.disposicao.trim().toLowerCase() === nomeLower) ||
+          (r.disposicaoDescricaoOutro && r.disposicaoDescricaoOutro.trim().toLowerCase() === nomeLower) ||
+          (rAny.disposicaoDescricao && String(rAny.disposicaoDescricao).trim().toLowerCase() === nomeLower)
+        );
+      }
+      if (secao === 'tipos_falha') {
+        const rAny = r as any;
+        return (
+          (r.tipoFalhaMaquina && r.tipoFalhaMaquina.trim().toLowerCase() === nomeLower) ||
+          (rAny.tipoFalha && String(rAny.tipoFalha).trim().toLowerCase() === nomeLower) ||
+          (rAny.naturezaDesvio && String(rAny.naturezaDesvio).trim().toLowerCase() === nomeLower)
+        );
+      }
+      return false;
+    }).length;
+  };
+
+  const handleRequestDelete = (item: any) => {
+    if (!verificarPermissaoEdicao()) return;
+    const usage = countItemReferences(item, secaoAtiva);
+    setItemToDelete(item);
+    setDeleteUsageCount(usage);
+  };
+
+  const handleConfirmPermanentDelete = () => {
+    if (!itemToDelete) return;
+    const item = itemToDelete;
+    const nomeItem = item.nome;
+
+    if (secaoAtiva === 'setores') {
+      const updated = setores.filter(s => s.id !== item.id);
+      onSaveSetores(updated);
+    } else if (secaoAtiva === 'locais') {
+      const updated = locais.filter(l => l.id !== item.id);
+      setLocais(updated);
+      saveStoredNcAc2Locais(updated);
+      onSaveLocais?.(updated);
+    } else if (secaoAtiva === 'origens') {
+      const updated = origens.filter(o => o.id !== item.id);
+      setOrigens(updated);
+      saveStoredNcAc2Origens(updated);
+    } else if (secaoAtiva === 'disposicoes') {
+      const updated = disposicoes.filter(d => d.id !== item.id);
+      setDisposicoes(updated);
+      saveStoredNcAc2Disposicoes(updated);
+    } else if (secaoAtiva === 'tipos_falha') {
+      const updated = tiposFalha.filter(t => t.id !== item.id);
+      setTiposFalha(updated);
+      saveStoredNcAc2TiposFalha(updated);
+    }
+
+    addNcAc2Log(
+      'Exclusão Definitiva de Cadastro',
+      `Item "${nomeItem}" removido da categoria ${secaoAtiva}`,
+      `Exclusão autorizada e realizada por ${currentUserName}.`,
+      currentUserName
+    );
+
+    setItemToDelete(null);
+  };
+
+  const handleInactivateInsteadOfDelete = () => {
+    if (!itemToDelete) return;
+    if (itemToDelete.ativo) {
+      handleToggleAtivo(itemToDelete);
+    }
+    setItemToDelete(null);
   };
 
   // Salvar Formulário
@@ -572,6 +674,19 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
                           </button>
                           <button
                             type="button"
+                            onClick={() => handleRequestDelete(item)}
+                            disabled={isBloqueado}
+                            className={`p-1.5 rounded-lg transition cursor-pointer ${
+                              isBloqueado 
+                                ? 'text-slate-300 dark:text-slate-600 cursor-not-allowed' 
+                                : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                            }`}
+                            title={isBloqueado ? "Cadastros bloqueados" : "Excluir cadastro"}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleToggleAtivo(item)}
                             disabled={isBloqueado}
                             className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
@@ -693,6 +808,75 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+    
+      {/* MODAL DE EXCLUSÃO SEGURA / INATIVAÇÃO DE CADASTROS (ITENS 26 E 27) */}
+      {itemToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4 animate-scaleIn">
+            <div className="flex items-center gap-3">
+              <div className={`p-2.5 rounded-xl shrink-0 ${deleteUsageCount > 0 ? 'bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' : 'bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'}`}>
+                {deleteUsageCount > 0 ? <AlertTriangle className="w-5 h-5" /> : <Trash2 className="w-5 h-5" />}
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  {deleteUsageCount > 0 ? 'Item em Uso Histórico' : 'Confirmar Exclusão Definitiva'}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Categoria: <span className="capitalize font-semibold">{secaoAtiva.replace('_', ' ')}</span>
+                </p>
+              </div>
+            </div>
+
+            {deleteUsageCount > 0 ? (
+              <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p>
+                  O cadastro <strong className="text-slate-900 dark:text-white">"{itemToDelete.nome}"</strong> está vinculado a <strong className="text-amber-600 dark:text-amber-400">{deleteUsageCount} ocorrência(s)</strong> de Não Conformidade ou Oportunidade de Melhoria.
+                </p>
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-amber-800 dark:text-amber-300 text-[11px]">
+                  Para preservar a rastreabilidade e integridade dos registros históricos, a exclusão física está bloqueada. Recomendamos a <strong>Inativação</strong>: o item continuará visível nos relatórios passados, mas deixará de ser sugerido em novos cadastros.
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p>
+                  Deseja realmente excluir definitivamente o item <strong className="text-slate-900 dark:text-white">"{itemToDelete.nome}"</strong>?
+                </p>
+                <p className="text-slate-400 text-[11px]">
+                  Nenhum registro histórico depende deste item. Esta ação não poderá ser desfeita.
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setItemToDelete(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              {deleteUsageCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleInactivateInsteadOfDelete}
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-amber-600/20"
+                >
+                  Inativar Item
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleConfirmPermanentDelete}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-rose-600/20"
+                >
+                  Excluir Definitivamente
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

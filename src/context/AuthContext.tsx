@@ -5,6 +5,7 @@ import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
 import { sessionRestoreService } from '../services/sessionRestoreService';
+import { convertAllowedModulesToPermissions } from '../services/userAccessService';
 
 /**
  * Garante sessão autenticada real no Firebase Auth para prover request.auth
@@ -358,23 +359,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 3. Ouvinte global do systemSyncService (detecta atualizações originadas de outros operadores ou abas)
     const unsubSync = systemSyncService.subscribe((msg) => {
       if (msg.type === 'PERMISSIONS' || msg.type === 'CONFIG' || msg.type === 'REVISION') {
-        db.collection('users').doc(currentUserId).get().then(snap => {
-          if (snap.exists) {
-            const data = snap.data();
-            if (data) {
-              applyUserData(data, snap.id);
-            }
+        const payloadUserId = msg.payload?.userId;
+        if (!payloadUserId || payloadUserId === currentUserId) {
+          if (msg.payload?.updates) {
+            applyUserData(msg.payload.updates, currentUserId);
+          } else if (msg.payload?.allowedModules) {
+            applyUserData(msg.payload, currentUserId);
           }
-        }).catch(() => {});
+          db.collection('users').doc(currentUserId).get().then(snap => {
+            if (snap.exists) {
+              const data = snap.data();
+              if (data) {
+                applyUserData(data, snap.id);
+              }
+            }
+          }).catch(() => {});
+        }
       }
     });
     unsubs.push(unsubSync);
 
     // 4. Ouvinte de evento local imediato para reatividade instantânea na mesma aba
     const handleLocalPermissionsUpdated = (e: Event) => {
-      const customEvent = e as CustomEvent<{ userId: string; updates: any }>;
-      if (customEvent.detail && customEvent.detail.userId === currentUserId && customEvent.detail.updates) {
-        applyUserData(customEvent.detail.updates, currentUserId);
+      const customEvent = e as CustomEvent<any>;
+      if (customEvent.detail && (customEvent.detail.userId === currentUserId || !customEvent.detail.userId)) {
+        const updates = customEvent.detail.updates || customEvent.detail;
+        applyUserData(updates, currentUserId);
       }
     };
     if (typeof window !== 'undefined') {

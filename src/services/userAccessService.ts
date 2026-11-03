@@ -372,13 +372,23 @@ export async function saveUserAccess(
       userId,
       allowedModules: normalizedModules,
       specialCapabilities: normalizedCapabilities,
-      updatedAt: payload.updatedAt
+      permissions: granularPermissions,
+      useCustomPermissions: true,
+      updatedAt: payload.updatedAt,
+      updates: payload
     });
   } catch (_) {}
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
-      detail: { userId, allowedModules: normalizedModules, specialCapabilities: normalizedCapabilities }
+      detail: { 
+        userId, 
+        allowedModules: normalizedModules, 
+        specialCapabilities: normalizedCapabilities,
+        permissions: granularPermissions,
+        useCustomPermissions: true,
+        updates: payload 
+      }
     }));
   }
 

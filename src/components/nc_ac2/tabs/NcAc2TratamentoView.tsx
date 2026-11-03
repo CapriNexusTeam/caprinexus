@@ -1,7 +1,7 @@
 // src/components/nc_ac2/tabs/NcAc2TratamentoView.tsx
 // Página Única de Tratamento da Não Conformidade (5 Etapas Integradas e Conduzidas)
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   NcAc2Record, 
   NcAc2Status, 
@@ -16,7 +16,8 @@ import {
   NCAC2_SETORES_HOMOLOGADOS,
   NcAc2CincoPorques,
   NcAc2RetificacaoItem,
-  NcAc2EvidenciaItem
+  NcAc2EvidenciaItem,
+  NcAc2Reuniao
 } from '../../../types/ncAc2Types';
 import { 
   ArrowLeft,
@@ -70,7 +71,9 @@ import {
   getExigenciasCriticidade,
   calcularProximaEntrega,
   uploadNcAc2FotoEvidencia,
-  isCausaRaizConfirmada
+  isCausaRaizConfirmada,
+  loadStoredNcAc2Reunioes,
+  saveNcAc2Reuniao
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
@@ -82,6 +85,8 @@ interface NcAc2TratamentoViewProps {
   onBack: () => void;
   onSaveRecord: (record: NcAc2Record, isAuthorizedOverride?: boolean) => void;
   onOpenDossieModal?: (record: NcAc2Record) => void;
+  reunioes?: NcAc2Reuniao[];
+  onNavigateToReunioes?: (recordId: string) => void;
   currentUser?: {
     name?: string;
     email?: string;
@@ -95,11 +100,74 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   onBack,
   onSaveRecord,
   onOpenDossieModal,
+  reunioes: propReunioes,
+  onNavigateToReunioes,
   currentUser
 }) => {
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
   const isOM = record.tipo === 'OM';
+
+  // Gestão Integrada de Reuniões da Ocorrência (Requisitos Itens 33-35 e Sugestão 5)
+  const [localReunioes, setLocalReunioes] = useState<NcAc2Reuniao[]>(() =>
+    propReunioes || loadStoredNcAc2Reunioes()
+  );
+
+  useEffect(() => {
+    if (propReunioes) setLocalReunioes(propReunioes);
+  }, [propReunioes]);
+
+  const reunioesDaOcorrencia = useMemo(() => {
+    return localReunioes.filter(
+      r => r.registroId === record.id || r.registroNumero === record.numRegistro
+    );
+  }, [localReunioes, record.id, record.numRegistro]);
+
+  const [showQuickMeetingModal, setShowQuickMeetingModal] = useState(false);
+  const [quickTitulo, setQuickTitulo] = useState('');
+  const [quickData, setQuickData] = useState(hojeStr);
+  const [quickHorario, setQuickHorario] = useState('09:00');
+  const [quickLocal, setQuickLocal] = useState('Sala de Reuniões SGQ');
+  const [quickPauta, setQuickPauta] = useState('');
+  const [selectedMeetingForMinute, setSelectedMeetingForMinute] = useState<NcAc2Reuniao | null>(null);
+
+  const handleOpenQuickMeeting = () => {
+    setQuickTitulo(`Alinhamento sobre ${record.numRegistro}`);
+    setQuickData(hojeStr);
+    setQuickHorario('09:00');
+    setQuickLocal('Sala de Reuniões SGQ');
+    setQuickPauta(`Pauta de alinhamento e plano para a ocorrência ${record.numRegistro}.`);
+    setShowQuickMeetingModal(true);
+  };
+
+  const handleSaveQuickMeeting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickTitulo.trim()) return;
+
+    const nova: NcAc2Reuniao = {
+      id: `reuniao_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      tipoRegistro: isOM ? 'OM' : 'NC',
+      registroId: record.id,
+      registroNumero: record.numRegistro,
+      registroTitulo: record.titulo || record.descricaoDesvio?.slice(0, 50),
+      titulo: quickTitulo.trim(),
+      data: quickData,
+      horario: quickHorario,
+      local: quickLocal.trim() || 'Sala de Reuniões',
+      pauta: quickPauta.trim(),
+      participantes: [currentUserName],
+      status: 'Agendada',
+      criadoEm: new Date().toISOString(),
+      criadoPor: currentUserName
+    };
+
+    const res = await saveNcAc2Reuniao(nova, currentUserName);
+    if (res.success) {
+      setLocalReunioes(prev => [nova, ...prev]);
+      setShowQuickMeetingModal(false);
+      showMsg('Reunião agendada com sucesso!');
+    }
+  };
 
   // Ocorrências semelhantes / propostas relacionadas
   const semelhantes = useMemo(() => {
@@ -1550,6 +1618,86 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             <span>Prazo da Etapa: <strong className="text-slate-800 dark:text-slate-200">{record.prazoEtapaAtual ? formatLocalDateBr(record.prazoEtapaAtual) : record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'Não definido'}</strong></span>
           </div>
         </div>
+        {/* BLOCO DE REUNIÕES VINCULADAS À OCORRÊNCIA (ITENS 33-35 E SUGESTÃO 5) */}
+        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                Reuniões Vinculadas ({reunioesDaOcorrencia.length})
+              </h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleOpenQuickMeeting}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus size={13} />
+                <span>+ Agendar Reunião</span>
+              </button>
+              {onNavigateToReunioes && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToReunioes(record.id)}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Ver todas</span>
+                  <ExternalLink size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {reunioesDaOcorrencia.length === 0 ? (
+            <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/60 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between gap-3">
+              <span>Nenhuma reunião agendada para esta ocorrência ainda. Você pode agendar alinhamentos operacionais a qualquer momento.</span>
+              <button
+                type="button"
+                onClick={handleOpenQuickMeeting}
+                className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline shrink-0 text-xs"
+              >
+                Agendar agora
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {reunioesDaOcorrencia.map(m => (
+                <div
+                  key={m.id}
+                  className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5 hover:border-emerald-500/40 transition"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-900 dark:text-white truncate">
+                      {m.titulo}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                      m.status === 'Realizada' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                      m.status === 'Cancelada' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}>
+                      {m.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>{m.data.split('-').reverse().join('/')} às {m.horario}</span>
+                    <span className="truncate max-w-[120px]">{m.local}</span>
+                  </div>
+                  {m.decisoes && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMeetingForMinute(m)}
+                      className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1 pt-1"
+                    >
+                      <FileText size={11} />
+                      <span>Ver deliberações / Ata</span>
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
 
         {/* NOTA EXPLICATIVA DE CLASSIFICAÇÃO E SEMELHANÇA */}
         {semelhantes.length > 0 && record.gravidade === 'Baixa' && nivelAtual !== 'SIMPLES' && (
@@ -3468,6 +3616,160 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
         </div>
       )}
+    
+      {/* MODAL RÁPIDO DE AGENDAMENTO DE REUNIÃO VINCULADA */}
+      {showQuickMeetingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4 animate-scaleIn">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-5 h-5 text-emerald-500" />
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Agendar Reunião — {record.numRegistro}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickMeetingModal(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveQuickMeeting} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Título / Assunto *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={quickTitulo}
+                  onChange={(e) => setQuickTitulo(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Data *</label>
+                  <input
+                    type="date"
+                    required
+                    value={quickData}
+                    onChange={(e) => setQuickData(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Horário *</label>
+                  <input
+                    type="time"
+                    required
+                    value={quickHorario}
+                    onChange={(e) => setQuickHorario(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Local / Sala</label>
+                <input
+                  type="text"
+                  value={quickLocal}
+                  onChange={(e) => setQuickLocal(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Pauta</label>
+                <textarea
+                  rows={2}
+                  value={quickPauta}
+                  onChange={(e) => setQuickPauta(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 resize-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowQuickMeetingModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-bold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md"
+                >
+                  Salvar Reunião
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE VISUALIZAÇÃO DE ATA */}
+      {selectedMeetingForMinute && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4 animate-scaleIn">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-emerald-500" />
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Ata — {selectedMeetingForMinute.titulo}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedMeetingForMinute(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span className="font-bold text-slate-900 dark:text-white block mb-1">Deliberações e Decisões:</span>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                  {selectedMeetingForMinute.decisoes || 'Nenhuma deliberação registrada formalmente.'}
+                </p>
+              </div>
+
+              {selectedMeetingForMinute.pendencias && (
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-900/60">
+                  <span className="font-bold text-amber-800 dark:text-amber-300 block mb-1">Pendências:</span>
+                  <p className="text-amber-700 dark:text-amber-300">{selectedMeetingForMinute.pendencias}</p>
+                </div>
+              )}
+
+              {selectedMeetingForMinute.proximosPassos && (
+                <div className="p-3 bg-blue-50 dark:bg-blue-950/40 rounded-xl border border-blue-200 dark:border-blue-900/60">
+                  <span className="font-bold text-blue-800 dark:text-blue-300 block mb-1">Próximos Passos:</span>
+                  <p className="text-blue-700 dark:text-blue-300">{selectedMeetingForMinute.proximosPassos}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setSelectedMeetingForMinute(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

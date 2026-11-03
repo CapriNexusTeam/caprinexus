@@ -11,6 +11,7 @@ import {
   NcAc2Sugestao,
   NcAc2Setor,
   NcAc2Local,
+  NcAc2Reuniao,
   NcAc2FiltrosState,
   NcAc2Type
 } from '../../types/ncAc2Types';
@@ -37,6 +38,9 @@ import {
   saveStoredNcAc2Setores,
   loadStoredNcAc2Locais,
   saveStoredNcAc2Locais,
+  loadStoredNcAc2Reunioes,
+  saveStoredNcAc2Reunioes,
+  fetchNcAc2ReunioesFromFirestore,
   validateAndEnsureUniqueNcAc2NumRegistro,
   repairAndDeduplicateNcAc2Records,
   validarEncerramentoNc,
@@ -53,6 +57,7 @@ import { NcAc2ListaMestreTab } from './tabs/NcAc2ListaMestreTab';
 import { NcAc2TratamentoView } from './tabs/NcAc2TratamentoView';
 import { NcAc2SugestoesTab } from './tabs/NcAc2SugestoesTab';
 import { NcAc2CadastrosTab } from './tabs/NcAc2CadastrosTab';
+import { NcAc2ReunioesTab } from './tabs/NcAc2ReunioesTab';
 import { NcAc2LogTab } from './tabs/NcAc2LogTab';
 
 // Componentes Auxiliares
@@ -69,6 +74,7 @@ import {
   FileText, 
   ShieldCheck, 
   Building2,
+  Calendar,
   Cloud,
   CloudOff,
   RotateCw,
@@ -98,12 +104,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [logs, setLogs] = useState(() => loadStoredNcAc2Logs());
   const [setores, setSetores] = useState<NcAc2Setor[]>(() => loadStoredNcAc2Setores());
   const [locais, setLocais] = useState<NcAc2Local[]>(() => loadStoredNcAc2Locais());
+  const [reunioes, setReunioes] = useState<NcAc2Reuniao[]>(() => loadStoredNcAc2Reunioes());
 
   // Aba ativa: visao_geral | registros | sugestoes | cadastros | log
   const [activeTab, setActiveTab] = useState<NcAc2SubTab>(() => {
     try {
       const savedTab = sessionStorage.getItem('capri_ncac2_active_tab');
-      if (savedTab && ['visao_geral', 'registros', 'sugestoes', 'cadastros', 'log'].includes(savedTab)) {
+      if (savedTab && ['visao_geral', 'registros', 'reunioes', 'cadastros', 'cadastro', 'sugestoes', 'log'].includes(savedTab)) {
         return savedTab as NcAc2SubTab;
       }
       // Compatibilidade se estava em lista_mestre, analises ou plano_5w2h
@@ -314,6 +321,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       }
     }
     carregarDadosCloud();
+    fetchNcAc2ReunioesFromFirestore().then(res => {
+      if (res.success && res.list) setReunioes(res.list);
+    }).catch(() => {});
   }, [currentUserName]);
 
   // Reenvio manual da fila de sincronização
@@ -623,7 +633,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setLogs([]);
   };
 
-  // Definição das 5 Abas Oficiais na ordem homologada (Item 1 dos Requisitos)
+  // Definição das 6 Abas Oficiais na ordem homologada (Item 38 dos Requisitos)
   const tabs: TabItem[] = [
     {
       id: 'visao_geral',
@@ -636,14 +646,19 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       icon: FileSpreadsheet
     },
     {
-      id: 'sugestoes',
-      label: 'Sugestões',
-      icon: Lightbulb
+      id: 'reunioes',
+      label: 'Reuniões',
+      icon: Calendar
     },
     {
       id: 'cadastros',
-      label: 'Cadastros',
+      label: 'Cadastro',
       icon: Building2
+    },
+    {
+      id: 'sugestoes',
+      label: 'Sugestões',
+      icon: Lightbulb
     },
     {
       id: 'log',
@@ -768,6 +783,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                         setDossieRecord(rec);
                         setIsDossieModalOpen(true);
                       }}
+                      reunioes={reunioes}
+                      onNavigateToReunioes={(recId) => {
+                        setActiveRecordId(recId);
+                        setActiveTab('reunioes');
+                        resetModuleScroll();
+                      }}
                       currentUser={currentUser}
                     />
                   );
@@ -811,6 +832,20 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             </>
           )}
 
+          {activeTab === 'reunioes' && (
+            <NcAc2ReunioesTab
+              records={records}
+              currentUser={currentUser}
+              initialSelectedRecordId={activeRecordId}
+              onOpenTratamento={(rec) => {
+                setActiveRecordId(rec.id);
+                setTratamentoRecordId(rec.id);
+                setActiveTab('registros');
+                resetModuleScroll();
+              }}
+            />
+          )}
+
           {activeTab === 'sugestoes' && (
             <NcAc2SugestoesTab
               sugestoes={sugestoes}
@@ -823,7 +858,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             />
           )}
 
-          {activeTab === 'cadastros' && (
+          {(activeTab === 'cadastros' || (activeTab as string) === 'cadastro') && (
             <NcAc2CadastrosTab
               setores={setores}
               locais={locais}

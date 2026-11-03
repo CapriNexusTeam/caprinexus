@@ -17,6 +17,7 @@ import {
   NcAc2NotificacaoItem,
   NCAC2_SETORES_HOMOLOGADOS,
   NcAc2CincoPorques,
+  NcAc2Reuniao,
   NcAc2EvidenciaItem,
   NcAc2EtapaEvidencia
 } from '../types/ncAc2Types';
@@ -2392,4 +2393,120 @@ export async function carregarNcAc2FotoCompleta(
 export async function carregarNcAc2FotoFullData(evidencia: NcAc2EvidenciaItem): Promise<string> {
   const resultado = await carregarNcAc2FotoCompleta(evidencia);
   return resultado.dataUrl || evidencia.thumbnailUrl || evidencia.urlOuDescricao || '';
+}
+
+
+// ============================================================================
+// GESTÃO OFICIAL DE REUNIÕES DA MELHORIA (NC E OM) — REQUISITO ITEM 28-37
+// ============================================================================
+
+export const STORAGE_KEY_NCAC2_REUNIOES = 'capri_ncac2_reunioes_v1';
+export const FIRESTORE_COLLECTION_REUNIOES = 'nc_ac2_reunioes';
+
+export function loadStoredNcAc2Reunioes(): NcAc2Reuniao[] {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_NCAC2_REUNIOES);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    }
+  } catch (_) {}
+  return [];
+}
+
+export function saveStoredNcAc2Reunioes(list: NcAc2Reuniao[]): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_NCAC2_REUNIOES, JSON.stringify(list));
+    }
+  } catch (_) {}
+}
+
+export async function fetchNcAc2ReunioesFromFirestore(): Promise<{ list: NcAc2Reuniao[]; success: boolean; error?: string }> {
+  try {
+    const snap = await db.collection(FIRESTORE_COLLECTION_REUNIOES).orderBy('data', 'desc').get();
+    if (!snap.empty) {
+      const list: NcAc2Reuniao[] = [];
+      snap.forEach(d => {
+        list.push({ id: d.id, ...(d.data() as any) });
+      });
+      saveStoredNcAc2Reunioes(list);
+      return { list, success: true };
+    }
+    const local = loadStoredNcAc2Reunioes();
+    return { list: local, success: true };
+  } catch (err: any) {
+    console.warn('[NCAC 2] Aviso ao carregar reuniões do Firestore, usando local:', err);
+    return { list: loadStoredNcAc2Reunioes(), success: false, error: err?.message };
+  }
+}
+
+export async function saveNcAc2Reuniao(
+  reuniao: NcAc2Reuniao, 
+  currentUserName: string = 'Gestor da Qualidade'
+): Promise<{ success: boolean; reuniao: NcAc2Reuniao; error?: string }> {
+  try {
+    const currentList = loadStoredNcAc2Reunioes();
+    const existingIdx = currentList.findIndex(r => r.id === reuniao.id);
+    let updatedList: NcAc2Reuniao[];
+    if (existingIdx !== -1) {
+      updatedList = currentList.map(r => r.id === reuniao.id ? reuniao : r);
+    } else {
+      updatedList = [reuniao, ...currentList];
+    }
+    saveStoredNcAc2Reunioes(updatedList);
+
+    // Persistência no Firestore
+    try {
+      await db.collection(FIRESTORE_COLLECTION_REUNIOES).doc(reuniao.id).set(reuniao, { merge: true });
+    } catch (fsErr) {
+      console.warn('[NCAC 2] Falha ao sincronizar reunião com Firestore:', fsErr);
+    }
+
+    addNcAc2Log(
+      existingIdx !== -1 ? 'Atualização de Reunião' : 'Agendamento de Reunião',
+      `Reunião "${reuniao.titulo}" (${reuniao.tipoRegistro} ${reuniao.registroNumero}) ${existingIdx !== -1 ? 'atualizada' : 'registrada'}`,
+      `Registrado por ${currentUserName}. Status: ${reuniao.status}.`,
+      currentUserName,
+      reuniao.registroId
+    );
+
+    return { success: true, reuniao };
+  } catch (err: any) {
+    return { success: false, reuniao, error: err?.message };
+  }
+}
+
+export async function deleteNcAc2Reuniao(
+  id: string, 
+  currentUserName: string = 'Gestor da Qualidade'
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const currentList = loadStoredNcAc2Reunioes();
+    const target = currentList.find(r => r.id === id);
+    const updatedList = currentList.filter(r => r.id !== id);
+    saveStoredNcAc2Reunioes(updatedList);
+
+    try {
+      await db.collection(FIRESTORE_COLLECTION_REUNIOES).doc(id).delete();
+    } catch (fsErr) {
+      console.warn('[NCAC 2] Falha ao deletar reunião do Firestore:', fsErr);
+    }
+
+    if (target) {
+      addNcAc2Log(
+        'Cancelamento/Exclusão de Reunião',
+        `Reunião "${target.titulo}" (${target.tipoRegistro} ${target.registroNumero}) excluída`,
+        `Excluída por ${currentUserName}.`,
+        currentUserName,
+        target.registroId
+      );
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message };
+  }
 }
