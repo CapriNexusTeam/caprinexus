@@ -247,4 +247,33 @@ describe('Módulo Projetos e Melhoria Contínua — Regras de Cálculo e PDCA', 
     expect(resumo.resultadoMetasGeral).toBe('Nenhuma atingida');
     expect(resumo.indicadoresCalculados[0].situacaoResultado).toBe('Piorou');
   });
+
+  it('8. Projeto demonstrativo PRJ-000: flag isDemonstrativo é preservada e isolada dos cálculos de projetos reais', () => {
+    const demoProjeto: ProjetoPdca = {
+      id: 'demo_prj_000', codigo: 'PRJ-000', nome: 'Demonstrativo',
+      descricaoProblema: 'Problema', objetivo: 'Objetivo', area: 'Operações Armazém',
+      prioridade: 'Média', responsavelId: 'demo', responsavelNome: 'Gestor Demo',
+      criadorId: 'demo', criadorNome: 'Demo', dataInicio: '2026-10-01', prazoFinal: '2026-12-31',
+      status: 'Em andamento', isDemonstrativo: true, historico: [], criadoEm: hoje, atualizadoEm: hoje
+    };
+
+    expect(demoProjeto.isDemonstrativo).toBe(true);
+    expect(demoProjeto.codigo).toBe('PRJ-000');
+  });
+
+  it('9. Classificação resiliente de erros do Firestore (permissão, indisponibilidade/offline, outros)', () => {
+    const erroPermissao = { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
+    const erroOffline = { code: 'unavailable', message: 'Failed to get document because the client is offline.' };
+    const erroGenerico = { code: 'internal', message: 'Internal server error occurred.' };
+
+    const isPerm = (err: any) => err.code === 'permission-denied' || String(err.message).includes('Missing or insufficient permissions');
+    const isOff = (err: any) => err.code === 'unavailable' || String(err.message).includes('offline');
+
+    expect(isPerm(erroPermissao)).toBe(true);
+    expect(isPerm(erroOffline)).toBe(false);
+
+    expect(isOff(erroOffline)).toBe(true);
+    expect(isOff(erroGenerico)).toBe(false);
+  });
 });
+

@@ -1,7 +1,7 @@
 // src/services/projetosPdcaData.ts
 // Camada Oficial de Dados, Persistência no Firestore, Regras de Acesso e Notificações do PDCA
 
-import { db } from './firebaseConfig';
+import { db, auth } from './firebaseConfig';
 import {
   ProjetoPdca,
   AtividadePdca,
@@ -169,14 +169,34 @@ export async function getNextProjetoCodigo(): Promise<string> {
 // -------------------------------------------------------------
 // SEED IDEMPOTENTE DO PROJETO DEMONSTRATIVO (PRJ-000)
 // -------------------------------------------------------------
-export async function ensureDemonstrativoProjeto(): Promise<void> {
+export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise<void> {
   const demoProjectId = 'demo_prj_000';
   const docRef = db.collection('projetos_pdca').doc(demoProjectId);
 
   try {
+    // Se não há usuário autenticado no Firebase, não tenta consultar ou gravar para evitar aviso de permissão
+    if (!auth.currentUser) {
+      return;
+    }
+
+    // Se já verificamos nesta sessão de navegação, evita consulta desnecessária
+    try {
+      if (sessionStorage.getItem('capri_demo_prj_000_verified') === 'true') {
+        return;
+      }
+    } catch (_) {}
+
     const docSnap = await docRef.get();
     if (docSnap.exists) {
+      try {
+        sessionStorage.setItem('capri_demo_prj_000_verified', 'true');
+      } catch (_) {}
       return; // Já inicializado
+    }
+
+    // Se o usuário atual não tem privilégio de criação, não tenta gravar
+    if (currentUser && !canCreateProject(currentUser)) {
+      return;
     }
 
     const agora = new Date().toISOString();
@@ -388,9 +408,12 @@ export async function ensureDemonstrativoProjeto(): Promise<void> {
     });
 
     await batch.commit();
+    try {
+      sessionStorage.setItem('capri_demo_prj_000_verified', 'true');
+    } catch (_) {}
     console.log('[ProjetosPDCA] Projeto demonstrativo PRJ-000 inicializado com sucesso.');
-  } catch (err) {
-    console.warn('[ProjetosPDCA] Aviso ao inicializar demonstrativo:', err);
+  } catch (err: any) {
+    console.warn('[ProjetosPDCA] Aviso ao inicializar demonstrativo (não impeditivo):', err?.message || err);
   }
 }
 
@@ -399,7 +422,8 @@ export async function ensureDemonstrativoProjeto(): Promise<void> {
 // -------------------------------------------------------------
 
 export function subscribeProjetosPdca(
-  callback: (projetos: ProjetoPdca[]) => void
+  callback: (projetos: ProjetoPdca[]) => void,
+  onError?: (error: any) => void
 ): () => void {
   // Inicialização prévia a partir do cache local
   try {
@@ -432,6 +456,7 @@ export function subscribeProjetosPdca(
     },
     (err) => {
       console.warn('[ProjetosPDCA] Erro no listener de projetos:', err);
+      if (onError) onError(err);
     }
   );
 
@@ -439,7 +464,8 @@ export function subscribeProjetosPdca(
 }
 
 export function subscribeAtividadesPdca(
-  callback: (atividades: AtividadePdca[]) => void
+  callback: (atividades: AtividadePdca[]) => void,
+  onError?: (error: any) => void
 ): () => void {
   try {
     const raw = localStorage.getItem(STORAGE_ATIVIDADES_KEY);
@@ -461,6 +487,7 @@ export function subscribeAtividadesPdca(
     },
     (err) => {
       console.warn('[ProjetosPDCA] Erro no listener de atividades:', err);
+      if (onError) onError(err);
     }
   );
 
@@ -468,7 +495,8 @@ export function subscribeAtividadesPdca(
 }
 
 export function subscribeIndicadoresPdca(
-  callback: (indicadores: IndicadorPdca[]) => void
+  callback: (indicadores: IndicadorPdca[]) => void,
+  onError?: (error: any) => void
 ): () => void {
   try {
     const raw = localStorage.getItem(STORAGE_INDICADORES_KEY);
@@ -490,6 +518,7 @@ export function subscribeIndicadoresPdca(
     },
     (err) => {
       console.warn('[ProjetosPDCA] Erro no listener de indicadores:', err);
+      if (onError) onError(err);
     }
   );
 
@@ -497,7 +526,8 @@ export function subscribeIndicadoresPdca(
 }
 
 export function subscribeMedicoesPdca(
-  callback: (medicoes: MedicaoPdca[]) => void
+  callback: (medicoes: MedicaoPdca[]) => void,
+  onError?: (error: any) => void
 ): () => void {
   try {
     const raw = localStorage.getItem(STORAGE_MEDICOES_KEY);
@@ -519,6 +549,7 @@ export function subscribeMedicoesPdca(
     },
     (err) => {
       console.warn('[ProjetosPDCA] Erro no listener de medições:', err);
+      if (onError) onError(err);
     }
   );
 
@@ -1241,3 +1272,4 @@ export async function verificarAlertasProjetosPdca(
     }
   }
 }
+

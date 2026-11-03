@@ -20,6 +20,7 @@ import {
   ensureDemonstrativoProjeto,
   verificarAlertasProjetosPdca
 } from '../../services/projetosPdcaData';
+import { auth } from '../../services/firebaseConfig';
 import { exportarProjetosPdcaExcel } from '../../services/projetosPdcaExport';
 
 // Abas do Módulo
@@ -72,6 +73,34 @@ export type ProjetosTabType =
   | 'resultados'
   | 'guia';
 
+export type ResourceLoadStatus =
+  | 'authenticating'
+  | 'loading'
+  | 'loaded_with_data'
+  | 'loaded_empty'
+  | 'error';
+
+function classifyFirestoreError(err: any, recurso: string): string {
+  const msg = err?.message || String(err);
+  const code = err?.code || '';
+  if (
+    code === 'permission-denied' ||
+    msg.includes('Missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  ) {
+    return `Permissão insuficiente no Firestore para acessar ${recurso}. Verifique se o perfil atual possui autorização nas regras de segurança.`;
+  }
+  if (
+    code === 'unavailable' ||
+    (typeof navigator !== 'undefined' && !navigator.onLine) ||
+    msg.includes('offline') ||
+    msg.includes('network')
+  ) {
+    return `Conexão indisponível ou instável ao sincronizar ${recurso}. Verifique sua conexão e tente novamente.`;
+  }
+  return `Erro ao sincronizar ${recurso}: ${msg}`;
+}
+
 export const ProjetosPdcaModuleView: React.FC<ProjetosPdcaModuleViewProps> = ({
   user,
   currentUser: propCurrentUser,
@@ -99,7 +128,19 @@ export const ProjetosPdcaModuleView: React.FC<ProjetosPdcaModuleViewProps> = ({
   const [atividades, setAtividades] = useState<AtividadePdca[]>([]);
   const [indicadores, setIndicadores] = useState<IndicadorPdca[]>([]);
   const [medicoes, setMedicoes] = useState<MedicaoPdca[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  // Estados granulares de carregamento por recurso (Seção 4 do Escopo)
+  const [projetosStatus, setProjetosStatus] = useState<ResourceLoadStatus>('authenticating');
+  const [atividadesStatus, setAtividadesStatus] = useState<ResourceLoadStatus>('authenticating');
+  const [indicadoresStatus, setIndicadoresStatus] = useState<ResourceLoadStatus>('authenticating');
+  const [medicoesStatus, setMedicoesStatus] = useState<ResourceLoadStatus>('authenticating');
+
+  const [projetosError, setProjetosError] = useState<string | null>(null);
+  const [atividadesError, setAtividadesError] = useState<string | null>(null);
+  const [indicadoresError, setIndicadoresError] = useState<string | null>(null);
+  const [medicoesError, setMedicoesError] = useState<string | null>(null);
+
+  const [retryTrigger, setRetryTrigger] = useState(0);
 
   // Estados dos Modais
   const [isNovoProjetoOpen, setIsNovoProjetoOpen] = useState(false);
@@ -117,38 +158,138 @@ export const ProjetosPdcaModuleView: React.FC<ProjetosPdcaModuleViewProps> = ({
   const [isNovaMedicaoOpen, setIsNovaMedicaoOpen] = useState(false);
   const [medicaoIndicadorPreSelecionado, setMedicaoIndicadorPreSelecionado] = useState<IndicadorPdca | null>(null);
 
-  // 1. Inicialização e Subscrição em Tempo Real
+  // Gatilho controlado de reconexão / retry por recurso
+  const handleRetry = (target: 'all' | 'projetos' | 'atividades' | 'indicadores' | 'medicoes' = 'all') => {
+    if (target === 'all' || target === 'projetos') {
+      setProjetosStatus('loading');
+      setProjetosError(null);
+    }
+    if (target === 'all' || target === 'atividades') {
+      setAtividadesStatus('loading');
+      setAtividadesError(null);
+    }
+    if (target === 'all' || target === 'indicadores') {
+      setIndicadoresStatus('loading');
+      setIndicadoresError(null);
+    }
+    if (target === 'all' || target === 'medicoes') {
+      setMedicoesStatus('loading');
+      setMedicoesError(null);
+    }
+    setRetryTrigger(c => c + 1);
+  };
+
+  // 1. Inicialização e Subscrição em Tempo Real Resiliente com Auth Awareness
   useEffect(() => {
-    // Garantir existência do PRJ-000 demonstrativo
-    ensureDemonstrativoProjeto().catch(err => {
-      console.warn('Aviso ao inicializar projeto demonstrativo:', err);
-    });
+    let isMounted = true;
+    let unsubProjetos: (() => void) | null = null;
+    let unsubAtividades: (() => void) | null = null;
+    let unsubIndicadores: (() => void) | null = null;
+    let unsubMedicoes: (() => void) | null = null;
 
-    // Listeners do Firestore
-    const unsubProjetos = subscribeProjetosPdca(projs => {
-      setProjetos(projs);
-      setLoading(false);
-    });
+    const unsubAuth = auth.onAuthStateChanged(fbUser => {
+      if (!isMounted) return;
 
-    const unsubAtividades = subscribeAtividadesPdca(ativs => {
-      setAtividades(ativs);
-    });
+      if (!fbUser) {
+        if (safeCurrentUser.id !== 'anonymous') {
+          // Token do Firebase em processo de sincronização/restauração pelo AuthContext
+          setProjetosStatus('authenticating');
+          setAtividadesStatus('authenticating');
+          setIndicadoresStatus('authenticating');
+          setMedicoesStatus('authenticating');
+          return;
+        } else {
+          setProjetosStatus('error');
+          setProjetosError('Sessão não autenticada no Firebase. Conecte-se para visualizar os dados do PDCA.');
+          return;
+        }
+      }
 
-    const unsubIndicadores = subscribeIndicadoresPdca(inds => {
-      setIndicadores(inds);
-    });
+      // Sessão autenticada no Firebase
+      setProjetosStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
+      setAtividadesStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
+      setIndicadoresStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
+      setMedicoesStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
 
-    const unsubMedicoes = subscribeMedicoesPdca(meds => {
-      setMedicoes(meds);
+      // Verificação idempotente e desvinculada do PRJ-000 demonstrativo
+      ensureDemonstrativoProjeto(safeCurrentUser).catch(err => {
+        console.warn('[ProjetosPDCA] Aviso não-impeditivo ao verificar demonstrativo:', err);
+      });
+
+      // 1. Assinatura de Projetos
+      if (unsubProjetos) unsubProjetos();
+      unsubProjetos = subscribeProjetosPdca(
+        projs => {
+          if (!isMounted) return;
+          setProjetos(projs);
+          setProjetosError(null);
+          setProjetosStatus(projs.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+        },
+        err => {
+          if (!isMounted) return;
+          setProjetosStatus('error');
+          setProjetosError(classifyFirestoreError(err, 'projetos'));
+        }
+      );
+
+      // 2. Assinatura de Atividades
+      if (unsubAtividades) unsubAtividades();
+      unsubAtividades = subscribeAtividadesPdca(
+        ativs => {
+          if (!isMounted) return;
+          setAtividades(ativs);
+          setAtividadesError(null);
+          setAtividadesStatus(ativs.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+        },
+        err => {
+          if (!isMounted) return;
+          setAtividadesStatus('error');
+          setAtividadesError(classifyFirestoreError(err, 'atividades PDCA'));
+        }
+      );
+
+      // 3. Assinatura de Indicadores
+      if (unsubIndicadores) unsubIndicadores();
+      unsubIndicadores = subscribeIndicadoresPdca(
+        inds => {
+          if (!isMounted) return;
+          setIndicadores(inds);
+          setIndicadoresError(null);
+          setIndicadoresStatus(inds.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+        },
+        err => {
+          if (!isMounted) return;
+          setIndicadoresStatus('error');
+          setIndicadoresError(classifyFirestoreError(err, 'indicadores de desempenho'));
+        }
+      );
+
+      // 4. Assinatura de Medições
+      if (unsubMedicoes) unsubMedicoes();
+      unsubMedicoes = subscribeMedicoesPdca(
+        meds => {
+          if (!isMounted) return;
+          setMedicoes(meds);
+          setMedicoesError(null);
+          setMedicoesStatus(meds.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+        },
+        err => {
+          if (!isMounted) return;
+          setMedicoesStatus('error');
+          setMedicoesError(classifyFirestoreError(err, 'medições periódicas'));
+        }
+      );
     });
 
     return () => {
-      unsubProjetos();
-      unsubAtividades();
-      unsubIndicadores();
-      unsubMedicoes();
+      isMounted = false;
+      unsubAuth();
+      if (unsubProjetos) unsubProjetos();
+      if (unsubAtividades) unsubAtividades();
+      if (unsubIndicadores) unsubIndicadores();
+      if (unsubMedicoes) unsubMedicoes();
     };
-  }, []);
+  }, [safeCurrentUser.id, retryTrigger]);
 
   // 2. Verificação de Alertas e Notificações Periódicas (Projetos Reais Apenas)
   useEffect(() => {
@@ -169,8 +310,36 @@ export const ProjetosPdcaModuleView: React.FC<ProjetosPdcaModuleViewProps> = ({
     }
   }, [projetos]);
 
-  // Exportação consolidada para Excel
+  // Exportação consolidada para Excel com validação preventiva de integridade
   const handleExportarExcelConsolidado = () => {
+    if (projetosStatus === 'loading' || projetosStatus === 'authenticating') {
+      if (addNotification) {
+        addNotification('Aguarde o término da sincronização dos projetos antes de exportar.', 'info');
+      } else {
+        alert('Aguarde o término da sincronização dos projetos antes de exportar.');
+      }
+      return;
+    }
+
+    if (projetosStatus === 'error') {
+      const msg = `Não é possível exportar: ${projetosError || 'falha no carregamento dos projetos.'}`;
+      if (addNotification) {
+        addNotification(msg, 'error');
+      } else {
+        alert(msg);
+      }
+      return;
+    }
+
+    if (projetos.length === 0) {
+      if (addNotification) {
+        addNotification('Nenhum projeto cadastrado para exportação.', 'info');
+      } else {
+        alert('Nenhum projeto cadastrado para exportação.');
+      }
+      return;
+    }
+
     try {
       exportarProjetosPdcaExcel(projetos, atividades, indicadores, medicoes);
       if (addNotification) {
@@ -332,110 +501,264 @@ export const ProjetosPdcaModuleView: React.FC<ProjetosPdcaModuleViewProps> = ({
           </div>
         </div>
 
-        {/* Indicador de Carregamento Inicial */}
-        {loading && projetos.length === 0 ? (
-          <div className="p-16 flex flex-col items-center justify-center text-center space-y-4 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800">
-            <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-              Sincronizando projetos e indicadores PDCA...
-            </p>
-          </div>
-        ) : (
-          /* Renderização da Aba Ativa */
+        {/* RENDERIZAÇÃO DESVINCULADA E RESILIENTE DAS ABAS */}
+
+        {/* 1. Guia PDCA e Instruções: 100% independente de consultas ao Firestore */}
+        {activeTab === 'guia' && (
+          <ProjetosGuiaInstrucoesTab />
+        )}
+
+        {/* 2. Abas Operacionais com Tratamento Granular de Estados e Resiliência */}
+        {activeTab !== 'guia' && (
           <div className="space-y-6">
-            {activeTab === 'painel_pdca' && (
-              <ProjetosPainelPdcaTab
-                projetos={projetos}
-                atividades={atividades}
-                indicadores={indicadores}
-                medicoes={medicoes}
-                onOpenNovoProjeto={() => {
-                  setProjetoEmEdicao(null);
-                  setIsNovoProjetoOpen(true);
-                }}
-                onSelectProjeto={proj => setProjetoDetalhes(proj)}
-              />
+            {/* Banner de Erro com Diagnóstico e Recuperação por Botão "Tentar Novamente" */}
+            {(((activeTab === 'painel_pdca' || activeTab === 'projetos') && projetosStatus === 'error') ||
+              (activeTab === 'atividades' && atividadesStatus === 'error') ||
+              (activeTab === 'indicadores' && indicadoresStatus === 'error') ||
+              (activeTab === 'medicoes' && medicoesStatus === 'error') ||
+              (activeTab === 'resultados' && (indicadoresStatus === 'error' || medicoesStatus === 'error'))) && (
+              <div className="p-6 bg-rose-500/10 border border-rose-500/25 rounded-2xl space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-xl shrink-0 mt-0.5">
+                    <AlertTriangle size={22} />
+                  </div>
+                  <div className="space-y-1.5 flex-1">
+                    <h4 className="text-sm font-bold text-rose-800 dark:text-rose-300">
+                      Não foi possível sincronizar os dados desta aba
+                    </h4>
+                    <p className="text-xs text-rose-700/90 dark:text-rose-300/80 leading-relaxed">
+                      {activeTab === 'painel_pdca' || activeTab === 'projetos'
+                        ? projetosError
+                        : activeTab === 'atividades'
+                        ? atividadesError
+                        : activeTab === 'indicadores'
+                        ? indicadoresError
+                        : activeTab === 'medicoes'
+                        ? medicoesError
+                        : indicadoresError || medicoesError}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleRetry(
+                        activeTab === 'painel_pdca' || activeTab === 'projetos'
+                          ? 'projetos'
+                          : activeTab === 'atividades'
+                          ? 'atividades'
+                          : activeTab === 'indicadores'
+                          ? 'indicadores'
+                          : activeTab === 'medicoes'
+                          ? 'medicoes'
+                          : 'all'
+                      )
+                    }
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow-sm shrink-0"
+                  >
+                    <RefreshCw size={14} />
+                    <span>Tentar novamente</span>
+                  </button>
+                </div>
+              </div>
             )}
 
-            {activeTab === 'projetos' && (
-              <ProjetosListaTab
-                projetos={projetos}
-                atividades={atividades}
-                indicadores={indicadores}
-                medicoes={medicoes}
-                onOpenNovoProjeto={() => {
-                  setProjetoEmEdicao(null);
-                  setIsNovoProjetoOpen(true);
-                }}
-                onSelectProjeto={proj => setProjetoDetalhes(proj)}
-              />
+            {/* Spinner Localizado Apenas Enquanto o Recurso Primário Carrega Sem Cache Prévio */}
+            {(((activeTab === 'painel_pdca' || activeTab === 'projetos') &&
+              (projetosStatus === 'loading' || projetosStatus === 'authenticating') &&
+              projetos.length === 0) ||
+              (activeTab === 'atividades' &&
+                (atividadesStatus === 'loading' || atividadesStatus === 'authenticating') &&
+                atividades.length === 0) ||
+              (activeTab === 'indicadores' &&
+                (indicadoresStatus === 'loading' || indicadoresStatus === 'authenticating') &&
+                indicadores.length === 0) ||
+              (activeTab === 'medicoes' &&
+                (medicoesStatus === 'loading' || medicoesStatus === 'authenticating') &&
+                medicoes.length === 0) ||
+              (activeTab === 'resultados' &&
+                (indicadoresStatus === 'loading' || indicadoresStatus === 'authenticating') &&
+                indicadores.length === 0)) && (
+              <div className="p-16 flex flex-col items-center justify-center text-center space-y-4 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800">
+                <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    {projetosStatus === 'authenticating'
+                      ? 'Verificando credenciais e permissões de acesso...'
+                      : 'Sincronizando projetos e indicadores PDCA...'}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Conectando com o banco de dados oficial do sistema.
+                  </p>
+                </div>
+              </div>
             )}
 
-            {activeTab === 'atividades' && (
-              <ProjetosAtividadesTab
-                atividades={atividades}
-                projetos={projetos}
-                currentUser={safeCurrentUser}
-                onOpenNovaAtividade={projId => {
-                  setAtividadeEmEdicao(null);
-                  setAtividadeProjetoPreSelecionadoId(projId);
-                  setIsNovaAtividadeOpen(true);
-                }}
-                onSelectAtividade={(ativ, proj) => {
-                  setAtividadeEmEdicao(ativ);
-                  setAtividadeProjetoPreSelecionadoId(proj.id);
-                  setIsNovaAtividadeOpen(true);
-                }}
-              />
-            )}
+            {/* Aviso Secundário Não-Bloqueante se Recurso Auxiliar Falhar */}
+            {(activeTab === 'painel_pdca' || activeTab === 'projetos') &&
+              projetosStatus !== 'error' &&
+              (atividadesError || indicadoresError || medicoesError) && (
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 text-xs">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>
+                      Aviso: Alguns indicadores ou atividades auxiliares estão com sincronização pendente. Os projetos continuam disponíveis.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRetry('all')}
+                    className="flex items-center gap-1 font-bold underline hover:no-underline ml-2 shrink-0"
+                  >
+                    <RefreshCw size={13} />
+                    <span>Sincronizar</span>
+                  </button>
+                </div>
+              )}
 
-            {activeTab === 'indicadores' && (
-              <ProjetosIndicadoresTab
-                indicadores={indicadores}
-                projetos={projetos}
-                medicoes={medicoes}
-                currentUser={safeCurrentUser}
-                onOpenNovoIndicador={projId => {
-                  setIndicadorEmEdicao(null);
-                  setIndicadorProjetoPreSelecionadoId(projId);
-                  setIsNovoIndicadorOpen(true);
-                }}
-                onEditarIndicador={(ind, proj) => {
-                  setIndicadorEmEdicao(ind);
-                  setIndicadorProjetoPreSelecionadoId(proj.id);
-                  setIsNovoIndicadorOpen(true);
-                }}
-                onLancarMedicao={(ind, _proj) => {
-                  setMedicaoIndicadorPreSelecionado(ind);
-                  setIsNovaMedicaoOpen(true);
-                }}
-              />
-            )}
+            {/* Painel PDCA Executivo */}
+            {activeTab === 'painel_pdca' &&
+              projetosStatus !== 'error' &&
+              (projetosStatus !== 'loading' || projetos.length > 0) && (
+                projetosStatus === 'loaded_empty' ? (
+                  <div className="p-12 text-center space-y-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800">
+                    <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 mx-auto flex items-center justify-center">
+                      <FolderKanban size={24} />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
+                        Nenhum projeto cadastrado ainda
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                        Comece cadastrando o primeiro projeto de melhoria contínua da sua área ou consulte as boas práticas no Guia PDCA.
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-center gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProjetoEmEdicao(null);
+                          setIsNovoProjetoOpen(true);
+                        }}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 transition"
+                      >
+                        <Plus size={15} />
+                        <span>Novo Projeto</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('guia')}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition"
+                      >
+                        <BookOpen size={15} />
+                        <span>Abrir Guia PDCA</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <ProjetosPainelPdcaTab
+                    projetos={projetos}
+                    atividades={atividades}
+                    indicadores={indicadores}
+                    medicoes={medicoes}
+                    onOpenNovoProjeto={() => {
+                      setProjetoEmEdicao(null);
+                      setIsNovoProjetoOpen(true);
+                    }}
+                    onSelectProjeto={proj => setProjetoDetalhes(proj)}
+                  />
+                )
+              )}
 
-            {activeTab === 'medicoes' && (
-              <ProjetosMedicoesTab
-                medicoes={medicoes}
-                indicadores={indicadores}
-                projetos={projetos}
-                currentUser={safeCurrentUser}
-                onOpenNovaMedicao={() => {
-                  setMedicaoIndicadorPreSelecionado(null);
-                  setIsNovaMedicaoOpen(true);
-                }}
-              />
-            )}
+            {/* Lista e Filtros de Projetos */}
+            {activeTab === 'projetos' &&
+              projetosStatus !== 'error' &&
+              (projetosStatus !== 'loading' || projetos.length > 0) && (
+                <ProjetosListaTab
+                  projetos={projetos}
+                  atividades={atividades}
+                  indicadores={indicadores}
+                  medicoes={medicoes}
+                  onOpenNovoProjeto={() => {
+                    setProjetoEmEdicao(null);
+                    setIsNovoProjetoOpen(true);
+                  }}
+                  onSelectProjeto={proj => setProjetoDetalhes(proj)}
+                />
+              )}
 
-            {activeTab === 'resultados' && (
-              <ProjetosPainelResultadosTab
-                indicadores={indicadores}
-                projetos={projetos}
-                medicoes={medicoes}
-              />
-            )}
+            {/* Atividades PDCA */}
+            {activeTab === 'atividades' &&
+              atividadesStatus !== 'error' &&
+              (atividadesStatus !== 'loading' || atividades.length > 0) && (
+                <ProjetosAtividadesTab
+                  atividades={atividades}
+                  projetos={projetos}
+                  currentUser={safeCurrentUser}
+                  onOpenNovaAtividade={projId => {
+                    setAtividadeEmEdicao(null);
+                    setAtividadeProjetoPreSelecionadoId(projId);
+                    setIsNovaAtividadeOpen(true);
+                  }}
+                  onSelectAtividade={(ativ, proj) => {
+                    setAtividadeEmEdicao(ativ);
+                    setAtividadeProjetoPreSelecionadoId(proj.id);
+                    setIsNovaAtividadeOpen(true);
+                  }}
+                />
+              )}
 
-            {activeTab === 'guia' && (
-              <ProjetosGuiaInstrucoesTab />
-            )}
+            {/* Indicadores de Desempenho */}
+            {activeTab === 'indicadores' &&
+              indicadoresStatus !== 'error' &&
+              (indicadoresStatus !== 'loading' || indicadores.length > 0) && (
+                <ProjetosIndicadoresTab
+                  indicadores={indicadores}
+                  projetos={projetos}
+                  medicoes={medicoes}
+                  currentUser={safeCurrentUser}
+                  onOpenNovoIndicador={projId => {
+                    setIndicadorEmEdicao(null);
+                    setIndicadorProjetoPreSelecionadoId(projId);
+                    setIsNovoIndicadorOpen(true);
+                  }}
+                  onEditarIndicador={(ind, proj) => {
+                    setIndicadorEmEdicao(ind);
+                    setIndicadorProjetoPreSelecionadoId(proj.id);
+                    setIsNovoIndicadorOpen(true);
+                  }}
+                  onLancarMedicao={(ind, _proj) => {
+                    setMedicaoIndicadorPreSelecionado(ind);
+                    setIsNovaMedicaoOpen(true);
+                  }}
+                />
+              )}
+
+            {/* Medições Periódicas */}
+            {activeTab === 'medicoes' &&
+              medicoesStatus !== 'error' &&
+              (medicoesStatus !== 'loading' || medicoes.length > 0) && (
+                <ProjetosMedicoesTab
+                  medicoes={medicoes}
+                  indicadores={indicadores}
+                  projetos={projetos}
+                  currentUser={safeCurrentUser}
+                  onOpenNovaMedicao={() => {
+                    setMedicaoIndicadorPreSelecionado(null);
+                    setIsNovaMedicaoOpen(true);
+                  }}
+                />
+              )}
+
+            {/* Painel Consolidado de Resultados */}
+            {activeTab === 'resultados' &&
+              indicadoresStatus !== 'error' &&
+              medicoesStatus !== 'error' && (
+                <ProjetosPainelResultadosTab
+                  indicadores={indicadores}
+                  projetos={projetos}
+                  medicoes={medicoes}
+                />
+              )}
           </div>
         )}
 

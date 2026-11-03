@@ -424,3 +424,4 @@ export async function exportarProjetoPdf(
   const cleanName = projeto.nome.replace(/[^a-zA-Z0-9_\-]/g, '_').substring(0, 30);
   doc.save(`Dossie_${projeto.codigo}_${cleanName}.pdf`);
 }
+
