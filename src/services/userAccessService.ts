@@ -67,6 +67,12 @@ export function convertAllowedModulesToPermissions(
     }
   }
 
+  if (specialCapabilities.includes('aprovador_etapa8_limpeza')) {
+    if (!perms['logistica_armazem']) perms['logistica_armazem'] = ['view'];
+    perms['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza'] = ['view'];
+    perms['aprovador_etapa8_limpeza'] = ['view'];
+  }
+
   // Se tem qualquer almoxarifado filho, garante acesso ao portal pai 'almoxarifado'
   const hasAnyAlmox = 
     allowedModules.includes('almoxarifado') ||
@@ -126,6 +132,14 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
         if (canonicalId === 'despesas_viagem' && acts.includes('approve' as any)) {
           capsSet.add('despesas_aprovar');
         }
+        if (
+          key === 'aprovador_etapa8_limpeza' ||
+          key === 'logistica_armazem:subtab:aprovador_etapa8_limpeza' ||
+          key === 'logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza' ||
+          (canonicalId === 'logistica_armazem' && acts.includes('aprovador_etapa8_limpeza' as any))
+        ) {
+          capsSet.add('aprovador_etapa8_limpeza');
+        }
       }
     });
   }
@@ -172,6 +186,7 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
       'rdv_validar_pagamento',
       'he_aprovar',
       'despesas_aprovar',
+      'aprovador_etapa8_limpeza',
       'patio_portaria',
       'patio_balanca',
       'patio_armazem',

@@ -1,3 +1,4 @@
+import { canUserApproveEtapa8Limpeza } from '../src/rbac';
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -276,29 +277,30 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
       parecer: 'Tentativa não autorizada'
     });
     assert.strictEqual(resAprovNegada.success, false);
-    assert.ok(resAprovNegada.error?.includes('Somente o encarregado Filipe'));
+    assert.ok(resAprovNegada.error?.includes('Aprovador Etapa 8 — Limpeza'));
 
-    // Agora o próprio Filipe realiza a aprovação
-    const usuarioFilipe = {
-      id: 'USR-FILIPE-01',
-      name: 'Filipe Encarregado',
-      username: 'filipe.encarregado',
-      role: 'supervisor'
+    // Usuário autorizado com a permissão específica 'Aprovador Etapa 8 — Limpeza'
+    const usuarioAutorizado = {
+      id: 'USR-APROV-01',
+      name: 'Carlos Encarregado',
+      username: 'carlos.encarregado',
+      role: 'supervisor',
+      specialCapabilities: ['aprovador_etapa8_limpeza']
     };
 
-    assert.strictEqual(isUsuarioAutorizadoAprovacaoFilipe(usuarioFilipe), true);
+    assert.strictEqual(isUsuarioAutorizadoAprovacaoFilipe(usuarioAutorizado), true);
 
     const resAprovValida = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
       decisao: 'APROVADO',
-      usuarioAprovador: usuarioFilipe,
+      usuarioAprovador: usuarioAutorizado,
       parecer: 'Linha aprovada para reinício da produção.',
       horarioConclusao: '16:00'
     });
 
     assert.strictEqual(resAprovValida.success, true);
     assert.strictEqual(resAprovValida.checklist?.status, 'APROVADO');
-    assert.strictEqual(resAprovValida.checklist?.aprovacaoFinal?.nomeAprovador, 'Filipe Encarregado');
-    assert.strictEqual(resAprovValida.checklist?.aprovacaoFinal?.aprovadorId, 'USR-FILIPE-01');
+    assert.strictEqual(resAprovValida.checklist?.aprovacaoFinal?.nomeAprovador, 'Carlos Encarregado');
+    assert.strictEqual(resAprovValida.checklist?.aprovacaoFinal?.aprovadorId, 'USR-APROV-01');
   });
 
   it('8. A reprovação exige justificativa obrigatória e retorna o fluxo para correção com histórico intacto', () => {
@@ -320,7 +322,8 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
       id: 'USR-FILIPE-01',
       name: 'Filipe',
       username: 'filipe',
-      role: 'supervisor'
+      role: 'supervisor',
+      specialCapabilities: ['aprovador_etapa8_limpeza']
     };
 
     // 1. Reprovação sem justificativa deve falhar
@@ -426,4 +429,81 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     // Histórico de pareceres anteriores
     assert.ok(tabCode.includes('historicoAprovacoes'), 'Deve suportar visualização do histórico de pareceres anteriores');
   });
+  it('11. Permissão Aprovador Etapa 8 — Limpeza: independência, validação e auditoria completa', () => {
+    // 1. Bloqueado para usuários comuns e perfis padrão sem a permissão expressa
+    assert.strictEqual(canUserApproveEtapa8Limpeza(null), false);
+    assert.strictEqual(canUserApproveEtapa8Limpeza(undefined), false);
+    assert.strictEqual(canUserApproveEtapa8Limpeza({ role: 'requester' } as any), false);
+    assert.strictEqual(canUserApproveEtapa8Limpeza({ role: 'armazem' } as any), false, 'Perfil armazem sem a permissão não pode aprovar');
+
+    // 2. Administrador e Master possuem acesso pleno
+    assert.strictEqual(canUserApproveEtapa8Limpeza({ role: 'admin' } as any), true);
+    assert.strictEqual(canUserApproveEtapa8Limpeza({ role: 'armazem', isMaster: true } as any), true);
+
+    // 3. Concessão via specialCapabilities
+    const userCap = {
+      id: 'USR-01',
+      role: 'armazem',
+      specialCapabilities: ['aprovador_etapa8_limpeza']
+    } as any;
+    assert.strictEqual(canUserApproveEtapa8Limpeza(userCap), true);
+
+    // 4. Concessão via permissions granulares (subaba hierárquica e direta)
+    const userPermSub = {
+      id: 'USR-02',
+      role: 'armazem',
+      permissions: { 'logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza': ['view'] }
+    } as any;
+    assert.strictEqual(canUserApproveEtapa8Limpeza(userPermSub), true);
+
+    const userPermDirect = {
+      id: 'USR-03',
+      role: 'armazem',
+      permissions: { 'aprovador_etapa8_limpeza': ['view'] }
+    } as any;
+    assert.strictEqual(canUserApproveEtapa8Limpeza(userPermDirect), true);
+
+    // 5. Teste de ciclo de aprovação e auditoria persistida
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 03 — Classificação',
+      responsavel: 'Operador Silva'
+    });
+
+    for (let i = 1; i <= 7; i++) {
+      const def = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === i)!;
+      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
+        concluida: true,
+        responsavel: 'Operador Silva',
+        foto: def.fotoObrigatoria ? fotoFake : undefined
+      });
+    }
+
+    const agora = new Date().toISOString();
+    const resAprov = ChecklistLimpezaService.avaliarEtapa8Limpeza(chk.id, {
+      decisao: 'APROVADO',
+      usuarioAprovador: {
+        id: 'USR-AUDITOR-99',
+        name: 'Mariana Auditora',
+        username: 'mariana.auditora',
+        role: 'supervisor',
+        specialCapabilities: ['aprovador_etapa8_limpeza']
+      },
+      parecer: 'Auditoria presencial realizada com sucesso. Conformidade 100% atestada.'
+    });
+
+    assert.strictEqual(resAprov.success, true);
+    const atualizado = resAprov.checklist!;
+    assert.strictEqual(atualizado.status, 'APROVADO');
+    assert.strictEqual(atualizado.aprovacaoFinal?.nomeAprovador, 'Mariana Auditora');
+    assert.strictEqual(atualizado.aprovacaoFinal?.aprovadorId, 'USR-AUDITOR-99');
+    assert.strictEqual(atualizado.aprovacaoFinal?.decisao, 'APROVADO');
+    assert.strictEqual(atualizado.aprovacaoFinal?.parecer, 'Auditoria presencial realizada com sucesso. Conformidade 100% atestada.');
+
+    // Evento de auditoria registrado no topo do histórico
+    const evtAuditoria = atualizado.historico[0];
+    assert.strictEqual(evtAuditoria.usuario, 'Mariana Auditora');
+    assert.strictEqual(evtAuditoria.statusNovo, 'APROVADO');
+    assert.ok(evtAuditoria.acao.includes('Mariana Auditora'));
+  });
+
 });

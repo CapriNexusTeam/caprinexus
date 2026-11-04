@@ -851,9 +851,27 @@ export const MODULE_SUBTABS_CONFIG: Record<string, ModuleSubTabConfig[]> = {
     { id: 'historico', label: 'Histórico de Importações', description: 'Rastreabilidade, versões e registros importados' }
   ],
   logistica_armazem: [
-    { id: 'mapa_lag', label: 'Mapa Interativo (255 Ruas)', description: 'Visualização espacial das posições do armazém' },
-    { id: 'enderecamento', label: 'Slotting e Endereçamento', description: 'Alocação e transferência de lotes nas ruas' },
-    { id: 'capacidade', label: 'Ocupação e Capacidade', description: 'Indicadores de ocupação estática e dinâmica' }
+    { id: 'dashboard', label: 'Dashboard LAG', description: 'Visão geral, indicadores e ocupação das ruas' },
+    { id: 'controle_ruas', label: 'Controle de Ruas (255)', description: 'Gestão operacional de 255 posições de armazenagem' },
+    { id: 'resumo_setores', label: 'Resumo por Setores', description: 'Capacidade e ocupação estratificada por setor' },
+    { id: 'mapa', label: 'Mapa do Armazém', description: 'Visualização espacial e interativa das posições' },
+    { id: 'movimentacoes', label: 'Movimentações', description: 'Entradas, saídas e transferências de lotes' },
+    { id: 'checklists', label: 'Checklists por Acesso', description: 'Inspeção de armazém e conformidade de docas' },
+    {
+      id: 'limpeza_linha',
+      label: 'Limpeza da Linha',
+      description: 'Checklist operacional de 8 etapas para limpeza de linha de rebenefício',
+      subItems: [
+        {
+          id: 'aprovador_etapa8_limpeza',
+          label: 'Aprovador Etapa 8 — Limpeza',
+          description: 'Permite emitir parecer técnico e aprovar ou solicitar correção na Etapa 8 da Limpeza da Linha'
+        }
+      ]
+    },
+    { id: 'gestao_patio', label: 'Gestão de Pátio', description: 'Controle operacional de veículos e fluxo no armazém' },
+    { id: 'parametros', label: 'Parâmetros e Fórmulas', description: 'Configurações de cubagem e parâmetros do LAG' },
+    { id: 'leia_me', label: 'Leia-me (Documentação)', description: 'Instruções e manual de uso do armazém' }
   ],
   patio_logistica: [
     {
@@ -1423,6 +1441,17 @@ export function isLeafNodeEnabled(
 ): boolean {
   if (!permissions || typeof permissions !== 'object') return false;
 
+  // Permissão restrita: Aprovador Etapa 8 — Limpeza NUNCA é herdada automaticamente por padrão de logistica_armazem
+  if (leafNode.id === 'aprovador_etapa8_limpeza') {
+    const nodeActs = permissions[leafNode.key];
+    if (Array.isArray(nodeActs) && nodeActs.length > 0) return true;
+    if (leafNode.linkedModuleId && Array.isArray(permissions[leafNode.linkedModuleId]) && permissions[leafNode.linkedModuleId].length > 0) return true;
+    if (Array.isArray(permissions['aprovador_etapa8_limpeza']) && permissions['aprovador_etapa8_limpeza'].length > 0) return true;
+    if (Array.isArray(permissions['logistica_armazem:subtab:aprovador_etapa8_limpeza']) && permissions['logistica_armazem:subtab:aprovador_etapa8_limpeza'].length > 0) return true;
+    if (Array.isArray(permissions['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza']) && permissions['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza'].length > 0) return true;
+    return false;
+  }
+
   const isExplicit = hasExplicitSubTabConfig(permissions, rootNode.moduleId);
   if (!isExplicit) {
     if (leafNode.linkedModuleId) {
@@ -1535,9 +1564,12 @@ export function togglePermissionTreeNode(
       next[rootNode.moduleId] = supported.length > 0 ? supported : ['view'];
       next[getSubTabConfiguredMarkerKey(rootNode.moduleId)] = ['view'];
       allDescendants.forEach(desc => {
-        next[desc.key] = ['view'];
-        if (desc.linkedModuleId) {
-          next[desc.linkedModuleId] = ['view'];
+        // Permissões restritas de aprovação técnica não são marcadas automaticamente em ativação em massa do módulo pai
+        if (desc.id !== 'aprovador_etapa8_limpeza') {
+          next[desc.key] = ['view'];
+          if (desc.linkedModuleId) {
+            next[desc.linkedModuleId] = ['view'];
+          }
         }
       });
     } else {
@@ -1562,20 +1594,35 @@ export function togglePermissionTreeNode(
     if (targetNode.linkedModuleId) {
       next[targetNode.linkedModuleId] = ['view'];
     }
-    targetDescendants.forEach(desc => {
-      next[desc.key] = ['view'];
-      if (desc.linkedModuleId) {
-        next[desc.linkedModuleId] = ['view'];
-      }
-    });
-    targetLeaves.forEach(leaf => {
-      next[leaf.key] = ['view'];
-      if (leaf.linkedModuleId) {
-        next[leaf.linkedModuleId] = ['view'];
-      }
-    });
+    if (targetNode.id === 'aprovador_etapa8_limpeza') {
+      next[targetNode.key] = ['view'];
+      next['aprovador_etapa8_limpeza'] = ['view'];
+      next['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza'] = ['view'];
+    } else {
+      targetDescendants.forEach(desc => {
+        if (desc.id !== 'aprovador_etapa8_limpeza') {
+          next[desc.key] = ['view'];
+          if (desc.linkedModuleId) {
+            next[desc.linkedModuleId] = ['view'];
+          }
+        }
+      });
+      targetLeaves.forEach(leaf => {
+        if (leaf.id !== 'aprovador_etapa8_limpeza') {
+          next[leaf.key] = ['view'];
+          if (leaf.linkedModuleId) {
+            next[leaf.linkedModuleId] = ['view'];
+          }
+        }
+      });
+    }
   } else {
     delete next[targetNode.key];
+    if (targetNode.id === 'aprovador_etapa8_limpeza') {
+      delete next['aprovador_etapa8_limpeza'];
+      delete next['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza'];
+      delete next['logistica_armazem:subtab:aprovador_etapa8_limpeza'];
+    }
     if (targetNode.linkedModuleId) {
       delete next[targetNode.linkedModuleId];
     }
@@ -1777,3 +1824,35 @@ export function canManageProfilesAndPermissions(user: AppUser | null | undefined
   return Array.isArray(userMgmtPerms) && userMgmtPerms.includes('edit');
 }
 
+
+/**
+ * Verifica se o usuário possui a permissão específica 'Aprovador Etapa 8 — Limpeza'.
+ * Administradores e Master possuem autorização plena irrestrita.
+ * Usuários operacionais dependem exclusivamente da concessão individual dessa permissão.
+ */
+export function canUserApproveEtapa8Limpeza(user: AppUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.role === 'admin' || user.isMaster) return true;
+
+  // 1. Array de capacidades especiais
+  if (Array.isArray((user as any).specialCapabilities) && (user as any).specialCapabilities.includes('aprovador_etapa8_limpeza')) {
+    return true;
+  }
+
+  // 2. Lista de módulos autorizados diretos
+  if (Array.isArray((user as any).allowedModules) && (user as any).allowedModules.includes('aprovador_etapa8_limpeza')) {
+    return true;
+  }
+
+  // 3. Permissões granulares mapeadas
+  if (user.permissions && typeof user.permissions === 'object') {
+    const p = user.permissions;
+    if (Array.isArray(p['aprovador_etapa8_limpeza']) && p['aprovador_etapa8_limpeza'].length > 0) return true;
+    if (Array.isArray(p['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza']) && p['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza'].length > 0) return true;
+    if (Array.isArray(p['logistica_armazem:subtab:aprovador_etapa8_limpeza']) && p['logistica_armazem:subtab:aprovador_etapa8_limpeza'].length > 0) return true;
+    if (Array.isArray(p['logistica_armazem']) && p['logistica_armazem'].includes('aprovador_etapa8_limpeza' as any)) return true;
+    if (typeof p['aprovador_etapa8_limpeza'] === 'boolean' && p['aprovador_etapa8_limpeza']) return true;
+  }
+
+  return false;
+}

@@ -23,6 +23,11 @@ export const SPECIAL_CAPABILITIES: NavigationSpecialCapability[] = [
     id: 'despesas_aprovar',
     label: 'Aprovar Despesas de Viagem',
     description: 'Permissão de aprovação corporativa de relatórios de despesas e adiantamentos'
+  },
+  {
+    id: 'aprovador_etapa8_limpeza',
+    label: 'Aprovador Etapa 8 — Limpeza',
+    description: 'Permite emitir parecer técnico e aprovar ou solicitar correção na Etapa 8 da Limpeza da Linha'
   }
 ];
 
@@ -184,7 +189,14 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
     route: '/logistica_armazem',
     order: 4,
     iconName: 'Warehouse',
-    permissionNode: true
+    permissionNode: true,
+    specialCapabilities: [
+      {
+        id: 'aprovador_etapa8_limpeza',
+        label: 'Aprovador Etapa 8 — Limpeza',
+        description: 'Permite emitir parecer técnico e aprovar ou solicitar correção na Etapa 8 da Limpeza da Linha'
+      }
+    ]
   },
   {
     id: 'consumo_glp',

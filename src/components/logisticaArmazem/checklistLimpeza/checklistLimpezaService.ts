@@ -1,3 +1,4 @@
+import { canUserApproveEtapa8Limpeza } from '../../../rbac';
 import {
   AprovacaoFinalFilipe,
   ChecklistLimpezaLinha,
@@ -15,7 +16,12 @@ const STORAGE_KEY = 'capricornio_armazem_checklist_limpeza_v1';
  * Valida se um determinado usuário autenticado é o Filipe ou possui autorização
  * de gestão/liderança para emitir parecer de aprovação ou solicitar correção na etapa 8.
  */
-export function isUsuarioAutorizadoAprovacaoFilipe(user?: {
+/**
+ * Valida se um usuário possui a permissão específica 'Aprovador Etapa 8 — Limpeza'.
+ * A autorização decorre estritamente da permissão concedida pelo administrador (ou perfil admin/master).
+ * Nomes fixos de colaboradores não são utilizados.
+ */
+export function isUsuarioAutorizadoAprovacaoEtapa8(user?: {
   id?: string;
   username?: string;
   name?: string;
@@ -24,39 +30,16 @@ export function isUsuarioAutorizadoAprovacaoFilipe(user?: {
   role?: string;
   isMaster?: boolean;
   cargo?: string;
+  permissions?: Record<string, any>;
+  specialCapabilities?: string[];
+  allowedModules?: string[];
 } | null): boolean {
   if (!user) return false;
-  if (user.role === 'admin' || user.isMaster) return true;
-
-  const nome = (user.name || user.displayName || '').toLowerCase().trim();
-  const username = (user.username || '').toLowerCase().trim();
-  const email = (user.email || '').toLowerCase().trim();
-  const cargo = (user.cargo || '').toLowerCase().trim();
-
-  // Verificação nominal de Filipe
-  if (
-    username.includes('filipe') ||
-    nome.includes('filipe') ||
-    email.includes('filipe') ||
-    cargo.includes('filipe')
-  ) {
-    return true;
-  }
-
-  // Perfis de liderança e encarregatura de armazém autorizados
-  if (
-    user.role === 'supervisor' ||
-    user.role === 'manager' ||
-    cargo.includes('encarregado') ||
-    cargo.includes('coordenador') ||
-    cargo.includes('lider') ||
-    cargo.includes('líder')
-  ) {
-    return true;
-  }
-
-  return false;
+  return canUserApproveEtapa8Limpeza(user as any);
 }
+
+// Alias de retrocompatibilidade
+export const isUsuarioAutorizadoAprovacaoFilipe = isUsuarioAutorizadoAprovacaoEtapa8;
 
 export class ChecklistLimpezaService {
   /**
@@ -547,7 +530,7 @@ export class ChecklistLimpezaService {
     if (!isUsuarioAutorizadoAprovacaoFilipe(userParaValidar)) {
       return {
         success: false,
-        error: 'Acesso negado: Somente o encarregado Filipe ou usuários expressamente autorizados podem aprovar ou reprovar o checklist.'
+        error: "Acesso negado: Somente usuários com a permissão 'Aprovador Etapa 8 — Limpeza' podem aprovar ou solicitar correção nesta etapa."
       };
     }
 
@@ -566,7 +549,7 @@ export class ChecklistLimpezaService {
       params.usuarioAprovador?.displayName ||
       params.usuarioAprovador?.username ||
       params.nomeAprovador ||
-      'Filipe'
+      'Aprovador Técnico'
     ).trim();
     const now = new Date();
 
@@ -686,4 +669,9 @@ export class ChecklistLimpezaService {
 
     return { success: true, checklist };
   }
+
+  /**
+   * Alias semântico oficial para a avaliação da Etapa 8 da Limpeza.
+   */
+  static avaliarEtapa8Limpeza = ChecklistLimpezaService.avaliarPorFilipe;
 }

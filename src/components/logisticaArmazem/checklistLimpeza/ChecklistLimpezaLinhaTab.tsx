@@ -849,7 +849,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <div>
                   <strong className="block font-bold">Conferência Técnica Restrita ao Encarregado</strong>
                   <span>
-                    Apenas o encarregado ou liderança operacional autorizada possuem permissão para registrar parecer técnico e aprovar/reprovar a limpeza da linha. Conectado atualmente como <strong>{nomeUsuarioLogado}</strong>.
+                    Apenas usuários com a permissão "Aprovador Etapa 8 — Limpeza" possuem autorização para registrar parecer técnico e aprovar ou solicitar correção na limpeza da linha. Conectado atualmente como <strong>{nomeUsuarioLogado}</strong>.
                   </span>
                 </div>
               </div>
@@ -899,7 +899,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Encarregado / Aprovador
+                    Encarregado e Aprovador
                   </label>
                   <input
                     type="text"
@@ -934,7 +934,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   placeholder={
                     isAutorizadoFilipe
                       ? "Descreva a avaliação presencial da moega, elevador, batedores e ímãs..."
-                      : "Apenas o encarregado ou supervisores autorizados podem registrar parecer técnico."
+                      : "Apenas usuários com a permissão 'Aprovador Etapa 8 — Limpeza' podem registrar parecer técnico."
                   }
                   className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500 disabled:opacity-50 disabled:bg-slate-100 dark:disabled:bg-slate-900"
                 />
