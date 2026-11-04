@@ -16,9 +16,11 @@ export interface PDFProcessResult {
     cnpj?: string;
     taxId?: string;
     receiptNumber?: string;
+    series?: string;
     date?: string;
     time?: string;
     totalAmount?: number;
+    taxesAmount?: number;
     currency?: string;
     originalAmount?: number;
     fiscalKey?: string;
@@ -351,6 +353,22 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
+  // 3.1 Valor dos Tributos / Impostos Aproximados (Lei 12.741/2012 e Tax)
+  const taxPatterns = [
+    /(?:Valor\s*aproximado\s*dos\s*Tributos(?:\s*deste\s*Cupom)?|Tributos\s*Aproximados|Total\s*dos\s*Tributos|Impostos)[\s\S]{0,30}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
+    /(?:^|\n)\s*(?:TRIBUTOS|TAX|IMPOSTO)[\s\:\=\-]+[R\$€£¥US]*\s*([\d\.\,]+)/i
+  ];
+  for (const pat of taxPatterns) {
+    const tm = text.match(pat);
+    if (tm && tm[1]) {
+      const parsedTax = parseLocaleAmount(tm[1]);
+      if (parsedTax && parsedTax > 0) {
+        result.taxesAmount = parsedTax;
+        break;
+      }
+    }
+  }
+
   // 4. Data e Hora de Emissão
   const timeMatch = text.match(/\b([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/);
   if (timeMatch) {
@@ -430,11 +448,13 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
   // 5. Número da Nota Fiscal / Document Number (Multilingual)
   const numPatterns = [
+    /(?:(?:^|\s|\n)(?:No\.?|N[ºo]\.?|Doc\s*N[ºo]?|Extrato\s*N[ºo]?)\s*[:#=\-]?\s*(\d{3,15}))/i,
+    /(?:(?:NFC\-e|NF\-e|NFS\-e)\s*(?:Nº?|No\.?|N)?\s*[:#=\-]?\s*(\d{3,15}))/i,
     /(?:伝票番号|領収書番号|請求番号)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
     /(?:INVOICE\s*(?:NUMBER|NO|\#)|INVOICE\s*REF|RECEIPT\s*(?:NO|\#)|CHECK\s*\#|TICKET\s*\#)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
     /(?:FACTURA\s*(?:Nº|NO|\#)|Nº\s*FACTURA)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
     /(?:EXTRATO\s*(?:Nº?|N)|CUPOM\s*FISCAL(?:\s*Nº?)?|CCF|COO|SAT\s*Nº?)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
-    /(?:N[ÚU]MERO(?:\s*DA\s*NOTA|\s*DO\s*DOCUMENTO)?|NF\-e(?:\s*Nº?)?|NFS\-e(?:\s*Nº?)?|NFC\-e(?:\s*Nº?)?|NOTA\s*FISCAL(?:\s*ELETR[ÔO]NICA)?(?:\s*Nº?)?|Nº\s*DA\s*NF)[\s\:\.Nºo]*([A-Z0-9\.\-]{3,25})/i,
+    /(?:N[ÚU]MERO(?:\s*DA\s*NOTA|\s*DO\s*DOCUMENTO)?)[\s\:\.Nºo]*([A-Z0-9\.\-]{3,25})/i,
     /(?:^|\n)\s*Número[\s\:\.]*([A-Z0-9\-]{3,25})/i
   ];
   for (const pat of numPatterns) {
@@ -446,6 +466,12 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
         break;
       }
     }
+  }
+
+  // 5.1 Série da Nota Fiscal
+  const serieMatch = text.match(/(?:S[ée]rie)\s*[:#=\-]?\s*([A-Z0-9]{1,8})/i);
+  if (serieMatch && serieMatch[1]) {
+    result.series = serieMatch[1].trim();
   }
 
   // 6. Razão Social / Estabelecimento (Multilingual recognition)
@@ -537,6 +563,31 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
         desc &&
         totVal > 0 &&
         !/^(?:Item|No\.|Número|番号|Descrição|Description|品目|Subtotal|Total|Desconto|Tax)/i.test(desc)
+      ) {
+        extractedItems.push({
+          id: `item-parsed-${extractedItems.length + 1}`,
+          description: desc,
+          quantity: qty,
+          unitPrice: unitVal > 0 ? unitVal : Number((totVal / qty).toFixed(2)),
+          totalPrice: totVal
+        });
+        continue;
+      }
+    }
+
+    // Pattern 1.1: Cupom Fiscal Brasileiro NFC-e / SAT / ECF
+    // e.g. "2073 AGUA MINERAL 500 ML 1,000 UN x 9,90 = 9,90" ou "71 SELF SERVICE 0,670 KG x 137,90 = 92,39"
+    const nfceMatch = line.match(/^(?:\d+\s+)?([A-Za-zÀ-ÿ0-9\s\-\/\(\)\.\,]+?)\s+(\d+(?:[\.,]\d+)?)\s*(?:UN|KG|L|LT|PC|UND|CX|PÇ)?\s*[xX*]\s*([\d\.,]+)\s*=\s*([\d\.,]+)$/);
+    if (nfceMatch) {
+      const desc = nfceMatch[1].replace(/^\d+\s+/, '').trim();
+      const rawQty = nfceMatch[2].replace(',', '.');
+      const qty = parseFloat(rawQty) || 1;
+      const unitVal = parseLocaleAmount(nfceMatch[3]) || 0;
+      const totVal = parseLocaleAmount(nfceMatch[4]) || 0;
+      if (
+        desc &&
+        totVal > 0 &&
+        !/^(?:Item|No\.|Número|Descrição|Subtotal|Total|Valor|Data|Emissão)/i.test(desc)
       ) {
         extractedItems.push({
           id: `item-parsed-${extractedItems.length + 1}`,

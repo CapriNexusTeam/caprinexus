@@ -37,3 +37,5 @@ backups/*.xlsx
 .*-*-*-*
 .849C9593*
 public/version-*.json
+
+*.traineddata

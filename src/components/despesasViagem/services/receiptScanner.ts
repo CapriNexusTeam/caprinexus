@@ -9,6 +9,7 @@ import {
 import { PRESET_SAMPLE_RECEIPTS } from './sampleData';
 import { extractFiscalFieldsFromText, extractTextFromSvgDataUrl, PDFProcessResult } from './pdfService';
 import { detectDuplicateReceipt } from './storage';
+import { recognizeReceiptWithOcr } from './ocrEngine';
 
 export interface ScanReceiptOptions {
   imageBase64: string;
@@ -546,14 +547,19 @@ export function validateExtractedReceipt(
   }
 
   let overallStatus: ReceiptValidationSummary['overallStatus'] = 'VALIDADO';
-  let overallStatusLabel = 'Leitura validada — Pronta para confirmação do usuário';
+  let overallStatusLabel = 'Leitura concluída — documento validado com sucesso';
 
-  if (dupResult.isDuplicate) {
+  const hasZeroFiscalFields = identifiedFields.length === 0 || (!data.establishment && !data.totalAmount && !cnpjVal);
+
+  if (hasZeroFiscalFields) {
+    overallStatus = 'FALHA';
+    overallStatusLabel = 'Falha na leitura — necessário revisar documento e preencher manualmente';
+  } else if (dupResult.isDuplicate) {
     overallStatus = 'DUPLICADO';
     overallStatusLabel = 'Alerta: Possível Nota Fiscal Duplicada';
   } else if (hasIllegibleMarkers || qualityLabel === 'Baixa Qualidade' || qualityLabel === 'Parcialmente Ilegível') {
     overallStatus = 'PARCIAL_BAIXA_QUALIDADE';
-    overallStatusLabel = 'Leitura parcial / baixa qualidade — Requer conferência e preenchimento manual';
+    overallStatusLabel = 'Leitura parcial — requer conferência';
   } else if (
     fieldsRequiringReview.length > 0 ||
     !data.establishment ||
@@ -561,7 +567,7 @@ export function validateExtractedReceipt(
     !data.date
   ) {
     overallStatus = 'REVISAO_NECESSARIA';
-    overallStatusLabel = 'Requer revisão manual dos campos destacados antes de salvar';
+    overallStatusLabel = 'Leitura parcial — requer conferência dos campos destacados';
   }
 
   addLog(
@@ -660,58 +666,103 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
     }
   }
 
-  // 2. Try backend AI Vision API if imageBase64 is provided and we are in a browser environment with /api/analyze-receipt
-  if (typeof fetch !== 'undefined' && imageBase64 && !imageBase64.startsWith('data:image/svg+xml')) {
+  // 2. Se for PDF com texto digital selecionável suficiente, extrai diretamente da camada de texto
+  if (pdfExtractedText && pdfExtractedText.trim().length > 30) {
+    const digitalParsed = extractFiscalFieldsFromText(pdfExtractedText);
+    const hasDigitalFiscal = Boolean(
+      digitalParsed.cnpj || digitalParsed.taxId || (digitalParsed.totalAmount && digitalParsed.totalAmount > 0)
+    );
+
+    if (hasDigitalFiscal) {
+      logStep('INFO', 'OCR_EXTRACTION', 'Documento processado via extração digital de texto nativa do PDF.');
+      return performLocalReceiptExtraction({
+        imageBase64,
+        mimeType,
+        fileName,
+        fileSizeBytes,
+        pdfExtractedText,
+        parsedPdfFields: { ...digitalParsed, ...parsedPdfFields },
+        existingExpenses,
+        sessionLogs
+      });
+    }
+  }
+
+  // 3. Processamento via Motor Nativo de OCR (WebAssembly/Tesseract) com recuperação automática de rotação e contraste
+  if (imageBase64 && !imageBase64.startsWith('data:image/svg+xml')) {
     try {
-      const response = await fetch('/api/analyze-receipt', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          imageBase64,
-          mimeType,
-          pdfExtractedText
-        })
+      logStep('INFO', 'OCR_EXTRACTION', 'Executando motor de visão computacional e OCR nativo com análise multifásica.');
+
+      const ocrResult = await recognizeReceiptWithOcr(imageBase64, {
+        fileName,
+        maxAttempts: 3
       });
 
-      if (response.ok) {
-        const result = await response.json();
-        if (result.success && result.data) {
-          logStep('INFO', 'OCR_EXTRACTION', 'Leitura via API de Visão concluída com sucesso.');
-          const normalized = normalizeExtractedData(result.data, parsedPdfFields);
-          const validationSummary = validateExtractedReceipt(normalized, {
-            fileName,
-            mimeType,
-            fileSizeBytes,
-            existingExpenses,
-            illegibleMarkers: parsedPdfFields?.illegibleMarkers,
-            sessionLogs
-          });
-          return {
-            ...normalized,
-            validationSummary,
-            technicalLogs: validationSummary.technicalLogs
-          };
-        }
-      } else {
-        logStep(
-          'WARN',
-          'OCR_EXTRACTION',
-          `Serviço remoto /api/analyze-receipt retornou status ${response.status}. Acionando extrator local de texto/OCR.`
-        );
-      }
-    } catch (err: any) {
+      const ocrFields = ocrResult.parsedFields || {};
+      const mergedFields: PDFProcessResult['parsedFields'] = {
+        ...ocrFields,
+        ...parsedPdfFields
+      };
+
+      const normalized = normalizeExtractedData(
+        {
+          establishment: mergedFields.establishment,
+          cnpj: mergedFields.cnpj,
+          taxId: mergedFields.taxId,
+          receiptNumber: mergedFields.receiptNumber,
+          date: mergedFields.date,
+          time: mergedFields.time,
+          totalAmount: mergedFields.totalAmount,
+          currency: mergedFields.currency,
+          paymentMethod: mergedFields.paymentMethod,
+          fiscalKey: mergedFields.fiscalKey,
+          items: mergedFields.items,
+          additionalInfo: mergedFields.additionalInfo,
+          extractedText: ocrResult.text,
+          confidence: {
+            overall: ocrResult.confidence,
+            establishment: mergedFields.establishment ? 0.94 : 0,
+            date: mergedFields.date ? 0.95 : 0,
+            amount: (mergedFields.totalAmount || 0) > 0 ? 0.96 : 0,
+            cnpj: mergedFields.cnpj ? 0.95 : 0,
+            receiptNumber: mergedFields.receiptNumber ? 0.92 : 0,
+            items: mergedFields.items && mergedFields.items.length > 0 ? 0.9 : 0
+          }
+        },
+        mergedFields
+      );
+
+      logStep(
+        'INFO',
+        'FIELD_PARSING',
+        `OCR concluído (Estágio: ${ocrResult.stageReached}, Rotação: ${ocrResult.rotationApplied}°, Tentativas: ${ocrResult.attemptsCount}).`
+      );
+
+      const validationSummary = validateExtractedReceipt(normalized, {
+        fileName,
+        mimeType,
+        fileSizeBytes,
+        existingExpenses,
+        illegibleMarkers: mergedFields.illegibleMarkers,
+        sessionLogs
+      });
+
+      return {
+        ...normalized,
+        validationSummary,
+        technicalLogs: validationSummary.technicalLogs
+      };
+    } catch (ocrErr: any) {
       logStep(
         'WARN',
         'OCR_EXTRACTION',
-        'Endpoint remoto de IA indisponível no ambiente atual; executando motor local de extração documental.',
-        err?.message || String(err)
+        'Motor de OCR encontrou limitação ao processar arquivo; aplicando contingência local.',
+        ocrErr?.message || String(ocrErr)
       );
     }
   }
 
-  // 3. Deterministic client-side extraction (from PDF text layer, SVG text nodes, or OCR text)
+  // 4. Contingência client-side residual (SVG ou texto já existente)
   return performLocalReceiptExtraction({
     imageBase64,
     mimeType,

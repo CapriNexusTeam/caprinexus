@@ -118,7 +118,7 @@ export interface ReceiptValidationSummary {
     reason?: string;
     matchedExpenseId?: string;
   };
-  overallStatus: 'VALIDADO' | 'REVISAO_NECESSARIA' | 'PARCIAL_BAIXA_QUALIDADE' | 'DUPLICADO';
+  overallStatus: 'VALIDADO' | 'REVISAO_NECESSARIA' | 'PARCIAL_BAIXA_QUALIDADE' | 'DUPLICADO' | 'FALHA' | 'PROCESSANDO';
   overallStatusLabel: string;
   technicalLogs: ReceiptTechnicalLog[];
 }

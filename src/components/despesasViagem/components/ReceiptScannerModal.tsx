@@ -338,11 +338,33 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setValidationSummary(result.validationSummary || null);
 
       const curSymbol = (result.currency || 'BRL') === 'USD' ? 'US$' : (result.currency || 'BRL') === 'EUR' ? '€' : (result.currency || 'BRL') === 'GBP' ? '£' : (result.currency || 'BRL') === 'JPY' ? '¥' : 'R$';
-      toast({
-        type: 'success',
-        title: 'Nota fiscal interpretada com sucesso!',
-        description: `${result.establishment || 'Documento'} — ${curSymbol} ${(result.totalAmount || 0).toFixed(2)} (${Math.round((result.confidence?.overall || 0.95) * 100)}% de precisão)`
-      });
+      const status = result.validationSummary?.overallStatus;
+
+      if (status === 'FALHA') {
+        toast({
+          type: 'error',
+          title: 'Falha na leitura — necessário revisar documento',
+          description: 'Não foi possível extrair dados fiscais automáticos. O documento foi anexado para preenchimento manual.'
+        });
+      } else if (status === 'PARCIAL_BAIXA_QUALIDADE' || status === 'REVISAO_NECESSARIA') {
+        toast({
+          type: 'warning',
+          title: 'Leitura parcial — requer conferência',
+          description: `${result.establishment || 'Documento'} — ${curSymbol} ${(result.totalAmount || 0).toFixed(2)}. Confira os campos destacados.`
+        });
+      } else if (status === 'DUPLICADO') {
+        toast({
+          type: 'warning',
+          title: 'Alerta de duplicidade',
+          description: 'Este comprovante fiscal já foi cadastrado anteriormente.'
+        });
+      } else {
+        toast({
+          type: 'success',
+          title: 'Leitura concluída',
+          description: `${result.establishment || 'Documento'} — ${curSymbol} ${(result.totalAmount || 0).toFixed(2)} (${Math.round((result.confidence?.overall || 0.95) * 100)}% de precisão)`
+        });
+      }
     } catch (err: any) {
       toast({
         type: 'error',
@@ -817,8 +839,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             className={`w-2.5 h-2.5 rounded-full ${
                               validationSummary.overallStatus === 'VALIDADO'
                                 ? 'bg-emerald-400 animate-pulse'
-                                : validationSummary.overallStatus === 'DUPLICADO'
-                                ? 'bg-rose-500'
+                                : validationSummary.overallStatus === 'DUPLICADO' || validationSummary.overallStatus === 'FALHA'
+                                ? 'bg-rose-500 animate-pulse'
                                 : 'bg-amber-400'
                             }`}
                           />
@@ -830,7 +852,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                             validationSummary.overallStatus === 'VALIDADO'
                               ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/70'
-                              : validationSummary.overallStatus === 'DUPLICADO'
+                              : validationSummary.overallStatus === 'DUPLICADO' || validationSummary.overallStatus === 'FALHA'
                               ? 'bg-rose-950/70 text-rose-300 border-rose-800/70'
                               : 'bg-amber-950/70 text-amber-300 border-amber-800/70'
                           }`}
@@ -866,6 +888,19 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           </span>
                         </div>
                       </div>
+
+                      {/* Alerta de Falha na Leitura Automática */}
+                      {validationSummary.overallStatus === 'FALHA' && (
+                        <div className="p-3 rounded-lg bg-rose-950/40 border border-rose-800/60 text-xs space-y-1">
+                          <span className="font-bold text-rose-300 flex items-center gap-1.5">
+                            <AlertCircle className="w-4 h-4 text-rose-400" />
+                            Aviso: Dados fiscais automáticos não identificados
+                          </span>
+                          <p className="text-rose-200/90 text-[11px]">
+                            O documento original foi preservado e está visível ao lado. Você pode girar a imagem nos botões acima ou preencher os dados diretamente no formulário abaixo.
+                          </p>
+                        </div>
+                      )}
 
                       {/* Alertas e Campos que Requerem Revisão */}
                       {validationSummary.fieldsRequiringReview.length > 0 && (
