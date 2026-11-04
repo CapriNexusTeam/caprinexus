@@ -30,7 +30,8 @@ import {
   Image as ImageIcon,
   Trash2,
   Loader2,
-  TrendingUp
+  TrendingUp,
+  UserCheck
 } from 'lucide-react';
 import { 
   NcAc2Record, 
@@ -1115,6 +1116,56 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                         <option key={setor.id} value={setor.nome}>{setor.nome}</option>
                       ))}
                     </select>
+                  </div>
+
+                  {/* Campo de Direcionamento do Tratamento Inicial (Sugestão Homologada) */}
+                  <div className="md:col-span-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                          Direcionamento do Tratamento Inicial
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Defina se quem abriu a ocorrência conduzirá as etapas ou se será atribuído à liderança.
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setResponsavelInicial(currentUserName)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                            responsavelInicial === currentUserName
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <UserCheck size={13} />
+                          <span>Quem abriu ({currentUserName})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResponsavelInicial(`Liderança - ${setorDestino || departamento || 'Setor Destino'}`)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                            responsavelInicial.startsWith('Liderança')
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <Building2 size={13} />
+                          <span>Liderança do Setor</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <span className="text-[11px] font-semibold text-slate-500">Condutor responsável:</span>
+                      <input
+                        type="text"
+                        value={responsavelInicial}
+                        onChange={(e) => setResponsavelInicial(e.target.value)}
+                        placeholder="Nome do responsável pela condução..."
+                        className="flex-1 px-2.5 py-1 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-medium"
+                      />
+                    </div>
                   </div>
                 </div>
 

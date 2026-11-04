@@ -39,7 +39,8 @@ import {
   Wrench,
   Sparkles,
   ChevronDown,
-  Lock
+  Lock,
+  AlertCircle
 } from 'lucide-react';
 import { 
   addNcAc2Log, 
@@ -798,7 +799,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-fadeIn">
           
           {/* Tabela Desktop com dimensionamento robusto, altura mínima e rolagem contida */}
-          <div className="hidden md:block overflow-x-auto min-h-[380px] max-h-[680px] overflow-y-auto overscroll-contain">
+          <div className="hidden md:block overflow-x-auto max-h-[680px] overflow-y-auto overscroll-contain">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-950 text-white shadow-xs">
                 <tr className="border-b border-slate-800 text-slate-200 font-bold uppercase text-[10px] tracking-wider divide-x divide-slate-800">
@@ -1065,24 +1066,30 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         <td className="py-3 px-3 text-center min-w-[110px] w-28 whitespace-nowrap">
-                          {/* Botão Único Laranja "Ações" com Popover Acessível via Portal */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (activeAcoesMenu?.record.id === rec.id) {
-                                setActiveAcoesMenu(null);
-                              } else {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setActiveAcoesMenu({ record: rec, rect });
-                              }
-                            }}
-                            className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer select-none"
-                            title="Abrir menu de ações para esta ocorrência"
-                          >
-                            <span>Ações</span>
-                            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${activeAcoesMenu?.record.id === rec.id ? 'rotate-180' : ''}`} />
-                          </button>
+                          {/* Botão Oficial Exclamação (!) com Popover de Ações */}
+                          <div className="flex items-center justify-center">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (activeAcoesMenu?.record.id === rec.id) {
+                                  setActiveAcoesMenu(null);
+                                } else {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setActiveAcoesMenu({ record: rec, rect });
+                                }
+                              }}
+                              className={`p-2 rounded-xl transition-all cursor-pointer inline-flex items-center justify-center shadow-xs active:scale-95 ${
+                                activeAcoesMenu?.record.id === rec.id
+                                  ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-500/50'
+                                  : 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                              }`}
+                              title="Ver opções e ações desta ocorrência"
+                              aria-label={`Ações da ocorrência ${rec.numRegistro}`}
+                            >
+                              <AlertCircle size={17} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1090,6 +1097,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Rodapé informativo oficial da Tabela */}
+          <div className="hidden md:flex p-3 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Exibindo <strong>{filteredRecords.length}</strong> de <strong>{records.length}</strong> {records.length === 1 ? 'ocorrência registrada' : 'ocorrências registradas'}
+            </span>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              Caprinexus • SGQ Gestão de Ocorrências
+            </span>
           </div>
 
           {/* Cards Mobile na visualização LISTA */}
@@ -1196,11 +1213,15 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         setActiveAcoesMenu({ record: rec, rect });
                       }
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer select-none"
-                    title="Abrir menu de ações para esta ocorrência"
+                    className={`p-1.5 rounded-xl transition-all cursor-pointer inline-flex items-center justify-center ${
+                      activeAcoesMenu?.record.id === rec.id
+                        ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-500/50'
+                        : 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                    }`}
+                    title="Ver opções e ações desta ocorrência"
+                    aria-label={`Ações da ocorrência ${rec.numRegistro}`}
                   >
-                    <span>Ações</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${activeAcoesMenu?.record.id === rec.id ? 'rotate-180' : ''}`} />
+                    <AlertCircle size={16} />
                   </button>
                 </div>
               </div>
@@ -2053,30 +2074,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       <span>Dossiê Completo / PDF</span>
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveAcoesMenu(null);
-                      onSelectRecord(rec.id, 'analises');
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                  >
-                    <GitFork className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Investigação 6M / Ishikawa</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveAcoesMenu(null);
-                      onSelectRecord(rec.id, 'plano_5w2h');
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                  >
-                    <Target className="w-3.5 h-3.5 text-purple-400" />
-                    <span>Plano de Ação 5W2H</span>
-                  </button>
 
                   <button
                     type="button"

@@ -347,6 +347,26 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Aba / Etapa aberta para visualização/edição interna
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
+
+  // Item solicitado: A próxima etapa só desbloqueia se tiver feito a anterior ou se for a atual operacional
+  const isEtapaDesbloqueada = (num: number): boolean => {
+    if (num === 1) return true;
+    if (num <= determinacaoEtapa.etapa) return true;
+    if (num === 2) return Boolean(etapasCalculadas.e1);
+    if (num === 3) return Boolean(etapasCalculadas.e2);
+    if (num === 4) return Boolean(etapasCalculadas.e3);
+    if (num === 5) return Boolean(etapasCalculadas.e4);
+    if (num === 6) return Boolean(etapasCalculadas.e5);
+    return false;
+  };
+
+  // Garante que o usuário nunca permaneça em uma etapa bloqueada
+  useEffect(() => {
+    if (!isEtapaDesbloqueada(etapaVisualizacao)) {
+      setEtapaVisualizacao(determinacaoEtapa.etapa);
+    }
+  }, [etapaVisualizacao, determinacaoEtapa.etapa, etapasCalculadas]);
+
   const [isRetificacaoModalOpen, setIsRetificacaoModalOpen] = useState(false);
 
   const handleSaveRetificacao = async (novoAditivo: NcAc2RetificacaoItem) => {
@@ -1814,24 +1834,34 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             { num: 5, label: '5. Eficácia', statusEtapa: etapasCalculadas.e5 ? 'concluida' : (determinacaoEtapa.etapa === 5 ? 'em_andamento' : 'pendente') },
             { num: 6, label: isOM ? '6. Conclusão' : '6. Encerramento', statusEtapa: etapasCalculadas.e6 ? 'concluida' : 'pendente' }
           ].map((et) => {
+            const isDesbloqueada = isEtapaDesbloqueada(et.num);
             const isEmVisualizacao = etapaVisualizacao === et.num;
             const isOperacionalAtual = determinacaoEtapa.etapa === et.num;
             return (
               <button
                 key={et.num}
-                onClick={() => setEtapaVisualizacao(et.num)}
-                className={`relative flex items-center space-x-2 px-3 py-2 rounded-xl font-medium shrink-0 transition-all cursor-pointer ${
-                  isEmVisualizacao 
-                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/50' 
+                type="button"
+                disabled={!isDesbloqueada}
+                onClick={() => {
+                  if (isDesbloqueada) {
+                    setEtapaVisualizacao(et.num);
+                  }
+                }}
+                title={!isDesbloqueada ? 'Etapa bloqueada. Conclua a etapa anterior para desbloquear.' : undefined}
+                className={`relative flex items-center space-x-2 px-3 py-2 rounded-xl font-medium shrink-0 transition-all ${
+                  !isDesbloqueada
+                    ? 'bg-slate-100/50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-600 opacity-60 cursor-not-allowed border border-dashed border-slate-300 dark:border-slate-800'
+                    : isEmVisualizacao 
+                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/50 cursor-pointer' 
                     : et.statusEtapa === 'concluida'
-                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 cursor-pointer'
                     : isOperacionalAtual
-                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 cursor-pointer'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer'
                 }`}
               >
                 <span>
-                  {et.statusEtapa === 'concluida' ? '✓' : isOperacionalAtual ? '●' : '○'}
+                  {!isDesbloqueada ? <Lock size={12} className="inline text-slate-400 dark:text-slate-500" /> : (et.statusEtapa === 'concluida' ? '✓' : isOperacionalAtual ? '●' : '○')}
                 </span>
                 <span>{et.label}</span>
                 {isOperacionalAtual && (
@@ -2039,13 +2069,24 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   placeholder="Nome do condutor da ocorrência..."
                   className="flex-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
                 />
+                {record.emitente && (
+                  <button
+                    type="button"
+                    onClick={() => setResponsavelConducaoTemp(record.emitente)}
+                    className="px-3 py-2 rounded-xl text-xs font-bold border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer transition flex items-center gap-1"
+                    title={`Direcionar condução para quem abriu a ocorrência: ${record.emitente}`}
+                  >
+                    <UserCheck size={13} />
+                    <span>Quem abriu ({record.emitente})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setResponsavelConducaoTemp(currentUserName)}
-                  className="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0"
-                  title="Definir meu usuário como condutor"
+                  className="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0 cursor-pointer transition"
+                  title="Definir meu usuário logado como condutor"
                 >
-                  Eu
+                  Eu ({currentUserName})
                 </button>
               </div>
             </div>

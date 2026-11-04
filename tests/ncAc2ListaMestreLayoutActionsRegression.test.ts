@@ -32,10 +32,10 @@ test('NC e Melhorias — Correções de Dimensionamento, Filtros e Menu de Açõ
     assert.match(code, /e\.key\s*===\s*['"]Escape['"]/, 'Deve fechar menu ao teclar Escape');
   });
 
-  await t.test('4. Dimensionamento e altura mínima da tabela desktop (eliminar corte e sensação de tela vazia)', () => {
-    assert.match(code, /min-h-\[380px\]/, 'Tabela desktop deve ter altura mínima de pelo menos 380px');
+  await t.test('4. Dimensionamento da tabela desktop e rodapé oficial (eliminar sensação de corte ou vazio)', () => {
     assert.match(code, /max-h-\[680px\]/, 'Tabela desktop deve manter rolagem vertical contida');
     assert.match(code, /overscroll-contain/, 'Tabela desktop deve usar overscroll-contain');
+    assert.match(code, /Exibindo.*de.*ocorrência/, 'Tabela deve possuir rodapé oficial com contagem');
   });
 
   await t.test('5. Dimensionamento de colunas da tabela desktop', () => {
