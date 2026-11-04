@@ -1,6 +1,7 @@
 import { canUserApproveEtapa8Limpeza } from '../../../rbac';
 import {
   AprovacaoFinalFilipe,
+  getFotosEtapa,
   ChecklistLimpezaLinha,
   ChecklistLimpezaStatus,
   ETAPAS_LIMPEZA_CONFIG,
@@ -261,7 +262,7 @@ export class ChecklistLimpezaService {
         };
       }
 
-      if (etapaAntDef.fotoObrigatoria && (!etapaAnt.foto || !etapaAnt.foto.url)) {
+      if (etapaAntDef.fotoObrigatoria && getFotosEtapa(etapaAnt).length === 0) {
         return {
           podeExecutar: false,
           motivoBloqueio: `A Etapa ${i} (${etapaAntDef.titulo}) exige foto obrigatória antes de liberar a Etapa ${etapaNumero}.`
@@ -289,7 +290,7 @@ export class ChecklistLimpezaService {
 
       if (!reg || !reg.concluida) {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) não foi confirmada.`);
-      } else if (etapaConfig.fotoObrigatoria && (!reg.foto || !reg.foto.url)) {
+      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(reg).length === 0) {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) exige foto comprobatória.`);
       }
     }
@@ -377,6 +378,14 @@ export class ChecklistLimpezaService {
       checklist.responsavelLimpeza
     ).trim();
 
+    const fotosAtuais = getFotosEtapa(checklist.etapas[etapaNumero]);
+    let fotosNovas = [...fotosAtuais];
+    if (dados.foto) {
+      if (!fotosNovas.some(f => f.id === dados.foto!.id)) {
+        fotosNovas.push(dados.foto);
+      }
+    }
+
     const etapaAtualizada: RegistroEtapaLimpeza = {
       numero: etapaNumero,
       concluida: dados.concluida,
@@ -385,7 +394,8 @@ export class ChecklistLimpezaService {
       responsavelId: dados.usuarioAtivo?.id,
       responsavelUsername: dados.usuarioAtivo?.username,
       dataHoraConclusao: dados.concluida ? now.toISOString() : undefined,
-      foto: dados.foto !== undefined ? dados.foto : checklist.etapas[etapaNumero]?.foto,
+      foto: fotosNovas.length > 0 ? fotosNovas[0] : undefined,
+      fotos: fotosNovas,
       observacoes: dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes,
       motivoReprovacao: undefined
     };
@@ -673,5 +683,51 @@ export class ChecklistLimpezaService {
   /**
    * Alias semântico oficial para a avaliação da Etapa 8 da Limpeza.
    */
+  /**
+   * Remove uma foto específica anexada à etapa e sincroniza o estado do checklist.
+   */
+  static removerFotoEtapa(
+    checklistId: string,
+    etapaNumero: number,
+    fotoId: string
+  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
+    const todos = this.getChecklists();
+    const idx = todos.findIndex(c => c.id === checklistId);
+    if (idx === -1) {
+      return { success: false, error: 'Checklist não encontrado.' };
+    }
+
+    const checklist = { ...todos[idx] };
+    const reg = checklist.etapas[etapaNumero];
+    if (!reg) {
+      return { success: false, error: 'Etapa não encontrada.' };
+    }
+
+    const fotosAtuais = getFotosEtapa(reg);
+    const fotosRestantes = fotosAtuais.filter(f => f.id !== fotoId);
+    const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero)!;
+
+    // Se a etapa exigia foto e agora ficou sem fotos, remove a conclusão da etapa
+    const continuaConcluida = etapaDef.fotoObrigatoria ? fotosRestantes.length > 0 : reg.concluida;
+
+    checklist.etapas[etapaNumero] = {
+      ...reg,
+      fotos: fotosRestantes,
+      foto: fotosRestantes.length > 0 ? fotosRestantes[0] : undefined,
+      concluida: continuaConcluida,
+      statusEtapa: continuaConcluida ? 'CONCLUIDA' : 'EM_ANDAMENTO'
+    };
+
+    if (!continuaConcluida && checklist.status === 'AGUARDANDO_APROVACAO') {
+      checklist.status = 'EM_ANDAMENTO';
+    }
+
+    checklist.atualizadoEm = new Date().toISOString();
+    todos[idx] = checklist;
+    this.salvarChecklists(todos);
+
+    return { success: true, checklist };
+  }
+
   static avaliarEtapa8Limpeza = ChecklistLimpezaService.avaliarPorFilipe;
 }

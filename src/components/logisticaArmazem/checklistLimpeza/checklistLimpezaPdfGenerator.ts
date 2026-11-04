@@ -1,0 +1,436 @@
+import jsPDFModule, { jsPDF } from 'jspdf';
+
+// Construtor compatível tanto com bundle Vite de produção quanto execução de testes em Node
+const SafeJsPDF =
+  (typeof jsPDF === 'function' ? jsPDF : undefined) ||
+  (typeof jsPDFModule === 'function' ? jsPDFModule : undefined) ||
+  (jsPDFModule as any)?.jsPDF ||
+  (jsPDFModule as any)?.default;
+import {
+  ChecklistLimpezaLinha,
+  ETAPAS_LIMPEZA_CONFIG,
+  getFotosEtapa
+} from './types';
+
+/**
+ * Converte data ISO ou YYYY-MM-DD para formato brasileiro dd/mm/aaaa
+ */
+function formatarDataBR(dataStr?: string): string {
+  if (!dataStr) return '—';
+  if (dataStr.includes('T')) {
+    const d = new Date(dataStr);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString('pt-BR');
+    }
+  }
+  const parts = dataStr.split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return dataStr;
+}
+
+/**
+ * Converte data e hora para formato brasileiro dd/mm/aaaa HH:mm
+ */
+function formatarDataHoraBR(dataStr?: string): string {
+  if (!dataStr) return '—';
+  const d = new Date(dataStr);
+  if (isNaN(d.getTime())) return dataStr;
+  return `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/**
+ * Traduz status do checklist para português amigável
+ */
+function formatarStatus(status: string): { label: string; cor: [number, number, number] } {
+  switch (status) {
+    case 'APROVADO':
+      return { label: 'Aprovado e Linha Liberada', cor: [16, 185, 129] }; // emerald-500
+    case 'AGUARDANDO_APROVACAO':
+      return { label: 'Aguardando Aprovação (Etapa 8)', cor: [245, 158, 11] }; // amber-500
+    case 'REPROVADO':
+      return { label: 'Correção Solicitada', cor: [239, 68, 68] }; // rose-500
+    case 'EM_ANDAMENTO':
+    default:
+      return { label: 'Em Andamento', cor: [14, 165, 233] }; // sky-500
+  }
+}
+
+/**
+ * Traduz o status da etapa
+ */
+function formatarStatusEtapa(statusEtapa?: string, concluida?: boolean): { label: string; cor: [number, number, number] } {
+  if (concluida) {
+    return { label: 'CONCLUÍDA', cor: [16, 185, 129] };
+  }
+  if (statusEtapa === 'REPROVADA') {
+    return { label: 'CORREÇÃO SOLICITADA', cor: [239, 68, 68] };
+  }
+  if (statusEtapa === 'EM_ANDAMENTO') {
+    return { label: 'EM ANDAMENTO', cor: [14, 165, 233] };
+  }
+  return { label: 'PENDENTE', cor: [100, 116, 139] };
+}
+
+/**
+ * Gerador de Relatório Oficial em PDF do Checklist de Limpeza da Linha
+ */
+export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaLinha): Promise<void> {
+  const doc = new SafeJsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4'
+  });
+
+  const pageWidth = 210;
+  const pageHeight = 297;
+  const margin = 14;
+  const contentWidth = pageWidth - margin * 2;
+  const maxY = pageHeight - margin - 10; // Espaço reservado para o rodapé
+
+  let currentY = margin;
+
+  // Função para desenhar o rodapé em todas as páginas ao final
+  const desenharRodapes = () => {
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setFillColor(248, 250, 252);
+      doc.rect(margin, pageHeight - 12, contentWidth, 0.5, 'F');
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(148, 163, 184); // slate-400
+      doc.text(
+        'Caprinexus • Sistema de Gestão Operacional de Armazém • Limpeza da Linha de Rebenefício',
+        margin,
+        pageHeight - 6
+      );
+      doc.text(`Página ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 6, { align: 'right' });
+    }
+  };
+
+  // Função auxiliar para verificar quebra de página
+  const checkPageBreak = (neededHeight: number) => {
+    if (currentY + neededHeight > maxY) {
+      doc.addPage();
+      currentY = margin;
+      desenharCabecalhoSecundario();
+    }
+  };
+
+  const desenharCabecalhoSecundario = () => {
+    doc.setFillColor(15, 23, 42); // slate-900
+    doc.rect(margin, currentY, contentWidth, 10, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(255, 255, 255);
+    doc.text(`CAPRINEXUS — ${checklist.linha.toUpperCase()} (CONTINUAÇÃO)`, margin + 4, currentY + 6.5);
+    currentY += 14;
+  };
+
+  // ==========================================
+  // 1. CABEÇALHO PRINCIPAL
+  // ==========================================
+  doc.setFillColor(15, 23, 42); // slate-900
+  doc.roundedRect(margin, currentY, contentWidth, 24, 2, 2, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text('CAPRINEXUS — RELATÓRIO DE LIMPEZA DA LINHA', margin + 6, currentY + 9);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(203, 213, 225); // slate-300
+  doc.text(
+    `Linha: ${checklist.linha} • Execução: ${formatarDataBR(checklist.dataExecucao)} • Emissão: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+    margin + 6,
+    currentY + 16.5
+  );
+
+  currentY += 28;
+
+  // ==========================================
+  // 2. PAINEL DE DADOS GERAIS DO CHECKLIST
+  // ==========================================
+  const st = formatarStatus(checklist.status);
+  doc.setFillColor(248, 250, 252); // slate-50
+  doc.setDrawColor(226, 232, 240); // slate-200
+  doc.roundedRect(margin, currentY, contentWidth, 22, 2, 2, 'FD');
+
+  // Coluna 1: Linha e Responsável
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text('RESPONSÁVEL PELA LIMPEZA:', margin + 4, currentY + 6);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(checklist.responsavelLimpeza || 'Não informado', margin + 4, currentY + 11.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Início: ${checklist.horarioInicio || '—'} • Conclusão: ${checklist.horarioConclusao || '—'}`, margin + 4, currentY + 17.5);
+
+  // Coluna 2: Status Geral e Ciclo
+  const col2X = margin + 110;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text('STATUS DO CHECKLIST:', col2X, currentY + 6);
+
+  // Badge Status
+  doc.setFillColor(st.cor[0], st.cor[1], st.cor[2]);
+  doc.roundedRect(col2X, currentY + 8, 66, 6.5, 1.5, 1.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(255, 255, 255);
+  doc.text(st.label.toUpperCase(), col2X + 33, currentY + 12.5, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Ciclo de Avaliação: ${checklist.cicloAprovacao || 1}`, col2X, currentY + 18.5);
+
+  currentY += 26;
+
+  // ==========================================
+  // 3. PARECER TÉCNICO DE APROVAÇÃO (SE HOUVER)
+  // ==========================================
+  if (checklist.aprovacaoFinal) {
+    const ap = checklist.aprovacaoFinal;
+    const isAprov = ap.decisao === 'APROVADO';
+
+    checkPageBreak(30);
+
+    doc.setFillColor(isAprov ? 236 : 254, isAprov ? 253 : 242, isAprov ? 245 : 242); // emerald-50 ou rose-50
+    doc.setDrawColor(isAprov ? 16 : 239, isAprov ? 185 : 68, isAprov ? 129 : 68);
+    doc.roundedRect(margin, currentY, contentWidth, 24, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(isAprov ? 6 : 159, isAprov ? 95 : 18, isAprov ? 70 : 57);
+    doc.text(
+      isAprov ? 'CONFERÊNCIA TÉCNICA FINAL: LINHA APROVADA' : 'CONFERÊNCIA TÉCNICA: CORREÇÃO SOLICITADA',
+      margin + 4,
+      currentY + 6.5
+    );
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    doc.text(`Aprovador: ${ap.nomeAprovador} • Data/Hora: ${formatarDataHoraBR(ap.dataHora)}`, margin + 4, currentY + 12);
+
+    if (ap.parecer) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(8);
+      doc.setTextColor(71, 85, 105);
+      const splitParecer = doc.splitTextToSize(`Parecer: "${ap.parecer}"`, contentWidth - 8);
+      doc.text(splitParecer, margin + 4, currentY + 17.5);
+    }
+
+    currentY += 28;
+  }
+
+  // ==========================================
+  // 4. DETALHAMENTO DE TODAS AS 8 ETAPAS
+  // ==========================================
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('ETAPAS DO CHECKLIST E REGISTROS FOTOGRÁFICOS', margin, currentY);
+  currentY += 5;
+
+  for (const etapaDef of ETAPAS_LIMPEZA_CONFIG) {
+    const reg = checklist.etapas[etapaDef.numero];
+    const isConcluida = Boolean(reg?.concluida);
+    const fotos = getFotosEtapa(reg);
+    const stEtapa = formatarStatusEtapa(reg?.statusEtapa, isConcluida);
+
+    // Estima altura base do bloco da etapa (sem fotos)
+    const baseHeight = 18;
+    checkPageBreak(baseHeight + (fotos.length > 0 ? 55 : 0));
+
+    // Cabeçalho da Etapa
+    doc.setFillColor(241, 245, 249); // slate-100
+    doc.setDrawColor(203, 213, 225); // slate-300
+    doc.roundedRect(margin, currentY, contentWidth, 8, 1, 1, 'FD');
+
+    // Número e Título
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    const tituloEtapa = etapaDef.numero === 8 ? 'Etapa 8' : `Etapa ${etapaDef.numero}: ${etapaDef.titulo}`;
+    doc.text(tituloEtapa, margin + 3, currentY + 5.5);
+
+    // Badge Situação
+    doc.setFillColor(stEtapa.cor[0], stEtapa.cor[1], stEtapa.cor[2]);
+    doc.roundedRect(margin + contentWidth - 36, currentY + 1.5, 33, 5, 1, 1, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(255, 255, 255);
+    doc.text(stEtapa.label, margin + contentWidth - 19.5, currentY + 5, { align: 'center' });
+
+    currentY += 10;
+
+    // Descrição da Etapa
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    const splitDesc = doc.splitTextToSize(etapaDef.descricao, contentWidth - 6);
+    doc.text(splitDesc, margin + 2, currentY + 2);
+    currentY += splitDesc.length * 3.5 + 2;
+
+    // Informações de conclusão / responsável
+    if (isConcluida && reg?.dataHoraConclusao) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(16, 185, 129); // emerald-600
+      doc.text(
+        `✓ Concluída por ${reg.responsavel || checklist.responsavelLimpeza} em ${formatarDataHoraBR(reg.dataHoraConclusao)}`,
+        margin + 2,
+        currentY + 2
+      );
+      currentY += 5;
+    }
+
+    // Observações ou ressalvas da etapa
+    if (reg?.observacoes) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(7.5);
+      doc.setTextColor(51, 65, 85);
+      const splitObs = doc.splitTextToSize(`Obs: ${reg.observacoes}`, contentWidth - 6);
+      doc.text(splitObs, margin + 2, currentY + 2);
+      currentY += splitObs.length * 3.5 + 2;
+    }
+
+    if (reg?.motivoReprovacao) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(239, 68, 68);
+      const splitMotivo = doc.splitTextToSize(`Ressalva da Conferência: ${reg.motivoReprovacao}`, contentWidth - 6);
+      doc.text(splitMotivo, margin + 2, currentY + 2);
+      currentY += splitMotivo.length * 3.5 + 2;
+    }
+
+    // ==========================================
+    // RENDERIZAÇÃO DAS FOTOS DA ETAPA
+    // ==========================================
+    if (fotos.length > 0) {
+      currentY += 2;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`EVIDÊNCIAS FOTOGRÁFICAS (${fotos.length} foto${fotos.length > 1 ? 's' : ''}):`, margin + 2, currentY + 2);
+      currentY += 5;
+
+      // Layout em grid de 2 colunas para excelente visualização e detalhamento
+      const imgWidth = (contentWidth - 6) / 2; // ~88mm
+      const imgHeight = 56; // proporção 3:2 aproximadamente
+
+      for (let i = 0; i < fotos.length; i += 2) {
+        // Verifica se o par de imagens cabe na página atual
+        checkPageBreak(imgHeight + 14);
+
+        const f1 = fotos[i];
+        const f2 = fotos[i + 1];
+
+        // Foto 1
+        try {
+          doc.setDrawColor(203, 213, 225);
+          doc.rect(margin, currentY, imgWidth, imgHeight, 'S');
+          doc.addImage(f1.url, undefined, margin + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(6.5);
+          doc.setTextColor(100, 116, 139);
+          doc.text(
+            `Foto ${i + 1}: ${f1.nomeArquivo || 'Evidência'} (${formatarDataHoraBR(f1.enviadoEm)})`,
+            margin + 1,
+            currentY + imgHeight + 4
+          );
+        } catch (err) {
+          console.warn('Erro ao inserir foto no PDF:', err);
+        }
+
+        // Foto 2 (se houver)
+        if (f2) {
+          try {
+            const x2 = margin + imgWidth + 6;
+            doc.setDrawColor(203, 213, 225);
+            doc.rect(x2, currentY, imgWidth, imgHeight, 'S');
+            doc.addImage(f2.url, undefined, x2 + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(6.5);
+            doc.setTextColor(100, 116, 139);
+            doc.text(
+              `Foto ${i + 2}: ${f2.nomeArquivo || 'Evidência'} (${formatarDataHoraBR(f2.enviadoEm)})`,
+              x2 + 1,
+              currentY + imgHeight + 4
+            );
+          } catch (err) {
+            console.warn('Erro ao inserir foto no PDF:', err);
+          }
+        }
+
+        currentY += imgHeight + 8;
+      }
+    }
+
+    currentY += 4;
+  }
+
+  // ==========================================
+  // 5. HISTÓRICO DE AUDITORIA DO CHECKLIST
+  // ==========================================
+  if (checklist.historico && checklist.historico.length > 0) {
+    checkPageBreak(35);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('TRILHA DE AUDITORIA E EVENTOS', margin, currentY);
+    currentY += 5;
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(margin, currentY, contentWidth, 6, 1, 1, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(71, 85, 105);
+    doc.text('DATA/HORA', margin + 3, currentY + 4);
+    doc.text('USUÁRIO', margin + 38, currentY + 4);
+    doc.text('AÇÃO E DETALHES', margin + 80, currentY + 4);
+
+    currentY += 8;
+
+    for (const evt of checklist.historico.slice(0, 12)) {
+      checkPageBreak(8);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.8);
+      doc.setTextColor(51, 65, 85);
+
+      doc.text(formatarDataHoraBR(evt.dataHora), margin + 3, currentY + 3);
+      doc.text(evt.usuario || 'Sistema', margin + 38, currentY + 3);
+
+      const textoAcao = `${evt.acao}${evt.detalhes ? ` — ${evt.detalhes}` : ''}`;
+      const splitAcao = doc.splitTextToSize(textoAcao, contentWidth - 82);
+      doc.text(splitAcao[0] || '', margin + 80, currentY + 3);
+
+      currentY += 5.5;
+    }
+  }
+
+  // Desenha os rodapés com numeração de páginas em todo o documento
+  desenharRodapes();
+
+  // Salva o documento com nome descritivo e seguro
+  const nomeLimpoLinha = checklist.linha.replace(/[^a-zA-Z0-9]/g, '_');
+  const nomeArquivo = `Relatorio_Limpeza_${nomeLimpoLinha}_${checklist.dataExecucao}.pdf`;
+  doc.save(nomeArquivo);
+}

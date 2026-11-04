@@ -45,8 +45,24 @@ export interface RegistroEtapaLimpeza {
   responsavelUsername?: string;
   dataHoraConclusao?: string; // ISO string
   foto?: FotoAnexo;
+  fotos?: FotoAnexo[];
   observacoes?: string;
   motivoReprovacao?: string;
+}
+
+/**
+ * Retorna com segurança todas as fotos anexadas a uma etapa,
+ * suportando tanto o array múltiplo 'fotos' quanto o campo legado 'foto'.
+ */
+export function getFotosEtapa(reg?: RegistroEtapaLimpeza | null): FotoAnexo[] {
+  if (!reg) return [];
+  if (Array.isArray(reg.fotos) && reg.fotos.length > 0) {
+    return reg.fotos;
+  }
+  if (reg.foto && reg.foto.url) {
+    return [reg.foto];
+  }
+  return [];
 }
 
 export interface AprovacaoFinalFilipe {

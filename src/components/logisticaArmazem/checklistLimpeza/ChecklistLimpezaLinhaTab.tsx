@@ -6,8 +6,10 @@ import {
   ETAPAS_LIMPEZA_CONFIG,
   FotoAnexo,
   LINHAS_ARMAZEM_PRESET,
-  EtapaStatus
+  EtapaStatus,
+  getFotosEtapa
 } from './types';
+import { gerarRelatorioLimpezaLinhaPDF } from './checklistLimpezaPdfGenerator';
 import { ChecklistLimpezaService, isUsuarioAutorizadoAprovacaoFilipe } from './checklistLimpezaService';
 import {
   Sparkles,
@@ -34,7 +36,9 @@ import {
   User,
   UserCheck,
   SlidersHorizontal,
-  ChevronDown
+  ChevronDown,
+  FileDown,
+  Trash2
 } from 'lucide-react';
 
 export const ChecklistLimpezaLinhaTab: React.FC = () => {
@@ -384,6 +388,19 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </button>
 
             {/* Botão de Iniciar Novo Checklist */}
+            {checklistAtivo && (
+              <button
+                type="button"
+                onClick={handleGerarPdf}
+                disabled={isGerandoPdf}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                title="Gerar e baixar relatório em PDF do checklist atual"
+              >
+                <FileDown size={17} />
+                <span>{isGerandoPdf ? 'Gerando...' : 'Relatório PDF'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setIsNovoModalOpen(true)}
@@ -675,10 +692,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </button>
                       )}
 
-                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA OU GALERIA) */}
+                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA DIRETA DO CELULAR OU GALERIA) */}
                       {isEtapaFoto && !isBloqueada && (
-                        <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
-                          {/* Inputs invisíveis: Câmera vs Galeria */}
+                        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 w-full sm:w-auto">
+                          {/* Inputs invisíveis: Câmera vs Galeria com reset para capturas múltiplas */}
                           <input
                             type="file"
                             accept="image/*"
@@ -689,6 +706,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             onChange={e => {
                               const file = e.target.files?.[0];
                               if (file) handleUploadFotoEtapa(etapaDef.numero, file);
+                              e.target.value = '';
                             }}
                             className="hidden"
                           />
@@ -701,51 +719,69 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             onChange={e => {
                               const file = e.target.files?.[0];
                               if (file) handleUploadFotoEtapa(etapaDef.numero, file);
+                              e.target.value = '';
                             }}
                             className="hidden"
                           />
 
-                          {temFoto && reg?.foto ? (
-                            <div className="flex items-center gap-2 w-full sm:w-auto">
-                              {/* Thumbnail da foto */}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setFotoVisualizando({
-                                    url: reg.foto!.url,
-                                    titulo: `${etapaDef.numero}. ${etapaDef.titulo}`,
-                                    dataHora: reg.foto!.enviadoEm
-                                  })
-                                }
-                                className="group relative w-12 h-12 rounded-xl overflow-hidden border-2 border-teal-500 shadow-sm shrink-0 cursor-pointer"
-                                title="Ver foto em tamanho expandido"
-                              >
-                                <img
-                                  src={reg.foto.url}
-                                  alt={etapaDef.titulo}
-                                  className="w-full h-full object-cover"
-                                />
-                                <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                  <Eye size={18} className="text-white" />
-                                </div>
-                              </button>
+                          {/* Galeria de Miniaturas das Fotos Anexadas */}
+                          {getFotosEtapa(reg).length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                              {getFotosEtapa(reg).map((f, idx) => (
+                                <div key={f.id || idx} className="relative group shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFotoVisualizando({
+                                        url: f.url,
+                                        titulo: `${etapaDef.numero}. ${etapaDef.titulo} (Foto ${idx + 1})`,
+                                        dataHora: f.enviadoEm
+                                      })
+                                    }
+                                    className="w-13 h-13 rounded-xl overflow-hidden border-2 border-teal-500 shadow-sm shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
+                                    title="Clique para abrir e ampliar a foto"
+                                  >
+                                    <img
+                                      src={f.url}
+                                      alt={`${etapaDef.titulo} - Foto ${idx + 1}`}
+                                      className="w-full h-full object-cover"
+                                    />
+                                    <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                      <Eye size={16} className="text-white" />
+                                    </div>
+                                  </button>
 
-                              {/* Ações para trocar foto */}
-                              <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
+                                  {/* Botão de exclusão individual da miniatura */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoverFoto(etapaDef.numero, f.id);
+                                    }}
+                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition"
+                                    title="Excluir esta foto"
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
+                                </div>
+                              ))}
+
+                              {/* Ações para adicionar mais fotos à etapa */}
+                              <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
-                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
-                                  title="Tirar nova foto com a câmera"
+                                  className="inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-2xs"
+                                  title="Tirar outra foto com a câmera"
                                 >
                                   <Camera size={14} />
-                                  <span>Câmera</span>
+                                  <span>+ Foto</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
-                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
-                                  title="Escolher nova foto da galeria"
+                                  className="inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-2xs"
+                                  title="Escolher mais uma foto da galeria"
                                 >
                                   <ImageIcon size={14} />
                                   <span>Galeria</span>
@@ -758,6 +794,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 type="button"
                                 onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
                                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95"
+                                title="Tirar foto diretamente com a câmera do celular"
                               >
                                 <Camera size={16} />
                                 <span>Tirar Foto</span>
@@ -767,6 +804,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 type="button"
                                 onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
                                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold cursor-pointer active:scale-95"
+                                title="Selecionar imagem da galeria do dispositivo"
                               >
                                 <ImageIcon size={16} />
                                 <span>Galeria</span>
@@ -1018,6 +1056,42 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* 6. AÇÃO DE EXPORTAÇÃO FINAL: GERAR RELATÓRIO EM PDF */}
+          <div className="p-4 sm:p-6 rounded-2xl border-2 border-teal-500/40 bg-gradient-to-r from-slate-900 via-slate-900 to-teal-950 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="p-3 rounded-xl bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
+                <FileDown size={26} />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm sm:text-base font-black uppercase tracking-tight text-white">
+                  Relatório Oficial em PDF
+                </h4>
+                <p className="text-xs text-slate-300 leading-snug">
+                  Gere o documento oficial com todas as informações, situação das 8 etapas, parecer de aprovação e todas as fotos anexadas em alta qualidade.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGerarPdf}
+              disabled={isGerandoPdf}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-xl bg-teal-500 hover:bg-teal-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-teal-500/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            >
+              {isGerandoPdf ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                  <span>Gerando Relatório...</span>
+                </>
+              ) : (
+                <>
+                  <FileDown size={18} />
+                  <span>Gerar Relatório em PDF</span>
+                </>
+              )}
+            </button>
           </div>
         </>
       ) : (
@@ -1273,8 +1347,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL LIGHTBOX: VISUALIZADOR DE FOTO EM TAMANHO EXPANDIDO */}
       {fotoVisualizando && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-xs animate-in fade-in">
-          <div className="relative w-full max-w-2xl p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3">
+        <div 
+          onClick={() => setFotoVisualizando(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-xs animate-in fade-in cursor-pointer"
+        >
+          <div 
+            onClick={e => e.stopPropagation()}
+            className="relative w-full max-w-2xl p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3 cursor-default"
+          >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
