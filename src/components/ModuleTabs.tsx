@@ -7,6 +7,7 @@ export interface TabItem {
   badge?: string | number;
   disabled?: boolean;
   highlightPulse?: boolean;
+  href?: string;
 }
 
 export interface ModuleTabsProps {
@@ -16,6 +17,7 @@ export interface ModuleTabsProps {
   themeColor?: 'amber' | 'emerald' | 'blue' | 'indigo' | 'violet' | 'teal' | 'rose' | 'orange' | 'cyan' | 'slate';
   extraActions?: React.ReactNode;
   className?: string;
+  paramName?: string;
 }
 
 const themeActiveClasses: Record<string, string> = {
@@ -64,6 +66,40 @@ export const resetModuleScroll = () => {
   } catch (_) {}
 };
 
+/**
+ * Constrói uma URL/hash estável para a subaba, permitindo deep link e abertura nativa em nova aba.
+ * Exemplo: '#/nc_ac2?tab=cadastros'
+ */
+export function buildTabHref(tabId: string, customHref?: string, paramName: string = 'tab'): string {
+  if (customHref) return customHref;
+  if (typeof window === 'undefined') return `#?${paramName}=${encodeURIComponent(tabId)}`;
+
+  const rawHash = window.location.hash || '#/';
+  const [pathPart, queryPart = ''] = rawHash.split('?');
+  const params = new URLSearchParams(queryPart);
+  params.set(paramName, tabId);
+  return `${pathPart}?${params.toString()}`;
+}
+
+/**
+ * Recupera a aba inicial a partir da URL (searchParams/hash), com fallback seguro.
+ */
+export function getInitialTabFromUrl<T extends string>(fallback: T, paramName: string = 'tab', allowedTabs?: readonly T[]): T {
+  try {
+    if (typeof window === 'undefined') return fallback;
+    const rawHash = window.location.hash || '';
+    const searchPart = rawHash.includes('?') ? rawHash.split('?')[1] : window.location.search;
+    const params = new URLSearchParams(searchPart);
+    const fromUrl = params.get(paramName);
+    if (fromUrl) {
+      if (!allowedTabs || (allowedTabs as readonly string[]).includes(fromUrl)) {
+        return fromUrl as T;
+      }
+    }
+  } catch (_) {}
+  return fallback;
+}
+
 export const ModuleTabs: React.FC<ModuleTabsProps> = ({
   tabs,
   activeTab,
@@ -71,6 +107,7 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
   themeColor = 'indigo',
   extraActions,
   className = '',
+  paramName = 'tab'
 }) => {
   const activeClass = themeActiveClasses[themeColor] || themeActiveClasses.indigo;
   const activeBadgeClass = themeBadgeActiveClasses[themeColor] || themeBadgeActiveClasses.indigo;
@@ -105,14 +142,36 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
     setIsDragging(false);
   };
 
-  const handleTabClick = (tabId: string, disabled?: boolean) => {
-    if (disabled || hasDraggedRef.current) {
+  const handleTabClick = (e: React.MouseEvent<HTMLAnchorElement>, tab: TabItem) => {
+    // Permite que o navegador execute nativamente:
+    // - Clique com botão do meio (e.button === 1)
+    // - Ctrl+Clique ou Cmd+Clique
+    // - Shift+Clique ou Alt+Clique
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button === 1) {
+      return;
+    }
+
+    if (tab.disabled || hasDraggedRef.current) {
+      e.preventDefault();
       hasDraggedRef.current = false;
       return;
     }
-    onChange(tabId);
+
+    // Clique esquerdo normal (e.button === 0): navegação client-side SPA rápida sem reload
+    e.preventDefault();
+    e.currentTarget.blur();
+    onChange(tab.id);
     resetModuleScroll();
-    window.dispatchEvent(new CustomEvent('talos_navigation_change', { detail: { type: 'module_tab', tabId } }));
+
+    // Sincroniza a URL do navegador preservando o hash e permitindo deep link
+    try {
+      const targetHref = tab.href || buildTabHref(tab.id, undefined, paramName);
+      if (targetHref && window.location.hash !== targetHref.replace(/^#/, '')) {
+        window.history.replaceState(null, '', targetHref.startsWith('#') ? targetHref : `#${targetHref}`);
+      }
+    } catch (_) {}
+
+    window.dispatchEvent(new CustomEvent('talos_navigation_change', { detail: { type: 'module_tab', tabId: tab.id } }));
   };
 
   const renderIcon = (icon: TabItem['icon']) => {
@@ -123,7 +182,6 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
     const IconComponent = icon as React.ComponentType<{ size?: number; className?: string }>;
     return <IconComponent size={15} />;
   };
-
 
   return (
     <div className={`bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 sm:p-2.5 shadow-sm print:hidden w-full ${className}`}>
@@ -153,23 +211,22 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
               ? (isActive ? 'btn-audit-queue-pulse-active' : 'btn-audit-queue-pulse')
               : '';
 
+            const tabHref = tab.disabled ? undefined : (tab.href || buildTabHref(tab.id, undefined, paramName));
+
             return (
-              <button
+              <a
                 key={tab.id}
-                type="button"
+                href={tabHref}
                 role="tab"
-                tabIndex={-1}
+                tabIndex={tab.disabled ? -1 : 0}
                 aria-selected={isActive}
-                disabled={tab.disabled}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  handleTabClick(tab.id, tab.disabled);
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none ${
+                aria-disabled={tab.disabled}
+                onClick={(e) => handleTabClick(e, tab)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
                   isActive
                     ? `${activeClass} border-transparent`
                     : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/90 hover:text-slate-900 dark:hover:text-white shadow-xs'
-                } ${pulseClass} ${tab.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+                } ${pulseClass} ${tab.disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`}
               >
                 {tab.icon && (
                   <span className={`shrink-0 flex items-center justify-center ${isAuditQueuePending && !isActive ? 'text-amber-500 dark:text-amber-400' : ''}`}>
@@ -190,7 +247,7 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                     {tab.badge}
                   </span>
                 )}
-              </button>
+              </a>
             );
           })}
         </div>

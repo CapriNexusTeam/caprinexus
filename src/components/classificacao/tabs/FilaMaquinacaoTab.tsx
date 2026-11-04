@@ -7,6 +7,8 @@ import { FilaSugestoesTab } from './FilaSugestoesTab';
 import { LogsFilaTab } from './LogsFilaTab';
 import { FilaCadastrosTab } from './FilaCadastrosTab';
 import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
+import { SubTabLink } from '../../SubTabLink';
+import { getInitialTabFromUrl } from '../../ModuleTabs';
 import { ApresentacaoFilaModal } from '../components/ApresentacaoFilaModal';
 import { FilaSenhaModal } from '../components/FilaSenhaModal';
 import { MercadoInternoProcessosView } from '../mercadoInterno/MercadoInternoProcessosView';
@@ -89,12 +91,36 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   activeSubTab,
   onSubTabChange
 }) => {
-  // A sub-aba ativa é recuperada do localStorage para garantir persistência após reload/atualização
+  // A sub-aba ativa é recuperada da URL (tab/subtab) ou do localStorage para garantir persistência após reload/atualização/deep link
   const [localSubTab, setLocalSubTab] = useState<FilaSubTab>(() => {
     try {
+      const fromUrl = getInitialTabFromUrl<FilaSubTab>('' as FilaSubTab, 'tab', [
+        'pcp_dashboard',
+        'sequencia_fila',
+        'sequencia',
+        'produtividade',
+        'sugestoes',
+        'logs',
+        'cadastros'
+      ] as const);
+      if (fromUrl) {
+        return (fromUrl === 'sequencia' ? 'sequencia_fila' : fromUrl) as FilaSubTab;
+      }
+      const fromSubTabUrl = getInitialTabFromUrl<FilaSubTab>('' as FilaSubTab, 'subtab', [
+        'pcp_dashboard',
+        'sequencia_fila',
+        'sequencia',
+        'produtividade',
+        'sugestoes',
+        'logs',
+        'cadastros'
+      ] as const);
+      if (fromSubTabUrl) {
+        return (fromSubTabUrl === 'sequencia' ? 'sequencia_fila' : fromSubTabUrl) as FilaSubTab;
+      }
       const saved = localStorage.getItem('talos_fila_maquinacao_subtab');
-      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs', 'cadastros'].includes(saved)) {
-        return saved as FilaSubTab;
+      if (saved && ['pcp_dashboard', 'sequencia_fila', 'sequencia', 'produtividade', 'sugestoes', 'logs', 'cadastros'].includes(saved)) {
+        return (saved === 'sequencia' ? 'sequencia_fila' : saved) as FilaSubTab;
       }
     } catch {}
     return 'pcp_dashboard';
@@ -136,126 +162,113 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
     <div className="space-y-6">
       {/* Sub-Navegação Interna da Fila de Maquinação com 5 Abas Oficiais */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2 sm:p-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        {/* Menu Superior Otimizado: flexível e responsivo */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
-          {/* Sub-Aba 1: PCP e Simuladores */}
-          <button
-            type="button"
+        {/* Menu Superior Otimizado: flexível e responsivo com links reais (Abertura nativa em nova guia) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0" role="tablist">
+          {/* Sub-Aba 1: PCP e Simulador */}
+          <SubTabLink
+            id="pcp_dashboard"
+            label="PCP e Simulador"
+            isActive={subTab === 'pcp_dashboard'}
             onClick={() => handleSubTabChange('pcp_dashboard')}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
-              subTab === 'pcp_dashboard'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <LayoutDashboard size={15} className="shrink-0" />
-            <span className="truncate">PCP e Simulador</span>
-          </button>
+            icon={<LayoutDashboard size={15} className="shrink-0" />}
+            activeClass={
+              themeColor === 'cyan'
+                ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                : themeColor === 'emerald'
+                ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
+                : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+            }
+          />
 
           {/* Sub-Aba 2: Sequência de Rebenefício ou Processos de Mercado Interno */}
-          <button
-            type="button"
+          <SubTabLink
+            id="sequencia_fila"
+            label={subTipo === 'MERCADO_INTERNO' ? 'Processos e Fila' : 'Sequência'}
+            isActive={subTab === 'sequencia_fila'}
             onClick={() => handleSubTabChange('sequencia_fila')}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
-              subTab === 'sequencia_fila'
-                ? themeColor === 'cyan'
-                  ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
-                  : themeColor === 'emerald'
-                  ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
-                  : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <ListOrdered size={15} className="shrink-0" />
-            <span className="truncate">{subTipo === 'MERCADO_INTERNO' ? 'Processos e Fila' : 'Sequência'}</span>
-            {subTipo !== 'MERCADO_INTERNO' && guiasAtivasCount > 0 && (
-              <span className={`text-xs font-mono font-bold shrink-0 ${
-                subTab === 'sequencia_fila' ? 'text-amber-100' : 'text-amber-600 dark:text-amber-400'
-              }`}>
-                {guiasAtivasCount}
-              </span>
-            )}
-          </button>
+            icon={<ListOrdered size={15} className="shrink-0" />}
+            badge={subTipo !== 'MERCADO_INTERNO' && guiasAtivasCount > 0 ? guiasAtivasCount : undefined}
+            activeClass={
+              themeColor === 'cyan'
+                ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                : themeColor === 'emerald'
+                ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
+                : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+            }
+          />
 
           {/* Sub-Aba 3: Produtividade Diária */}
-          <button
-            type="button"
+          <SubTabLink
+            id="produtividade"
+            label="Produtividade"
+            isActive={subTab === 'produtividade'}
             onClick={() => handleSubTabChange('produtividade')}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
-              subTab === 'produtividade'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <TrendingUp size={15} className="shrink-0" />
-            <span className="truncate">Produtividade</span>
-            {apontamentos.length > 0 && (
-              <span className={`text-xs font-mono font-bold shrink-0 ${
-                subTab === 'produtividade' ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
-              }`}>
-                {apontamentos.length}
-              </span>
-            )}
-          </button>
+            icon={<TrendingUp size={15} className="shrink-0" />}
+            badge={apontamentos.length > 0 ? apontamentos.length : undefined}
+            badgeColorClass="bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+            activeClass={
+              themeColor === 'cyan'
+                ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                : themeColor === 'emerald'
+                ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
+                : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+            }
+          />
 
           {/* Sub-Aba 4: Cadastro Centralizado (Depositantes e Aspectos) - Protegido por Senha */}
-          <button
-            type="button"
+          <SubTabLink
+            id="cadastros"
+            label="Cadastro"
+            isActive={subTab === 'cadastros'}
             onClick={() => {
               if (subTab === 'cadastros') return;
               setIsSenhaCadastroOpen(true);
             }}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
-              subTab === 'cadastros'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Sliders size={15} className="shrink-0" />
-            <span className="truncate">Cadastro</span>
-          </button>
+            icon={<Sliders size={15} className="shrink-0" />}
+            activeClass={
+              themeColor === 'cyan'
+                ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                : themeColor === 'emerald'
+                ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
+                : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+            }
+          />
 
           {/* Sub-Aba 5: Sugestões (Exibe contador SOMENTE quando houver pendentes) */}
-          <button
-            type="button"
+          <SubTabLink
+            id="sugestoes"
+            label="Sugestões"
+            isActive={subTab === 'sugestoes'}
             onClick={() => handleSubTabChange('sugestoes')}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
-              subTab === 'sugestoes'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30 btn-sugestoes-pulse-active'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 btn-sugestoes-pulse'
-            }`}
-          >
-            <Lightbulb size={15} className="shrink-0" />
-            <span className="truncate">Sugestões</span>
-            {sugestoesPendentesCount > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                subTab === 'sugestoes' ? 'bg-white/25 text-white' : 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
-              }`}>
-                {sugestoesPendentesCount}
-              </span>
-            )}
-          </button>
+            icon={<Lightbulb size={15} className="shrink-0" />}
+            badge={sugestoesPendentesCount > 0 ? sugestoesPendentesCount : undefined}
+            className={subTab === 'sugestoes' ? 'btn-sugestoes-pulse-active' : 'btn-sugestoes-pulse'}
+            activeClass={
+              themeColor === 'cyan'
+                ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                : themeColor === 'emerald'
+                ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
+                : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+            }
+          />
 
           {/* Sub-Aba 6: Logs de Atividade */}
-          <button
-            type="button"
+          <SubTabLink
+            id="logs"
+            label="Logs"
+            isActive={subTab === 'logs'}
             onClick={() => handleSubTabChange('logs')}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 cursor-pointer select-none ${
-              subTab === 'logs'
-                ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <FileText size={15} className="shrink-0" />
-            <span className="truncate">Logs</span>
-            {logs.length > 0 && (
-              <span className={`text-xs font-mono font-bold shrink-0 ${
-                subTab === 'logs' ? 'text-amber-100' : 'text-slate-500 dark:text-slate-400'
-              }`}>
-                {logs.length}
-              </span>
-            )}
-          </button>
+            icon={<FileText size={15} className="shrink-0" />}
+            badge={logs.length > 0 ? logs.length : undefined}
+            badgeColorClass="bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+            activeClass={
+              themeColor === 'cyan'
+                ? 'bg-cyan-600 text-white shadow-md shadow-cyan-600/30'
+                : themeColor === 'emerald'
+                ? 'bg-teal-600 text-white shadow-md shadow-teal-600/30'
+                : 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+            }
+          />
         </div>
 
         {/* Botão de Modo Apresentação / Painel TV com alinhamento e toque fácil em mobile */}
@@ -315,6 +328,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
               apontamentos={apontamentos}
               logs={logs}
               themeColor={themeColor}
+              onRegistrarLog={onRegistrarLog}
               depositantesCadastrados={depositantesCadastrados}
               aspectosCadastrados={aspectosCadastrados}
               onAddGuia={onAddGuia}

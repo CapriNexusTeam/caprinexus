@@ -4,7 +4,7 @@
 import React, { useState, useEffect } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
-import ModuleTabNav, { TabItem, resetModuleScroll } from '../ModuleTabNav';
+import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
 import { 
   NcAc2Record, 
   NcAc2SubTab, 
@@ -109,9 +109,21 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   // Aba ativa: visao_geral | registros | sugestoes | cadastros | log
   const [activeTab, setActiveTab] = useState<NcAc2SubTab>(() => {
     try {
+      const fromUrl = getInitialTabFromUrl<NcAc2SubTab>('' as NcAc2SubTab, 'tab', [
+        'visao_geral',
+        'registros',
+        'reunioes',
+        'cadastros',
+        'cadastro',
+        'sugestoes',
+        'log'
+      ] as const);
+      if (fromUrl) {
+        return (fromUrl === 'cadastro' ? 'cadastros' : fromUrl) as NcAc2SubTab;
+      }
       const savedTab = sessionStorage.getItem('capri_ncac2_active_tab');
       if (savedTab && ['visao_geral', 'registros', 'reunioes', 'cadastros', 'cadastro', 'sugestoes', 'log'].includes(savedTab)) {
-        return savedTab as NcAc2SubTab;
+        return (savedTab === 'cadastro' ? 'cadastros' : savedTab) as NcAc2SubTab;
       }
       // Compatibilidade se estava em lista_mestre, analises ou plano_5w2h
       if (savedTab && ['lista_mestre', 'analises', 'plano_5w2h'].includes(savedTab)) {

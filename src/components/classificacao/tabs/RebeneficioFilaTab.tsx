@@ -35,6 +35,8 @@ import {
 } from 'lucide-react';
 
 import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
+import { useNotify } from '../../../context/NotificationContext';
+import { FilaLogAcao } from '../types';
 
 // Senha oficial única para operações restritas na Fila
 const FILA_SECURITY_PASSWORD = '3Amcfrenadacg';
@@ -52,6 +54,7 @@ interface RebeneficioFilaTabProps {
   onDeleteGuia: (id: string) => void;
   onStatusChange: (id: string, status: GuiaStatus) => void;
   onReorderGuias?: (guias: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => void;
+  onRegistrarLog?: (acao: FilaLogAcao, titulo: string, detalhes?: string) => void;
   operacaoNome?: string;
   operacaoTipo?: 'RECEBIMENTO' | 'EXPEDICAO' | 'REBENEFICIO';
   subTipo?: 'MERCADO_INTERNO' | 'EXPORTACAO';
@@ -70,6 +73,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   onDeleteGuia,
   onStatusChange,
   onReorderGuias,
+  onRegistrarLog,
   operacaoNome = 'Rebenefício',
   operacaoTipo,
   subTipo
@@ -112,6 +116,90 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [guiaDetalhesTempo, setGuiaDetalhesTempo] = useState<GuiaRebeneficio | null>(null);
+
+  const { notify } = useNotify();
+
+  // 1. Confirmação obrigatória de alteração de Aspecto
+  const [pendingAspectoChange, setPendingAspectoChange] = useState<{
+    guia: GuiaRebeneficio;
+    aspectoAnterior: string;
+    novoAspecto: string;
+  } | null>(null);
+  const [isSavingAspecto, setIsSavingAspecto] = useState(false);
+
+  // 2. Seleção exclusiva na coluna Quantidade de Sacas para soma automática
+  const [selectedSacasGuiaIds, setSelectedSacasGuiaIds] = useState<string[]>([]);
+
+  const handleAspectoSelectChange = (guia: GuiaRebeneficio, novoAspectoValue: string) => {
+    const aspectoAtual = guia.aspecto || '';
+    const novoAspectoNormalizado = novoAspectoValue || '';
+
+    // Se o valor for idêntico ao atual, não abre confirmação
+    if (novoAspectoNormalizado === aspectoAtual) {
+      return;
+    }
+
+    // Abre modal de confirmação ANTES de persistir
+    setPendingAspectoChange({
+      guia,
+      aspectoAnterior: aspectoAtual,
+      novoAspecto: novoAspectoNormalizado
+    });
+  };
+
+  const handleCancelAspectoChange = () => {
+    setPendingAspectoChange(null);
+  };
+
+  const handleConfirmAspectoChange = async () => {
+    if (!pendingAspectoChange) return;
+    const { guia, aspectoAnterior, novoAspecto } = pendingAspectoChange;
+
+    setIsSavingAspecto(true);
+    try {
+      const updatedGuia: GuiaRebeneficio = {
+        ...guia,
+        aspecto: novoAspecto || undefined,
+        atualizadoEm: new Date().toISOString()
+      };
+
+      await Promise.resolve(onUpdateGuia(updatedGuia));
+
+      if (onRegistrarLog) {
+        onRegistrarLog(
+          'EDICAO',
+          `Alteração de Aspecto: Guia ${guia.numeroGuia}`,
+          `Aspecto alterado de "${aspectoAnterior || 'Sem aspecto'}" para "${novoAspecto || 'Sem aspecto'}" | Depositante: ${guia.depositante}`
+        );
+      }
+
+      notify.success({
+        title: 'Aspecto Atualizado',
+        message: 'Aspecto atualizado com sucesso.'
+      });
+
+      setPendingAspectoChange(null);
+    } catch (error) {
+      console.error('Erro ao atualizar aspecto:', error);
+      notify.error({
+        title: 'Falha na Alteração',
+        message: 'Não foi possível alterar o Aspecto. Tente novamente.'
+      });
+      setPendingAspectoChange(null);
+    } finally {
+      setIsSavingAspecto(false);
+    }
+  };
+
+  const toggleSacasSelection = (guiaId: string) => {
+    setSelectedSacasGuiaIds(prev =>
+      prev.includes(guiaId) ? prev.filter(id => id !== guiaId) : [...prev, guiaId]
+    );
+  };
+
+  const clearSacasSelection = () => {
+    setSelectedSacasGuiaIds([]);
+  };
 
   // Proteção por senha no botão Planilha Excel (.xlsx)
   const [isExcelUnlocked, setIsExcelUnlocked] = useState(false);
@@ -301,6 +389,29 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     const start = (currentPage - 1) * pageSize;
     return filteredGuias.slice(start, start + pageSize);
   }, [filteredGuias, currentPage]);
+
+  // Guias selecionadas para soma de sacas que estão visíveis no conjunto atualmente filtrado
+  const guiasSelecionadasVisiveis = useMemo(() => {
+    if (selectedSacasGuiaIds.length === 0) return [];
+    const idSet = new Set(selectedSacasGuiaIds);
+    return filteredGuias.filter(g => idSet.has(g.id));
+  }, [selectedSacasGuiaIds, filteredGuias]);
+
+  // Soma automática das quantidades de sacas selecionadas visíveis
+  const totalSacasSelecionadas = useMemo(() => {
+    return guiasSelecionadasVisiveis.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
+  }, [guiasSelecionadasVisiveis]);
+
+  // Limpeza automática de seleções que deixarem de pertencer ao dataset filtrado exibido
+  useEffect(() => {
+    if (selectedSacasGuiaIds.length === 0) return;
+    const currentVisibleIds = new Set(filteredGuias.map(g => g.id));
+    setSelectedSacasGuiaIds(prev => {
+      const remaining = prev.filter(id => currentVisibleIds.has(id));
+      if (remaining.length === prev.length) return prev;
+      return remaining;
+    });
+  }, [filteredGuias]);
 
   // Estatísticas da Fila com status rigorosamente normalizado
   const stats = useMemo(() => {
@@ -945,6 +1056,32 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         </div>
       </div>
 
+      {/* Barra de Resumo de Soma Seletiva da Coluna Quantidade de Sacas */}
+      {guiasSelecionadasVisiveis.length > 0 && (
+        <div className="flex items-center justify-between gap-3 bg-gradient-to-r from-amber-500/15 via-amber-500/10 to-transparent dark:from-amber-950/50 dark:via-amber-950/30 border border-amber-500/30 rounded-2xl px-4 py-2.5 shadow-sm animate-fade-in text-xs font-bold text-slate-800 dark:text-slate-200">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-slate-950 font-black text-[11px]">
+              {guiasSelecionadasVisiveis.length}
+            </span>
+            <span>
+              {guiasSelecionadasVisiveis.length === 1 ? 'Quantidade selecionada' : 'Quantidades selecionadas'}:
+            </span>
+            <span className="font-mono font-black text-sm text-amber-700 dark:text-amber-300 bg-amber-500/20 px-2.5 py-0.5 rounded-lg border border-amber-500/40">
+              TOTAL: {totalSacasSelecionadas.toLocaleString('pt-BR')} sacas
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={clearSacasSelection}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold cursor-pointer"
+            title="Limpar seleção de quantidades"
+          >
+            <X size={14} />
+            <span>Limpar soma</span>
+          </button>
+        </div>
+      )}
+
       {/* Tabela Principal da Fila de Maquinação */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
@@ -1225,13 +1362,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                             <div className="inline-block relative">
                               <select
                                 value={guia.aspecto || ''}
-                                onChange={(e) => {
-                                  const novoAspecto = e.target.value;
-                                  onUpdateGuia({
-                                    ...guia,
-                                    aspecto: novoAspecto || undefined
-                                  });
-                                }}
+                                onChange={(e) => handleAspectoSelectChange(guia, e.target.value)}
                                 className={`px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer outline-none transition-all shadow-2xs ${
                                   estilo
                                     ? `${estilo.bg} ${estilo.text} ${estilo.border}`
@@ -1259,9 +1390,30 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         })()}
                       </td>
 
-                      {/* 6. Quantidade de Sacas */}
+                      {/* 6. Quantidade de Sacas (Seleção exclusiva para soma automática) */}
                       <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                        {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
+                        <div className="flex items-center justify-end gap-2">
+                          <label 
+                            className="inline-flex items-center gap-1.5 cursor-pointer select-none group"
+                            title="Selecionar quantidade de sacas desta guia para soma automática"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedSacasGuiaIds.includes(guia.id)}
+                              onChange={() => toggleSacasSelection(guia.id)}
+                              className="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500/30 border-slate-300 dark:border-slate-700 dark:bg-slate-800 cursor-pointer transition-all"
+                              aria-label={`Selecionar ${Number(guia.quantidadeSacas).toLocaleString('pt-BR')} sacas da guia ${guia.numeroGuia} para somar`}
+                            />
+                            <span className={`transition-colors ${
+                              selectedSacasGuiaIds.includes(guia.id)
+                                ? 'text-amber-700 dark:text-amber-300 font-black'
+                                : 'text-slate-900 dark:text-slate-100 group-hover:text-amber-600 dark:group-hover:text-amber-400'
+                            }`}>
+                              {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
+                            </span>
+                          </label>
+                        </div>
                       </td>
 
                       {/* 7. Previsão Término (Automática e Espelhada na Fila Real) */}
@@ -1935,6 +2087,76 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         depositantesCadastrados={depositantesCadastrados}
         aspectosCadastrados={aspectosCadastrados}
       />
+
+      {/* Modal de Confirmação Obrigatória de Alteração de Aspecto */}
+      {pendingAspectoChange && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-alterar-aspecto-titulo"
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-5 animate-scale-in">
+            <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/15 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0">
+                <AlertCircle size={22} />
+              </div>
+              <div>
+                <h3 id="modal-alterar-aspecto-titulo" className="text-base font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                  ALTERAR ASPECTO?
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Guia {pendingAspectoChange.guia.numeroGuia} • {pendingAspectoChange.guia.depositante}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 dark:bg-slate-950/60 rounded-xl p-3.5 border border-slate-200/80 dark:border-slate-800 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400 font-medium">Aspecto atual:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200 px-2.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800">
+                  {pendingAspectoChange.aspectoAnterior || 'Sem aspecto'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400 font-medium">Novo aspecto:</span>
+                <span className="font-black text-amber-700 dark:text-amber-300 px-2.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40">
+                  {pendingAspectoChange.novoAspecto || 'Sem aspecto'}
+                </span>
+              </div>
+              <p className="pt-2 text-slate-700 dark:text-slate-300 text-center font-medium border-t border-slate-200/60 dark:border-slate-800/80">
+                Confirma a alteração do Aspecto desta guia?
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <button
+                type="button"
+                disabled={isSavingAspecto}
+                onClick={handleCancelAspectoChange}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isSavingAspecto}
+                onClick={handleConfirmAspectoChange}
+                className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-600 hover:bg-amber-500 text-white shadow-md shadow-amber-600/30 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 active:scale-95"
+              >
+                {isSavingAspecto ? (
+                  <span>Salvando...</span>
+                ) : (
+                  <>
+                    <Check size={14} />
+                    <span>Confirmar Alteração</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Detalhes de Tempo, Histórico e Observações */}
       <GuiaDetalhesTempoModal
