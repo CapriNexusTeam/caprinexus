@@ -614,9 +614,10 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.ok(tabCode.includes('const handleRemoverFoto ='), 'handleRemoverFoto deve estar declarado no corpo do componente');
 
     // 2. Verificação do Botão de Sugestão
-    assert.ok(tabCode.includes('<Lightbulb size={17}'), 'Botão de Sugestão deve usar ícone semântico Lightbulb');
+    assert.ok(tabCode.includes('<Lightbulb'), 'Botão de Sugestão deve usar ícone semântico Lightbulb');
     assert.ok(tabCode.includes('<span>Sugestão</span>'), 'Botão de Sugestão deve ter rótulo padronizado');
     assert.ok(tabCode.includes('setIsSugestaoModalOpen(true)'), 'Botão de Sugestão deve abrir o modal ao clicar');
+    assert.ok(tabCode.includes('max-w-[1600px]'), 'Deve utilizar largura homologada max-w-[1600px] para evitar que botões fiquem para fora');
 
     // 3. Verificação do Modal NovaModuloSugestaoModal
     assert.ok(tabCode.includes('<NovaModuloSugestaoModal'), 'Deve renderizar o modal padrão homologado NovaModuloSugestaoModal');

@@ -414,71 +414,73 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto space-y-5 px-2 sm:px-4 pb-12">
+    <div className="w-full max-w-[1600px] mx-auto space-y-5 px-2 sm:px-4 pb-12">
       {/* 1. TOPO CENTRALIZADO: TÍTULO, IDENTIFICAÇÃO E AÇÃO */}
       <div className="p-4 sm:p-5 rounded-2xl border border-teal-200/90 bg-gradient-to-br from-teal-50/90 via-white to-slate-50 dark:border-teal-900/60 dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="p-3 rounded-2xl bg-teal-600 text-white shadow-md shadow-teal-600/20 shrink-0">
               <Sparkles size={22} />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">
                   Checklist de Limpeza da Linha
                 </h2>
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800">
+                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800 shrink-0">
                   Fluxo Sequencial (8 Etapas)
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 truncate sm:whitespace-normal">
                 Moega, pé de elevador, caixa com batedores, ímãs e conferência técnica final da Etapa 8.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-stretch sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto shrink-0">
             {/* Botão de Histórico / Alternar Checklist */}
             <button
               type="button"
               onClick={() => setIsSeletorModalOpen(true)}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 whitespace-nowrap"
               title="Trocar checklist ativo ou consultar histórico"
             >
-              <History size={16} className="text-teal-600" />
+              <History size={15} className="text-teal-600 shrink-0" />
               <span>Registros ({checklists.length})</span>
             </button>
 
-            {/* Botão de Iniciar Novo Checklist */}
+            {/* Botão de Relatório em PDF */}
             {checklistAtivo && (
               <button
                 type="button"
                 onClick={handleGerarPdf}
                 disabled={isGerandoPdf}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
                 title="Gerar e baixar relatório em PDF do checklist atual"
               >
-                <FileDown size={17} />
+                <FileDown size={15} className="shrink-0" />
                 <span>{isGerandoPdf ? 'Gerando...' : 'Relatório PDF'}</span>
               </button>
             )}
+
             {/* Botão de Sugestão */}
             <button
               type="button"
               onClick={() => setIsSugestaoModalOpen(true)}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
               title="Enviar sugestão de melhoria para o Checklist de Limpeza da Linha"
             >
-              <Lightbulb size={17} className="text-amber-500" />
+              <Lightbulb size={15} className="text-amber-500 shrink-0" />
               <span>Sugestão</span>
             </button>
 
+            {/* Botão de Novo Checklist */}
             <button
               type="button"
               onClick={() => setIsNovoModalOpen(true)}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
             >
-              <Plus size={18} />
+              <Plus size={16} className="shrink-0" />
               <span>Novo Checklist</span>
             </button>
           </div>
