@@ -15,6 +15,8 @@ const STORAGE_KEYS = {
 
 export type UserRole = 'Viajante' | 'Financeiro' | 'Administrador' | 'Colaborador' | 'Auditor Financeiro' | 'Gestor Aprovador';
 export type UserStatus = 'Ativo' | 'Inativo';
+export type RdvTab = 'dashboard' | 'rdvs' | 'expenses' | 'approvals' | 'completed' | 'admin' | 'settings';
+export type RdvProfile = 'Administrador' | 'Financeiro' | 'Viajante';
 
 export interface ActiveUser {
   id?: string;
@@ -732,6 +734,57 @@ export const StorageService = {
     if (user.rdvAccess?.viajante !== undefined) return Boolean(user.rdvAccess.viajante);
     const role = (user.role || '').toLowerCase().trim();
     return role === 'viajante' || role === 'colaborador';
+  },
+
+  /**
+   * Determina o perfil operacional estrito do módulo Despesas de Viagem:
+   * 'Administrador' | 'Financeiro' | 'Viajante'
+   */
+  getEffectiveProfile(user?: ActiveUser | null): RdvProfile {
+    if (!user) return 'Viajante';
+    if (this.isAdminUser(user)) return 'Administrador';
+
+    const role = (user.role || '').toLowerCase().trim();
+    if (
+      role === 'financeiro' ||
+      role === 'auditor financeiro' ||
+      role === 'gestor aprovador' ||
+      role === 'control' ||
+      (user.rdvAccess?.financeiro && !user.rdvAccess?.viajante)
+    ) {
+      return 'Financeiro';
+    }
+
+    return 'Viajante';
+  },
+
+  /**
+   * Retorna estritamente as abas homologadas e autorizadas para o perfil:
+   * - Viajante: Painel Geral, Viagens e Relatórios, Notas e Comprovantes
+   * - Financeiro: Notas e Comprovantes, Fila de Auditoria
+   * - Administrador: Todas as abas
+   */
+  getAllowedTabsForUser(user?: ActiveUser | null): RdvTab[] {
+    const profile = this.getEffectiveProfile(user);
+
+    if (profile === 'Administrador') {
+      return ['dashboard', 'rdvs', 'expenses', 'approvals', 'completed', 'admin', 'settings'];
+    }
+
+    if (profile === 'Financeiro') {
+      return ['expenses', 'approvals'];
+    }
+
+    // Viajante
+    return ['dashboard', 'rdvs', 'expenses'];
+  },
+
+  /**
+   * Valida se a aba informada é permitida para o perfil do usuário
+   */
+  canAccessTab(tab: RdvTab | string, user?: ActiveUser | null): boolean {
+    const allowed = this.getAllowedTabsForUser(user);
+    return allowed.includes(tab as RdvTab);
   },
 
   // Usuário exclusivamente viajante (sem acesso administrativo nem financeiro)

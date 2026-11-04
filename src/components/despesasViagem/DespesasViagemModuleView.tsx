@@ -17,7 +17,7 @@ import { ApprovalActionModal } from './components/ApprovalActionModal';
 import { FinanceAuditModal } from './components/FinanceAuditModal';
 
 import { RDVReport, Expense, MileageRecord } from './types/rdv';
-import { StorageService, ActiveUser, DEFAULT_USER } from './services/storage';
+import { StorageService, ActiveUser, DEFAULT_USER, RdvTab } from './services/storage';
 import { useAuth } from '../../context/AuthContext';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -38,7 +38,7 @@ import {
   Users
 } from 'lucide-react';
 
-export type RdvTab = 'dashboard' | 'rdvs' | 'expenses' | 'approvals' | 'completed' | 'settings' | 'admin';
+export type { RdvTab };
 
 const RdvModuleInner: React.FC = () => {
   const { user: capriUser } = useAuth();
@@ -89,11 +89,10 @@ const RdvModuleInner: React.FC = () => {
   const [expenses, setExpenses] = useState<Expense[]>(() => StorageService.getExpenses());
   const [mileage, setMileage] = useState<MileageRecord[]>(() => StorageService.getMileage());
 
-  // Navigation State
+  // Navigation State - Inicia rigorosamente na primeira aba permitida para o perfil
   const [currentTab, setCurrentTab] = useState<RdvTab>(() => {
-    if (activeUser.role === 'Administrador') return 'dashboard';
-    if (StorageService.isFinanceUser(activeUser)) return 'approvals';
-    return 'dashboard';
+    const allowed = StorageService.getAllowedTabsForUser(activeUser);
+    return allowed[0] || 'expenses';
   });
 
   const [selectedRdvId, setSelectedRdvId] = useState<string | null>(null);
@@ -123,18 +122,23 @@ const RdvModuleInner: React.FC = () => {
   const [isAuditModalOpen, setIsAuditModalOpen] = useState<boolean>(false);
   const [auditingRdv, setAuditingRdv] = useState<RDVReport | null>(null);
 
-  // Guard RBAC para abas restritas
+  // Guard estrito RBAC: impede acesso a abas não autorizadas e redireciona automaticamente
   useEffect(() => {
-    const isFinOrAdmin = StorageService.canAuditRDV(activeUser);
-    const isAdm = StorageService.isAdminUser(activeUser);
-
-    if (!isFinOrAdmin && (currentTab === 'approvals' || currentTab === 'admin')) {
-      setCurrentTab('dashboard');
-    }
-    if (isFinOrAdmin && !isAdm && currentTab === 'admin') {
-      setCurrentTab('approvals');
+    const allowed = StorageService.getAllowedTabsForUser(activeUser);
+    if (!allowed.includes(currentTab)) {
+      setCurrentTab(allowed[0] || 'expenses');
     }
   }, [activeUser.role, activeUser.rdvAccess, currentTab]);
+
+  // Sincronização em tempo real quando o perfil for alterado na Gestão de Usuários
+  useEffect(() => {
+    const handlePermissionsUpdated = () => {
+      const refreshedUser = StorageService.getActiveUser();
+      setActiveUser(refreshedUser);
+    };
+    window.addEventListener('capri_permissions_updated', handlePermissionsUpdated);
+    return () => window.removeEventListener('capri_permissions_updated', handlePermissionsUpdated);
+  }, []);
 
   // Sincroniza dinamicamente o usuário do RDV com as credenciais reais do CapriNexus
   useEffect(() => {
@@ -284,41 +288,40 @@ const RdvModuleInner: React.FC = () => {
   const pendingApprovalsCount = rdvs.filter(r => r.status === 'Em Análise').length;
   const currentSelectedRdv = selectedRdvId ? rdvs.find(r => r.id === selectedRdvId) : null;
 
-  // Define standard CapriNexus tabs with badges
+  // Define as abas oficiais rigorosamente de acordo com o perfil estrito do usuário
   const moduleTabs: TabItem[] = useMemo(() => {
-    const list: TabItem[] = [
-      { id: 'dashboard', label: 'Painel Geral', icon: LayoutDashboard },
-      { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: inProgressRdvsCount },
-      { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
-    ];
-    if (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) {
-      list.push({
+    const allowed = StorageService.getAllowedTabsForUser(activeUser);
+
+    const tabsMap: Record<RdvTab, TabItem> = {
+      dashboard: { id: 'dashboard', label: 'Painel Geral', icon: LayoutDashboard },
+      rdvs: { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: inProgressRdvsCount },
+      expenses: { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
+      approvals: {
         id: 'approvals',
         label: 'Fila de Auditoria',
         icon: CheckSquare,
         badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
         highlightPulse: pendingApprovalsCount > 0,
-      });
-    }
-    list.push({
-      id: 'completed',
-      label: 'Finalizados',
-      icon: CheckCircle2,
-      badge: completedRdvsCount > 0 ? completedRdvsCount : undefined,
-    });
-    if (StorageService.isAdminUser(activeUser)) {
-      list.push({
+      },
+      completed: {
+        id: 'completed',
+        label: 'Finalizados',
+        icon: CheckCircle2,
+        badge: completedRdvsCount > 0 ? completedRdvsCount : undefined,
+      },
+      admin: {
         id: 'admin',
         label: 'Gestão de Usuários',
         icon: Users,
-      });
-    }
-    list.push({
-      id: 'settings',
-      label: 'Políticas e Tetos',
-      icon: Sliders,
-    });
-    return list;
+      },
+      settings: {
+        id: 'settings',
+        label: 'Políticas e Tetos',
+        icon: Sliders,
+      },
+    };
+
+    return allowed.map(tabId => tabsMap[tabId]).filter(Boolean);
   }, [inProgressRdvsCount, completedRdvsCount, expenses.length, activeUser, pendingApprovalsCount]);
 
   return (
@@ -370,7 +373,7 @@ const RdvModuleInner: React.FC = () => {
         }
       />
 
-      {/* Conteúdo Principal */}
+      {/* Conteúdo Principal com barreira de segurança estrita por perfil */}
       <main className="w-full">
         {currentSelectedRdv ? (
           <RDVDetailView
@@ -411,6 +414,11 @@ const RdvModuleInner: React.FC = () => {
             }}
             onDeleteRDV={handleDeleteSingleRDV}
           />
+        ) : !StorageService.canAccessTab(currentTab, activeUser) ? (
+          <div className="p-8 text-center bg-slate-900/60 rounded-2xl border border-rose-500/20 text-slate-300">
+            <p className="font-semibold text-rose-400">Acesso Restrito</p>
+            <p className="text-sm text-slate-400 mt-1">Seu perfil não possui autorização para acessar esta área.</p>
+          </div>
         ) : currentTab === 'dashboard' ? (
           <DashboardView
             rdvs={rdvs}
@@ -420,7 +428,11 @@ const RdvModuleInner: React.FC = () => {
             onOpenScanner={() => handleOpenScanner(undefined)}
             onOpenNewRDV={handleOpenNewRDV}
             onSelectRDV={id => setSelectedRdvId(id)}
-            onNavigateTab={tab => setCurrentTab(tab as RdvTab)}
+            onNavigateTab={tab => {
+              if (StorageService.canAccessTab(tab as RdvTab, activeUser)) {
+                setCurrentTab(tab as RdvTab);
+              }
+            }}
           />
         ) : currentTab === 'rdvs' ? (
           <RDVListView
@@ -435,7 +447,7 @@ const RdvModuleInner: React.FC = () => {
             activeUser={activeUser}
             mode="in_progress"
           />
-        ) : currentTab === 'completed' ? (
+        ) : currentTab === 'completed' && StorageService.canAccessTab('completed', activeUser) ? (
           <RDVListView
             rdvs={rdvs}
             expenses={expenses}
@@ -471,7 +483,7 @@ const RdvModuleInner: React.FC = () => {
             onSelectRDV={id => setSelectedRdvId(id)}
             searchTerm={searchTerm}
           />
-        ) : currentTab === 'approvals' && (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) ? (
+        ) : currentTab === 'approvals' && StorageService.canAccessTab('approvals', activeUser) ? (
           <ApprovalsView
             rdvs={rdvs}
             expenses={expenses}
@@ -483,16 +495,16 @@ const RdvModuleInner: React.FC = () => {
               setIsAuditModalOpen(true);
             }}
           />
-        ) : currentTab === 'admin' && activeUser.role === 'Administrador' ? (
+        ) : currentTab === 'admin' && StorageService.canAccessTab('admin', activeUser) ? (
           <AdminView
             activeUser={activeUser}
             rdvs={rdvs}
             expenses={expenses}
             onRefreshData={refreshFromStorage}
           />
-        ) : (
+        ) : currentTab === 'settings' && StorageService.canAccessTab('settings', activeUser) ? (
           <SettingsView onDataReset={refreshFromStorage} />
-        )}
+        ) : null}
       </main>
 
       {/* Modais Globais do RDV */}
