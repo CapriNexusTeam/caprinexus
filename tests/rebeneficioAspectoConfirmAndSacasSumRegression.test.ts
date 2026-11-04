@@ -184,7 +184,7 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
     // 2.7 Desmarcar soma com tecla Escape
     assert.match(
       code,
-      /if\s*\(e\.key === 'Escape' && selectedSacasGuiaIds\.length > 0\)\s*\{\s*clearSacasSelection\(\);\s*\}/,
+      /if\s*\(e\.key === 'Escape'(?:\s*&&\s*selectedSacasGuiaIds\.length > 0)?\)\s*\{\s*clearSacasSelection\(\);\s*\}/,
       'Deve desmarcar a soma ao pressionar a tecla Escape'
     );
   });

@@ -234,7 +234,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     }
   };
 
-  // Início da seleção ao pressionar o botão do mouse sobre a célula/número de sacas
+  // Início do gesto de seleção/arraste na coluna de sacas
   const handleSacasMouseDown = (guiaId: string, rowIndex: number, e: React.MouseEvent) => {
     if (e.button !== 0) return; // apenas botão esquerdo principal
 
@@ -243,17 +243,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     setSacasDragStartIndex(rowIndex);
     sacasHasDraggedRef.current = false;
 
-    if (isCtrlOrCmd) {
-      // Modo alternância/adição avulsa com Ctrl/Cmd
-      setSacasDragInitialSelection([...selectedSacasGuiaIds]);
-      setSelectedSacasGuiaIds(prev =>
-        prev.includes(guiaId) ? prev.filter(id => id !== guiaId) : [...prev, guiaId]
-      );
-    } else {
-      // Modo seleção direta/arraste em bloco contínuo
-      setSacasDragInitialSelection([]);
-      setSelectedSacasGuiaIds([guiaId]);
-    }
+    // Guarda a seleção prévia para acumular em caso de arraste com Ctrl
+    setSacasDragInitialSelection(isCtrlOrCmd ? [...selectedSacasGuiaIds] : []);
   };
 
   // Arraste contínuo do mouse passando sobre outras linhas na coluna de sacas
@@ -272,7 +263,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     const minIdx = Math.min(sacasDragStartIndex, rowIndex);
     const maxIdx = Math.max(sacasDragStartIndex, rowIndex);
 
-    const sweptIds = paginatedGuias
+    const sweptIds = filteredGuias
       .slice(minIdx, maxIdx + 1)
       .map(g => g.id);
 
@@ -303,7 +294,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       if (e.key === 'Control' || e.key === 'Meta') {
         setIsCtrlActive(true);
       }
-      if (e.key === 'Escape' && selectedSacasGuiaIds.length > 0) {
+      if (e.key === 'Escape') {
         clearSacasSelection();
       }
     };
@@ -314,13 +305,19 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       }
     };
 
+    const handleBlur = () => {
+      setIsCtrlActive(false);
+    };
+
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
     };
-  }, [selectedSacasGuiaIds]);
+  }, []);
 
   // Proteção por senha no botão Planilha Excel (.xlsx)
   const [isExcelUnlocked, setIsExcelUnlocked] = useState(false);
