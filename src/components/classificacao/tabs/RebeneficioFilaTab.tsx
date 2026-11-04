@@ -1011,13 +1011,6 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                   return (
                     <tr
                       key={guia.id}
-                      draggable={!isConcluido && !isCancelado && sortDataEnvio === 'none'}
-                      onDragStart={(e) => {
-                        if (isConcluido || isCancelado || sortDataEnvio !== 'none') return;
-                        setDraggedIndex(globalIdx);
-                        e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('text/plain', String(globalIdx));
-                      }}
                       onDragOver={(e) => {
                         e.preventDefault();
                         if (isConcluido || isCancelado || sortDataEnvio !== 'none') return;
@@ -1026,8 +1019,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           setDragOverIndex(globalIdx);
                         }
                       }}
-                      onDragLeave={() => {
-                        if (dragOverIndex === globalIdx) setDragOverIndex(null);
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          if (dragOverIndex === globalIdx) setDragOverIndex(null);
+                        }
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
@@ -1038,11 +1033,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         setDraggedIndex(null);
                         setDragOverIndex(null);
                       }}
-                      onDragEnd={() => {
-                        setDraggedIndex(null);
-                        setDragOverIndex(null);
-                      }}
-                      className={`transition-all select-none relative ${
+                      className={`transition-all relative ${
                         isDragged ? 'opacity-35 bg-amber-100/50 dark:bg-amber-950/40 border-2 border-dashed border-amber-500/80 scale-[0.99]' : ''
                       } ${
                         isDragOver
@@ -1060,8 +1051,40 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 text-slate-800 dark:text-slate-200'
                       }`}
                     >
-                      {/* 1. Fila / Ordem (Drag Handle + Posição + Duas Setas para Alterar Ordem) */}
-                      <td className="py-2 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
+                      {/* 1. Fila / Ordem (Drag Handle + Posição + Duas Setas para Alterar Ordem - Arraste restrito à coluna da fila) */}
+                      <td
+                        draggable={!isConcluido && !isCancelado && sortDataEnvio === 'none'}
+                        onDragStart={(e) => {
+                          if (isConcluido || isCancelado || sortDataEnvio !== 'none') {
+                            e.preventDefault();
+                            return;
+                          }
+                          setDraggedIndex(globalIdx);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', String(globalIdx));
+                          const tr = e.currentTarget.closest('tr');
+                          if (tr && e.dataTransfer.setDragImage) {
+                            const rect = tr.getBoundingClientRect();
+                            const offsetX = Math.max(12, Math.min(e.clientX - rect.left, 45));
+                            const offsetY = Math.max(10, Math.min(e.clientY - rect.top, rect.height / 2));
+                            e.dataTransfer.setDragImage(tr, offsetX, offsetY);
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDraggedIndex(null);
+                          setDragOverIndex(null);
+                        }}
+                        className={`py-2 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60 select-none ${
+                          !isConcluido && !isCancelado && sortDataEnvio === 'none'
+                            ? 'cursor-grab active:cursor-grabbing hover:bg-amber-500/10 dark:hover:bg-amber-400/10 transition-colors'
+                            : ''
+                        }`}
+                        title={
+                          !isConcluido && !isCancelado && sortDataEnvio === 'none'
+                            ? 'Coluna da Fila: arraste para mover a guia na fila ou clique nas opções'
+                            : undefined
+                        }
+                      >
                         <div className="flex items-center justify-center min-h-[30px]">
                           {isConcluido || isCancelado ? (
                             <span className="inline-flex items-center justify-center h-[26px] px-2 font-mono text-xs text-slate-400 dark:text-slate-600 select-none font-medium">
@@ -1070,17 +1093,26 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                           ) : (
                             <div className="flex items-center justify-center gap-1 text-slate-400">
                               {sortDataEnvio === 'none' && (
-                                <button
-                                  type="button"
+                                <div
+                                  role="button"
+                                  tabIndex={0}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     openRepositionModal(guia, globalIdx);
                                   }}
-                                  className="cursor-pointer p-0.5 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-                                  title="Clique para definir nova posição na fila ou arraste a linha"
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      openRepositionModal(guia, globalIdx);
+                                    }
+                                  }}
+                                  className="cursor-grab active:cursor-grabbing p-1 rounded hover:bg-amber-100 dark:hover:bg-amber-950/60 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                                  title="Arraste para mover na fila ou clique para digitar a posição"
+                                  aria-label={`Mover guia ${guia.numeroGuia} na fila`}
                                 >
                                   <GripVertical size={14} />
-                                </button>
+                                </div>
                               )}
 
                               <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800/90 h-[26px] px-1 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs">
@@ -1088,6 +1120,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                                   <button
                                     type="button"
                                     disabled={globalIdx === 0}
+                                    onMouseDown={(e) => e.stopPropagation()}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       requestMoveGuia(globalIdx, globalIdx - 1);
@@ -1121,6 +1154,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                                   <button
                                     type="button"
                                     disabled={globalIdx === filteredGuias.length - 1}
+                                    onMouseDown={(e) => e.stopPropagation()}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       requestMoveGuia(globalIdx, globalIdx + 1);
