@@ -628,4 +628,81 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.ok(!tabCode.includes('Verificação Inicial & Moega'), 'Não deve conter & em rótulos visíveis');
     assert.ok(tabCode.includes('Verificação Inicial e Moega'), 'Deve usar "e" conforme regra de terminologia oficial');
   });
+  it('14. Identificação, limpeza estrita de registros de teste e preservação integral dos registros reais', () => {
+    // 1. Limpar storage de teste
+    localStorage.clear();
+
+    // 2. Criar um registro REAL de operação
+    const checklistReal = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 01 — Moega e Recepção',
+      responsavel: 'Carlos Eduardo',
+      responsavelUsername: 'ceduardo',
+      responsavelId: 'USR-OPERADOR-01',
+      dataExecucao: '2026-11-04',
+      horarioInicio: '08:30'
+    });
+
+    // 3. Criar registros comprovadamente de TESTE
+    const checklistTeste1 = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha Teste Automatizado',
+      responsavel: 'Operador Teste',
+      responsavelUsername: 'teste_user',
+      responsavelId: 'USR-TESTE-99',
+      dataExecucao: '2026-11-04',
+      horarioInicio: '09:00'
+    });
+
+    const checklistTeste2 = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 02 — Catador de Pedras',
+      responsavel: 'Gilberto Fake Mock',
+      responsavelUsername: 'mock_user',
+      responsavelId: 'USR-MOCK-02',
+      dataExecucao: '2026-11-04',
+      horarioInicio: '09:15'
+    });
+
+    // Anexar foto mock de teste no checklistTeste2
+    ChecklistLimpezaService.atualizarEtapa(checklistTeste2.id, 2, {
+      concluida: true,
+      foto: {
+        id: 'FOTO-TESTE-1',
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        nomeArquivo: 'teste-etapa-2.png',
+        enviadoEm: new Date().toISOString()
+      }
+    });
+
+    // Mockar notificação associada no cache de notificações
+    const notifsCache = [
+      { id: 'notif-1', entityId: checklistTeste1.id, titulo: 'Teste notif 1' },
+      { id: 'notif-2', entityId: checklistReal.id, titulo: 'Notif real' }
+    ];
+    localStorage.setItem('talos_system_notifications_cache_v3', JSON.stringify(notifsCache));
+
+    // Validar detecção de teste
+    assert.strictEqual(ChecklistLimpezaService.isRegistroDeTeste(checklistReal).ehTeste, false, 'Checklist operacional real NÃO deve ser classificado como teste');
+    assert.strictEqual(ChecklistLimpezaService.isRegistroDeTeste(checklistTeste1).ehTeste, true, 'Checklist com "Linha Teste" DEVE ser classificado como teste');
+    assert.strictEqual(ChecklistLimpezaService.isRegistroDeTeste(checklistTeste2).ehTeste, true, 'Checklist com responsável "Mock" DEVE ser classificado como teste');
+
+    // Executar a limpeza de registros de teste
+    const resultadoLimpeza = ChecklistLimpezaService.limparRegistrosDeTeste();
+    assert.strictEqual(resultadoLimpeza.removidos.length, 2, 'Deve remover exatamente os 2 registros de teste');
+    assert.strictEqual(resultadoLimpeza.mantidos.length, 1, 'Deve manter o registro real');
+    assert.strictEqual(resultadoLimpeza.mantidos[0].id, checklistReal.id, 'O registro mantido deve ser exatamente o real');
+
+    // Verificar se no storage agora existe apenas o registro real
+    const todosAposLimpeza = ChecklistLimpezaService.getChecklists();
+    assert.strictEqual(todosAposLimpeza.length, 1);
+    assert.strictEqual(todosAposLimpeza[0].id, checklistReal.id);
+
+    // Verificar se a notificação órfã do teste foi removida e a da operação real mantida
+    const notifsApos = JSON.parse(localStorage.getItem('talos_system_notifications_cache_v3') || '[]');
+    assert.strictEqual(notifsApos.length, 1);
+    assert.strictEqual(notifsApos[0].id, 'notif-2');
+
+    // Testar exclusão individual
+    const resExclusao = ChecklistLimpezaService.excluirChecklist(checklistReal.id);
+    assert.strictEqual(resExclusao.success, true);
+    assert.strictEqual(ChecklistLimpezaService.getChecklists().length, 0);
+  });
 });

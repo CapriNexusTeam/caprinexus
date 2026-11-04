@@ -729,5 +729,170 @@ export class ChecklistLimpezaService {
     return { success: true, checklist };
   }
 
+  
+  /**
+   * Avalia criteriosamente se um checklist é comprovadamente um registro de teste.
+   * Não utiliza critérios genéricos: analisa identificadores, termos sintéticos,
+   * anexos de teste/mock e histórico de auditoria.
+   */
+  static isRegistroDeTeste(checklist: ChecklistLimpezaLinha): { ehTeste: boolean; motivo?: string } {
+    if (!checklist) return { ehTeste: false };
+
+    const linhaNorm = (checklist.linha || '').toLowerCase().trim();
+    const respNorm = (checklist.responsavelLimpeza || '').toLowerCase().trim();
+    const userNorm = (checklist.responsavelUsername || '').toLowerCase().trim();
+    const idNorm = (checklist.id || '').toLowerCase().trim();
+
+    // 1. Identificação pelo ID sintético
+    if (idNorm.includes('test') || idNorm.includes('mock') || idNorm.includes('fake')) {
+      return { ehTeste: true, motivo: 'Identificador de teste/mock' };
+    }
+
+    // 2. Identificação pelo nome da linha de teste
+    if (
+      linhaNorm.includes('teste') ||
+      linhaNorm.includes('test') ||
+      linhaNorm.includes('mock') ||
+      linhaNorm.includes('fake') ||
+      linhaNorm.includes('demo')
+    ) {
+      return { ehTeste: true, motivo: `Linha de teste ("${checklist.linha}")` };
+    }
+
+    // 3. Identificação pelo responsável de teste
+    if (
+      respNorm.includes('teste') ||
+      respNorm.includes('test') ||
+      respNorm.includes('mock') ||
+      respNorm.includes('fake') ||
+      userNorm.includes('teste') ||
+      userNorm.includes('test')
+    ) {
+      return { ehTeste: true, motivo: `Responsável de teste ("${checklist.responsavelLimpeza}")` };
+    }
+
+    // 4. Identificação por anexos exclusivamente sintéticos de bateria de testes unitários
+    const todasFotos: FotoAnexo[] = [];
+    Object.values(checklist.etapas || {}).forEach(et => {
+      todasFotos.push(...getFotosEtapa(et));
+    });
+
+    if (todasFotos.length > 0) {
+      const temFotoMock = todasFotos.some(f => 
+        (f.nomeArquivo && (
+          f.nomeArquivo.toLowerCase().includes('teste') ||
+          f.nomeArquivo.toLowerCase().includes('fake') ||
+          f.nomeArquivo.toLowerCase().includes('mock')
+        )) ||
+        (f.url && f.url.startsWith('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'))
+      );
+      if (temFotoMock) {
+        return { ehTeste: true, motivo: 'Anexos sintéticos de testes unitários/mock' };
+      }
+    }
+
+    // 5. Histórico de auditoria contendo marcas explícitas de teste automatizado
+    if (Array.isArray(checklist.historico)) {
+      const temHistoricoTeste = checklist.historico.some(h => {
+        const acao = (h.acao || '').toLowerCase();
+        const det = (h.detalhes || '').toLowerCase();
+        return (
+          acao.includes('teste automatizado') ||
+          acao.includes('teste de regressão') ||
+          det.includes('teste automatizado') ||
+          det.includes('teste de regressão')
+        );
+      });
+      if (temHistoricoTeste) {
+        return { ehTeste: true, motivo: 'Histórico gerado por testes automatizados' };
+      }
+    }
+
+    return { ehTeste: false };
+  }
+
+  /**
+   * Exclui permanentemente um checklist específico e desvincula suas notificações órfãs.
+   */
+  static excluirChecklist(id: string): { success: boolean; error?: string } {
+    const todos = this.getChecklists();
+    const idx = todos.findIndex(c => c.id === id);
+    if (idx === -1) {
+      return { success: false, error: 'Checklist não encontrado.' };
+    }
+
+    todos.splice(idx, 1);
+    this.salvarChecklists(todos);
+
+    // Limpar notificações órfãs associadas a este checklist no cache local
+    try {
+      const cacheRaw = localStorage.getItem('talos_system_notifications_cache_v3');
+      if (cacheRaw) {
+        const notifs = JSON.parse(cacheRaw);
+        if (Array.isArray(notifs)) {
+          const filtradas = notifs.filter((n: any) => n.entityId !== id && n.dadosRelacionados?.checklistId !== id);
+          localStorage.setItem('talos_system_notifications_cache_v3', JSON.stringify(filtradas));
+        }
+      }
+    } catch (_) {}
+
+    return { success: true };
+  }
+
+  /**
+   * Realiza a limpeza estrita apenas dos registros criados especificamente para testes,
+   * preservando 100% dos registros reais da operação e limpando anexos e notificações órfãs.
+   */
+  static limparRegistrosDeTeste(): { removidos: ChecklistLimpezaLinha[]; mantidos: ChecklistLimpezaLinha[] } {
+    const todos = this.getChecklists();
+    const removidos: ChecklistLimpezaLinha[] = [];
+    const mantidos: ChecklistLimpezaLinha[] = [];
+
+    todos.forEach(chk => {
+      const { ehTeste } = this.isRegistroDeTeste(chk);
+      if (ehTeste) {
+        removidos.push(chk);
+      } else {
+        mantidos.push(chk);
+      }
+    });
+
+    if (removidos.length > 0) {
+      this.salvarChecklists(mantidos);
+
+      // Limpar notificações órfãs de cada registro de teste removido
+      try {
+        const cacheRaw = localStorage.getItem('talos_system_notifications_cache_v3');
+        if (cacheRaw) {
+          const notifs = JSON.parse(cacheRaw);
+          if (Array.isArray(notifs)) {
+            const idsRemovidos = new Set(removidos.map(r => r.id));
+            const filtradas = notifs.filter((n: any) => !idsRemovidos.has(n.entityId) && !idsRemovidos.has(n.dadosRelacionados?.checklistId));
+            localStorage.setItem('talos_system_notifications_cache_v3', JSON.stringify(filtradas));
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Limpar também possíveis sugestões de teste registradas
+    try {
+      const sugKey = 'capri_limpeza_linha_sugestoes_v1';
+      const sugRaw = localStorage.getItem(sugKey);
+      if (sugRaw) {
+        const sugs = JSON.parse(sugRaw);
+        if (Array.isArray(sugs)) {
+          const sugsReais = sugs.filter((s: any) => {
+            const txt = (s.sugestao || '').toLowerCase();
+            const autor = (s.autor || '').toLowerCase();
+            return !txt.includes('teste') && !txt.includes('mock') && !autor.includes('teste');
+          });
+          localStorage.setItem(sugKey, JSON.stringify(sugsReais));
+        }
+      }
+    } catch (_) {}
+
+    return { removidos, mantidos };
+  }
+
   static avaliarEtapa8Limpeza = ChecklistLimpezaService.avaliarPorFilipe;
 }

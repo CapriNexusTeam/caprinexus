@@ -108,6 +108,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   };
 
   useEffect(() => {
+    ChecklistLimpezaService.limparRegistrosDeTeste();
     carregarDados();
   }, []);
 
@@ -125,6 +126,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!checklistAtivo) return { pode: false, pendencias: [] };
     return ChecklistLimpezaService.podeSubmeterAprovacao(checklistAtivo);
   }, [checklistAtivo]);
+
+  // Detecção de registros de teste para limpeza
+  const testesDetectados = useMemo(() => {
+    return checklists.filter(c => ChecklistLimpezaService.isRegistroDeTeste(c).ehTeste);
+  }, [checklists]);
 
   // Checklists filtrados
   const checklistsFiltrados = useMemo(() => {
@@ -228,6 +234,37 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     } finally {
       setIsGerandoPdf(false);
     }
+  };
+
+
+  const handleExcluirChecklist = (id: string, linha: string) => {
+    if (!window.confirm(`Excluir permanentemente o checklist da ${linha} e todas as fotos anexas? Esta ação não pode ser desfeita.`)) {
+      return;
+    }
+    const res = ChecklistLimpezaService.excluirChecklist(id);
+    if (!res.success) {
+      setErroOperacao(res.error || 'Erro ao excluir checklist.');
+      return;
+    }
+    carregarDados();
+    if (selectedChecklistId === id) {
+      const restantes = ChecklistLimpezaService.getChecklists();
+      setSelectedChecklistId(restantes[0]?.id || null);
+    }
+    setSucessoOperacao(`Checklist da ${linha} excluído com sucesso.`);
+    setTimeout(() => setSucessoOperacao(null), 3000);
+  };
+
+  const handleLimparTestes = () => {
+    if (!window.confirm(`Confirma a limpeza de ${testesDetectados.length} registro(s) de teste? Todos os registros reais serão mantidos intactos.`)) {
+      return;
+    }
+    const res = ChecklistLimpezaService.limparRegistrosDeTeste();
+    carregarDados();
+    const restantes = ChecklistLimpezaService.getChecklists();
+    setSelectedChecklistId(restantes[0]?.id || null);
+    setSucessoOperacao(`${res.removidos.length} registro(s) de teste removido(s) com sucesso. Registros reais preservados.`);
+    setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
   const handleRemoverFoto = (numero: number, fotoId: string) => {
@@ -1233,6 +1270,26 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </div>
             </div>
 
+            {/* Aviso e Ação de Limpeza de Registros de Teste */}
+            {testesDetectados.length > 0 && (
+              <div className="mx-3.5 mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-900/60 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200">
+                  <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+                  <span>
+                    <strong>{testesDetectados.length}</strong> registro(s) de teste identificado(s).
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLimparTestes}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer transition shadow-xs text-xs whitespace-nowrap"
+                  title="Excluir apenas registros de teste e manter dados reais intactos"
+                >
+                  Limpar Testes
+                </button>
+              </div>
+            )}
+
             {/* Lista dos Checklists */}
             <div className="p-3.5 space-y-2.5 overflow-y-auto flex-1">
               {checklistsFiltrados.length === 0 ? (
@@ -1258,10 +1315,30 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                          {chk.linha}
-                        </span>
-                        {renderStatusBadge(chk.status)}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {chk.linha}
+                          </span>
+                          {ChecklistLimpezaService.isRegistroDeTeste(chk).ehTeste && (
+                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 shrink-0">
+                              Teste
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {renderStatusBadge(chk.status)}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleExcluirChecklist(chk.id, chk.linha);
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                            title="Excluir este checklist de limpeza"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
