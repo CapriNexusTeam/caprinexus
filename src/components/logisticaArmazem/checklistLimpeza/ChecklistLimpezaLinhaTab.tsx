@@ -69,7 +69,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
   // Formulário de Parecer de Filipe
   const [parecerFilipe, setParecerFilipe] = useState('');
-  const [nomeAprovador, setNomeAprovador] = useState('Filipe');
+  const [nomeAprovador, setNomeAprovador] = useState(() => 'Encarregado');
   const [etapaReprovarSelecionada, setEtapaReprovarSelecionada] = useState<number>(7);
   const [erroOperacao, setErroOperacao] = useState<string | null>(null);
   const [sucessoOperacao, setSucessoOperacao] = useState<string | null>(null);
@@ -184,7 +184,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     carregarDados();
     if (novoEstado) {
       if (numero === 7) {
-        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado Filipe.`);
+        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado.`);
       } else {
         setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) concluída com sucesso! Próxima etapa liberada.`);
       }
@@ -235,7 +235,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       carregarDados();
       if (numero === 7) {
-        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e alerta enviado automaticamente para o Filipe.`);
+        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e alerta enviado automaticamente para o encarregado.`);
       } else {
         setSucessoOperacao(`Foto da etapa ${numero} anexada e validada! Próxima etapa liberada.`);
       }
@@ -264,9 +264,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         isMaster: user.isMaster,
         cargo: user.cargo
       } : {
-        id: 'user-filipe',
-        username: 'filipe',
-        name: 'Filipe'
+        id: 'user-encarregado', username: 'encarregado', name: 'Encarregado'
       },
       parecer: parecerFilipe.trim() || 'Linha inspecionada e aprovada para operação.',
       horarioConclusao: horaAgora
@@ -302,9 +300,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         isMaster: user.isMaster,
         cargo: user.cargo
       } : {
-        id: 'user-filipe',
-        username: 'filipe',
-        name: 'Filipe'
+        id: 'user-encarregado', username: 'encarregado', name: 'Encarregado'
       },
       parecer: parecerFilipe.trim(),
       etapaReprovadaNumero: etapaReprovarSelecionada
@@ -326,13 +322,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       case 'APROVADO':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-            <CheckCircle2 size={13} /> Aprovado por Filipe
+            <CheckCircle2 size={13} /> Aprovado
           </span>
         );
       case 'AGUARDANDO_APROVACAO':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse">
-            <Clock size={13} /> Aguardando Filipe
+            <Clock size={13} /> Aguardando Aprovação
           </span>
         );
       case 'REPROVADO':
@@ -370,7 +366,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                Moega, pé de elevador, caixa com batedores, ímãs e aprovação final de Filipe.
+                Moega, pé de elevador, caixa com batedores, ímãs e conferência técnica final da Etapa 8.
               </p>
             </div>
           </div>
@@ -513,7 +509,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       {isConcluida ? '✓' : isBloqueada ? <Lock size={12} className="inline" /> : et.numero}
                     </span>
                     <span className="text-[9px] font-bold uppercase truncate max-w-full">
-                      {et.numero === 8 ? 'Filipe' : `Etapa ${et.numero}`}
+                      Etapa {et.numero}
                     </span>
                   </div>
                 );
@@ -596,7 +592,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       <div className="space-y-1.5 flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words">
-                            {etapaDef.numero}. {etapaDef.titulo}
+                            {etapaDef.numero === 8 ? 'Etapa 8' : `${etapaDef.numero}. ${etapaDef.titulo}`}
                           </h5>
 
                           {/* Badges de Estado */}
@@ -638,7 +634,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         {/* Motivo de Reprovação (se houver) */}
                         {isReprovada && reg?.motivoReprovacao && (
                           <div className="p-2.5 rounded-xl bg-rose-100/80 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-900 text-rose-900 dark:text-rose-200 text-xs">
-                            <strong>Ressalva de Filipe:</strong> {reg.motivoReprovacao}
+                            <strong>Ressalva da Conferência:</strong> {reg.motivoReprovacao}
                           </div>
                         )}
 
@@ -811,7 +807,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
-                    Conferência Técnica e Aprovação Final — Filipe
+                    Conferência Técnica e Aprovação Final — Etapa 8
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Inspeção presencial dos pontos críticos para autorização de reinício das operações.
@@ -851,9 +847,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200">
                 <ShieldAlert size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="block font-bold">Conferência Técnica Restrita ao Encarregado Filipe</strong>
+                  <strong className="block font-bold">Conferência Técnica Restrita ao Encarregado</strong>
                   <span>
-                    Apenas o encarregado Filipe ou liderança operacional autorizada possuem permissão para registrar parecer técnico e aprovar/reprovar a limpeza da linha. Conectado atualmente como <strong>{nomeUsuarioLogado}</strong>.
+                    Apenas o encarregado ou liderança operacional autorizada possuem permissão para registrar parecer técnico e aprovar/reprovar a limpeza da linha. Conectado atualmente como <strong>{nomeUsuarioLogado}</strong>.
                   </span>
                 </div>
               </div>
@@ -938,7 +934,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   placeholder={
                     isAutorizadoFilipe
                       ? "Descreva a avaliação presencial da moega, elevador, batedores e ímãs..."
-                      : "Apenas o encarregado Filipe ou supervisores autorizados podem registrar parecer técnico."
+                      : "Apenas o encarregado ou supervisores autorizados podem registrar parecer técnico."
                   }
                   className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500 disabled:opacity-50 disabled:bg-slate-100 dark:disabled:bg-slate-900"
                 />
@@ -957,9 +953,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     className="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-50"
                   >
                     {ETAPAS_LIMPEZA_CONFIG.map(et => (
-                      <option key={et.numero} value={et.numero}>
-                        Etapa {et.numero} — {et.titulo}
-                      </option>
+                      <option key={et.numero} value={et.numero}>{et.numero === 8 ? 'Etapa 8' : `Etapa ${et.numero} — ${et.titulo}`}</option>
                     ))}
                   </select>
                 </div>
@@ -981,9 +975,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     className="w-full sm:w-auto h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {!isAutorizadoFilipe
-                      ? 'Aprovação Restrita a Filipe'
+                      ? 'Aprovação Restrita ao Encarregado'
                       : submissaoStatus.pode
-                      ? 'Aprovar e Liberar Linha (Filipe)'
+                      ? 'Aprovar e Liberar Linha'
                       : 'Aprovação Bloqueada (Pendências 1 a 7)'}
                   </button>
                 </div>

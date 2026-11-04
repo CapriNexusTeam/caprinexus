@@ -420,7 +420,8 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
 
     // Validação de Filipe na interface
     assert.ok(tabCode.includes('isAutorizadoFilipe'), 'Deve verificar se o usuário é autorizado a aprovar como Filipe');
-    assert.ok(tabCode.includes('Conferência Técnica Restrita ao Encarregado Filipe'), 'Deve exibir aviso para usuários sem permissão');
+    assert.ok(tabCode.includes('Conferência Técnica Restrita ao Encarregado'), 'Deve exibir aviso para usuários sem permissão');
+    assert.ok(!tabCode.includes("'Filipe' : `Etapa ${et.numero}`"), 'Etapa 8 não deve ser identificada como Filipe no seletor de etapas');
 
     // Histórico de pareceres anteriores
     assert.ok(tabCode.includes('historicoAprovacoes'), 'Deve suportar visualização do histórico de pareceres anteriores');
