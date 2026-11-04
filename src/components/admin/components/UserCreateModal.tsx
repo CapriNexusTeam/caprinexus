@@ -30,7 +30,7 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
     setError(null);
 
     const cleanNome = nome.trim();
-    const cleanLogin = login.trim().toLowerCase().replace(/\s+/g, '.');
+    const cleanLogin = login.trim().replace(/\s+/g, '.');
 
     if (!cleanNome || cleanNome.length < 2) {
       setError('Por favor, informe o nome completo do colaborador.');
@@ -116,7 +116,7 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
                   setNome(e.target.value);
                   // Auto-sugere login a partir do nome se login estiver vazio
                   if (!login) {
-                    const parts = e.target.value.trim().toLowerCase().split(/\s+/);
+                    const parts = e.target.value.trim().split(/\s+/);
                     if (parts.length >= 2) {
                       setLogin(`${parts[0]}.${parts[parts.length - 1]}`);
                     }
@@ -142,14 +142,14 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
               <input
                 type="text"
                 value={login}
-                onChange={e => setLogin(e.target.value.toLowerCase().replace(/\s+/g, '.'))}
+                onChange={e => setLogin(e.target.value.replace(/\s+/g, '.'))}
                 placeholder="Ex: joao.silva"
                 className="w-full text-xs pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono"
                 required
               />
             </div>
             <p className="text-[10px] text-slate-400">
-              Utilizado para acessar o sistema (sempre em minúsculas).
+              Utilizado para acessar o sistema (sem espaços).
             </p>
           </div>
 

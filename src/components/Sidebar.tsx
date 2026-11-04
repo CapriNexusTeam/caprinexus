@@ -801,15 +801,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
 
     const handleRestrictedNavigation = React.useCallback((item: MenuItemConfig) => {
+      // Exibe banner interativo central para solicitação direta de liberação sem duplicar notificação toast
       setAccessDeniedItem(item);
-      if (addNotification) {
-        addNotification(
-          `Você não tem acesso à aba "${item.label}". Solicite a liberação ao administrador.`,
-          'warning',
-          'Acesso não permitido'
-        );
-      }
-    }, [addNotification]);
+    }, []);
 
     const handleMenuNavigation = React.useCallback((item: MenuItemConfig, e?: React.MouseEvent) => {
       e?.preventDefault();

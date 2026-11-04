@@ -41,7 +41,7 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
     setError(null);
 
     const cleanNome = nome.trim();
-    const cleanLogin = login.trim().toLowerCase().replace(/\s+/g, '.');
+    const cleanLogin = login.trim().replace(/\s+/g, '.');
 
     if (!cleanNome || cleanNome.length < 2) {
       setError('Por favor, informe o nome completo do usuário.');
@@ -153,7 +153,7 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
               <input
                 type="text"
                 value={login}
-                onChange={e => setLogin(e.target.value.toLowerCase().replace(/\s+/g, '.'))}
+                onChange={e => setLogin(e.target.value.replace(/\s+/g, '.'))}
                 disabled={isMaster}
                 placeholder="Ex: nome.sobrenome"
                 className="w-full text-xs pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono disabled:opacity-60"
@@ -166,7 +166,7 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
               </p>
             ) : (
               <p className="text-[10px] text-slate-400">
-                Identificador de autenticação (minúsculas, sem espaços).
+                Identificador de autenticação (sem espaços).
               </p>
             )}
           </div>

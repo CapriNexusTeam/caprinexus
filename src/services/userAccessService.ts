@@ -313,6 +313,12 @@ export async function saveUserAccess(
   };
 
   // 1. Grava no documento primário do Firestore
+  if (extraUpdates?.username) {
+    const cleanU = extraUpdates.username.trim().replace(/\s+/g, '.');
+    payload.username = cleanU;
+    payload.usernameLower = cleanU.toLowerCase();
+  }
+
   const primaryDocRef = db.collection('users').doc(userId);
   await primaryDocRef.set(payload, { merge: true });
 
@@ -597,7 +603,7 @@ export async function createNewUserAccount(
   login: string
 ): Promise<{ success: boolean; user: AppUser; message: string }> {
   const cleanNome = nome.trim();
-  const cleanLogin = login.trim().toLowerCase().replace(/\s+/g, '.');
+  const cleanLogin = login.trim().replace(/\s+/g, '.');
 
   if (!cleanNome || cleanNome.length < 2) {
     throw new Error('Informe o nome completo do usuário.');
@@ -607,7 +613,7 @@ export async function createNewUserAccount(
   }
 
   const newId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const generatedEmail = `${cleanLogin}@caprinexus.local`;
+  const generatedEmail = `${cleanLogin.toLowerCase()}@caprinexus.local`;
 
   const newUser: AppUser = {
     id: newId,
@@ -780,7 +786,36 @@ export async function requestModuleAccess(
   if (user?.username) payload.username = user.username;
   if (user?.email) payload.email = user.email;
 
-  await db.collection('users').doc(userId).set(payload, { merge: true });
+  // Persistência resiliente de solicitação:
+  // 1. Grava no documento da sessão auth.currentUser.uid para total conformidade com as regras de segurança
+  const currentAuthUid = auth.currentUser?.uid;
+  if (currentAuthUid) {
+    try {
+      await db.collection('users').doc(currentAuthUid).set(payload, { merge: true });
+    } catch (authErr) {
+      console.warn('[UserAccessService] Gravação em users/{authUid} avisou:', authErr);
+    }
+  }
+
+  // 2. Tenta gravar também no documento primário original caso o ID seja diferente
+  if (!currentAuthUid || currentAuthUid !== userId) {
+    try {
+      await db.collection('users').doc(userId).set(payload, { merge: true });
+    } catch (userErr) {
+      console.warn('[UserAccessService] Gravação em users/{userId} tolerada para perfil restrito:', userErr);
+    }
+  }
+
+  // 3. Atualiza cache local (localStorage) para feedback instantâneo na UI
+  try {
+    const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (rawAuth) {
+      const authUser = JSON.parse(rawAuth);
+      authUser.requestedModules = updatedRequests;
+      authUser.hasPendingAccessRequest = true;
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
+    }
+  } catch (_) {}
 
   // Notifica o sistema em tempo real para sincronização com administradores
   try {

@@ -888,6 +888,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         onClose={() => setIsAccessModalOpen(false)}
         user={selectedUser}
         currentUser={currentUser}
+        allUsers={registeredUsers}
         onSaved={updated => {
           addNotification?.('Acessos atualizados!', 'success');
         }}

@@ -11,7 +11,8 @@ import {
   ChevronDown,
   ChevronRight,
   Sparkles,
-  Lock
+  Lock,
+  Copy
 } from 'lucide-react';
 import { AppUser } from '../../../types';
 import { 
@@ -30,6 +31,7 @@ interface UserAccessModalProps {
   onClose: () => void;
   user: AppUser | null;
   currentUser?: AppUser | null;
+  allUsers?: AppUser[];
   onSaved?: (updatedUser: AppUser) => void;
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
@@ -38,6 +40,8 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   isOpen,
   onClose,
   user,
+  currentUser,
+  allUsers = [],
   onSaved,
   addNotification
 }) => {
@@ -54,9 +58,16 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set(initialData.allowedModules));
   const [selectedCaps, setSelectedCaps] = useState<Set<string>>(new Set(initialData.specialCapabilities));
   const [searchTerm, setSearchTerm] = useState('');
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  // Por padrão, todas as abas/grupos começam FECHADAS (recolhidas). Expandem sob demanda ao clique ou busca.
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [selectedSourceUserId, setSelectedSourceUserId] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Colaboradores disponíveis para clonar/copiar acessos (exclui o próprio usuário sendo editado)
+  const copyableUsers = useMemo(() => {
+    return allUsers.filter(u => u && u.id && u.id !== user.id);
+  }, [allUsers, user.id]);
 
   // Sincroniza ao abrir ou trocar de usuário
   useEffect(() => {
@@ -64,12 +75,50 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     setSelectedModules(new Set(extracted.allowedModules));
     setSelectedCaps(new Set(extracted.specialCapabilities));
     setSearchTerm('');
+    setExpandedGroups({});
+    setSelectedSourceUserId('');
     setSaveStatus(null);
   }, [user]);
 
-  // Alterna grupo recolhido
+  // Alterna grupo expandido/recolhido
   const toggleGroup = (groupKey: string) => {
-    setCollapsedGroups(prev => ({ ...prev, [groupKey]: !prev[groupKey] }));
+    setExpandedGroups(prev => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  };
+
+  const handleExpandAll = () => {
+    const allExp: Record<string, boolean> = {};
+    NAVIGATION_GROUPS.forEach(g => {
+      allExp[g.key] = true;
+    });
+    setExpandedGroups(allExp);
+  };
+
+  const handleCollapseAll = () => {
+    setExpandedGroups({});
+  };
+
+  // Copia os acessos (módulos e capacidades) de outro colaborador selecionado
+  const handleCopyFromUser = (sourceUserId: string) => {
+    if (!sourceUserId) return;
+    const sourceUser = copyableUsers.find(u => u.id === sourceUserId);
+    if (!sourceUser) return;
+
+    if (sourceUser.role === 'admin' || isMasterAdmin(sourceUser)) {
+      handleSelectAll();
+      const feedbackMsg = `Acessos totais de administrador copiados de ${sourceUser.name || sourceUser.username}! Revise os módulos e clique em Salvar Acessos.`;
+      setSaveStatus({ type: 'success', message: feedbackMsg });
+      addNotification?.(feedbackMsg, 'success');
+      setSelectedSourceUserId('');
+      return;
+    }
+
+    const extracted = extractAllowedModulesFromUser(sourceUser);
+    setSelectedModules(new Set(extracted.allowedModules));
+    setSelectedCaps(new Set(extracted.specialCapabilities));
+    const feedbackMsg = `Acessos de ${sourceUser.name || sourceUser.username} (@${sourceUser.username}) copiados com sucesso! Revise os módulos e clique em Salvar Acessos.`;
+    setSaveStatus({ type: 'success', message: feedbackMsg });
+    addNotification?.(feedbackMsg, 'success');
+    setSelectedSourceUserId('');
   };
 
   // Retorna os filhos de um item pai
@@ -278,22 +327,38 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
             />
           </div>
 
-          {/* Ações de Seleção Rápida */}
+          {/* Ações de Seleção Rápida e Controle de Abas */}
           {!isAdmin && (
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleSelectAll}
-                className="px-3 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 rounded-lg transition border border-amber-500/30 cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 rounded-lg transition border border-amber-500/30 cursor-pointer"
               >
                 Liberar Todos
               </button>
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="px-3 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition border border-slate-200 dark:border-slate-700 cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition border border-slate-200 dark:border-slate-700 cursor-pointer"
               >
                 Bloquear Todos
+              </button>
+              <button
+                type="button"
+                onClick={handleExpandAll}
+                className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition border border-slate-200 dark:border-slate-700 cursor-pointer"
+                title="Expandir todas as abas"
+              >
+                Expandir Abas
+              </button>
+              <button
+                type="button"
+                onClick={handleCollapseAll}
+                className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition border border-slate-200 dark:border-slate-700 cursor-pointer"
+                title="Recolher todas as abas"
+              >
+                Recolher Abas
               </button>
             </div>
           )}
@@ -303,6 +368,51 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
             Liberados: <span className="font-mono text-amber-500 font-black">{totalSelectedCount}</span> nós
           </div>
         </div>
+
+        {/* RECURSO: COPIAR ACESSOS DE OUTRO COLABORADOR */}
+        {!isAdmin && copyableUsers.length > 0 && (
+          <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="p-1.5 rounded-lg bg-amber-500/15 text-amber-500 border border-amber-500/30 shrink-0">
+                <Copy size={14} />
+              </div>
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                Copiar Acessos de Outro Colaborador:
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 flex-1 sm:max-w-md">
+              <select
+                value={selectedSourceUserId}
+                onChange={e => setSelectedSourceUserId(e.target.value)}
+                className="w-full text-xs py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
+              >
+                <option value="">Selecione o colaborador modelo...</option>
+                {copyableUsers.map(u => {
+                  const uExtracted = extractAllowedModulesFromUser(u);
+                  const countLabel = (u.role === 'admin' || isMasterAdmin(u))
+                    ? 'Acesso Total (Admin)' 
+                    : `${uExtracted.allowedModules.length} módulos`;
+                  return (
+                    <option key={u.id} value={u.id}>
+                      {u.name || u.username} (@{u.username}) • {countLabel}
+                    </option>
+                  );
+                })}
+              </select>
+
+              <button
+                type="button"
+                disabled={!selectedSourceUserId}
+                onClick={() => handleCopyFromUser(selectedSourceUserId)}
+                className="px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 shadow-sm transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 flex items-center gap-1.5"
+              >
+                <Copy size={13} />
+                <span>Copiar</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* FEEDBACK STATUS DE SALVAMENTO */}
         {saveStatus && (
@@ -331,7 +441,10 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
           ) : (
             <>
               {filteredGroups.map(group => {
-                const isCollapsed = Boolean(collapsedGroups[group.key]);
+                const isSearchActive = searchTerm.trim().length > 0;
+                // Por padrão FECHADA (recolhida). Expandida se pesquisa ativa ou se admin clicou para abrir.
+                const isExpanded = isSearchActive ? true : Boolean(expandedGroups[group.key]);
+                const isCollapsed = !isExpanded;
                 const groupItems = group.items;
                 const selectedInGroup = groupItems.filter(item => selectedModules.has(normalizeNavigationId(item.id))).length;
                 const isAllSelected = groupItems.length > 0 && selectedInGroup === groupItems.length;
