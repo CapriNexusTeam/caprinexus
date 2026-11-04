@@ -11,6 +11,8 @@ import {
 } from './types';
 import { gerarRelatorioLimpezaLinhaPDF } from './checklistLimpezaPdfGenerator';
 import { ChecklistLimpezaService, isUsuarioAutorizadoAprovacaoFilipe } from './checklistLimpezaService';
+import { NovaModuloSugestaoModal } from '../../common/moduleExtras/NovaModuloSugestaoModal';
+import { ModuloSugestao } from '../../common/moduleExtras/types';
 import {
   Sparkles,
   ClipboardCheck,
@@ -38,7 +40,8 @@ import {
   SlidersHorizontal,
   ChevronDown,
   FileDown,
-  Trash2
+  Trash2,
+  Lightbulb
 } from 'lucide-react';
 
 export const ChecklistLimpezaLinhaTab: React.FC = () => {
@@ -57,6 +60,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [isHistoricoModalOpen, setIsHistoricoModalOpen] = useState(false);
   const [isSeletorModalOpen, setIsSeletorModalOpen] = useState(false);
   const [fotoVisualizando, setFotoVisualizando] = useState<{ url: string; titulo: string; dataHora?: string } | null>(null);
+  const [isSugestaoModalOpen, setIsSugestaoModalOpen] = useState(false);
+  const [isGerandoPdf, setIsGerandoPdf] = useState(false);
 
   // Formulário de Novo Checklist
   const [novoLinha, setNovoLinha] = useState(LINHAS_ARMAZEM_PRESET[0]);
@@ -196,6 +201,63 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       setSucessoOperacao(`Etapa ${numero} reaberta.`);
     }
     setTimeout(() => setSucessoOperacao(null), 4000);
+  };
+
+  
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && fotoVisualizando) {
+        setFotoVisualizando(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [fotoVisualizando]);
+
+  const handleGerarPdf = async () => {
+    if (!checklistAtivo) return;
+    setIsGerandoPdf(true);
+    setErroOperacao(null);
+    try {
+      await gerarRelatorioLimpezaLinhaPDF(checklistAtivo);
+      setSucessoOperacao('Relatório em PDF gerado com sucesso!');
+      setTimeout(() => setSucessoOperacao(null), 4000);
+    } catch (err: any) {
+      console.error('Erro ao gerar relatório PDF:', err);
+      setErroOperacao('Não foi possível gerar o PDF. Verifique os dados e tente novamente.');
+    } finally {
+      setIsGerandoPdf(false);
+    }
+  };
+
+  const handleRemoverFoto = (numero: number, fotoId: string) => {
+    if (!checklistAtivo) return;
+    const res = ChecklistLimpezaService.removerFotoEtapa(checklistAtivo.id, numero, fotoId);
+    if (!res.success) {
+      setErroOperacao(res.error || 'Erro ao remover foto da etapa.');
+      return;
+    }
+    carregarDados();
+    setSucessoOperacao('Foto removida com sucesso.');
+    setTimeout(() => setSucessoOperacao(null), 3000);
+  };
+
+  const handleSalvarSugestao = async (novaSug: Omit<ModuloSugestao, 'id'> & { id?: string }) => {
+    try {
+      const key = 'capri_limpeza_linha_sugestoes_v1';
+      const salvas = JSON.parse(localStorage.getItem(key) || '[]');
+      const itemCompleto: ModuloSugestao = {
+        ...novaSug,
+        id: novaSug.id || ('sug-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6))
+      };
+      salvas.unshift(itemCompleto);
+      localStorage.setItem(key, JSON.stringify(salvas));
+      setSucessoOperacao('Sugestão enviada com sucesso! Agradecemos sua colaboração.');
+      setTimeout(() => setSucessoOperacao(null), 4000);
+    } catch (e) {
+      console.error('Erro ao salvar sugestão:', e);
+      setErroOperacao('Erro ao gravar sugestão. Tente novamente.');
+    }
   };
 
   const handleUploadFotoEtapa = (numero: number, file: File) => {
@@ -400,6 +462,16 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <span>{isGerandoPdf ? 'Gerando...' : 'Relatório PDF'}</span>
               </button>
             )}
+            {/* Botão de Sugestão */}
+            <button
+              type="button"
+              onClick={() => setIsSugestaoModalOpen(true)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+              title="Enviar sugestão de melhoria para o Checklist de Limpeza da Linha"
+            >
+              <Lightbulb size={17} className="text-amber-500" />
+              <span>Sugestão</span>
+            </button>
 
             <button
               type="button"
@@ -1385,6 +1457,25 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           </div>
         </div>
       )}
+    
+      {/* MODAL DE NOVA SUGESTÃO */}
+      {isSugestaoModalOpen && (
+        <NovaModuloSugestaoModal
+          isOpen={isSugestaoModalOpen}
+          onClose={() => setIsSugestaoModalOpen(false)}
+          onSave={handleSalvarSugestao}
+          ondeSeAplicaPresets={[
+            'Etapa 1 — Organização dos Utensílios',
+            'Etapa 2 — Verificação Inicial e Moega',
+            'Etapas 3 a 7 — Limpeza e Fotos',
+            'Etapa 8 — Aprovação Técnica',
+            'Relatório em PDF',
+            'Geral do Checklist'
+          ]}
+          areaName="Limpeza da Linha"
+        />
+      )}
+
     </div>
   );
 };

@@ -604,4 +604,27 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.strictEqual(pdfSalvoComSucesso, true, 'O fluxo do relatório em PDF deve ser construído sem erros de sintaxe ou layout');
   });
 
+  it('13. Botão de Sugestão e integridade de renderização do componente ChecklistLimpezaLinhaTab', () => {
+    const tabPath = path.join(process.cwd(), 'src', 'components', 'logisticaArmazem', 'checklistLimpeza', 'ChecklistLimpezaLinhaTab.tsx');
+    const tabCode = fs.readFileSync(tabPath, 'utf-8');
+
+    // 1. Verificação da declaração e amarração de funções que causavam ReferenceError
+    assert.ok(tabCode.includes('const handleGerarPdf ='), 'handleGerarPdf deve estar declarado no corpo do componente');
+    assert.ok(tabCode.includes('const [isGerandoPdf, setIsGerandoPdf] = useState(false);'), 'isGerandoPdf deve ser estado local');
+    assert.ok(tabCode.includes('const handleRemoverFoto ='), 'handleRemoverFoto deve estar declarado no corpo do componente');
+
+    // 2. Verificação do Botão de Sugestão
+    assert.ok(tabCode.includes('<Lightbulb size={17}'), 'Botão de Sugestão deve usar ícone semântico Lightbulb');
+    assert.ok(tabCode.includes('<span>Sugestão</span>'), 'Botão de Sugestão deve ter rótulo padronizado');
+    assert.ok(tabCode.includes('setIsSugestaoModalOpen(true)'), 'Botão de Sugestão deve abrir o modal ao clicar');
+
+    // 3. Verificação do Modal NovaModuloSugestaoModal
+    assert.ok(tabCode.includes('<NovaModuloSugestaoModal'), 'Deve renderizar o modal padrão homologado NovaModuloSugestaoModal');
+    assert.ok(tabCode.includes('areaName="Limpeza da Linha"'), 'Deve identificar a área como Limpeza da Linha');
+    assert.ok(tabCode.includes('handleSalvarSugestao'), 'Deve conter manipulador de salvamento de sugestões');
+
+    // 4. Regra 14.1: Proibição de & em textos visíveis (usar "e")
+    assert.ok(!tabCode.includes('Verificação Inicial & Moega'), 'Não deve conter & em rótulos visíveis');
+    assert.ok(tabCode.includes('Verificação Inicial e Moega'), 'Deve usar "e" conforme regra de terminologia oficial');
+  });
 });
