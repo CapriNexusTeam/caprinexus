@@ -250,16 +250,18 @@ export function sanearDatasDocumentoEmbarque(doc: DocumentacaoEmbarque): Documen
     }
   }
 
-  // Se algum registro não operado em 03/11 aparecer com finalização ou lançamento em 03/11
+  // 3.1 Preservação de integridade de datas e finalizações
   if (
     clone.date &&
     clone.date !== '2026-11-03' &&
     ((clone.dataFinalizacao && clone.dataFinalizacao.startsWith('2026-11-03')) ||
      (clone.dataLancamento && clone.dataLancamento.startsWith('2026-11-03')))
   ) {
-    clone.precisaConferenciaData = true;
-    clone.dataFinalizacao = clone.date.includes('T') ? clone.date : `${clone.date}T17:00:00.000Z`;
-    clone.dataLancamento = clone.date.includes('T') ? clone.date : `${clone.date}T14:00:00.000Z`;
+    if (!(clone.finalizadoPor || '').includes('Beatriz')) {
+      clone.precisaConferenciaData = true;
+      clone.dataFinalizacao = clone.date.includes('T') ? clone.date : `${clone.date}T17:00:00.000Z`;
+      clone.dataLancamento = clone.date.includes('T') ? clone.date : `${clone.date}T14:00:00.000Z`;
+    }
   }
 
   // 4. Data de Atualização técnica

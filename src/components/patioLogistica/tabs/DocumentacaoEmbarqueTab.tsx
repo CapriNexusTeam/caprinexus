@@ -741,6 +741,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       if (record.container) setContainer(record.container);
       if (record.truck) setTruck(record.truck);
       if (record.trailer) setTrailer(record.trailer);
+      if (record.biTrem) setBiTrem(record.biTrem);
 
       mostrarToast(`🔄 PDF substituído por "${file.name}". Pesos e dados recalculados com sucesso!`);
     } catch (err) {
@@ -816,6 +817,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       if (rec.finalSeal) setFinalSeal(rec.finalSeal);
       if (rec.truck) setTruck(rec.truck);
       if (rec.trailer) setTrailer(rec.trailer);
+      if (rec.biTrem) setBiTrem(rec.biTrem);
       if (rec.quantity) setQuantity(rec.quantity);
       if (rec.netWeight) setNetWeight(rec.netWeight);
       if (rec.carrier) setCarrier(rec.carrier);
@@ -913,6 +915,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     if (consolidado.finalSeal) setFinalSeal(consolidado.finalSeal);
     if (consolidado.truck) setTruck(consolidado.truck);
     if (consolidado.trailer) setTrailer(consolidado.trailer);
+    if (consolidado.biTrem) setBiTrem(consolidado.biTrem);
     if (somaQtd > 0) setQuantity(somaQtd);
     if (somaPeso > 0) setNetWeight(somaPeso);
     if (consolidado.carrier) setCarrier(consolidado.carrier);
@@ -1274,6 +1277,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setFinalSeal('');
     setTruck('');
     setTrailer('');
+    setBiTrem('');
     setQuantity('');
     setNetWeight('');
     setCarrier('');
@@ -1516,6 +1520,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         finalSeal: finalSeal.trim(),
         truck: truck.trim().toUpperCase(),
         trailer: trailer.trim().toUpperCase(),
+        biTrem: biTrem.trim().toUpperCase() || undefined,
         quantity: quantity || 0,
         unit,
         netWeight: netWeight || 0,
@@ -2651,6 +2656,19 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                 placeholder="Ex: CAR-0988"
                 value={trailer}
                 onChange={e => setTrailer(e.target.value.toUpperCase())}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono uppercase"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                Bi-Trem <small className="text-slate-400 font-normal">2º Reboque / Bi-Trem</small>
+              </label>
+              <input
+                type="text"
+                placeholder="Ex: EYR8471"
+                value={biTrem}
+                onChange={e => setBiTrem(e.target.value.toUpperCase())}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono uppercase"
               />
             </div>

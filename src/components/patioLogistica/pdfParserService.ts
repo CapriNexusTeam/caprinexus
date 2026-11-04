@@ -99,7 +99,7 @@ export function vehiclePlate(value: any, _context?: string): string {
   const str = String(value).toUpperCase().replace(/[^A-Z0-9-]/g, '');
   // Padrão Mercosul: 3 letras, 1 dígito, 1 letra, 2 dígitos (ex: QUO3H96, ABC1D23)
   // Padrão Antigo: 3 letras, 4 dígitos com ou sem hífen (ex: DSL0862, EYR8471, ABC1234)
-  const match = str.match(/\b([A-Z]{3}[0-9][A-Z][0-9]{2}|[A-Z]{3}-?[0-9]{4})\b/);
+  const match = str.match(/\b([A-Z]{3}-?[0-9][A-Z][0-9]{2}|[A-Z]{3}-?[0-9]{4})\b/);
   if (!match) return '';
   const clean = match[1].replace('-', '');
 
@@ -124,7 +124,7 @@ export function extractAllPlates(text: string): string[] {
   if (!text) return [];
   // Remove menções de contratos CTR-XXXX para não poluir detecção de placas
   const sanitizado = String(text).replace(/CTR-\s*\d{4}/gi, '');
-  const matches = sanitizado.toUpperCase().match(/\b([A-Z]{3}[0-9][A-Z][0-9]{2}|[A-Z]{3}-?[0-9]{4})\b/g) || [];
+  const matches = sanitizado.toUpperCase().match(/\b([A-Z]{3}-?[0-9][A-Z][0-9]{2}|[A-Z]{3}-?[0-9]{4})\b/g) || [];
   const plates: string[] = [];
   const seen = new Set<string>();
   for (const m of matches) {
@@ -290,17 +290,191 @@ export function extractContainerCode(text: string): string {
 }
 
 /**
- * EXTRAÇÃO INTELIGENTE DE CAVALO, CARRETA E BI-TREM
+ * EXTRAÇÃO E MAPEAMENTO POSICIONAL DE TABELA DE TRANSPORTE
+ * (Cavalo, Carreta, Bi-Trem, Container, OIC, Lacre)
+ * Garante mapeamento 100% estrito das colunas, prevenindo inversão entre Carreta e Bi-Trem
+ * mesmo com espaçamentos variáveis, colunas vazias ou layouts alternativos.
  */
-export function extractCavaloAndTrailer(text: string): { truck: string; trailer: string; biTrem?: string } {
+export interface TableVehiclesResult {
+  truck: string;
+  trailer: string;
+  biTrem?: string;
+  container: string;
+  oic?: string;
+  finalSeal?: string;
+  precisaConferencia?: boolean;
+}
+
+export function extractTableVehiclesAndContainer(headerLine: string, dataLine: string): TableVehiclesResult {
   let truck = '';
   let trailer = '';
   let biTrem = '';
+  let container = '';
+  let oic = '';
+  let finalSeal = '';
+  let precisaConferencia = false;
+
+  if (!headerLine || !dataLine) {
+    return { truck, trailer, biTrem: undefined, container, oic, finalSeal, precisaConferencia: true };
+  }
+
+  // 1. Definição das colunas de transporte e suas expressões regulares
+  const columnDefs = [
+    { key: 'truck', label: 'Cavalo', pattern: /\b(?:Cavalo|Ve[íi]culo\s*Trator|Unidade\s*Tratora|Tractor)\b/i },
+    { key: 'trailer', label: 'Carreta', pattern: /\b(?:Carreta|Semi-?Reboque|Semirreboque|Reboque\s*1|1[ºo]?\s*Reboque|Trailer)\b/i },
+    { key: 'biTrem', label: 'Bi-Trem', pattern: /\b(?:Bi-?Trem|Bitrem|Reboque\s*2|2[ºo]?\s*Reboque)\b/i },
+    { key: 'container', label: 'Container', pattern: /\b(?:Container|Cont[eê]iner|Cntnr|Box)\b/i },
+    { key: 'oic', label: 'OIC', pattern: /\b(?:OIC|ICO)\b/i },
+    { key: 'nf', label: 'Nota Fiscal', pattern: /\b(?:Nota\s*Fiscal|NF-?e|NF)\b/i },
+    { key: 'sacas', label: 'Sacas', pattern: /\b(?:Sacas|Volumes|Qtd)\b/i },
+    { key: 'peso', label: 'Peso', pattern: /\bPeso\b/i },
+    { key: 'tara', label: 'Tara', pattern: /\bTara\b/i },
+    { key: 'pesoBruto', label: 'Peso Bruto Apurado', pattern: /\b(?:Peso\s*Bruto\s*Apurado|Bruto\s*Apurado)\b/i },
+    { key: 'lacre', label: 'Lacre', pattern: /\bLacre(?!\s*Prov)/i },
+    { key: 'lacreProv', label: 'Lacre Provisório', pattern: /\b(?:Lacre\s*Provis[oó]rio|Lacre\s*Prov)/i }
+  ];
+
+  // 2. Localiza as colunas presentes no cabeçalho e seus centros horizontais
+  const matchedCols: Array<{ key: string; label: string; index: number; length: number; center: number }> = [];
+  for (const col of columnDefs) {
+    const match = headerLine.match(col.pattern);
+    if (match && match.index !== undefined) {
+      matchedCols.push({
+        key: col.key,
+        label: col.label,
+        index: match.index,
+        length: match[0].length,
+        center: match.index + match[0].length / 2
+      });
+    }
+  }
+  matchedCols.sort((a, b) => a.index - b.index);
+
+  // 3. Extrai tokens atômicos com suas posições horizontais (prevenindo corte de placas)
+  const tokens: Array<{ text: string; type: 'container' | 'word'; start: number; end: number; center: number }> = [];
+
+  // Localiza contêiner primeiro como token composto (ex: MSMU 309339-0 ou MSMU3093390)
+  const containerMatch = dataLine.match(/\b([A-Z]{4}\s*\d{6,7}(?:-\d)?)\b/);
+  let masked = dataLine;
+  if (containerMatch && containerMatch.index !== undefined) {
+    tokens.push({
+      text: containerMatch[1].replace(/\s+/g, ' '),
+      type: 'container',
+      start: containerMatch.index,
+      end: containerMatch.index + containerMatch[1].length,
+      center: containerMatch.index + containerMatch[1].length / 2
+    });
+    masked = masked.slice(0, containerMatch.index) + ' '.repeat(containerMatch[1].length) + masked.slice(containerMatch.index + containerMatch[1].length);
+  }
+
+  // Tokeniza as demais palavras
+  const wordRegex = /\S+/g;
+  let m: RegExpExecArray | null;
+  while ((m = wordRegex.exec(masked)) !== null) {
+    tokens.push({
+      text: m[0],
+      type: 'word',
+      start: m.index,
+      end: m.index + m[0].length,
+      center: m.index + m[0].length / 2
+    });
+  }
+  tokens.sort((a, b) => a.start - b.start);
+
+  // 4. Mapeamento de tokens às colunas do cabeçalho mais próximas e compatíveis
+  for (const tok of tokens) {
+    const plate = vehiclePlate(tok.text);
+    const cntr = tok.type === 'container' ? tok.text : extractContainerCode(tok.text);
+
+    let bestCol: typeof matchedCols[0] | null = null;
+    let minDist = Infinity;
+
+    for (const col of matchedCols) {
+      if (cntr && col.key !== 'container') continue;
+      if (plate && !['truck', 'trailer', 'biTrem'].includes(col.key)) continue;
+
+      const dist = Math.abs(col.center - tok.center);
+      if (dist < minDist) {
+        minDist = dist;
+        bestCol = col;
+      }
+    }
+
+    if (bestCol) {
+      if (bestCol.key === 'truck' && plate && !truck) truck = plate;
+      else if (bestCol.key === 'trailer' && plate && !trailer) trailer = plate;
+      else if (bestCol.key === 'biTrem' && plate && !biTrem) biTrem = plate;
+      else if (bestCol.key === 'container' && cntr && !container) container = cntr;
+      else if (bestCol.key === 'oic' && !oic && /^\d{4}$/.test(tok.text)) oic = tok.text;
+      else if (bestCol.key === 'lacre' && !finalSeal && /^[A-Z0-9]{6,16}$/i.test(tok.text) && !plate && !cntr) finalSeal = tok.text;
+    }
+  }
+
+  // Fallback caso a tabela tenha ordem estrita no cabeçalho com espaçamento simples
+  const allPlatesMatches = extractAllPlates(dataLine);
+  const transportColsInHeader = matchedCols.filter(c => ['truck', 'trailer', 'biTrem'].includes(c.key));
+  if (allPlatesMatches.length === transportColsInHeader.length && (!truck || !trailer || (transportColsInHeader.some(c => c.key === 'biTrem') && !biTrem))) {
+    transportColsInHeader.forEach((col, idx) => {
+      if (col.key === 'truck') truck = allPlatesMatches[idx];
+      else if (col.key === 'trailer') trailer = allPlatesMatches[idx];
+      else if (col.key === 'biTrem') biTrem = allPlatesMatches[idx];
+    });
+  }
+
+  if (!container) {
+    container = extractContainerCode(dataLine);
+  }
+  if (!oic) {
+    const oicMatch = dataLine.match(/\b(00\d{2})\b/) || dataLine.match(/(?:MS[A-Z0-9\s-]+|\b)\s+([0-9]{4})\s+(?:00|\d{1,8})\s+\d+/i);
+    if (oicMatch) oic = oicMatch[1];
+  }
+
+  // 5. Prevenção de Inversão e Regras de Integridade
+  if (trailer && biTrem && trailer === biTrem) {
+    biTrem = '';
+    precisaConferencia = true;
+  }
+  if (truck && (truck === trailer || truck === biTrem)) {
+    precisaConferencia = true;
+  }
+
+  return {
+    truck: truck ? truck.toUpperCase() : '',
+    trailer: trailer ? trailer.toUpperCase() : '',
+    biTrem: biTrem ? biTrem.toUpperCase() : undefined,
+    container: extractContainerCode(container) || (container ? container.replace(/[\s-]/g, '').toUpperCase() : ''),
+    oic,
+    finalSeal,
+    precisaConferencia
+  };
+}
+
+export function extractCavaloAndTrailer(text: string): { truck: string; trailer: string; biTrem?: string; precisaConferencia?: boolean } {
+  let truck = '';
+  let trailer = '';
+  let biTrem = '';
+  let precisaConferencia = false;
 
   const cleanText = String(text || '');
+
+  // 1. Tenta identificar se há cabeçalho de tabela de transporte no texto
+  const lines = cleanText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const tableHeaderIdx = lines.findIndex(l => /Cavalo\b/i.test(l) && (/Carreta\b/i.test(l) || /Bi-?Trem\b/i.test(l) || /Container\b/i.test(l)));
+  if (tableHeaderIdx >= 0 && lines[tableHeaderIdx + 1]) {
+    const tableRes = extractTableVehiclesAndContainer(lines[tableHeaderIdx], lines[tableHeaderIdx + 1]);
+    if (tableRes.truck || tableRes.trailer || tableRes.biTrem) {
+      return {
+        truck: tableRes.truck,
+        trailer: tableRes.trailer,
+        biTrem: tableRes.biTrem,
+        precisaConferencia: tableRes.precisaConferencia
+      };
+    }
+  }
+
   const allPlates = extractAllPlates(cleanText);
 
-  // 1. Busca por rótulos estritos de Cavalo / Unidade Tratora
+  // 2. Busca por rótulos estritos de Cavalo / Unidade Tratora
   const cavaloLabelValue = labeledPdfValue(cleanText, [
     'PLACA DO CAVALO', 'PLACA CAVALO', 'CAVALO MECÂNICO', 'CAVALO MECANICO',
     'VEÍCULO TRATOR', 'VEICULO TRATOR', 'UNIDADE TRATORA', 'PLACA TRATOR',
@@ -311,43 +485,64 @@ export function extractCavaloAndTrailer(text: string): { truck: string; trailer:
     truck = cavaloPlateCandidate;
   }
 
-  // 2. Busca por rótulos estritos de Carreta / Truck / Reboque
+  // 3. Busca por rótulos estritos de Carreta / Reboque 1
+  // NOTA: 'REBOQUE 2' e termos genéricos de 2º reboque são estritamente excluídos daqui
   const trailerLabelValue = labeledPdfValue(cleanText, [
     'PLACA DA CARRETA', 'PLACA CARRETA', 'SEMI-REBOQUE', 'SEMI REBOQUE',
-    'REBOQUE 1', 'REBOQUE 2', 'REBOQUE', 'CHASSI', 'IMPLEMENTO',
-    'TRAILER PLATE', 'TRAILER', 'CARRETA', 'PLACA DO REBOQUE',
-    'PLACA TRUCK', 'TRUCK'
+    'SEMIRREBOQUE', 'REBOQUE 1', '1º REBOQUE', '1O REBOQUE', 'PRIMEIRO REBOQUE',
+    'CHASSI', 'IMPLEMENTO', 'TRAILER PLATE', 'TRAILER', 'CARRETA', 'PLACA DO REBOQUE'
   ]);
   const trailerPlateCandidate = vehiclePlate(trailerLabelValue);
   if (trailerPlateCandidate && trailerPlateCandidate !== truck) {
     trailer = trailerPlateCandidate;
   }
 
-  // 3. Busca por Bi-Trem
-  const biTremLabelValue = labeledPdfValue(cleanText, ['BI-TREM', 'BI TREM', 'BITREM', 'REBOQUE 2', '2º REBOQUE']);
+  // 4. Busca por rótulos estritos de Bi-Trem / Reboque 2
+  const biTremLabelValue = labeledPdfValue(cleanText, [
+    'PLACA DO BI-TREM', 'PLACA BI-TREM', 'BI-TREM', 'BI TREM', 'BITREM',
+    'REBOQUE 2', '2º REBOQUE', '2O REBOQUE', 'SEGUNDO REBOQUE'
+  ]);
   const biTremPlateCandidate = vehiclePlate(biTremLabelValue);
   if (biTremPlateCandidate && biTremPlateCandidate !== truck && biTremPlateCandidate !== trailer) {
     biTrem = biTremPlateCandidate;
   }
 
-  // 4. Se tivermos duas ou mais placas no documento e ainda faltar um dos campos:
-  if (allPlates.length >= 2) {
+  // 5. Se tivermos placas encontradas e algum campo ainda vazio:
+  if (allPlates.length >= 3) {
+    if (!truck) truck = allPlates[0];
+    if (!trailer) {
+      const candidate = allPlates.find(p => p !== truck && p !== biTrem);
+      if (candidate) trailer = candidate;
+    }
+    if (!biTrem) {
+      const candidate = allPlates.find(p => p !== truck && p !== trailer);
+      if (candidate) biTrem = candidate;
+    }
+  } else if (allPlates.length === 2) {
     if (!truck && trailer) {
       const other = allPlates.find(p => p !== trailer);
       if (other) truck = other;
-    } else if (truck && !trailer) {
+    } else if (truck && !trailer && !biTrem) {
       const other = allPlates.find(p => p !== truck);
-      if (other) trailer = other;
-    } else if (!truck && !trailer) {
+      if (other) {
+        // Verifica se o texto menciona Bi-Trem e não menciona Carreta
+        const temBiTrem = /bi-?trem|bitrem|reboque\s*2/i.test(cleanText);
+        const temCarreta = /carreta|semi-?reboque|reboque\s*1/i.test(cleanText);
+        if (temBiTrem && !temCarreta) {
+          biTrem = other;
+        } else {
+          trailer = other;
+        }
+      }
+    } else if (!truck && !trailer && !biTrem) {
       truck = allPlates[0];
       trailer = allPlates[1];
-      if (allPlates.length >= 3 && !biTrem) {
-        biTrem = allPlates[2];
-      }
     }
   } else if (allPlates.length === 1) {
-    if (!truck && !trailer) {
-      if (/carreta|semi-reboque|reboque/i.test(trailerLabelValue)) {
+    if (!truck && !trailer && !biTrem) {
+      if (/bi-?trem|bitrem|reboque\s*2/i.test(biTremLabelValue)) {
+        biTrem = allPlates[0];
+      } else if (/carreta|semi-?reboque|reboque/i.test(trailerLabelValue)) {
         trailer = allPlates[0];
       } else {
         truck = allPlates[0];
@@ -355,7 +550,18 @@ export function extractCavaloAndTrailer(text: string): { truck: string; trailer:
     }
   }
 
-  return { truck, trailer, biTrem: biTrem || undefined };
+  // Validação estrita: Carreta e Bi-Trem nunca podem ter o mesmo valor
+  if (trailer && biTrem && trailer === biTrem) {
+    biTrem = '';
+    precisaConferencia = true;
+  }
+
+  return {
+    truck: truck ? truck.toUpperCase() : '',
+    trailer: trailer ? trailer.toUpperCase() : '',
+    biTrem: biTrem ? biTrem.toUpperCase() : undefined,
+    precisaConferencia
+  };
 }
 
 /**
@@ -500,38 +706,16 @@ function parseRomaneioSaida(name: string, text: string): PdfExtractedRecord | nu
   let finalSeal = '';
   let temporarySeal = '';
 
-  // Procura linha de dados da tabela de veículos
-  const headerIdx = lines.findIndex(l => /Cavalo\s+Carreta.*Container/i.test(l));
+  // Procura linha de cabeçalho da tabela de veículos
+  const headerIdx = lines.findIndex(l => /Cavalo\b/i.test(l) && (/Carreta\b/i.test(l) || /Bi-?Trem\b/i.test(l) || /Container\b/i.test(l)));
   if (headerIdx >= 0 && lines[headerIdx + 1]) {
-    const dataLine = lines[headerIdx + 1];
-    // Exemplo real: "quo3h96   dsl0862   eyr8471 MSMU 309339-0   0019   00   320   0,00   0,00   0,00   0,00   FJ28675500"
-    const platesInLine = extractAllPlates(dataLine);
-    if (platesInLine.length >= 1) truck = platesInLine[0];
-    if (platesInLine.length >= 2) trailer = platesInLine[1];
-    if (platesInLine.length >= 3) biTrem = platesInLine[2];
-
-    container = extractContainerCode(dataLine);
-
-    // OIC: token numérico de 4 dígitos após o contêiner ou antes de nota fiscal (ex: 0019)
-    const oicMatch = dataLine.match(/(?:MS[A-Z0-9\s-]+|\b)\s+([0-9]{4})\s+(?:00|\d{1,8})\s+\d+/i);
-    if (oicMatch) {
-      oic = oicMatch[1];
-    } else {
-      const oicGen = dataLine.match(/\b(00\d{2})\b/);
-      if (oicGen) oic = oicGen[1];
-    }
-
-    // Lacre Definitivo (ex: FJ28675500 no final da linha)
-    const seals = dataLine.match(/\b([A-Z0-9]{6,16})\b/g) || [];
-    const validSeal = seals.find(s =>
-      !platesInLine.includes(s) &&
-      !s.startsWith('MSMU') &&
-      !s.startsWith('MSCU') &&
-      !/^(0000|0019|320|00)$/.test(s) &&
-      /\d/.test(s) &&
-      /[A-Z]/.test(s)
-    );
-    if (validSeal) finalSeal = validSeal;
+    const tableRes = extractTableVehiclesAndContainer(lines[headerIdx], lines[headerIdx + 1]);
+    truck = tableRes.truck;
+    trailer = tableRes.trailer;
+    biTrem = tableRes.biTrem || '';
+    container = tableRes.container;
+    if (tableRes.oic) oic = tableRes.oic;
+    if (tableRes.finalSeal) finalSeal = tableRes.finalSeal;
   }
 
   // Fallbacks para placas e contêiner caso não ache na linha direta
@@ -896,8 +1080,32 @@ export async function extractTextFromPdf(file: File): Promise<string> {
       });
 
       let pageLines: string[] = [];
-      let currentLine: string[] = [];
+      let currentLineItems: any[] = [];
       let lastY: number | null = null;
+
+      const buildPositionalLine = (lineItems: any[]): string => {
+        let line = '';
+        let prevEnd: number | null = null;
+        for (const it of lineItems) {
+          const itX = it.transform ? it.transform[4] : 0;
+          const itW = it.width || 0;
+          const str = (it.str || '').trim();
+          if (!str) continue;
+          if (prevEnd === null) {
+            line += str;
+          } else {
+            const gap = itX - prevEnd;
+            if (gap > 12) {
+              const spaces = Math.max(2, Math.min(25, Math.round(gap / 6)));
+              line += ' '.repeat(spaces) + str;
+            } else {
+              line += ' ' + str;
+            }
+          }
+          prevEnd = itX + itW;
+        }
+        return line;
+      };
 
       for (const item of sortedItems) {
         const itemY = item.transform ? item.transform[5] : 0;
@@ -905,17 +1113,17 @@ export async function extractTextFromPdf(file: File): Promise<string> {
         if (!str) continue;
 
         if (lastY === null || Math.abs(itemY - lastY) <= 4) {
-          currentLine.push(item.str);
+          currentLineItems.push(item);
         } else {
-          if (currentLine.length > 0) {
-            pageLines.push(currentLine.join(' '));
+          if (currentLineItems.length > 0) {
+            pageLines.push(buildPositionalLine(currentLineItems));
           }
-          currentLine = [item.str];
+          currentLineItems = [item];
         }
         lastY = itemY;
       }
-      if (currentLine.length > 0) {
-        pageLines.push(currentLine.join(' '));
+      if (currentLineItems.length > 0) {
+        pageLines.push(buildPositionalLine(currentLineItems));
       }
 
       fullText += pageLines.join('\n') + '\n\n';

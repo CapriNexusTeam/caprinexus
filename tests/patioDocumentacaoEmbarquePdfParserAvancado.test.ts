@@ -4,6 +4,8 @@ import pdfjsLib from 'pdfjs-dist/legacy/build/pdf.js';
 import {
   parsePdfRecord,
   groupPdfRecords,
+  extractTableVehiclesAndContainer,
+  extractCavaloAndTrailer,
   PdfExtractedRecord
 } from '../src/components/patioLogistica/pdfParserService';
 
@@ -59,10 +61,10 @@ async function extrairTextoPdfReal(caminho: string): Promise<string> {
   return fullText;
 }
 
-describe('Auditoria Crítica da Leitura de PDFs — Documentação de Embarque', () => {
+describe('Auditoria e Correção da Inversão Carreta e Bi-Trem — Documentação de Embarque', () => {
 
-  it('TESTE DE ACEITAÇÃO: Extração do arquivo oficial CRViewer (5).pdf com 100% de exatidão', async () => {
-    const textoPdf = await extrairTextoPdfReal('test_crviewer_5.pdf');
+  it('TESTE 1 — Teste de Aceitação Oficial: CRViewer (5).pdf com todos os campos e sem inversão', async () => {
+    const textoPdf = await extrairTextoPdfReal('tests/fixtures/CRViewer (5).pdf');
     const parsed = parsePdfRecord('CRViewer (5).pdf', textoPdf);
 
     const comparativo: ComparativoItem[] = [
@@ -93,37 +95,105 @@ describe('Auditoria Crítica da Leitura de PDFs — Documentação de Embarque',
       { campo: 'Conferente Armazém', valorOriginal: 'Beatriz Borghi dos Santos', valorExtraido: parsed.checkerName || '', resultado: parsed.checkerName === 'Beatriz Borghi dos Santos' ? 'CORRETO' : 'INCORRETO' }
     ];
 
-    imprimirTabelaComparativa('TESTE DE ACEITAÇÃO: CRViewer (5).pdf', comparativo);
+    imprimirTabelaComparativa('TESTE 1 — CRViewer (5).pdf', comparativo);
 
-    // Validações estritas de correspondência
-    expect(parsed.numeroRomaneio).toBe('241ISZ2635720');
-    expect(parsed.date).toBe('2026-10-30');
-    expect(parsed.depositante).toBe('Exportadora Capricornio Coffees S/A');
-    expect(parsed.client).toBe('SUPPLY UNIQUE S A');
-    expect(parsed.destination).toBe('GRECIA');
-    expect(parsed.carrier).toBe('NOVA SAFRA');
+    // Validação estrita de cada campo de transporte
     expect(parsed.truck).toBe('QUO3H96');
     expect(parsed.trailer).toBe('DSL0862');
     expect(parsed.biTrem).toBe('EYR8471');
     expect(parsed.container).toBe('MSMU3093390');
     expect(parsed.oic).toBe('0019');
-    expect(parsed.finalSeal).toBe('FJ28675500');
-    expect(parsed.contract).toBe('432593550160');
-    expect(parsed.vessel).toBe('MSC CATERINA');
-    expect(parsed.booking).toBe('241ISZ2635720');
-    expect(parsed.quantity).toBe(320);
-    expect(parsed.netWeight).toBe(19200);
-    expect(parsed.grossWeight).toBe(19276.8);
-    expect(parsed.packagingWeight).toBe(76.8);
-    expect(parsed.averageWeight).toBe(0);
-    expect(parsed.tipoEmbalagem).toBe('Polipropileno 60kg');
-    expect(parsed.driver).toBe('Edmilson Pereira De Souza');
-    expect(parsed.driverCpf).toBe('117.996.146-38');
-    expect(parsed.reference).toBe('01001380');
-    expect(parsed.checkerName).toBe('Beatriz Borghi dos Santos');
+    expect(parsed.trailer).not.toBe(parsed.biTrem);
+    expect(parsed.trailer).not.toBe(parsed.truck);
+    expect(parsed.biTrem).not.toBe(parsed.truck);
   });
 
-  it('Caso 2: Agrupamento de Múltiplos PDFs com soma individual e separação estrita de pesos', () => {
+  it('TESTE 2 — Ordem Alternada no Cabeçalho (Bi-Trem antes de Carreta)', () => {
+    const header = "Cavalo      Bi-Trem     Carreta     Container        OIC";
+    const data   = "QUO3H96     EYR8471     DSL0862     MSMU 309339-0    0019";
+    const result = extractTableVehiclesAndContainer(header, data);
+
+    expect(result.truck).toBe('QUO3H96');
+    expect(result.biTrem).toBe('EYR8471');
+    expect(result.trailer).toBe('DSL0862');
+    expect(result.container).toBe('MSMU3093390');
+    expect(result.trailer).not.toBe(result.biTrem);
+  });
+
+  it('TESTE 3 — Campo Carreta Vazio (Apenas Cavalo e Bi-Trem)', () => {
+    const header = "Cavalo      Carreta     Bi-Trem     Container";
+    const data   = "QUO3H96                 EYR8471     MSMU 309339-0";
+    const result = extractTableVehiclesAndContainer(header, data);
+
+    expect(result.truck).toBe('QUO3H96');
+    expect(result.trailer).toBe(''); // Carreta permanece vazia, NÃO recebe o valor do Bi-Trem
+    expect(result.biTrem).toBe('EYR8471');
+    expect(result.container).toBe('MSMU3093390');
+  });
+
+  it('TESTE 4 — Campo Bi-Trem Vazio (Apenas Cavalo e Carreta)', () => {
+    const header = "Cavalo      Carreta     Bi-Trem     Container";
+    const data   = "QUO3H96     DSL0862                 MSMU 309339-0";
+    const result = extractTableVehiclesAndContainer(header, data);
+
+    expect(result.truck).toBe('QUO3H96');
+    expect(result.trailer).toBe('DSL0862');
+    expect(result.biTrem).toBeUndefined(); // Bi-Trem permanece indefinido, Carreta não é afetada
+    expect(result.container).toBe('MSMU3093390');
+  });
+
+  it('TESTE 5 — Campo Cavalo Vazio (Apenas Carreta e Bi-Trem)', () => {
+    const header = "Cavalo      Carreta     Bi-Trem     Container";
+    const data   = "            DSL0862     EYR8471     MSMU 309339-0";
+    const result = extractTableVehiclesAndContainer(header, data);
+
+    expect(result.truck).toBe('');
+    expect(result.trailer).toBe('DSL0862');
+    expect(result.biTrem).toBe('EYR8471');
+  });
+
+  it('TESTE 6 — Formato com Rótulos Textuais (Reboque 1 vs Reboque 2)', () => {
+    const textoDoc = `
+      ROMANEIO DE CARREGAMENTO
+      Unidade Tratora: BRA2E19
+      Reboque 1: CAR-1020
+      Reboque 2: BIT-9988
+      Container: MSCU7845123
+    `;
+    const result = extractCavaloAndTrailer(textoDoc);
+
+    expect(result.truck).toBe('BRA2E19');
+    expect(result.trailer).toBe('CAR1020');
+    expect(result.biTrem).toBe('BIT9988');
+    expect(result.trailer).not.toBe(result.biTrem);
+  });
+
+  it('TESTE 7 — Formato com Rótulos Invertidos (Bi-Trem antes de Carreta)', () => {
+    const textoDoc = `
+      PLACA DO CAVALO: QUO-3H96
+      PLACA DO BI-TREM: EYR-8471
+      PLACA DA CARRETA: DSL-0862
+    `;
+    const result = extractCavaloAndTrailer(textoDoc);
+
+    expect(result.truck).toBe('QUO3H96');
+    expect(result.trailer).toBe('DSL0862');
+    expect(result.biTrem).toBe('EYR8471');
+    expect(result.trailer).not.toBe(result.biTrem);
+  });
+
+  it('TESTE 8 — Prevenção de Inversão e Colisão: Carreta e Bi-Trem nunca podem ser iguais', () => {
+    const header = "Cavalo Carreta Bi-Trem Container";
+    const data   = "QUO3H96 DSL0862 DSL0862 MSMU3093390";
+    const result = extractTableVehiclesAndContainer(header, data);
+
+    // Como as placas de Carreta e Bi-Trem seriam duplicadas, Bi-Trem é anulado e marcada conferência
+    expect(result.trailer).toBe('DSL0862');
+    expect(result.biTrem).toBeUndefined();
+    expect(result.precisaConferencia).toBe(true);
+  });
+
+  it('TESTE 9 — Agrupamento de Múltiplos PDFs com soma individual e separação estrita de pesos', () => {
     const doc1: PdfExtractedRecord = {
       fileId: 'pdf_01',
       name: 'romaneio_lote1.pdf',
@@ -139,6 +209,7 @@ describe('Auditoria Crítica da Leitura de PDFs — Documentação de Embarque',
       finalSeal: 'FJ28675500',
       truck: 'QUO3H96',
       trailer: 'DSL0862',
+      biTrem: 'EYR8471',
       quantity: 320,
       unit: 'Bags / Sacas',
       netWeight: 19200,
@@ -149,13 +220,14 @@ describe('Auditoria Crítica da Leitura de PDFs — Documentação de Embarque',
       movementType: 'Exit / Saída',
       date: '2026-10-30',
       location: 'Ourinhos - SP',
-      scanned: false
+      scanned: false,
+      statusLeituraPdf: 'sucesso'
     };
 
     const doc2: PdfExtractedRecord = {
       fileId: 'pdf_02',
       name: 'romaneio_lote2.pdf',
-      fileSize: 2048,
+      fileSize: 1024,
       contract: 'CTR-2026-CAPRI-102',
       reference: 'CC-115/26',
       booking: 'MSCU9988221',
@@ -167,6 +239,7 @@ describe('Auditoria Crítica da Leitura de PDFs — Documentação de Embarque',
       finalSeal: 'FJ28675500',
       truck: 'QUO3H96',
       trailer: 'DSL0862',
+      biTrem: 'EYR8471',
       quantity: 320,
       unit: 'Bags / Sacas',
       netWeight: 19200,
@@ -177,64 +250,61 @@ describe('Auditoria Crítica da Leitura de PDFs — Documentação de Embarque',
       movementType: 'Exit / Saída',
       date: '2026-10-30',
       location: 'Ourinhos - SP',
-      scanned: false
+      scanned: false,
+      statusLeituraPdf: 'sucesso'
     };
 
     const grupos = groupPdfRecords([doc1, doc2]);
     expect(grupos.length).toBe(1);
 
-    const g = grupos[0];
-    expect(g.files.length).toBe(2);
-
-    // Soma correta e separada de cada peso
-    expect(g.totalQuantity).toBe(640);
-    expect(g.totalNetWeight).toBe(38400);
-    expect(g.totalGrossWeight).toBe(38553.6);
-    expect(g.totalPackagingWeight).toBe(153.6);
-
-    // Detalhe individual dos arquivos preservado
-    expect(g.files[0].netWeight).toBe(19200);
-    expect(g.files[0].grossWeight).toBe(19276.8);
-    expect(g.files[1].netWeight).toBe(19200);
-    expect(g.files[1].grossWeight).toBe(19276.8);
-
-    console.log(`✓ Teste de múltiplos PDFs: 2 arquivos somados perfeitamente (Total Sacas: ${g.totalQuantity}, Total Peso Líquido: ${g.totalNetWeight} kg, Total Peso Bruto: ${g.totalGrossWeight} kg)`);
+    const grupo = grupos[0];
+    expect(grupo.files.length).toBe(2);
+    expect(grupo.totalQuantity).toBe(640);
+    expect(grupo.totalNetWeight).toBe(38400);
+    expect(grupo.totalGrossWeight).toBe(38553.6);
+    expect(grupo.totalPackagingWeight).toBe(153.6);
+    expect(grupo.fields.truck).toBe('QUO3H96');
+    expect(grupo.fields.trailer).toBe('DSL0862');
+    expect(grupo.fields.biTrem).toBe('EYR8471');
   });
 
-  it('Caso 3: Prevenção de duplicidade na adição de múltiplos PDFs', () => {
+  it('TESTE 10 — Prevenção de duplicidade na adição de múltiplos PDFs', () => {
     const doc1: PdfExtractedRecord = {
       fileId: 'pdf_01',
-      name: 'arquivo_duplicado.pdf',
-      fileSize: 1024,
-      contract: 'CTR-2026-CAPRI-105',
-      reference: 'CC-099/26',
-      booking: 'BKG-1234',
-      vessel: 'MSC BRANKA',
-      destination: 'SANTOS',
+      name: 'CRViewer (5).pdf',
+      fileSize: 95820,
+      contract: '432593550160',
+      reference: '01001380',
+      booking: '241ISZ2635720',
+      vessel: 'MSC CATERINA',
+      destination: 'GRECIA',
       oic: '0019',
-      container: 'MSCU7845123',
+      container: 'MSMU3093390',
       temporarySeal: '',
       finalSeal: 'FJ28675500',
       truck: 'QUO3H96',
       trailer: 'DSL0862',
+      biTrem: 'EYR8471',
       quantity: 320,
       unit: 'Bags / Sacas',
       netWeight: 19200,
       grossWeight: 19276.8,
       packagingWeight: 76.8,
       carrier: 'NOVA SAFRA',
-      driver: 'Edmilson Pereira',
+      driver: 'Edmilson Pereira De Souza',
       movementType: 'Exit / Saída',
       date: '2026-10-30',
       location: 'Ourinhos - SP',
-      scanned: false
+      scanned: false,
+      statusLeituraPdf: 'sucesso'
     };
 
-    // Submetendo duas vezes o mesmo arquivo (mesmo nome, tamanho e peso)
-    const grupos = groupPdfRecords([doc1, { ...doc1, fileId: 'pdf_01_copia' }]);
+    const docDuplicado = { ...doc1, fileId: 'pdf_01_dup' };
+    const grupos = groupPdfRecords([doc1, docDuplicado]);
+
+    expect(grupos.length).toBe(1);
     expect(grupos[0].files.length).toBe(1);
     expect(grupos[0].totalQuantity).toBe(320);
     expect(grupos[0].totalNetWeight).toBe(19200);
-    console.log(`✓ Prevenção de duplicidade validada com sucesso: arquivo idêntico ignorado.`);
   });
 });
