@@ -65,7 +65,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const errorMessage = localError || loginError;
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-950 font-sans relative overflow-hidden select-none">
+    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-950 font-sans relative overflow-hidden">
       
       {/* Background temático com overlay escuro homologado */}
       <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">

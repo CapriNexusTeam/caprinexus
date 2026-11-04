@@ -639,7 +639,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           {/* ========================================================================= */}
           <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
             <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
-              <table className="w-full text-xs text-center border-collapse select-none min-w-[1100px]">
+              <table className="w-full text-xs text-center border-collapse min-w-[1100px]">
                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
                   <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
                     <th className="py-3 px-3 text-center font-bold w-28 whitespace-nowrap">Código</th>

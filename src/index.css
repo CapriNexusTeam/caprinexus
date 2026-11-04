@@ -53,41 +53,37 @@ html, body, #root {
 }
 
 /* ==========================================================================
-   GLOBAL TEXT SELECTION DISABLING
-   Impede seleção e marcação azul de textos ao passar/arrastar o mouse em todo o sistema.
-   Campos editáveis (input, textarea, contenteditable) permanecem 100% funcionais.
+   PERMISSÃO GLOBAL DE SELEÇÃO E CÓPIA DE TEXTOS
+   Garante que todo e qualquer texto de dados, tabelas, cards, formulários e relatórios
+   possa ser clicado, selecionado com o mouse e copiado via atalho (Ctrl+C) ou menu de contexto.
    ========================================================================== */
-*, *::before, *::after {
-  -webkit-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
+html, body, #root {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
 }
 
-::selection {
-  background: transparent;
-  color: inherit;
-}
-
-/* Preserva seleção e edição em campos de texto e formulários */
-input,
-textarea,
-[contenteditable="true"],
-[contenteditable="true"] *,
-.select-text,
-.select-all {
+/* Todos os elementos de conteúdo, dados, tabelas, cards e textos são selecionáveis */
+p, span, h1, h2, h3, h4, h5, h6,
+td, th, table, tbody, thead, tfoot, tr,
+li, dt, dd, blockquote, pre, code, mark, strong, em, b, i,
+label, a, input, textarea, [contenteditable="true"],
+.select-text, .select-all {
   -webkit-user-select: text !important;
   -moz-user-select: text !important;
   -ms-user-select: text !important;
   user-select: text !important;
 }
 
-input::selection,
-textarea::selection,
-[contenteditable="true"]::selection,
-.select-text::selection,
-.select-all::selection {
-  background: #3b82f6 !important;
+/* Destaque visual nítido e padronizado ao selecionar textos em todo o sistema */
+::selection {
+  background: #2563eb !important;
+  color: #ffffff !important;
+}
+
+::-moz-selection {
+  background: #2563eb !important;
   color: #ffffff !important;
 }
 

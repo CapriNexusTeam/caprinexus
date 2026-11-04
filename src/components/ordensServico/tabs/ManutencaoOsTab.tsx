@@ -565,7 +565,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
         /* MODO TABELA OFICIAL (Referência Cadastro -> Colaboradores com borda completa, divisórias e centralização) */
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
             <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
-              <table className="w-full min-w-[1600px] table-fixed text-center text-xs border-collapse select-none">
+              <table className="w-full min-w-[1600px] table-fixed text-center text-xs border-collapse">
                 <colgroup>
                   <col className="w-[85px]" />   {/* 1. O.S # */}
                   <col className="w-[110px]" />  {/* 2. Data Abertura */}

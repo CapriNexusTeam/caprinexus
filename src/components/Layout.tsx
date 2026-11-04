@@ -145,7 +145,7 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
 
     if (isRetro) {
       return (
-        <div className="relative h-screen w-full max-w-full font-sans text-black flex flex-col overflow-hidden select-none bg-[#008080]">
+        <div className="relative h-screen w-full max-w-full font-sans text-black flex flex-col overflow-hidden bg-[#008080]">
             <ProfileModal 
                 isOpen={profileModalOpen} 
                 onClose={() => setProfileModalOpen(false)} 

@@ -12,7 +12,7 @@ interface WelcomeViewProps {
 
 export const WelcomeView: React.FC<WelcomeViewProps> = ({ setView }) => {
   return (
-    <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden select-none animate-fade-in px-4 py-8 sm:py-12">
+    <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden animate-fade-in px-4 py-8 sm:py-12">
       {/* Background Imagery with Dark Atmosphere */}
       <div className="fixed inset-0 z-0 pointer-events-none welcome-background-art">
         <img 

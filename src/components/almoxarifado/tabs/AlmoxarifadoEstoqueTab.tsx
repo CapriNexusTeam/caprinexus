@@ -959,7 +959,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           {viewMode === 'TABELA' && (
             <div className="hidden md:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
               <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
-                <table className="w-full text-xs text-center border-collapse select-none min-w-[1100px]">
+                <table className="w-full text-xs text-center border-collapse min-w-[1100px]">
                   <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
                     <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
                       <th className="py-3 px-3 text-center font-bold w-28">Código</th>
@@ -1300,7 +1300,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
                     {/* Tabela dos Itens da Localização */}
                     <div className="overflow-x-auto capri-table-scroll">
-                      <table className="w-full text-xs text-center border-collapse select-none min-w-[900px]">
+                      <table className="w-full text-xs text-center border-collapse min-w-[900px]">
                         <thead className="text-[10px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider bg-slate-100/90 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
                           <tr className="divide-x divide-slate-200 dark:divide-slate-800">
                             <th className="py-2.5 px-3 text-center font-bold w-28">Código</th>
