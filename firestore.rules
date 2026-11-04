@@ -418,6 +418,7 @@ service cloud.firestore {
     match /patio_veiculos/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /patio_checklists/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /patio_motoristas/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /checklist_limpeza_linha/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /controle_lotes_balanca/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /controle_lotes_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /controle_lotes_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }

@@ -85,6 +85,9 @@ export interface ChecklistLimpezaLinha {
   responsavelLimpeza: string;
   responsavelId?: string;
   responsavelUsername?: string;
+  criadoPor?: string;
+  criadoPorId?: string;
+  criadoPorUsername?: string;
   horarioInicio: string; // HH:mm
   horarioConclusao?: string; // HH:mm
   status: ChecklistLimpezaStatus;

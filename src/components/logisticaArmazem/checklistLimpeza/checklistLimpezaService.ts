@@ -1,4 +1,5 @@
-import { canUserApproveEtapa8Limpeza } from '../../../rbac';
+import { canUserApproveEtapa8Limpeza, hasSubTabPermission } from '../../../rbac';
+import { db } from '../../../services/firebaseConfig';
 import {
   AprovacaoFinalFilipe,
   getFotosEtapa,
@@ -12,6 +13,25 @@ import {
 import { notificationEngine, EmitNotificationParams } from '../../../services/notificationEngine';
 
 const STORAGE_KEY = 'capricornio_armazem_checklist_limpeza_v1';
+export const CHECKLIST_LIMPEZA_COLLECTION = 'checklist_limpeza_linha';
+
+/**
+ * Sanitiza recursivamente o objeto para persistência no Cloud Firestore,
+ * convertendo propriedades `undefined` em `null` para evitar erros da API.
+ */
+export function sanitizeFirestoreDoc<T extends Record<string, any>>(obj: T): T {
+  const result: any = {};
+  for (const [key, val] of Object.entries(obj)) {
+    if (val === undefined) {
+      result[key] = null;
+    } else if (val !== null && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date)) {
+      result[key] = sanitizeFirestoreDoc(val);
+    } else {
+      result[key] = val;
+    }
+  }
+  return result;
+}
 
 /**
  * Valida se um determinado usuário autenticado é o Filipe ou possui autorização
@@ -43,33 +63,194 @@ export function isUsuarioAutorizadoAprovacaoEtapa8(user?: {
 export const isUsuarioAutorizadoAprovacaoFilipe = isUsuarioAutorizadoAprovacaoEtapa8;
 
 export class ChecklistLimpezaService {
+  private static cachedChecklists: ChecklistLimpezaLinha[] | null = null;
+  private static listeners: Set<(checklists: ChecklistLimpezaLinha[]) => void> = new Set();
+  private static unsubscribeFirestore: (() => void) | null = null;
+  private static isSyncInitialized: boolean = false;
+
   /**
-   * Retorna todos os checklists armazenados localmente, ordenados pelo mais recente.
+   * Valida se um usuário possui permissão de acesso ao módulo Checklist de Limpeza da Linha.
+   * Conforme regra oficial, qualquer usuário com permissão ao módulo acessa e compartilha
+   * todos os checklists existentes, sem restrição por autoria ou dispositivo.
+   */
+  static canUserAccessChecklistModule(user?: {
+    id?: string;
+    username?: string;
+    role?: string;
+    isMaster?: boolean;
+    permissions?: Record<string, any>;
+  } | null): boolean {
+    if (!user) return false;
+    if (user.role === 'admin' || (user as any).isMaster) return true;
+    const perms = user.permissions || {};
+    if (
+      (Array.isArray(perms['logistica_armazem:subtab:limpeza_linha']) && perms['logistica_armazem:subtab:limpeza_linha'].length > 0) ||
+      (Array.isArray(perms['limpeza_linha']) && perms['limpeza_linha'].length > 0)
+    ) {
+      return true;
+    }
+    return hasSubTabPermission(user as any, 'logistica_armazem', 'limpeza_linha');
+  }
+
+  /**
+   * Assina atualizações em tempo real do banco de dados central (Firestore).
+   * Notifica instantaneamente os componentes conectados no PC e celular
+   * sempre que qualquer usuário criar, preencher ou atualizar um checklist.
+   */
+  static subscribeToChecklists(callback: (checklists: ChecklistLimpezaLinha[]) => void): () => void {
+    this.listeners.add(callback);
+    callback(this.getChecklists());
+    if (typeof window !== 'undefined') {
+      this.initRealtimeFirestore();
+    }
+    return () => {
+      this.listeners.delete(callback);
+    };
+  }
+
+  private static notificarListeners(lista: ChecklistLimpezaLinha[]): void {
+    this.listeners.forEach(cb => {
+      try {
+        cb(lista);
+      } catch (err) {
+        console.error('[ChecklistLimpezaService] Erro ao notificar listener:', err);
+      }
+    });
+  }
+
+  /**
+   * Inicializa o listener Firestore onSnapshot para sincronização multiusuário em tempo real.
+   */
+  static initRealtimeFirestore(): void {
+    if (typeof window === 'undefined') return;
+    if (this.isSyncInitialized) return;
+    this.isSyncInitialized = true;
+
+    try {
+      this.migrarRegistrosLocaisParaNuvem().catch(() => {});
+
+      this.unsubscribeFirestore = db.collection(CHECKLIST_LIMPEZA_COLLECTION).onSnapshot(
+        snapshot => {
+          const remoteList: ChecklistLimpezaLinha[] = [];
+          snapshot.forEach(doc => {
+            const data = doc.data() as ChecklistLimpezaLinha;
+            remoteList.push({
+              ...data,
+              id: doc.id || data.id
+            });
+          });
+
+          // Ordenação pelo registro mais recente
+          remoteList.sort((a, b) => {
+            const timeA = new Date(a.criadoEm || a.dataExecucao).getTime();
+            const timeB = new Date(b.criadoEm || b.dataExecucao).getTime();
+            return timeB - timeA;
+          });
+
+          this.cachedChecklists = remoteList;
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteList));
+          } catch (_) {}
+          this.notificarListeners(remoteList);
+        },
+        error => {
+          console.warn('[ChecklistLimpezaService] Erro Firestore onSnapshot (mantendo cache local):', error);
+        }
+      );
+    } catch (e) {
+      console.warn('[ChecklistLimpezaService] Falha ao configurar onSnapshot central:', e);
+    }
+  }
+
+  /**
+   * Migração segura dos registros já criados localmente para a coleção central do Firestore.
+   */
+  static async migrarRegistrosLocaisParaNuvem(): Promise<void> {
+    try {
+      if (typeof window === 'undefined') return;
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const locais = JSON.parse(raw);
+      if (!Array.isArray(locais) || locais.length === 0) return;
+
+      const batch = db.batch();
+      let migrouAlgum = false;
+      for (const item of locais) {
+        if (item && item.id) {
+          const docRef = db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(item.id);
+          batch.set(docRef, sanitizeFirestoreDoc(item), { merge: true });
+          migrouAlgum = true;
+        }
+      }
+      if (migrouAlgum) {
+        await batch.commit();
+      }
+    } catch (e) {
+      console.warn('[ChecklistLimpezaService] Aviso ao migrar registros locais para nuvem:', e);
+    }
+  }
+
+  /**
+   * Salva ou atualiza um documento no banco de dados central Firestore com fallback para cache local.
+   */
+  static async salvarChecklistNoFirestore(checklist: ChecklistLimpezaLinha): Promise<void> {
+    try {
+      if (typeof window !== 'undefined') {
+        const docRef = db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(checklist.id);
+        await docRef.set(sanitizeFirestoreDoc(checklist), { merge: true });
+      }
+    } catch (e) {
+      console.warn('[ChecklistLimpezaService] Aviso ao persistir no Firestore:', e);
+    }
+  }
+
+  /**
+   * Exclui um documento do banco de dados central Firestore.
+   */
+  static async excluirChecklistDoFirestore(id: string): Promise<void> {
+    try {
+      if (typeof window !== 'undefined') {
+        await db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(id).delete();
+      }
+    } catch (e) {
+      console.warn('[ChecklistLimpezaService] Aviso ao excluir do Firestore:', e);
+    }
+  }
+
+  /**
+   * Retorna todos os checklists armazenados, ordenados pelo mais recente.
    */
   static getChecklists(): ChecklistLimpezaLinha[] {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
+          this.cachedChecklists = parsed;
           return parsed;
         }
+      } else {
+        this.cachedChecklists = null;
+        return [];
       }
     } catch (e) {
       console.error('Erro ao ler checklists de limpeza do Armazém:', e);
     }
+    this.cachedChecklists = null;
     return [];
   }
 
   /**
-   * Salva a lista completa no Storage.
+   * Salva a lista completa no Storage e notifica os ouvintes em tempo real.
    */
   static salvarChecklists(lista: ChecklistLimpezaLinha[]): void {
+    this.cachedChecklists = lista;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
     } catch (e) {
       console.error('Erro ao salvar checklists de limpeza do Armazém:', e);
     }
+    this.notificarListeners(lista);
   }
 
   /**
@@ -82,8 +263,9 @@ export class ChecklistLimpezaService {
 
   /**
    * Inicia um novo checklist de limpeza com a Etapa 1 liberada e as demais 2 a 8 estritamente bloqueadas.
-   * O responsável é vinculado à sessão do usuário autenticado no sistema.
+   * O responsável e criador são vinculados à sessão do usuário autenticado no sistema.
    * O campo Lote é de preenchimento obrigatório e vinculado a todas as etapas.
+   * O registro é salvo imediatamente no banco de dados central compartilhado do sistema.
    */
   static criarNovoChecklist(params: {
     linha: string;
@@ -135,6 +317,9 @@ export class ChecklistLimpezaService {
       responsavelLimpeza: params.responsavel.trim(),
       responsavelId: params.responsavelId,
       responsavelUsername: params.responsavelUsername,
+      criadoPor: params.responsavel.trim(),
+      criadoPorId: params.responsavelId,
+      criadoPorUsername: params.responsavelUsername,
       horarioInicio: horaPadrao,
       status: 'EM_ANDAMENTO',
       etapaAtualLiberada: 1,
@@ -147,8 +332,9 @@ export class ChecklistLimpezaService {
     };
 
     const existentes = this.getChecklists();
-    const atualizados = [novoChecklist, ...existentes];
+    const atualizados = [novoChecklist, ...existentes.filter(c => c.id !== novoId)];
     this.salvarChecklists(atualizados);
+    this.salvarChecklistNoFirestore(novoChecklist);
 
     return novoChecklist;
   }
@@ -501,6 +687,7 @@ export class ChecklistLimpezaService {
 
     todos[idx] = checklist;
     this.salvarChecklists(todos);
+    this.salvarChecklistNoFirestore(checklist);
 
     return { success: true, checklist };
   }
@@ -686,6 +873,7 @@ export class ChecklistLimpezaService {
     checklist.atualizadoEm = now.toISOString();
     todos[idx] = checklist;
     this.salvarChecklists(todos);
+    this.salvarChecklistNoFirestore(checklist);
 
     return { success: true, checklist };
   }
@@ -735,6 +923,7 @@ export class ChecklistLimpezaService {
     checklist.atualizadoEm = new Date().toISOString();
     todos[idx] = checklist;
     this.salvarChecklists(todos);
+    this.salvarChecklistNoFirestore(checklist);
 
     return { success: true, checklist };
   }
@@ -833,6 +1022,7 @@ export class ChecklistLimpezaService {
 
     todos.splice(idx, 1);
     this.salvarChecklists(todos);
+    this.excluirChecklistDoFirestore(id);
 
     // Limpar notificações órfãs associadas a este checklist no cache local
     try {
@@ -869,6 +1059,9 @@ export class ChecklistLimpezaService {
 
     if (removidos.length > 0) {
       this.salvarChecklists(mantidos);
+      removidos.forEach(r => {
+        this.excluirChecklistDoFirestore(r.id);
+      });
 
       // Limpar notificações órfãs de cada registro de teste removido
       try {

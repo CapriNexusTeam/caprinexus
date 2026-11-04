@@ -850,4 +850,135 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.ok(tabCode.includes('max-w-full'), 'Wrapper de botões deve possuir max-w-full');
     assert.ok(tabCode.includes('overflow-hidden'), 'Card de topo deve possuir overflow-hidden para não vazar botões');
   });
+
+  it('18. Compartilhamento multiusuário em tempo real: criação por A, continuidade por B, fotos compartilhadas e bloqueio para não autorizados', async () => {
+    localStorage.clear();
+
+    // 1. Definição dos usuários do teste
+    const usuarioA = {
+      id: 'usr-joao',
+      username: 'joao.silva',
+      name: 'João Silva',
+      role: 'operator',
+      permissions: {
+        'logistica_armazem:subtab:limpeza_linha': ['view']
+      }
+    };
+
+    const usuarioB = {
+      id: 'usr-maria',
+      username: 'maria.santos',
+      name: 'Maria Santos',
+      role: 'operator',
+      permissions: {
+        'logistica_armazem:subtab:limpeza_linha': ['view']
+      }
+    };
+
+    const usuarioSemPermissao = {
+      id: 'usr-externo',
+      username: 'carlos.externo',
+      name: 'Carlos Externo',
+      role: 'visitor',
+      permissions: {
+        'qualidade': ['view']
+      }
+    };
+
+    // 8. Teste de permissão: Usuários A e B têm acesso; Usuário sem permissão é bloqueado
+    assert.strictEqual(ChecklistLimpezaService.canUserAccessChecklistModule(usuarioA), true, 'Usuário A deve ter permissão');
+    assert.strictEqual(ChecklistLimpezaService.canUserAccessChecklistModule(usuarioB), true, 'Usuário B deve ter permissão');
+    assert.strictEqual(ChecklistLimpezaService.canUserAccessChecklistModule(usuarioSemPermissao), false, 'Usuário sem permissão deve ser bloqueado');
+
+    // 1. Usuário A inicia o checklist e informa o lote
+    const checklistCriadoPorA = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 01 — Rebenefício Geral',
+      lote: 'LOTE-COMPARTILHADO-2026',
+      responsavel: usuarioA.name,
+      responsavelId: usuarioA.id,
+      responsavelUsername: usuarioA.username,
+      dataExecucao: '2026-11-04',
+      horarioInicio: '08:00'
+    });
+
+    assert.strictEqual(checklistCriadoPorA.lote, 'LOTE-COMPARTILHADO-2026');
+    assert.strictEqual(checklistCriadoPorA.criadoPor, 'João Silva');
+    assert.strictEqual(checklistCriadoPorA.responsavelLimpeza, 'João Silva');
+
+    // 2. Usuário B acessa o módulo e visualiza o checklist criado pelo Usuário A
+    const checklistsVisiveisParaB = ChecklistLimpezaService.getChecklists();
+    assert.strictEqual(checklistsVisiveisParaB.length, 1);
+    const checklistB = checklistsVisiveisParaB[0];
+    assert.strictEqual(checklistB.id, checklistCriadoPorA.id);
+    assert.strictEqual(checklistB.lote, 'LOTE-COMPARTILHADO-2026');
+    assert.strictEqual(checklistB.criadoPor, 'João Silva');
+
+    // 3. Usuário B marca a Etapa 1 como concluída
+    const resEtapa1 = ChecklistLimpezaService.atualizarEtapa(checklistB.id, 1, {
+      concluida: true,
+      responsavel: usuarioB.name,
+      usuarioAtivo: {
+        id: usuarioB.id,
+        username: usuarioB.username,
+        name: usuarioB.name
+      }
+    });
+    assert.strictEqual(resEtapa1.success, true);
+
+    // 4. Usuário A consulta o checklist e verifica se a alteração de B aparece corretamente
+    const checklistAtualizadoParaA = ChecklistLimpezaService.getChecklistById(checklistCriadoPorA.id)!;
+    assert.strictEqual(checklistAtualizadoParaA.etapas[1].concluida, true);
+    assert.strictEqual(checklistAtualizadoParaA.etapas[1].responsavel, 'Maria Santos', 'Etapa 1 deve registrar Maria Santos como executora');
+    assert.strictEqual(checklistAtualizadoParaA.responsavelLimpeza, 'João Silva', 'Responsável/Criador original do checklist deve ser preservado');
+    assert.strictEqual(checklistAtualizadoParaA.etapaAtualLiberada, 2, 'Etapa 2 liberada para continuidade');
+
+    // 5. Usuário B conclui a Etapa 2 e anexa fotografia na Etapa 3
+    ChecklistLimpezaService.atualizarEtapa(checklistB.id, 2, {
+      concluida: true,
+      responsavel: usuarioB.name,
+      usuarioAtivo: { id: usuarioB.id, username: usuarioB.username, name: usuarioB.name }
+    });
+
+    const fotoMaria = {
+      id: 'FOTO-ETAPA-3-MARIA',
+      url: 'data:image/jpeg;base64,maria_evidence_bytes',
+      nomeArquivo: 'moega_externa_maria.jpg',
+      enviadoEm: '2026-11-04T08:30:00.000Z'
+    };
+
+    const resEtapa3 = ChecklistLimpezaService.atualizarEtapa(checklistB.id, 3, {
+      concluida: true,
+      responsavel: usuarioB.name,
+      usuarioAtivo: { id: usuarioB.id, username: usuarioB.username, name: usuarioB.name },
+      foto: fotoMaria
+    });
+    assert.strictEqual(resEtapa3.success, true);
+
+    // 6. Usuário A verifica se consegue visualizar a fotografia adicionada por Usuário B
+    const checklistAposFoto = ChecklistLimpezaService.getChecklistById(checklistCriadoPorA.id)!;
+    assert.strictEqual(checklistAposFoto.etapas[3].concluida, true);
+    assert.strictEqual(checklistAposFoto.etapas[3].fotos?.length, 1);
+    assert.strictEqual(checklistAposFoto.etapas[3].fotos![0].id, 'FOTO-ETAPA-3-MARIA');
+    assert.strictEqual(checklistAposFoto.etapas[3].fotos![0].nomeArquivo, 'moega_externa_maria.jpg');
+    assert.strictEqual(checklistAposFoto.etapas[3].responsavel, 'Maria Santos');
+    assert.strictEqual(checklistAposFoto.etapaAtualLiberada, 4, 'Etapa 4 liberada para qualquer usuário');
+
+    // 7. Simulação de atualização de página / reconexão de ambos os usuários
+    // Todos os dados devem permanecer salvos e idênticos
+    const checklistsPersistidos = ChecklistLimpezaService.getChecklists();
+    assert.strictEqual(checklistsPersistidos.length, 1);
+    const finalChk = checklistsPersistidos[0];
+    assert.strictEqual(finalChk.lote, 'LOTE-COMPARTILHADO-2026');
+    assert.strictEqual(finalChk.etapas[1].concluida, true);
+    assert.strictEqual(finalChk.etapas[2].concluida, true);
+    assert.strictEqual(finalChk.etapas[3].concluida, true);
+    assert.strictEqual(finalChk.etapas[3].fotos![0].nomeArquivo, 'moega_externa_maria.jpg');
+    assert.strictEqual(finalChk.etapaAtualLiberada, 4);
+
+    // Verifica que o histórico registra ambas as ações dos usuários
+    const historico = finalChk.historico;
+    assert.ok(historico.some(h => h.usuario === 'João Silva' && h.acao.includes('iniciado')));
+    assert.ok(historico.some(h => h.usuario === 'Maria Santos' && h.acao.includes('Etapa 1')));
+    assert.ok(historico.some(h => h.usuario === 'Maria Santos' && h.acao.includes('Etapa 3')));
+  });
 });

@@ -56,6 +56,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const usernameLogado = user?.username || '';
   const isAutorizadoFilipe = useMemo(() => isUsuarioAutorizadoAprovacaoFilipe(user), [user]);
 
+  // Validação de permissão oficial de acesso ao módulo/subaba
+  const temPermissaoAcesso = useMemo(() => {
+    return ChecklistLimpezaService.canUserAccessChecklistModule(user);
+  }, [user]);
+
   // Modais
   const [isNovoModalOpen, setIsNovoModalOpen] = useState(false);
   const [isHistoricoModalOpen, setIsHistoricoModalOpen] = useState(false);
@@ -110,10 +115,40 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
   };
 
+  // Sincronização em tempo real com o banco de dados central (Firestore)
   useEffect(() => {
+    if (!temPermissaoAcesso) return;
+
     ChecklistLimpezaService.limparRegistrosDeTeste();
-    carregarDados();
-  }, []);
+
+    const unsub = ChecklistLimpezaService.subscribeToChecklists((listaAtualizada) => {
+      setChecklists(listaAtualizada);
+
+      // Suporte a abertura direta via notificação do sistema
+      let targetChecklistId: string | null = null;
+      try {
+        targetChecklistId = sessionStorage.getItem('capri_target_checklist_id');
+        if (targetChecklistId) {
+          sessionStorage.removeItem('capri_target_checklist_id');
+        }
+      } catch (_) {}
+
+      if (targetChecklistId && listaAtualizada.some(c => c.id === targetChecklistId)) {
+        setSelectedChecklistId(targetChecklistId);
+      } else {
+        setSelectedChecklistId(prev => {
+          if (prev && listaAtualizada.some(c => c.id === prev)) {
+            return prev;
+          }
+          return listaAtualizada[0]?.id || null;
+        });
+      }
+    });
+
+    return () => {
+      unsub();
+    };
+  }, [temPermissaoAcesso]);
 
   const checklistAtivo = useMemo(() => {
     if (!selectedChecklistId) return checklists[0] || null;
@@ -482,6 +517,24 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
   };
 
+  if (!temPermissaoAcesso) {
+    return (
+      <div className="w-full max-w-[1600px] mx-auto p-4 sm:p-8 space-y-4">
+        <div className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm max-w-lg mx-auto text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center mx-auto">
+            <Lock size={24} />
+          </div>
+          <h3 className="text-base font-black text-slate-800 dark:text-slate-100 uppercase tracking-tight">
+            Acesso Restrito ao Módulo
+          </h3>
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            Seu usuário não possui permissão para visualizar ou preencher o Checklist de Limpeza da Linha. Solicite autorização ao administrador do sistema.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-[1600px] mx-auto space-y-5 px-2 sm:px-4 pb-12">
       {/* 1. TOPO CENTRALIZADO: TÍTULO, IDENTIFICAÇÃO E AÇÃO */}
@@ -617,8 +670,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   </div>
                 )}
                 <div className="col-span-2 sm:col-span-1">
-                  <span className="block text-[10px] uppercase font-bold text-slate-400">Responsável</span>
-                  <strong className="font-semibold truncate block max-w-[150px]">{checklistAtivo.responsavelLimpeza}</strong>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Criado Por</span>
+                  <strong className="font-semibold truncate block max-w-[150px]" title={checklistAtivo.criadoPor || checklistAtivo.responsavelLimpeza}>
+                    {checklistAtivo.criadoPor || checklistAtivo.responsavelLimpeza}
+                  </strong>
                 </div>
               </div>
             </div>
@@ -1419,7 +1474,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                       <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
                         <span>Data: {chk.dataExecucao.split('-').reverse().join('/')} ({chk.horarioInicio}) • Lote: <strong className="font-mono text-teal-600 dark:text-teal-400">{chk.lote || '—'}</strong></span>
-                        <span className="font-semibold">{chk.responsavelLimpeza}</span>
+                        <span className="font-semibold">{chk.criadoPor || chk.responsavelLimpeza}</span>
                       </div>
 
                       <div className="mt-2 flex items-center gap-2">
