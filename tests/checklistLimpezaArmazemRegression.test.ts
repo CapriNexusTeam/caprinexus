@@ -705,4 +705,58 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.strictEqual(resExclusao.success, true);
     assert.strictEqual(ChecklistLimpezaService.getChecklists().length, 0);
   });
+  it('15. Compatibilidade Mobile: compressão de fotos de câmera, botão Próxima Etapa e Galeria oculta no celular', async () => {
+    const tabPath = path.join(process.cwd(), 'src', 'components', 'logisticaArmazem', 'checklistLimpeza', 'ChecklistLimpezaLinhaTab.tsx');
+    const tabCode = fs.readFileSync(tabPath, 'utf-8');
+
+    // 1. Verificação de ocultação da Galeria no mobile e presença do botão Próxima Etapa
+    assert.ok(tabCode.includes('hidden sm:inline-flex'), 'O botão Galeria deve ser oculto no celular (hidden sm:inline-flex)');
+    assert.ok(tabCode.includes('Próxima Etapa'), 'Deve possuir o botão Próxima Etapa');
+    assert.ok(tabCode.includes('handleAvancarProximaEtapa'), 'Deve possuir o manipulador de navegação suave entre etapas');
+    assert.ok(tabCode.includes('id={`etapa-card-${etapaDef.numero}`}'), 'Cada etapa deve possuir id etapa-card para rolagem');
+
+    // 2. Verificação da otimização de imagem para mobile
+    assert.ok(tabCode.includes('otimizarFotoMobile'), 'Deve invocar otimizarFotoMobile para evitar estouro de cota do localStorage');
+
+    // 3. Teste funcional de persistência de foto e liberação de próxima etapa
+    localStorage.clear();
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 04 — Moega de Recebimento',
+      responsavel: 'Operador Fábrica',
+      responsavelUsername: 'op_fabrica',
+      dataExecucao: '2026-11-04',
+      horarioInicio: '10:00'
+    });
+
+    // Conclui etapas 1 e 2
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Operador Fábrica' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Operador Fábrica' });
+
+    // Etapa 3 liberada para foto
+    const chkEt3 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    assert.strictEqual(chkEt3.etapaAtualLiberada, 3);
+
+    // Anexa foto comprimida na etapa 3
+    const fotoMobileOtimizada = {
+      id: 'FOTO-CAM-ETAPA-3',
+      url: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...',
+      nomeArquivo: 'foto_camera_mobile_etapa_3.jpg',
+      enviadoEm: new Date().toISOString()
+    };
+
+    const resEt3 = ChecklistLimpezaService.atualizarEtapa(chk.id, 3, {
+      concluida: true,
+      responsavel: 'Operador Fábrica',
+      foto: fotoMobileOtimizada
+    });
+
+    assert.strictEqual(resEt3.success, true);
+    const chkAposEt3 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    assert.strictEqual(chkAposEt3.etapas[3].concluida, true);
+    assert.strictEqual(chkAposEt3.etapas[3].fotos?.length, 1);
+    assert.strictEqual(chkAposEt3.etapaAtualLiberada, 4, 'Após salvar a foto na etapa 3, a etapa 4 deve ser liberada');
+
+    // Retorna e verifica se foto e dados permanecem salvos
+    assert.strictEqual(chkAposEt3.etapas[3].fotos![0].id, 'FOTO-CAM-ETAPA-3');
+  });
 });

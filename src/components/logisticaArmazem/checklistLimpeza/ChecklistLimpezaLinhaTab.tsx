@@ -11,6 +11,7 @@ import {
 } from './types';
 import { gerarRelatorioLimpezaLinhaPDF } from './checklistLimpezaPdfGenerator';
 import { ChecklistLimpezaService, isUsuarioAutorizadoAprovacaoFilipe } from './checklistLimpezaService';
+import { otimizarFotoMobile } from './fotoOptimizer';
 import { NovaModuloSugestaoModal } from '../../common/moduleExtras/NovaModuloSugestaoModal';
 import { ModuloSugestao } from '../../common/moduleExtras/types';
 import {
@@ -62,6 +63,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [fotoVisualizando, setFotoVisualizando] = useState<{ url: string; titulo: string; dataHora?: string } | null>(null);
   const [isSugestaoModalOpen, setIsSugestaoModalOpen] = useState(false);
   const [isGerandoPdf, setIsGerandoPdf] = useState(false);
+  const [isProcessandoFotoEtapa, setIsProcessandoFotoEtapa] = useState<number | null>(null);
 
   // Formulário de Novo Checklist
   const [novoLinha, setNovoLinha] = useState(LINHAS_ARMAZEM_PRESET[0]);
@@ -237,6 +239,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   };
 
 
+
+  const handleAvancarProximaEtapa = (etapaNumeroAtual: number) => {
+    const proxima = etapaNumeroAtual + 1;
+    if (proxima <= 8) {
+      const el = document.getElementById(`etapa-card-${proxima}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  };
+
   const handleExcluirChecklist = (id: string, linha: string) => {
     if (!window.confirm(`Excluir permanentemente o checklist da ${linha} e todas as fotos anexas? Esta ação não pode ser desfeita.`)) {
       return;
@@ -297,7 +310,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
   };
 
-  const handleUploadFotoEtapa = (numero: number, file: File) => {
+  const handleUploadFotoEtapa = async (numero: number, file: File) => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
@@ -306,17 +319,22 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string;
-      if (!dataUrl) return;
+    setIsProcessandoFotoEtapa(numero);
+    try {
+      // Otimização e compressão específica para câmeras mobile (Android/iOS)
+      // Evita o estouro de cota do localStorage (~5MB) reduzindo imagens de 10MB para ~70KB em alta fidelidade
+      const dataUrl = await otimizarFotoMobile(file);
+      if (!dataUrl) {
+        setErroOperacao('Não foi possível processar a imagem da câmera. Tente novamente.');
+        return;
+      }
 
       const fotoAnexo: FotoAnexo = {
         id: `FOTO-${Date.now()}-${numero}`,
         url: dataUrl,
-        nomeArquivo: file.name,
+        nomeArquivo: file.name || `foto_etapa_${numero}.jpg`,
         enviadoEm: new Date().toISOString(),
-        tamanhoBytes: file.size
+        tamanhoBytes: Math.round((dataUrl.length * 3) / 4)
       };
 
       const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
@@ -338,14 +356,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       carregarDados();
       if (numero === 7) {
-        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e alerta enviado automaticamente para o encarregado.`);
+        setSucessoOperacao('Etapa 7 concluída! Etapa 8 liberada e alerta enviado ao encarregado.');
       } else {
-        setSucessoOperacao(`Foto da etapa ${numero} anexada e validada! Próxima etapa liberada.`);
+        setSucessoOperacao(`Foto da Etapa ${numero} registrada com sucesso! Clique em "Próxima Etapa" para avançar.`);
       }
       setTimeout(() => setSucessoOperacao(null), 4000);
-    };
-
-    reader.readAsDataURL(file);
+    } catch (err: any) {
+      console.error('Erro ao processar foto:', err);
+      setErroOperacao('Falha ao processar e salvar a imagem da câmera.');
+    } finally {
+      setIsProcessandoFotoEtapa(null);
+    }
   };
 
   const handleAprovarPorFilipe = () => {
@@ -684,6 +705,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               return (
                 <div
                   key={etapaDef.numero}
+                  id={`etapa-card-${etapaDef.numero}`}
                   className={`p-4 sm:p-5 rounded-2xl border transition-all ${
                     isConcluida
                       ? 'border-emerald-200 bg-emerald-50/20 dark:border-emerald-900/60 dark:bg-emerald-950/10'
@@ -787,26 +809,41 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                       )}
 
-                      {/* ETAPAS 1 e 2: CHECK SIMPLES */}
+                      {/* ETAPAS 1 e 2: CHECK SIMPLES COM NAVEGAÇÃO */}
                       {!isEtapaFoto && etapaDef.numero !== 8 && !isBloqueada && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleEtapaCheck(etapaDef.numero, isConcluida)}
-                          className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 ${
-                            isConcluida
-                              ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
-                              : 'bg-teal-600 text-white shadow-md hover:bg-teal-500'
-                          }`}
-                        >
-                          <CheckCircle2 size={16} />
-                          <span>{isConcluida ? 'Concluída (Reabrir)' : 'Confirmar e Concluir'}</span>
-                        </button>
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleEtapaCheck(etapaDef.numero, isConcluida)}
+                            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 ${
+                              isConcluida
+                                ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
+                                : 'bg-teal-600 text-white shadow-md hover:bg-teal-500'
+                            }`}
+                          >
+                            <CheckCircle2 size={16} />
+                            <span>{isConcluida ? 'Concluída (Reabrir)' : 'Confirmar e Concluir'}</span>
+                          </button>
+
+                          {/* Botão Próxima Etapa visível quando concluída */}
+                          {isConcluida && (
+                            <button
+                              type="button"
+                              onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95 whitespace-nowrap"
+                              title="Avançar para a próxima etapa"
+                            >
+                              <span>Próxima Etapa</span>
+                              <ChevronRight size={17} />
+                            </button>
+                          )}
+                        </div>
                       )}
 
-                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA DIRETA DO CELULAR OU GALERIA) */}
+                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA DO CELULAR E BOTÃO PRÓXIMA ETAPA) */}
                       {isEtapaFoto && !isBloqueada && (
                         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 w-full sm:w-auto">
-                          {/* Inputs invisíveis: Câmera vs Galeria com reset para capturas múltiplas */}
+                          {/* Inputs invisíveis: Câmera direta do celular e Galeria para Desktop */}
                           <input
                             type="file"
                             accept="image/*"
@@ -835,87 +872,118 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             className="hidden"
                           />
 
-                          {/* Galeria de Miniaturas das Fotos Anexadas */}
+                          {/* Miniaturas das Fotos Anexadas e Ações */}
                           {getFotosEtapa(reg).length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                              {getFotosEtapa(reg).map((f, idx) => (
-                                <div key={f.id || idx} className="relative group shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setFotoVisualizando({
-                                        url: f.url,
-                                        titulo: `${etapaDef.numero}. ${etapaDef.titulo} (Foto ${idx + 1})`,
-                                        dataHora: f.enviadoEm
-                                      })
-                                    }
-                                    className="w-13 h-13 rounded-xl overflow-hidden border-2 border-teal-500 shadow-sm shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
-                                    title="Clique para abrir e ampliar a foto"
-                                  >
-                                    <img
-                                      src={f.url}
-                                      alt={`${etapaDef.titulo} - Foto ${idx + 1}`}
-                                      className="w-full h-full object-cover"
-                                    />
-                                    <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                      <Eye size={16} className="text-white" />
-                                    </div>
-                                  </button>
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                              {/* Miniaturas com botão de visualização e remoção */}
+                              <div className="flex flex-wrap items-center gap-2">
+                                {getFotosEtapa(reg).map((f, idx) => (
+                                  <div key={f.id || idx} className="relative group shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setFotoVisualizando({
+                                          url: f.url,
+                                          titulo: `${etapaDef.numero}. ${etapaDef.titulo} (Foto ${idx + 1})`,
+                                          dataHora: f.enviadoEm
+                                        })
+                                      }
+                                      className="w-13 h-13 rounded-xl overflow-hidden border-2 border-teal-500 shadow-sm shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
+                                      title="Clique para abrir e ampliar a foto"
+                                    >
+                                      <img
+                                        src={f.url}
+                                        alt={`${etapaDef.titulo} - Foto ${idx + 1}`}
+                                        className="w-full h-full object-cover"
+                                      />
+                                      <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                        <Eye size={16} className="text-white" />
+                                      </div>
+                                    </button>
 
-                                  {/* Botão de exclusão individual da miniatura */}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleRemoverFoto(etapaDef.numero, f.id);
-                                    }}
-                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition"
-                                    title="Excluir esta foto"
-                                  >
-                                    <Trash2 size={11} />
-                                  </button>
-                                </div>
-                              ))}
+                                    {/* Botão de exclusão da miniatura */}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleRemoverFoto(etapaDef.numero, f.id);
+                                      }}
+                                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition"
+                                      title="Excluir esta foto"
+                                    >
+                                      <Trash2 size={11} />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
 
-                              {/* Ações para adicionar mais fotos à etapa */}
-                              <div className="flex items-center gap-1.5">
+                              {/* Ações: Tirar mais fotos e Botão Próxima Etapa no mobile */}
+                              <div className="flex items-center gap-2 w-full sm:w-auto">
                                 <button
                                   type="button"
+                                  disabled={isProcessandoFotoEtapa === etapaDef.numero}
                                   onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
-                                  className="inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-2xs"
+                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50 whitespace-nowrap"
                                   title="Tirar outra foto com a câmera"
                                 >
-                                  <Camera size={14} />
+                                  <Camera size={15} />
                                   <span>+ Foto</span>
                                 </button>
+
+                                {/* Galeria disponível apenas no computador / desktop */}
                                 <button
                                   type="button"
+                                  disabled={isProcessandoFotoEtapa === etapaDef.numero}
                                   onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
-                                  className="inline-flex items-center justify-center gap-1 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-2xs"
-                                  title="Escolher mais uma foto da galeria"
+                                  className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                                  title="Escolher mais uma foto do computador"
                                 >
-                                  <ImageIcon size={14} />
+                                  <ImageIcon size={15} />
                                   <span>Galeria</span>
+                                </button>
+
+                                {/* Botão Próxima Etapa: substitui a Galeria no mobile e permite avançar */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
+                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95 whitespace-nowrap"
+                                  title="Salvar e avançar para a próxima etapa"
+                                >
+                                  <span>Próxima Etapa</span>
+                                  <ChevronRight size={17} />
                                 </button>
                               </div>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 w-full sm:w-auto">
+                              {/* Botão de Tirar Foto com indicador de processamento */}
                               <button
                                 type="button"
+                                disabled={isProcessandoFotoEtapa === etapaDef.numero}
                                 onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95"
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95 disabled:opacity-50"
                                 title="Tirar foto diretamente com a câmera do celular"
                               >
-                                <Camera size={16} />
-                                <span>Tirar Foto</span>
+                                {isProcessandoFotoEtapa === etapaDef.numero ? (
+                                  <>
+                                    <RefreshCw size={16} className="animate-spin" />
+                                    <span>Processando Foto...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Camera size={16} />
+                                    <span>Tirar Foto</span>
+                                  </>
+                                )}
                               </button>
 
+                              {/* Botão Galeria: Oculto no celular (mobile), visível apenas no computador */}
                               <button
                                 type="button"
+                                disabled={isProcessandoFotoEtapa === etapaDef.numero}
                                 onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold cursor-pointer active:scale-95"
-                                title="Selecionar imagem da galeria do dispositivo"
+                                className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold cursor-pointer active:scale-95 disabled:opacity-50"
+                                title="Selecionar imagem salva no computador"
                               >
                                 <ImageIcon size={16} />
                                 <span>Galeria</span>
