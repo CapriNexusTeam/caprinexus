@@ -144,7 +144,12 @@ export const RDVPrintView: React.FC<RDVPrintViewProps> = ({
                     <td className="p-2 border-r border-slate-200 font-mono">{exp.receiptNumber || '-'}</td>
                     <td className="p-2 border-r border-slate-200 text-slate-600">{exp.paymentMethod}</td>
                     <td className="p-2 text-right font-bold text-slate-900">
-                      R$ {exp.totalAmount.toFixed(2)}
+                      <div>R$ {exp.totalAmount.toFixed(2)}</div>
+                      {exp.isForeignCurrency && exp.originalAmount != null && exp.currency && (
+                        <div className="text-[10px] text-slate-500 font-normal">
+                          {exp.currencySymbol || exp.currency} {exp.originalAmount.toFixed(2)} (câmbio R$ {exp.exchangeRate?.toFixed(2) || '-'})
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

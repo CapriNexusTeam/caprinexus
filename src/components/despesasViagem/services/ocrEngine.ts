@@ -1,6 +1,7 @@
 import { createWorker, Worker } from 'tesseract.js';
 import { extractFiscalFieldsFromText, PDFProcessResult } from './pdfService';
-import { recordReceiptTechnicalLog, ReceiptTechnicalLog } from './receiptScanner';
+import { recordReceiptTechnicalLog } from './receiptScanner';
+import { ReceiptTechnicalLog } from '../types/rdv';
 
 export interface OcrProcessResult {
   text: string;

@@ -10,6 +10,7 @@ import { PRESET_SAMPLE_RECEIPTS } from './sampleData';
 import { extractFiscalFieldsFromText, extractTextFromSvgDataUrl, PDFProcessResult } from './pdfService';
 import { detectDuplicateReceipt } from './storage';
 import { recognizeReceiptWithOcr } from './ocrEngine';
+import { CurrencyService } from './currencyService';
 
 export interface ScanReceiptOptions {
   imageBase64: string;
@@ -75,7 +76,21 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     lower.includes('buffet') ||
     lower.includes('prato') ||
     lower.includes('asador') ||
-    lower.includes('cafe')
+    lower.includes('cafe') ||
+    lower.includes('restaurant') ||
+    lower.includes('gasthaus') ||
+    lower.includes('brauhaus') ||
+    lower.includes('trattoria') ||
+    lower.includes('ristorante') ||
+    lower.includes('pizzeria') ||
+    lower.includes('brasserie') ||
+    lower.includes('boulangerie') ||
+    lower.includes('bistro') ||
+    lower.includes('dinner') ||
+    lower.includes('lunch') ||
+    lower.includes('meal') ||
+    lower.includes('food') ||
+    lower.includes('comida')
   ) {
     return 'Alimentação';
   }
@@ -88,7 +103,15 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     lower.includes('novotel') ||
     lower.includes('diaria') ||
     lower.includes('lodging') ||
-    lower.includes('room')
+    lower.includes('room') ||
+    lower.includes('hostel') ||
+    lower.includes('gasthof') ||
+    lower.includes('aparthotel') ||
+    lower.includes('albergo') ||
+    lower.includes('alloggio') ||
+    lower.includes('zimmer') ||
+    lower.includes('chambre') ||
+    lower.includes('hebergement')
   ) {
     return 'Hospedagem';
   }
@@ -98,7 +121,16 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     lower.includes('gasolina') ||
     lower.includes('etanol') ||
     lower.includes('diesel') ||
-    lower.includes('petrobras')
+    lower.includes('petrobras') ||
+    lower.includes('tankstelle') ||
+    lower.includes('kraftstoff') ||
+    lower.includes('benzin') ||
+    lower.includes('carburant') ||
+    lower.includes('station-service') ||
+    lower.includes('benzina') ||
+    lower.includes('rifornimento') ||
+    lower.includes('fuel') ||
+    lower.includes('gas station')
   ) {
     return 'Combustível';
   }
@@ -110,14 +142,43 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     lower.includes('aereo') ||
     lower.includes('passagem') ||
     lower.includes('corrida') ||
-    lower.includes('deslocamento')
+    lower.includes('deslocamento') ||
+    lower.includes('bahn') ||
+    lower.includes('zug') ||
+    lower.includes('flight') ||
+    lower.includes('airlines') ||
+    lower.includes('train') ||
+    lower.includes('sncf') ||
+    lower.includes('metro') ||
+    lower.includes('bus') ||
+    lower.includes('subte') ||
+    lower.includes('aerolineas') ||
+    lower.includes('cab')
   ) {
     return 'Transporte';
   }
-  if (lower.includes('pedagio') || lower.includes('concessionaria') || lower.includes('sem parar')) {
+  if (
+    lower.includes('pedagio') ||
+    lower.includes('concessionaria') ||
+    lower.includes('sem parar') ||
+    lower.includes('maut') ||
+    lower.includes('toll') ||
+    lower.includes('peage') ||
+    lower.includes('pedaggio') ||
+    lower.includes('peaje')
+  ) {
     return 'Pedágio';
   }
-  if (lower.includes('estacionamento') || lower.includes('parking') || lower.includes('park')) {
+  if (
+    lower.includes('estacionamento') ||
+    lower.includes('parking') ||
+    lower.includes('park') ||
+    lower.includes('parkhaus') ||
+    lower.includes('stationnement') ||
+    lower.includes('parcheggio') ||
+    lower.includes('estacionamiento') ||
+    lower.includes('parkplatz')
+  ) {
     return 'Estacionamento';
   }
   return 'Outros';
@@ -795,6 +856,9 @@ function normalizeExtractedData(
   const receiptNumber = (data.receiptNumber ?? parsedPdfFields?.receiptNumber ?? '').trim();
   const fiscalKey = (data.fiscalKey ?? parsedPdfFields?.fiscalKey ?? '').trim();
   const currency = data.currency || parsedPdfFields?.currency || 'BRL';
+  const currencyMeta = CurrencyService.getCurrencyMeta(currency);
+  const currencySymbol = data.currencySymbol || parsedPdfFields?.currencySymbol || currencyMeta.symbol;
+  const issuingCountry = data.issuingCountry || parsedPdfFields?.issuingCountry || currencyMeta.defaultCountry;
   const detectedLanguage = data.detectedLanguage || parsedPdfFields?.detectedLanguage || 'pt';
 
   const rawAmount = data.totalAmount ?? parsedPdfFields?.totalAmount;
@@ -802,6 +866,14 @@ function normalizeExtractedData(
     typeof rawAmount === 'number'
       ? rawAmount
       : parseFloat(String(rawAmount || '0').replace(',', '.')) || 0;
+
+  const rawOriginal = data.originalAmount ?? parsedPdfFields?.originalAmount ?? amount;
+  const originalAmount = typeof rawOriginal === 'number' ? rawOriginal : parseFloat(String(rawOriginal || '0').replace(',', '.')) || amount;
+  const exchangeRate = data.exchangeRate ?? parsedPdfFields?.exchangeRate ?? CurrencyService.getExchangeRate(currency).rate;
+  const exchangeRateDate = data.exchangeRateDate || parsedPdfFields?.exchangeRateDate || new Date().toISOString().split('T')[0];
+  const isForeignCurrency = currency !== 'BRL';
+  const convertedAmountBrl = data.convertedAmountBrl ?? parsedPdfFields?.convertedAmountBrl ?? (isForeignCurrency ? CurrencyService.convertAmount(originalAmount, currency).convertedAmountBrl : amount);
+  const finalTotalAmount = isForeignCurrency ? convertedAmountBrl : amount;
 
   // Never invent today's date if date was not found in the document
   const dateStr =
@@ -852,9 +924,15 @@ function normalizeExtractedData(
     receiptNumber,
     date: dateStr,
     time: data.time || parsedPdfFields?.time || '',
-    totalAmount: amount,
+    totalAmount: finalTotalAmount,
     currency,
-    originalAmount: data.originalAmount || parsedPdfFields?.originalAmount || amount,
+    currencySymbol,
+    issuingCountry,
+    originalAmount,
+    exchangeRate,
+    exchangeRateDate,
+    convertedAmountBrl,
+    isForeignCurrency,
     detectedLanguage,
     category,
     paymentMethod,
@@ -961,6 +1039,16 @@ function performLocalReceiptExtraction(params: {
   const timeStr = mergedFields.time || '';
   const totalAmount = mergedFields.totalAmount || 0;
   const currency = mergedFields.currency || 'BRL';
+  const currencyMeta = CurrencyService.getCurrencyMeta(currency);
+  const currencySymbol = mergedFields.currencySymbol || currencyMeta.symbol;
+  const issuingCountry = mergedFields.issuingCountry || currencyMeta.defaultCountry;
+  const isForeignCurrency = currency !== 'BRL';
+  const originalAmount = mergedFields.originalAmount || totalAmount;
+  const exchangeRate = mergedFields.exchangeRate ?? CurrencyService.getExchangeRate(currency).rate;
+  const exchangeRateDate = mergedFields.exchangeRateDate || new Date().toISOString().split('T')[0];
+  const convertedAmountBrl = mergedFields.convertedAmountBrl ?? (isForeignCurrency ? CurrencyService.convertAmount(originalAmount, currency).convertedAmountBrl : totalAmount);
+  const finalTotalAmount = isForeignCurrency ? convertedAmountBrl : totalAmount;
+
   const fiscalKey = (mergedFields.fiscalKey || '').trim();
   const items = mergedFields.items || [];
   const additionalInfo = mergedFields.additionalInfo || '';
@@ -990,9 +1078,15 @@ function performLocalReceiptExtraction(params: {
     receiptNumber,
     date: dateStr,
     time: timeStr,
-    totalAmount,
+    totalAmount: finalTotalAmount,
     currency,
-    originalAmount: mergedFields.originalAmount || totalAmount,
+    currencySymbol,
+    issuingCountry,
+    originalAmount,
+    exchangeRate,
+    exchangeRateDate,
+    convertedAmountBrl,
+    isForeignCurrency,
     detectedLanguage: mergedFields.detectedLanguage || 'pt',
     category,
     paymentMethod: mergedFields.paymentMethod || 'Cartão Pessoal',

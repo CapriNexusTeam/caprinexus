@@ -21,7 +21,8 @@ import {
   Eye,
   Sliders,
   Check,
-  ShieldAlert
+  ShieldAlert,
+  AlertCircle
 } from 'lucide-react';
 import {
   Expense,
@@ -33,6 +34,7 @@ import {
   ReceiptValidationSummary
 } from '../types/rdv';
 import { PRESET_SAMPLE_RECEIPTS } from '../services/sampleData';
+import { CurrencyService } from '../services/currencyService';
 import { analyzeReceiptImage, rotateImage } from '../services/receiptScanner';
 import { detectDuplicateReceipt, auditExpensePolicies, StorageService } from '../services/storage';
 import { processPdfDocument, PDFProcessResult } from '../services/pdfService';
@@ -75,7 +77,52 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [cnpj, setCnpj] = useState<string>('');
   const [taxId, setTaxId] = useState<string>('');
   const [currency, setCurrency] = useState<string>('BRL');
+  const [originalAmount, setOriginalAmount] = useState<string>('');
+  const [exchangeRate, setExchangeRate] = useState<string>('1.0000');
+  const [exchangeRateDate, setExchangeRateDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [issuingCountry, setIssuingCountry] = useState<string>('Brasil');
   const [detectedLanguage, setDetectedLanguage] = useState<string>('pt');
+
+  const handleCurrencyChange = (newCur: string) => {
+    setCurrency(newCur);
+    const meta = CurrencyService.getCurrencyMeta(newCur);
+    setIssuingCountry(meta.defaultCountry);
+    const rateInfo = CurrencyService.getExchangeRate(newCur);
+    setExchangeRate(rateInfo.rate.toFixed(4));
+    setExchangeRateDate(rateInfo.date);
+
+    const parsedOrig = parseFloat(originalAmount.replace(',', '.')) || parseFloat(totalAmount.replace(',', '.')) || 0;
+    if (newCur === 'BRL') {
+      setTotalAmount(parsedOrig ? parsedOrig.toFixed(2) : '');
+      setOriginalAmount(parsedOrig ? parsedOrig.toFixed(2) : '');
+    } else {
+      setOriginalAmount(parsedOrig ? parsedOrig.toFixed(2) : '');
+      const converted = Number((parsedOrig * rateInfo.rate).toFixed(2));
+      setTotalAmount(converted ? converted.toFixed(2) : '');
+    }
+  };
+
+  const handleOriginalAmountChange = (val: string) => {
+    setOriginalAmount(val);
+    const parsed = parseFloat(val.replace(',', '.')) || 0;
+    const rate = parseFloat(exchangeRate.replace(',', '.')) || 1;
+    if (currency !== 'BRL') {
+      const converted = Number((parsed * rate).toFixed(2));
+      setTotalAmount(converted.toFixed(2));
+    } else {
+      setTotalAmount(val);
+    }
+  };
+
+  const handleExchangeRateChange = (val: string) => {
+    setExchangeRate(val);
+    const parsedOrig = parseFloat(originalAmount.replace(',', '.')) || 0;
+    const rate = parseFloat(val.replace(',', '.')) || 1;
+    if (currency !== 'BRL') {
+      const converted = Number((parsedOrig * rate).toFixed(2));
+      setTotalAmount(converted.toFixed(2));
+    }
+  };
   const [receiptNumber, setReceiptNumber] = useState<string>('');
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [time, setTime] = useState<string>('12:00');
@@ -322,7 +369,24 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setEstablishment(result.establishment || '');
       setCnpj(result.cnpj || result.taxId || '');
       setTaxId(result.taxId || result.cnpj || '');
-      if (result.currency) setCurrency(result.currency);
+      if (result.currency) {
+        setCurrency(result.currency);
+        const meta = CurrencyService.getCurrencyMeta(result.currency);
+        setIssuingCountry(result.issuingCountry || meta.defaultCountry);
+      }
+      if (result.originalAmount) {
+        setOriginalAmount(result.originalAmount.toFixed(2));
+      } else if (result.totalAmount) {
+        setOriginalAmount(result.totalAmount.toFixed(2));
+      }
+      if (result.exchangeRate) {
+        setExchangeRate(result.exchangeRate.toFixed(4));
+      } else {
+        setExchangeRate(CurrencyService.getExchangeRate(result.currency || 'BRL').rate.toFixed(4));
+      }
+      if (result.exchangeRateDate) {
+        setExchangeRateDate(result.exchangeRateDate);
+      }
       if (result.detectedLanguage) setDetectedLanguage(result.detectedLanguage);
       setReceiptNumber(result.receiptNumber || '');
       setDate(result.date || new Date().toISOString().split('T')[0]);
@@ -415,11 +479,16 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
   const handleSaveExpense = (closeAfterSave = true) => {
     const numAmount = parseFloat(totalAmount.replace(',', '.')) || 0;
+    const isForeign = currency !== 'BRL';
+    const parsedOriginalAmount = parseFloat(originalAmount.replace(',', '.')) || (isForeign ? (parseFloat(totalAmount.replace(',', '.')) || 0) : numAmount);
+    const currentExchangeRate = parseFloat(exchangeRate.replace(',', '.')) || (isForeign ? CurrencyService.getExchangeRate(currency).rate : 1);
+    const convertedBrl = isForeign ? Number((parsedOriginalAmount * currentExchangeRate).toFixed(2)) : numAmount;
+
     if (!establishment.trim()) {
       toast({ type: 'warning', title: 'Campo obrigatório', description: 'Informe o nome do estabelecimento emissor da nota fiscal.' });
       return;
     }
-    if (numAmount <= 0) {
+    if ((isForeign ? parsedOriginalAmount : numAmount) <= 0) {
       toast({ type: 'warning', title: 'Valor inválido', description: 'O valor da despesa deve ser maior que zero.' });
       return;
     }
@@ -433,11 +502,17 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       cnpj: cnpj.trim() || undefined,
       taxId: taxId.trim() || cnpj.trim() || undefined,
       currency,
-      originalAmount: numAmount,
+      currencySymbol: CurrencyService.getCurrencyMeta(currency).symbol,
+      issuingCountry: issuingCountry || CurrencyService.getCurrencyMeta(currency).defaultCountry,
+      originalAmount: parsedOriginalAmount,
+      exchangeRate: isForeign ? currentExchangeRate : 1,
+      exchangeRateDate,
+      convertedAmountBrl: convertedBrl,
+      isForeignCurrency: isForeign,
       receiptNumber: receiptNumber.trim() || undefined,
       date,
       time,
-      totalAmount: numAmount,
+      totalAmount: convertedBrl,
       category,
       paymentMethod,
       isFiscalDocument,
@@ -447,8 +522,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
           id: `item-${Date.now()}`,
           description: establishment,
           quantity: 1,
-          unitPrice: numAmount,
-          totalPrice: numAmount
+          unitPrice: isForeign ? convertedBrl : numAmount,
+          totalPrice: isForeign ? convertedBrl : numAmount
         }
       ],
       receiptImageUrl: selectedImage || undefined,
@@ -1067,21 +1142,21 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         </label>
                         <select
                           value={currency}
-                          onChange={e => setCurrency(e.target.value)}
+                          onChange={e => handleCurrencyChange(e.target.value)}
                           className="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100 font-bold"
                         >
-                          <option value="BRL" className="bg-slate-900 text-slate-200">BRL (R$)</option>
-                          <option value="USD" className="bg-slate-900 text-slate-200">USD (US$)</option>
-                          <option value="EUR" className="bg-slate-900 text-slate-200">EUR (€)</option>
-                          <option value="GBP" className="bg-slate-900 text-slate-200">GBP (£)</option>
-                          <option value="JPY" className="bg-slate-900 text-slate-200">JPY (¥)</option>
+                          {CurrencyService.getSupportedCurrencies().map(c => (
+                            <option key={c.code} value={c.code} className="bg-slate-900 text-slate-200">
+                              {c.standardFlag} {c.code} ({c.symbol}) — {c.name}
+                            </option>
+                          ))}
                         </select>
                       </div>
 
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-xs font-semibold text-slate-300">
-                            Valor Total *
+                            Valor Total (R$) *
                           </label>
                           {confidence.amount && (
                             <span className="text-[10px] text-emerald-400 font-medium">
@@ -1091,7 +1166,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         </div>
                         <div className="relative">
                           <span className="text-xs font-bold text-slate-500 absolute left-3 top-3">
-                            {currency === 'USD' ? 'US$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'JPY' ? '¥' : 'R$'}
+                            R$
                           </span>
                           <input
                             type="text"
@@ -1139,6 +1214,61 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {/* Painel de Conversão Cambial Auditável para Moedas Estrangeiras */}
+                    {currency !== 'BRL' && (
+                      <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                            <span>{CurrencyService.getCurrencyMeta(currency).standardFlag}</span>
+                            <span>Conversão Cambial Auditável ({currency} para BRL)</span>
+                          </span>
+                          <span className="text-[11px] text-amber-400/90 font-mono">
+                            Cotação Ref: {exchangeRateDate}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                              Valor Original ({CurrencyService.getCurrencyMeta(currency).symbol})
+                            </label>
+                            <input
+                              type="text"
+                              value={originalAmount}
+                              onChange={e => handleOriginalAmountChange(e.target.value)}
+                              placeholder="0,00"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-amber-200 font-bold focus:outline-none focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                              Taxa de Câmbio (R$)
+                            </label>
+                            <input
+                              type="text"
+                              value={exchangeRate}
+                              onChange={e => handleExchangeRateChange(e.target.value)}
+                              placeholder="5,4500"
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 font-mono focus:outline-none focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                              Total Convertido (R$)
+                            </label>
+                            <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-500/30 text-emerald-400 font-bold text-sm">
+                              R$ {parseFloat(totalAmount || '0').toFixed(2)}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-amber-200/80 leading-relaxed">
+                          ℹ️ O valor original ({CurrencyService.getCurrencyMeta(currency).symbol} {originalAmount || '0,00'}), a moeda ({currency}) e a taxa cambial ficam preservados permanentemente para conferência fiscal e auditoria.
+                        </p>
+                      </div>
+                    )}
 
                     {/* Payment Method, Receipt Number, Fiscal Flag */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

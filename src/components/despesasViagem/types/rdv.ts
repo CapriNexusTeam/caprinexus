@@ -163,9 +163,15 @@ export interface Expense {
   financeEditedBy?: string;
   financeEditNote?: string;
   isFlaggedForCorrection?: boolean;
-  currency?: string; // BRL, USD, EUR, GBP, JPY, etc.
-  taxId?: string; // CNPJ, CPF, VAT, RFC, EIN, TIN
+  currency?: string; // BRL, USD, EUR, GBP, JPY, CHF, CNY, MXN, ARS, etc.
+  currencySymbol?: string;
+  issuingCountry?: string; // País de emissão do documento fiscal
   originalAmount?: number;
+  exchangeRate?: number; // Taxa de conversão para BRL utilizada
+  exchangeRateDate?: string; // Data de referência da cotação
+  convertedAmountBrl?: number; // Valor convertido em BRL
+  isForeignCurrency?: boolean; // Se a nota fiscal está em moeda estrangeira
+  taxId?: string; // CNPJ, CPF, VAT, RFC, EIN, TIN
   verificationStatus?: VerificationStatus;
   verificationNote?: string;
   verifiedBy?: string;
@@ -280,7 +286,13 @@ export interface ExtractedReceiptData {
   shippingAmount?: number;
   otherExpensesAmount?: number;
   currency?: string;
+  currencySymbol?: string;
+  issuingCountry?: string;
   originalAmount?: number;
+  exchangeRate?: number;
+  exchangeRateDate?: string;
+  convertedAmountBrl?: number;
+  isForeignCurrency?: boolean;
   category: ExpenseCategory;
   paymentMethod?: PaymentMethod;
   isFiscalDocument: boolean;

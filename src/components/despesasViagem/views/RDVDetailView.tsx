@@ -832,7 +832,12 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                       </td>
 
                       <td className="p-3 text-right font-black text-slate-900 dark:text-white text-sm">
-                        R$ {exp.totalAmount.toFixed(2)}
+                        <div>R$ {exp.totalAmount.toFixed(2)}</div>
+                        {exp.isForeignCurrency && exp.originalAmount != null && exp.currency && (
+                          <div className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                            {exp.currencySymbol || exp.currency} {exp.originalAmount.toFixed(2)}
+                          </div>
+                        )}
                       </td>
 
                       <td className="p-3 text-right pr-4">

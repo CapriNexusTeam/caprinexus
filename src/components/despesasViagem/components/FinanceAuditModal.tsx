@@ -968,6 +968,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">
                           R$ {(selectedExpense?.totalAmount || 0).toFixed(2)}
                         </p>
+                        {selectedExpense?.isForeignCurrency && selectedExpense?.originalAmount != null && (
+                          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono mt-0.5">
+                            Original: {selectedExpense.currencySymbol || selectedExpense.currency} {selectedExpense.originalAmount.toFixed(2)} (Câmbio R$ {selectedExpense.exchangeRate?.toFixed(2) || '-'})
+                          </p>
+                        )}
                       </div>
                       <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-900 px-2 py-1 rounded-md border border-rose-200 dark:border-rose-900/50">
                         {selectedExpense?.currency || 'BRL'}
@@ -1155,6 +1160,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">
                           R$ {(selectedExpense?.totalAmount || 0).toFixed(2)}
                         </p>
+                        {selectedExpense?.isForeignCurrency && selectedExpense?.originalAmount != null && (
+                          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono mt-0.5">
+                            Original: {selectedExpense.currencySymbol || selectedExpense.currency} {selectedExpense.originalAmount.toFixed(2)} (Câmbio R$ {selectedExpense.exchangeRate?.toFixed(2) || '-'})
+                          </p>
+                        )}
                       </div>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 shrink-0">
                         ✓ Valor Confere
