@@ -759,4 +759,14 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     // Retorna e verifica se foto e dados permanecem salvos
     assert.strictEqual(chkAposEt3.etapas[3].fotos![0].id, 'FOTO-CAM-ETAPA-3');
   });
+  it('16. Miniaturas pequenas, padronizadas e proporcionais no mobile e desktop', () => {
+    const tabPath = path.join(process.cwd(), 'src', 'components', 'logisticaArmazem', 'checklistLimpeza', 'ChecklistLimpezaLinhaTab.tsx');
+    const tabCode = fs.readFileSync(tabPath, 'utf-8');
+
+    // Miniaturas pequenas e quadradas
+    assert.ok(tabCode.includes('w-12 h-12 sm:w-14 sm:h-14'), 'As miniaturas devem possuir dimensões padronizadas pequenas');
+    assert.ok(tabCode.includes('aspect-square'), 'Deve manter proporção aspect-square padronizada');
+    assert.ok(tabCode.includes('object-cover'), 'A imagem deve manter proporção sem distorção');
+    assert.ok(tabCode.includes('setFotoVisualizando'), 'Deve abrir o visualizador ampliado ao clicar');
+  });
 });

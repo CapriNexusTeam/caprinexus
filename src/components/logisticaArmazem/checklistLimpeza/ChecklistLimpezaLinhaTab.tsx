@@ -888,16 +888,16 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                           dataHora: f.enviadoEm
                                         })
                                       }
-                                      className="w-13 h-13 rounded-xl overflow-hidden border-2 border-teal-500 shadow-sm shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
-                                      title="Clique para abrir e ampliar a foto"
+                                      className="w-12 h-12 sm:w-14 sm:h-14 min-w-[48px] min-h-[48px] max-w-[48px] max-h-[48px] sm:min-w-[56px] sm:min-h-[56px] sm:max-w-[56px] sm:max-h-[56px] aspect-square rounded-xl overflow-hidden border-2 border-teal-500/80 dark:border-teal-400/80 bg-slate-100 dark:bg-slate-800 shadow-2xs shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
+                                      title="Clique para abrir e ampliar a foto em tamanho maior"
                                     >
                                       <img
                                         src={f.url}
                                         alt={`${etapaDef.titulo} - Foto ${idx + 1}`}
-                                        className="w-full h-full object-cover"
+                                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
                                       />
                                       <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                        <Eye size={16} className="text-white" />
+                                        <Eye size={14} className="text-white" />
                                       </div>
                                     </button>
 
