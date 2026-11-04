@@ -1,7 +1,8 @@
 // src/components/nc_ac2/tabs/NcAc2ListaMestreTab.tsx
 // Aba Unificada da Lista Mestre (Modo Lista 📋 | Modo Kanban 📌) da NCAC 2 Integrada
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   NcAc2Record, 
   NcAc2Status, 
@@ -168,8 +169,36 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   // Alternador de Visualização: 'LISTA' | 'KANBAN'
   const [viewMode, setViewMode] = useState<NcAc2ListaView>(initialView);
 
-  // Menu Popover de Ações únicas (Item 10)
-  const [activeAcoesMenuId, setActiveAcoesMenuId] = useState<string | null>(null);
+  // Menu Popover de Ações únicas desacoplado e protegido contra corte via createPortal
+  const [activeAcoesMenu, setActiveAcoesMenu] = useState<{
+    record: NcAc2Record;
+    rect: DOMRect;
+  } | null>(null);
+
+  // Fechamento automático do menu de ações ao rolar a página, redimensionar a janela ou teclar Escape
+  useEffect(() => {
+    if (!activeAcoesMenu) return;
+
+    const handleClose = () => {
+      setActiveAcoesMenu(null);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+
+    window.addEventListener('scroll', handleClose, true);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('scroll', handleClose, true);
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeAcoesMenu]);
 
   // Estados de Filtros com suporte a persistência e consumo de atalhos
   const [searchTerm, setSearchTerm] = useState<string>(() => filtrosAtivos?.searchTerm || '');
@@ -565,29 +594,102 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   return (
     <div className="space-y-6">
       
-      {/* BARRA UNIFICADA DE FILTROS E CONTROLE DE VISUALIZAÇÃO (ITEM 5) */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+      {/* BARRA UNIFICADA DE FILTROS E CONTROLE DE VISUALIZAÇÃO */}
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 text-xs">
         
-        {/* Bloco de Filtros: Pesquisa compacta + Dropdowns em ordem homologada */}
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+        {/* Linha 1: Pesquisa Principal + Filtro de Tipo (NC/OM) + Alternador de Visualização (LISTA / CARDS / KANBAN) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           
-          {/* 1. Pesquisa compacta */}
-          <div className="relative w-full sm:w-56 md:w-64 shrink-0">
+          {/* Campo de Busca Amplo e Flexível */}
+          <div className="relative flex-1 min-w-[220px] max-w-xl">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Pesquisar registro, desvio..."
+              placeholder="Pesquisar registro, desvio, título..."
               value={searchTerm}
               onChange={(e) => handleFilterUpdate({ searchTerm: e.target.value })}
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 outline-none focus:ring-1 focus:ring-emerald-500 text-xs text-slate-900 dark:text-white"
+              className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 text-xs text-slate-900 dark:text-white transition-all placeholder:text-slate-400"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => handleFilterUpdate({ searchTerm: '' })}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                title="Limpar pesquisa"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* 2. Todos os Status */}
+          <div className="flex items-center gap-2.5 shrink-0 ml-auto">
+            {/* Dropdown de Tipo (NC vs OM) com destaque na linha superior */}
+            <select
+              value={tipoFilter}
+              onChange={(e) => handleFilterUpdate({ tipoFilter: e.target.value as any })}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold outline-none cursor-pointer text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all"
+            >
+              <option value="TODOS">Todos os Tipos (NC e OM)</option>
+              <option value="NC">Não Conformidade (NC)</option>
+              <option value="OM">Oportunidade de Melhoria (OM)</option>
+            </select>
+
+            {/* Alternador de Visualização: LISTA | CARDS | KANBAN */}
+            <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('LISTA')}
+                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'LISTA'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>LISTA</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setViewMode('CARDS')}
+                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'CARDS'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>CARDS</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setViewMode('KANBAN')}
+                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  viewMode === 'KANBAN'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Columns3 className="w-3.5 h-3.5" />
+                <span>KANBAN</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Linha 2: Filtros Analíticos Secundários (Status, Setor, Origem, Gravidade, Período) + Pills e Limpar */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="inline-flex items-center gap-1.5 text-slate-400 font-semibold text-[11px] mr-1 shrink-0">
+            <Filter className="w-3.5 h-3.5" />
+            <span>Filtros:</span>
+          </div>
+
+          {/* Status */}
           <select
             value={statusFilter}
             onChange={(e) => handleFilterUpdate({ statusFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
           >
             <option value="TODOS">Todos os Status</option>
             <option value="ABERTA">Aberta</option>
@@ -599,22 +701,23 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="ENCERRADA">Encerrada</option>
           </select>
 
-          {/* 3. Tipo (NC vs OM) */}
+          {/* Setor */}
           <select
-            value={tipoFilter}
-            onChange={(e) => handleFilterUpdate({ tipoFilter: e.target.value as any })}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
+            value={deptoFilter}
+            onChange={(e) => handleFilterUpdate({ deptoFilter: e.target.value })}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
           >
-            <option value="TODOS">Todos os Tipos (NC e OM)</option>
-            <option value="NC">Não Conformidade (NC)</option>
-            <option value="OM">Oportunidade de Melhoria (OM)</option>
+            <option value="TODOS">Todos os Setores</option>
+            {departamentosDisponiveis.map(dept => (
+              <option key={dept} value={dept}>{dept}</option>
+            ))}
           </select>
 
-          {/* 4. Todas as Origens */}
+          {/* Origem */}
           <select
             value={origemFilter}
             onChange={(e) => handleFilterUpdate({ origemFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
           >
             <option value="TODAS">Todas as Origens (10)</option>
             <option value="Interno">Interno</option>
@@ -629,23 +732,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="Empresa/Parceiro">Empresa/Parceiro</option>
           </select>
 
-          {/* 4. Todos os Setores */}
-          <select
-            value={deptoFilter}
-            onChange={(e) => handleFilterUpdate({ deptoFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
-          >
-            <option value="TODOS">Todos os Setores</option>
-            {departamentosDisponiveis.map(dept => (
-              <option key={dept} value={dept}>{dept}</option>
-            ))}
-          </select>
-
-          {/* 5. Todas as Gravidades */}
+          {/* Gravidade */}
           <select
             value={gravidadeFilter}
             onChange={(e) => handleFilterUpdate({ gravidadeFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
           >
             <option value="TODAS">Todas as Gravidades</option>
             <option value="Baixa">Baixa</option>
@@ -654,11 +745,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="Crítica">Crítica</option>
           </select>
 
-          {/* 6. Todo o Período */}
+          {/* Período */}
           <select
             value={periodoFilter}
             onChange={(e) => handleFilterUpdate({ periodoFilter: e.target.value })}
-            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold outline-none cursor-pointer text-slate-800 dark:text-slate-200"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
           >
             <option value="TODOS">Todo o Período</option>
             <option value="30DIAS">Últimos 30 dias</option>
@@ -685,59 +776,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             </div>
           )}
 
-          {(searchTerm || statusFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || planoFilter !== null) && (
+          {/* Botão Limpar Filtros quando houver qualquer filtro diferente do padrão */}
+          {(searchTerm || statusFilter !== 'TODOS' || tipoFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || planoFilter !== null) && (
             <button
               type="button"
               onClick={handleLimparFiltros}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer ml-auto"
               title="Limpar todos os filtros"
             >
               <X className="w-3.5 h-3.5" />
               <span>Limpar Filtros</span>
             </button>
           )}
-        </div>
-
-        {/* 7. Seletor Lista / Cards / Kanban como último controle (Item 5) */}
-        <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
-          <button
-            type="button"
-            onClick={() => setViewMode('LISTA')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'LISTA'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <List className="w-3.5 h-3.5" />
-            <span>LISTA</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode('CARDS')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'CARDS'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>CARDS</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode('KANBAN')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              viewMode === 'KANBAN'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Columns3 className="w-3.5 h-3.5" />
-            <span>KANBAN</span>
-          </button>
         </div>
       </div>
 
@@ -747,20 +797,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       {viewMode === 'LISTA' && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-fadeIn">
           
-          {/* Tabela Desktop com fundo escuro, linhas de grade completas e rolagem com overscroll-contain (Itens 9 e 10) */}
-          <div className="hidden md:block overflow-x-auto max-h-[640px] overflow-y-auto overscroll-contain">
+          {/* Tabela Desktop com dimensionamento robusto, altura mínima e rolagem contida */}
+          <div className="hidden md:block overflow-x-auto min-h-[380px] max-h-[680px] overflow-y-auto overscroll-contain">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-950 text-white shadow-xs">
                 <tr className="border-b border-slate-800 text-slate-200 font-bold uppercase text-[10px] tracking-wider divide-x divide-slate-800">
-                  <th className="py-3 px-3">Registro / Título</th>
-                  <th className="py-3 px-3 text-center w-24">Data</th>
-                  <th className="py-3 px-3">Setor</th>
-                  <th className="py-3 px-3">Origem</th>
-                  <th className="py-3 px-3 text-center w-24">Gravidade</th>
-                  <th className="py-3 px-3 text-center w-36">Status</th>
-                  <th className="py-3 px-3 text-center w-24">Plano 5W2H</th>
-                  <th className="py-3 px-3 text-center w-32">Eficácia</th>
-                  <th className="py-3 px-3 text-center w-28">Ações</th>
+                  <th className="py-3 px-3 min-w-[280px] max-w-[480px]">Registro / Título</th>
+                  <th className="py-3 px-3 text-center min-w-[95px] w-24">Data</th>
+                  <th className="py-3 px-3 min-w-[160px]">Setor</th>
+                  <th className="py-3 px-3 min-w-[160px]">Origem</th>
+                  <th className="py-3 px-3 text-center min-w-[95px] w-24">Gravidade</th>
+                  <th className="py-3 px-3 text-center min-w-[150px] w-36">Status</th>
+                  <th className="py-3 px-3 text-center min-w-[95px] w-24">Plano 5W2H</th>
+                  <th className="py-3 px-3 text-center min-w-[160px]">Eficácia</th>
+                  <th className="py-3 px-3 text-center min-w-[110px] w-28">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -807,8 +857,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           isSelected ? 'bg-emerald-50/30 dark:bg-emerald-950/20' : ''
                         }`}
                       >
-                        <td className="py-2.5 px-3 max-w-[260px]">
-                          <div className="flex flex-col">
+                        <td className="py-3 px-3 min-w-[280px] max-w-[480px]">
+                          <div className="flex flex-col space-y-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <button
                                 type="button"
@@ -866,8 +916,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             </div>
                             <span 
                               onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
-                              className="font-semibold text-slate-900 dark:text-white line-clamp-1 hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer transition-colors"
-                              title="Clique para abrir detalhes completos"
+                              className="font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer transition-colors"
+                              title={rec.titulo || rec.descricaoDesvio}
                             >
                               {rec.titulo || rec.descricaoDesvio}
                             </span>
@@ -908,33 +958,33 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-400 whitespace-nowrap font-mono text-[11px]">
+                        <td className="py-3 px-3 text-center min-w-[95px] w-24 text-slate-600 dark:text-slate-400 whitespace-nowrap font-mono text-[11px]">
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </td>
 
-                        <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap font-medium">
-                          <div>{rec.departamento}</div>
+                        <td className="py-3 px-3 min-w-[160px] text-slate-700 dark:text-slate-300 font-medium">
+                          <div className="font-semibold">{rec.departamento}</div>
                           {rec.localEspecifico && (
-                            <div className="text-[10px] text-slate-400 font-normal">📍 {rec.localEspecifico}</div>
+                            <div className="text-[10px] text-slate-400 font-normal truncate max-w-[160px]" title={rec.localEspecifico}>📍 {rec.localEspecifico}</div>
                           )}
                         </td>
 
-                        <td className="py-2.5 px-3 whitespace-nowrap">
+                        <td className="py-3 px-3 min-w-[160px]">
                           {(() => {
                             const ob = getOrigemBadge(rec.origem);
                             const emp = rec.empresaOrigem || rec.origemEmpresa;
                             return (
                               <div className="space-y-0.5">
-                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${ob.bgColor} ${ob.textColor} ${ob.borderColor}`} title={ob.desc}>
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${ob.bgColor} ${ob.textColor} ${ob.borderColor}`} title={ob.desc}>
                                   {ob.label}
                                 </span>
                                 {emp && (
-                                  <div className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[130px]" title={emp}>
+                                  <div className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[160px]" title={emp}>
                                     {emp}
                                   </div>
                                 )}
                                 {(rec.lote || rec.quantidade) && (
-                                  <div className="text-[9px] text-slate-400 font-mono">
+                                  <div className="text-[9px] text-slate-400 font-mono whitespace-nowrap">
                                     {rec.lote ? `Lote: ${rec.lote}` : ''} {rec.quantidade ? `(${rec.quantidade})` : ''}
                                   </div>
                                 )}
@@ -943,8 +993,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           })()}
                         </td>
 
-                        <td className="py-2.5 px-3 text-center">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        <td className="py-3 px-3 text-center min-w-[95px] w-24 whitespace-nowrap">
+                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
                             rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
                             rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300' :
                             rec.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
@@ -954,11 +1004,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           </span>
                         </td>
 
-                        <td className="py-2.5 px-3 text-center">
+                        <td className="py-3 px-3 text-center min-w-[150px] w-36 whitespace-nowrap">
                           {(() => {
                             const stReal = getStatusReal(rec);
                             return (
-                              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                                 stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
                                 stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
                                 stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
@@ -973,20 +1023,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           })()}
                         </td>
 
-                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                        <td className="py-3 px-3 text-center min-w-[95px] w-24 whitespace-nowrap">
                           <span className="font-semibold text-slate-700 dark:text-slate-300">
                             {concluidosPlanos}/{totalPlanos}
                           </span>
                           <span className="text-[10px] text-slate-400 block">ações</span>
                         </td>
 
-                        <td className="py-2.5 px-3 text-center">
+                        <td className="py-3 px-3 text-center min-w-[160px] whitespace-nowrap">
                           {(() => {
                             const efSt = getEficaciaEAprovacaoStatus(rec);
 
                             if (efSt.statusEficacia === 'Dispensada') {
                               return (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700" title="Eficácia formal dispensada pelo SGQ para esta criticidade">
+                                <span className="inline-block whitespace-nowrap px-2.5 py-1 rounded text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700" title="Eficácia formal dispensada pelo SGQ para esta criticidade">
                                   Dispensada
                                 </span>
                               );
@@ -994,14 +1044,14 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                             if (efSt.isPendenteAprovacaoLideranca) {
                               return (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 animate-pulse" title="Parecer de eficácia aprovado como eficaz • Pendente de homologação e aprovação formal da liderança">
+                                <span className="inline-block whitespace-nowrap px-2.5 py-1 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 animate-pulse" title="Parecer de eficácia aprovado como eficaz • Pendente de homologação e aprovação formal da liderança">
                                   Eficaz (Aprovação Pendente)
                                 </span>
                               );
                             }
 
                             return (
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              <span className={`inline-block whitespace-nowrap px-2.5 py-1 rounded text-[10px] font-bold ${
                                 efSt.badgeVariant === 'success' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' :
                                 efSt.badgeVariant === 'danger' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
                                 efSt.badgeVariant === 'warning' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300/50' :
@@ -1014,130 +1064,25 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           })()}
                         </td>
 
-                        <td className="py-2.5 px-3 text-center whitespace-nowrap relative">
-                          {/* Botão Único Laranja "Ações" com Popover Acessível (Item 10) */}
+                        <td className="py-3 px-3 text-center min-w-[110px] w-28 whitespace-nowrap">
+                          {/* Botão Único Laranja "Ações" com Popover Acessível via Portal */}
                           <button
                             type="button"
-                            onClick={() => setActiveAcoesMenuId(activeAcoesMenuId === rec.id ? null : rec.id)}
-                            className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer select-none"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (activeAcoesMenu?.record.id === rec.id) {
+                                setActiveAcoesMenu(null);
+                              } else {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setActiveAcoesMenu({ record: rec, rect });
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer select-none"
                             title="Abrir menu de ações para esta ocorrência"
                           >
                             <span>Ações</span>
-                            <ChevronDown className="w-3.5 h-3.5" />
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${activeAcoesMenu?.record.id === rec.id ? 'rotate-180' : ''}`} />
                           </button>
-
-                          {activeAcoesMenuId === rec.id && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-30"
-                                onClick={() => setActiveAcoesMenuId(null)}
-                              />
-                              <div className="absolute right-3 top-11 z-40 w-64 p-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl text-left text-xs divide-y divide-slate-800 animate-fadeIn">
-                                {/* Resumo da Ocorrência */}
-                                <div className="pb-2">
-                                  <div className="flex items-center justify-between font-mono font-bold text-slate-200">
-                                    <span className={rec.tipo === 'OM' ? 'text-emerald-400' : 'text-amber-400'}>
-                                      {rec.numRegistro}
-                                    </span>
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 font-normal">
-                                      {rec.tipo === 'OM' ? 'Melhoria' : 'Não Conf.'}
-                                    </span>
-                                  </div>
-                                  <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
-                                    {rec.titulo || rec.descricaoDesvio}
-                                  </p>
-                                  {rec.status === 'ENCERRADA' && (
-                                    <div className="mt-1 text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
-                                      <Lock className="w-3 h-3 text-emerald-400" />
-                                      <span>Ocorrência Encerrada (Leitura)</span>
-                                    </div>
-                                  )}
-                                </div>
-
-                                {/* Opções Autorizadas */}
-                                <div className="py-1 space-y-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveAcoesMenuId(null);
-                                      if (onOpenTratamento) onOpenTratamento(rec);
-                                      else if (onOpenDossieModal) onOpenDossieModal(rec);
-                                      else onSelectRecord(rec.id);
-                                    }}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                                  >
-                                    <Wrench className="w-3.5 h-3.5 text-emerald-400" />
-                                    <span>{rec.status === 'ENCERRADA' ? 'Consultar Tratamento' : 'Abrir Tratamento / Condução'}</span>
-                                  </button>
-
-                                  {onOpenDossieModal && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setActiveAcoesMenuId(null);
-                                        onOpenDossieModal(rec);
-                                      }}
-                                      className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                                    >
-                                      <FileText className="w-3.5 h-3.5 text-sky-400" />
-                                      <span>Dossiê Completo / PDF</span>
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveAcoesMenuId(null);
-                                      onSelectRecord(rec.id, 'analises');
-                                    }}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                                  >
-                                    <GitFork className="w-3.5 h-3.5 text-indigo-400" />
-                                    <span>Investigação 6M / Ishikawa</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveAcoesMenuId(null);
-                                      onSelectRecord(rec.id, 'plano_5w2h');
-                                    }}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                                  >
-                                    <Target className="w-3.5 h-3.5 text-purple-400" />
-                                    <span>Plano de Ação 5W2H</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveAcoesMenuId(null);
-                                      handleToggleRevisao(rec);
-                                    }}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                                  >
-                                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                                    <span>{rec.emRevisao ? 'Concluir Revisão' : 'Marcar em Revisão'}</span>
-                                  </button>
-                                </div>
-
-                                {/* Excluir */}
-                                <div className="pt-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveAcoesMenuId(null);
-                                      handleDeleteWithConfirmation(rec);
-                                    }}
-                                    className="w-full px-2.5 py-1.5 rounded-lg text-rose-400 hover:bg-rose-950/50 flex items-center gap-2 font-medium transition cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                    <span>Excluir Ocorrência</span>
-                                  </button>
-                                </div>
-                              </div>
-                            </>
-                          )}
                         </td>
                       </tr>
                     );
@@ -1239,123 +1184,24 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                   </div>
                 )}
 
-                <div className="flex items-center justify-end pt-2 border-t border-slate-100 dark:border-slate-800 relative">
+                <div className="flex items-center justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
-                    onClick={() => setActiveAcoesMenuId(activeAcoesMenuId === `mob-${rec.id}` ? null : `mob-${rec.id}`)}
-                    className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer select-none"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (activeAcoesMenu?.record.id === rec.id) {
+                        setActiveAcoesMenu(null);
+                      } else {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setActiveAcoesMenu({ record: rec, rect });
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer select-none"
                     title="Abrir menu de ações para esta ocorrência"
                   >
                     <span>Ações</span>
-                    <ChevronDown className="w-3.5 h-3.5" />
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${activeAcoesMenu?.record.id === rec.id ? 'rotate-180' : ''}`} />
                   </button>
-
-                  {activeAcoesMenuId === `mob-${rec.id}` && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-30"
-                        onClick={() => setActiveAcoesMenuId(null)}
-                      />
-                      <div className="absolute right-0 bottom-10 z-40 w-64 p-2 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl text-left text-xs divide-y divide-slate-800 animate-fadeIn">
-                        <div className="pb-2">
-                          <div className="flex items-center justify-between font-mono font-bold text-slate-200">
-                            <span className={rec.tipo === 'OM' ? 'text-emerald-400' : 'text-amber-400'}>
-                              {rec.numRegistro}
-                            </span>
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 font-normal">
-                              {rec.tipo === 'OM' ? 'Melhoria' : 'Não Conf.'}
-                            </span>
-                          </div>
-                          {rec.status === 'ENCERRADA' && (
-                            <div className="mt-1 text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
-                              <Lock className="w-3 h-3 text-emerald-400" />
-                              <span>Ocorrência Encerrada (Leitura)</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="py-1 space-y-0.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveAcoesMenuId(null);
-                              if (onOpenTratamento) onOpenTratamento(rec);
-                              else if (onOpenDossieModal) onOpenDossieModal(rec);
-                              else onSelectRecord(rec.id);
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                          >
-                            <Wrench className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>{rec.status === 'ENCERRADA' ? 'Consultar Tratamento' : 'Abrir Tratamento / Condução'}</span>
-                          </button>
-
-                          {onOpenDossieModal && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveAcoesMenuId(null);
-                                onOpenDossieModal(rec);
-                              }}
-                              className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                            >
-                              <FileText className="w-3.5 h-3.5 text-sky-400" />
-                              <span>Dossiê Completo / PDF</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveAcoesMenuId(null);
-                              onSelectRecord(rec.id, 'analises');
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                          >
-                            <GitFork className="w-3.5 h-3.5 text-indigo-400" />
-                            <span>Investigação 6M / Ishikawa</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveAcoesMenuId(null);
-                              onSelectRecord(rec.id, 'plano_5w2h');
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                          >
-                            <Target className="w-3.5 h-3.5 text-purple-400" />
-                            <span>Plano de Ação 5W2H</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveAcoesMenuId(null);
-                              handleToggleRevisao(rec);
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
-                          >
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                            <span>{rec.emRevisao ? 'Concluir Revisão' : 'Marcar em Revisão'}</span>
-                          </button>
-                        </div>
-
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveAcoesMenuId(null);
-                              handleDeleteWithConfirmation(rec);
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-rose-400 hover:bg-rose-950/50 flex items-center gap-2 font-medium transition cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Excluir Ocorrência</span>
-                          </button>
-                        </div>
-                      </div>
-                    </>
-                  )}
                 </div>
               </div>
             )))}
@@ -2108,6 +1954,162 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Menu Popover Flutuante de Ações — Renderizado via createPortal diretamente no document.body para eliminar qualquer risco de corte por overflow */}
+      {activeAcoesMenu && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const rec = activeAcoesMenu.record;
+          const rect = activeAcoesMenu.rect;
+          
+          const menuWidth = 272; // w-68
+          const menuEstimatedHeight = 310;
+          
+          // Distância da direita do viewport com margem segura de no mínimo 12px
+          const distanceFromRight = window.innerWidth - rect.right;
+          const right = Math.max(12, Math.min(window.innerWidth - menuWidth - 12, distanceFromRight));
+          
+          const spaceBelow = window.innerHeight - rect.bottom;
+          const spaceAbove = rect.top;
+          
+          // Abre para cima (drop-up) se estiver próximo ao rodapé da tela
+          const isDropUp = spaceBelow < menuEstimatedHeight && spaceAbove > spaceBelow;
+          
+          const positionStyle: React.CSSProperties = isDropUp
+            ? {
+                position: 'fixed',
+                right: `${right}px`,
+                bottom: `${Math.max(12, window.innerHeight - rect.top + 6)}px`,
+                maxHeight: `${Math.min(menuEstimatedHeight, spaceAbove - 16)}px`
+              }
+            : {
+                position: 'fixed',
+                right: `${right}px`,
+                top: `${rect.bottom + 6}px`,
+                maxHeight: `${Math.min(menuEstimatedHeight, spaceBelow - 16)}px`
+              };
+
+          return (
+            <>
+              {/* Backdrop invisível para capturar clique fora */}
+              <div
+                className="fixed inset-0 z-50 bg-black/20 backdrop-blur-[0.5px]"
+                onClick={() => setActiveAcoesMenu(null)}
+              />
+              
+              {/* Menu Popover em Portal */}
+              <div 
+                style={positionStyle}
+                className="fixed z-50 w-68 p-2.5 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl text-left text-xs divide-y divide-slate-800 animate-fadeIn overflow-y-auto"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Resumo da Ocorrência */}
+                <div className="pb-2">
+                  <div className="flex items-center justify-between font-mono font-bold text-slate-200">
+                    <span className={rec.tipo === 'OM' ? 'text-emerald-400' : 'text-amber-400'}>
+                      {rec.numRegistro}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 font-normal">
+                      {rec.tipo === 'OM' ? 'Melhoria' : 'Não Conf.'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5" title={rec.titulo || rec.descricaoDesvio}>
+                    {rec.titulo || rec.descricaoDesvio}
+                  </p>
+                  {rec.status === 'ENCERRADA' && (
+                    <div className="mt-1 text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                      <Lock className="w-3 h-3 text-emerald-400" />
+                      <span>Ocorrência Encerrada (Leitura)</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Opções Autorizadas */}
+                <div className="py-1 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAcoesMenu(null);
+                      if (onOpenTratamento) onOpenTratamento(rec);
+                      else if (onOpenDossieModal) onOpenDossieModal(rec);
+                      else onSelectRecord(rec.id);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
+                  >
+                    <Wrench className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{rec.status === 'ENCERRADA' ? 'Consultar Tratamento' : 'Abrir Tratamento / Condução'}</span>
+                  </button>
+
+                  {onOpenDossieModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveAcoesMenu(null);
+                        onOpenDossieModal(rec);
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Dossiê Completo / PDF</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAcoesMenu(null);
+                      onSelectRecord(rec.id, 'analises');
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
+                  >
+                    <GitFork className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Investigação 6M / Ishikawa</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAcoesMenu(null);
+                      onSelectRecord(rec.id, 'plano_5w2h');
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
+                  >
+                    <Target className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Plano de Ação 5W2H</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAcoesMenu(null);
+                      handleToggleRevisao(rec);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{rec.emRevisao ? 'Concluir Revisão' : 'Marcar em Revisão'}</span>
+                  </button>
+                </div>
+
+                {/* Excluir */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAcoesMenu(null);
+                      handleDeleteWithConfirmation(rec);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-rose-400 hover:bg-rose-950/50 flex items-center gap-2 font-medium transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir Ocorrência</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          );
+        })(),
+        document.body
       )}
 
     </div>
