@@ -475,10 +475,20 @@ export function loadStoredNcAc2Setores(): NcAc2Setor[] {
   return INITIAL_NCAC2_SETORES;
 }
 
+
+export function notifyNcAc2CadastrosUpdated(): void {
+  if (typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent('capri_ncac2_cadastros_updated'));
+    } catch (_) {}
+  }
+}
+
 export function saveStoredNcAc2Setores(setores: NcAc2Setor[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_SETORES, JSON.stringify(setores));
   } catch (_) {}
+  notifyNcAc2CadastrosUpdated();
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +526,7 @@ export function saveStoredNcAc2Locais(locais: NcAc2Local[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_LOCAIS, JSON.stringify(locais));
   } catch (_) {}
+  notifyNcAc2CadastrosUpdated();
 }
 
 // ---------------------------------------------------------------------------
@@ -553,6 +564,7 @@ export function saveStoredNcAc2Origens(origens: NcAc2OrigemItem[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_ORIGENS, JSON.stringify(origens));
   } catch (_) {}
+  notifyNcAc2CadastrosUpdated();
 }
 
 // ---------------------------------------------------------------------------
@@ -598,6 +610,7 @@ export function saveStoredNcAc2Disposicoes(disposicoes: NcAc2DisposicaoItem[]): 
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_DISPOSICOES, JSON.stringify(disposicoes));
   } catch (_) {}
+  notifyNcAc2CadastrosUpdated();
 }
 
 /**
@@ -662,6 +675,7 @@ export function saveStoredNcAc2TiposFalha(tiposFalha: NcAc2TipoFalhaItem[]): voi
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_TIPOS_FALHA, JSON.stringify(tiposFalha));
   } catch (_) {}
+  notifyNcAc2CadastrosUpdated();
 }
 
 // ---------------------------------------------------------------------------

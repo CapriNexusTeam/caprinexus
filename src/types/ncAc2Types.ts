@@ -246,6 +246,14 @@ export interface NcAc2PassagemItem {
   motivo: string;
 }
 
+export interface NcAc2HistoricoAlteracaoItem {
+  id: string;
+  dataHora: string;
+  usuario: string;
+  campoOuEtapa: string;
+  detalhes: string;
+}
+
 // REGISTRO MESTRE UNIFICADO NCAC 2
 export interface NcAc2Record {
   id: string;
@@ -352,6 +360,7 @@ export interface NcAc2Record {
   atribuicaoConfirmada?: boolean;
   motivoTransferenciaRascunho?: string;
   historicoPassagens?: NcAc2PassagemItem[];
+  historicoAlteracoes?: NcAc2HistoricoAlteracaoItem[];
   causaRaizFinal?: string;
   causaRaizConfirmada?: boolean;
   causaRaizConfirmadaEm?: string;

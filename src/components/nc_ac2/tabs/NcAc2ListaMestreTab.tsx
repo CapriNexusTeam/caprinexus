@@ -40,7 +40,9 @@ import {
   Sparkles,
   ChevronDown,
   Lock,
-  AlertCircle
+  AlertCircle,
+  Share2,
+  Link2
 } from 'lucide-react';
 import { 
   addNcAc2Log, 
@@ -505,6 +507,26 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     responsavel: '',
     motivo: ''
   });
+
+  // Copiar link de compartilhamento direto da ocorrência
+  const handleCopyShareLink = (record: NcAc2Record) => {
+    try {
+      const url = `${window.location.origin}${window.location.pathname}#/nc_ac2?ncId=${encodeURIComponent(record.id)}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = url;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      alert(`Link de compartilhamento copiado com sucesso!\n\n${url}`);
+    } catch {
+      alert('Não foi possível copiar o link automaticamente.');
+    }
+  };
 
   // Alternar Condição de "Em Revisão" (Item 15)
   const handleToggleRevisao = (record: NcAc2Record) => {
@@ -2074,6 +2096,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       <span>Dossiê Completo / PDF</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAcoesMenu(null);
+                      handleCopyShareLink(rec);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Copiar Link de Compartilhamento</span>
+                  </button>
 
                   <button
                     type="button"

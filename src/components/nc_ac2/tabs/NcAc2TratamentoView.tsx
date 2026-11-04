@@ -17,8 +17,10 @@ import {
   NcAc2CincoPorques,
   NcAc2RetificacaoItem,
   NcAc2EvidenciaItem,
-  NcAc2Reuniao
+  NcAc2Reuniao,
+  NcAc2HistoricoAlteracaoItem
 } from '../../../types/ncAc2Types';
+import { isWilianUser } from '../../../context/UIContext';
 import { 
   ArrowLeft,
   CheckCircle2,
@@ -50,6 +52,7 @@ import {
   Eye,
   FileSpreadsheet,
   Share2,
+  Link2,
   UserCheck,
   History,
   Send,
@@ -107,6 +110,71 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
   const isOM = record.tipo === 'OM';
+
+  // Permissões de edição e governança (Requisito Oficial)
+  const isAdmin = currentUser?.role === 'admin' || isWilianUser(currentUser?.email);
+  const isEmitente = Boolean(
+    (record.emitente && currentUserName && record.emitente.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
+    (record.criadoPor && currentUserName && record.criadoPor.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
+    (currentUser?.email && record.emitente && record.emitente.toLowerCase().includes(currentUser.email.toLowerCase()))
+  );
+  const isResponsavelTratamento = Boolean(
+    (record.responsavelTratamento && record.responsavelTratamento.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
+    (record.responsavelEtapaAtual && record.responsavelEtapaAtual.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
+    (record.responsavelInicial && record.responsavelInicial.trim().toLowerCase() === currentUserName.trim().toLowerCase())
+  );
+
+
+  // Status atual
+  const statusAtual: NcAc2Status = record.status || 'ABERTA';
+
+  // Apenas Admin ou quem abriu pode editar dados iniciais (se não estiver encerrada)
+  const podeEditarAbertura = statusAtual !== 'ENCERRADA' && (isAdmin || isEmitente);
+  // Admin, quem abriu ou responsável atribuído podem conduzir as etapas de tratamento
+  const podeEditarTratamento = statusAtual !== 'ENCERRADA' && (isAdmin || isEmitente || isResponsavelTratamento);
+
+  // Compartilhamento direto via Deep Link (?ncId=...)
+  const [linkCopiado, setLinkCopiado] = useState(false);
+  const handleCopyShareLink = () => {
+    try {
+      const origin = window.location.origin;
+      const pathname = window.location.pathname;
+      const shareUrl = `${origin}${pathname}#/nc_ac2?ncId=${encodeURIComponent(record.id)}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = shareUrl;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setLinkCopiado(true);
+      showMsg('Link copiado! Envie este link para o próximo responsável continuar a tratativa.');
+      setTimeout(() => setLinkCopiado(false), 3000);
+    } catch (_) {}
+  };
+
+  // Histórico auditado de alterações da ocorrência
+  const [isHistoricoExpanded, setIsHistoricoExpanded] = useState(false);
+
+  const registrarHistoricoAlteracao = (campoOuEtapa: string, detalhes: string, baseRecord: NcAc2Record): NcAc2Record => {
+    const novoItem: NcAc2HistoricoAlteracaoItem = {
+      id: `alt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      dataHora: new Date().toISOString(),
+      usuario: currentUserName,
+      campoOuEtapa,
+      detalhes
+    };
+    return {
+      ...baseRecord,
+      historicoAlteracoes: [novoItem, ...(baseRecord.historicoAlteracoes || [])],
+      atualizadoPor: currentUserName,
+      atualizadoEm: new Date().toISOString()
+    };
+  };
+
 
   // Gestão Integrada de Reuniões da Ocorrência (Requisitos Itens 33-35 e Sugestão 5)
   const [localReunioes, setLocalReunioes] = useState<NcAc2Reuniao[]>(() =>
@@ -184,8 +252,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const nivelAtual: NcAc2Nivel = record.nivel || recomendarNivelNc(record.gravidade, semelhantes.length > 0, record.envolveMaquina);
   const exigencias = useMemo(() => getExigenciasCriticidade(record.gravidade || 'Média'), [record.gravidade]);
 
-  // Status atual
-  const statusAtual: NcAc2Status = record.status || 'ABERTA';
 
   // Causas 6M cadastradas
   const ishikawa = record.ishikawa || {
@@ -377,7 +443,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
-    onSaveRecord(updatedRecord, false);
+    const recordComHist = registrarHistoricoAlteracao('Encerramento e Retificação', 'Aditivo formal de retificação pós-encerramento homologado e anexado.', updatedRecord);
+    onSaveRecord(recordComHist, false);
     showMsg('Aditivo formal de retificação homologado e anexado com sucesso.', 'ok');
   };
 
@@ -1590,6 +1657,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 transition-colors flex items-center space-x-1.5 cursor-pointer shadow-xs"
+              title="Copiar link direto para passar a bola para o próximo responsável"
+            >
+              {linkCopiado ? <Check className="w-4 h-4 text-emerald-500" /> : <Link2 className="w-4 h-4 text-sky-500" />}
+              <span>{linkCopiado ? 'Link Copiado!' : 'Compartilhar Link'}</span>
+            </button>
             {onOpenDossieModal && (
               <button
                 onClick={() => onOpenDossieModal(record)}
@@ -1969,8 +2046,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={statusAtual === 'ENCERRADA'}
+                  disabled={statusAtual === 'ENCERRADA' || !podeEditarAbertura}
                   onClick={() => {
+                    if (!podeEditarAbertura) {
+                      showMsg('Edição permitida somente ao emitente ou administrador.', 'erro');
+                      return;
+                    }
                     const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
                     const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
                     handleSalvarContencao(cont, niv);
@@ -3429,6 +3510,79 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           )}
         </div>
       )}
+
+
+      {/* HISTÓRICO DE ALTERAÇÕES E RASTREABILIDADE (REQUISITO OFICIAL) */}
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+        <div 
+          onClick={() => setIsHistoricoExpanded(prev => !prev)}
+          className="flex items-center justify-between cursor-pointer select-none"
+        >
+          <div className="flex items-center space-x-2.5">
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <History size={16} />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                <span>Histórico de Alterações e Responsabilidade</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono text-slate-600 dark:text-slate-400">
+                  {record.historicoAlteracoes?.length || 0} registro(s)
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Rastreabilidade de quem editou cada parte do processo e quando foi realizado.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+          >
+            <ChevronDown size={18} className={`transform transition-transform ${isHistoricoExpanded ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+
+        {isHistoricoExpanded && (
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 animate-fadeIn space-y-2">
+            {record.historicoAlteracoes && record.historicoAlteracoes.length > 0 ? (
+              <div className="space-y-2 max-h-72 overflow-y-auto overscroll-contain pr-1">
+                {record.historicoAlteracoes.map((item, idx) => (
+                  <div 
+                    key={item.id || idx}
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
+                  >
+                    <div className="flex items-start gap-2">
+                      <User size={14} className="text-emerald-600 mt-0.5 shrink-0" />
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">{item.usuario}</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-semibold">
+                            {item.campoOuEtapa}
+                          </span>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-400 text-[11px] mt-0.5">
+                          {item.detalhes}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-400 dark:text-slate-500 shrink-0 self-end sm:self-auto flex items-center gap-1">
+                      <Clock size={11} />
+                      <span>{new Date(item.dataHora).toLocaleString('pt-BR')}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                <p>Nenhuma alteração registrada após a abertura oficial.</p>
+                <p className="text-[11px] text-slate-400">
+                  Emitente original: <strong>{record.emitente}</strong> em {formatLocalDateBr(record.dataAbertura)}.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* MODAL / DRAWER INTEGRADO: CRIAR NOVA AÇÃO 5W2H */}
       {isModalAcaoOpen && (

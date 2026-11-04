@@ -51,6 +51,8 @@ interface NcAc2CadastrosTabProps {
   setores: NcAc2Setor[];
   locais?: NcAc2Local[];
   onSaveLocais?: (locais: NcAc2Local[]) => void;
+  origens?: NcAc2OrigemItem[];
+  onSaveOrigens?: (origens: NcAc2OrigemItem[]) => void;
   records: NcAc2Record[];
   onSaveSetores: (setores: NcAc2Setor[]) => void;
   currentUser?: {
@@ -64,6 +66,8 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
   setores,
   locais: locaisProp,
   onSaveLocais,
+  origens: origensProp,
+  onSaveOrigens,
   records,
   onSaveSetores,
   currentUser
@@ -84,7 +88,13 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       setLocais(locaisProp);
     }
   }, [locaisProp]);
-  const [origens, setOrigens] = useState<NcAc2OrigemItem[]>(() => loadStoredNcAc2Origens());
+  const [origens, setOrigens] = useState<NcAc2OrigemItem[]>(() => origensProp || loadStoredNcAc2Origens());
+
+  useEffect(() => {
+    if (origensProp) {
+      setOrigens(origensProp);
+    }
+  }, [origensProp]);
   const [disposicoes, setDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => loadStoredNcAc2Disposicoes());
   const [tiposFalha, setTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => loadStoredNcAc2TiposFalha());
 
@@ -121,7 +131,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
         const matchSearch = !term || s.nome.toLowerCase().includes(term) || (s.descricao && s.descricao.toLowerCase().includes(term));
         const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? s.ativo : !s.ativo;
         return matchSearch && matchStatus;
-      });
+      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
     }
 
     if (secaoAtiva === 'locais') {
@@ -129,7 +139,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
         const matchSearch = !term || l.nome.toLowerCase().includes(term) || (l.descricao && l.descricao.toLowerCase().includes(term));
         const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? l.ativo : !l.ativo;
         return matchSearch && matchStatus;
-      });
+      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
     }
 
     if (secaoAtiva === 'origens') {
@@ -137,7 +147,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
         const matchSearch = !term || o.nome.toLowerCase().includes(term) || (o.descricao && o.descricao.toLowerCase().includes(term)) || (o.tipo && o.tipo.toLowerCase().includes(term));
         const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? o.ativo : !o.ativo;
         return matchSearch && matchStatus;
-      });
+      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
     }
 
     if (secaoAtiva === 'disposicoes') {
@@ -145,7 +155,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
         const matchSearch = !term || d.nome.toLowerCase().includes(term) || (d.descricao && d.descricao.toLowerCase().includes(term));
         const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? d.ativo : !d.ativo;
         return matchSearch && matchStatus;
-      });
+      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
     }
 
     // tipos_falha
@@ -153,7 +163,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const matchSearch = !term || t.nome.toLowerCase().includes(term) || (t.descricao && t.descricao.toLowerCase().includes(term));
       const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? t.ativo : !t.ativo;
       return matchSearch && matchStatus;
-    });
+    }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
   }, [secaoAtiva, setores, locais, origens, disposicoes, tiposFalha, searchTerm, statusFilter]);
 
   // Verificação de bloqueio antes de qualquer ação de escrita
@@ -207,6 +217,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const updated = origens.map(o => o.id === item.id ? { ...o, ativo: novoStatus } : o);
       setOrigens(updated);
       saveStoredNcAc2Origens(updated);
+      onSaveOrigens?.(updated);
     } else if (secaoAtiva === 'disposicoes') {
       const updated = disposicoes.map(d => d.id === item.id ? { ...d, ativo: novoStatus } : d);
       setDisposicoes(updated);

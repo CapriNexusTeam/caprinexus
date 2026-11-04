@@ -11,6 +11,7 @@ import {
   NcAc2Sugestao,
   NcAc2Setor,
   NcAc2Local,
+  NcAc2OrigemItem,
   NcAc2Reuniao,
   NcAc2FiltrosState,
   NcAc2Type
@@ -38,6 +39,8 @@ import {
   saveStoredNcAc2Setores,
   loadStoredNcAc2Locais,
   saveStoredNcAc2Locais,
+  loadStoredNcAc2Origens,
+  saveStoredNcAc2Origens,
   loadStoredNcAc2Reunioes,
   saveStoredNcAc2Reunioes,
   fetchNcAc2ReunioesFromFirestore,
@@ -104,6 +107,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [logs, setLogs] = useState(() => loadStoredNcAc2Logs());
   const [setores, setSetores] = useState<NcAc2Setor[]>(() => loadStoredNcAc2Setores());
   const [locais, setLocais] = useState<NcAc2Local[]>(() => loadStoredNcAc2Locais());
+  const [origens, setOrigens] = useState<NcAc2OrigemItem[]>(() => loadStoredNcAc2Origens());
   const [reunioes, setReunioes] = useState<NcAc2Reuniao[]>(() => loadStoredNcAc2Reunioes());
 
   // Aba ativa: visao_geral | registros | sugestoes | cadastros | log
@@ -181,6 +185,46 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const handleConsumeKpiNavigationIntent = React.useCallback(() => {
     setKpiNavigationIntent(null);
   }, []);
+
+
+  // Sincronização em tempo real de cadastros (Setores, Locais, Origens)
+  useEffect(() => {
+    const handleCadastrosUpdated = () => {
+      setSetores(loadStoredNcAc2Setores());
+      setLocais(loadStoredNcAc2Locais());
+      setOrigens(loadStoredNcAc2Origens());
+    };
+    window.addEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
+    return () => window.removeEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
+  }, []);
+
+  // Deep Link: Abrir ocorrência direta a partir de link compartilhado (?ncId=... ou #/nc_ac2?ncId=...)
+  useEffect(() => {
+    try {
+      const hash = window.location.hash || '';
+      const search = window.location.search || '';
+      let targetId: string | null = null;
+      if (search) {
+        const sp = new URLSearchParams(search);
+        targetId = sp.get('ncId') || sp.get('id') || sp.get('registroId');
+      }
+      if (!targetId && hash.includes('?')) {
+        const queryPart = hash.split('?')[1];
+        if (queryPart) {
+          const sp = new URLSearchParams(queryPart);
+          targetId = sp.get('ncId') || sp.get('id') || sp.get('registroId');
+        }
+      }
+      if (targetId) {
+        const found = records.find(r => r.id === targetId || r.numRegistro === targetId);
+        if (found) {
+          setActiveRecordId(found.id);
+          setActiveTab('registros');
+          setTratamentoRecordId(found.id);
+        }
+      }
+    } catch (_) {}
+  }, [records]);
 
   // Modal de Nova Ocorrência
   const [isNovaOcorrenciaModalOpen, setIsNovaOcorrenciaModalOpen] = useState(false);
@@ -639,6 +683,14 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     refreshLogs();
   };
 
+
+  // Handlers de Cadastros de Origens
+  const handleSaveOrigens = (novasOrigens: NcAc2OrigemItem[]) => {
+    setOrigens(novasOrigens);
+    saveStoredNcAc2Origens(novasOrigens);
+    refreshLogs();
+  };
+
   // Handler de Limpeza de Logs (Protegido por senha)
   const handleClearLogs = () => {
     clearStoredNcAc2Logs();
@@ -875,6 +927,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               setores={setores}
               locais={locais}
               onSaveLocais={handleSaveLocais}
+              origens={origens}
+              onSaveOrigens={handleSaveOrigens}
               records={records}
               onSaveSetores={handleSaveSetores}
               currentUser={currentUser}
@@ -896,6 +950,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           initialTipo={modalTipoInicial}
           setores={setores}
           locais={locais}
+          origens={origens}
           onSave={async (novaNC) => {
             const res = await handleSaveRecord(novaNC);
             addNcAc2Log(

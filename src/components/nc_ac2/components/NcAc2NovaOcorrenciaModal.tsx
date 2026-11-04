@@ -31,7 +31,12 @@ import {
   Trash2,
   Loader2,
   TrendingUp,
-  UserCheck
+  UserCheck,
+  Compass,
+  Bookmark,
+  Save,
+  Search,
+  Plus
 } from 'lucide-react';
 import { 
   NcAc2Record, 
@@ -41,6 +46,7 @@ import {
   NcAc2Disposicao,
   NcAc2Setor,
   NcAc2Local,
+  NcAc2OrigemItem,
   NcAc2NotificacaoItem,
   NcAc2FmeaItem,
   NCAC2_SETORES_HOMOLOGADOS,
@@ -78,6 +84,7 @@ interface NcAc2NovaOcorrenciaModalProps {
   initialTipo?: NcAc2Type;
   setores?: NcAc2Setor[];
   locais?: NcAc2Local[];
+  origens?: NcAc2OrigemItem[];
   currentUser?: {
     name?: string;
     email?: string;
@@ -88,6 +95,209 @@ interface NcAc2NovaOcorrenciaModalProps {
   onNavigateAfterSave?: (tab: 'lista_mestre' | 'analises' | 'plano_5w2h' | 'tratamento', recordId: string) => void;
 }
 
+
+interface SearchableSelectBoxOption {
+  id: string;
+  nome: string;
+  descricao?: string;
+  badge?: string;
+}
+
+interface SearchableSelectBoxProps {
+  label: string;
+  icon?: React.ReactNode;
+  infoCount?: string;
+  value: string;
+  onChange: (val: string) => void;
+  options: SearchableSelectBoxOption[];
+  placeholder?: string;
+  required?: boolean;
+}
+
+const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
+  label,
+  icon,
+  infoCount,
+  value,
+  onChange,
+  options,
+  placeholder = 'Selecione...',
+  required = false
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return options;
+    return options.filter(o => 
+      o.nome.toLowerCase().includes(term) || 
+      (o.descricao && o.descricao.toLowerCase().includes(term)) ||
+      (o.badge && o.badge.toLowerCase().includes(term))
+    );
+  }, [options, search]);
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+        <span className="flex items-center gap-1">
+          {icon}
+          <span>{label}</span>
+          {required && <span className="text-rose-500">*</span>}
+        </span>
+        {infoCount && (
+          <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+            {infoCount}
+          </span>
+        )}
+      </label>
+
+      {/* Caixa do Seletor */}
+      <div 
+        onClick={() => setIsOpen(prev => !prev)}
+        className="relative flex items-center justify-between w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500 dark:hover:border-emerald-500 transition-colors cursor-pointer select-none"
+      >
+        <span className={`text-xs truncate ${value ? 'font-bold text-slate-800 dark:text-slate-200' : 'text-slate-400'}`}>
+          {value || placeholder}
+        </span>
+        <div className="flex items-center gap-1 shrink-0 ml-2">
+          {value && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange('');
+              }}
+              className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              title="Limpar seleção"
+            >
+              <X size={13} />
+            </button>
+          )}
+          <ChevronDown 
+            size={16} 
+            className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-emerald-500' : ''}`} 
+          />
+        </div>
+      </div>
+
+      {/* Menu Dropdown com Rolagem no Quadrado */}
+      {isOpen && (
+        <div className="absolute z-50 left-0 right-0 mt-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden animate-fadeIn">
+          {/* Campo de Busca Rápida */}
+          <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex items-center gap-2">
+            <Search size={13} className="text-slate-400 shrink-0" />
+            <input
+              type="text"
+              autoFocus
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Digitar para filtrar..."
+              className="w-full bg-transparent text-xs text-slate-800 dark:text-slate-200 outline-none placeholder:text-slate-400"
+              onClick={(e) => e.stopPropagation()}
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSearch('');
+                }}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          <div className="px-3 py-1 border-b border-slate-100/50 dark:border-slate-800/50 text-[10px] font-semibold text-slate-400 flex items-center justify-between">
+            <span>Opções cadastradas (Ordem alfabética)</span>
+            <span>{filtered.length} de {options.length}</span>
+          </div>
+
+          {/* Lista com rolagem suave no quadrado */}
+          <div className="max-h-56 overflow-y-auto overscroll-contain py-1">
+            {filtered.length > 0 ? (
+              filtered.map((item) => {
+                const isSelected = item.nome === value;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onChange(item.nome);
+                      setIsOpen(false);
+                      setSearch('');
+                    }}
+                    className={`w-full text-left px-3 py-2 transition-colors flex items-center justify-between gap-2 border-b border-slate-100/50 dark:border-slate-800/50 last:border-b-0 cursor-pointer ${
+                      isSelected
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-bold'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="truncate">
+                      <div className="text-xs flex items-center gap-1.5 truncate">
+                        <span>{item.nome}</span>
+                        {item.badge && (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-normal">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      {item.descricao && (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 font-normal">
+                          {item.descricao}
+                        </div>
+                      )}
+                    </div>
+                    {isSelected && (
+                      <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })
+            ) : (
+              <div className="p-3 text-center text-xs text-slate-500">
+                Nenhum item encontrado com &quot;{search}&quot;.
+              </div>
+            )}
+
+            {search.trim() && !options.some(o => o.nome.toLowerCase() === search.trim().toLowerCase()) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(search.trim());
+                  setIsOpen(false);
+                  setSearch('');
+                }}
+                className="w-full text-left px-3 py-2 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 border-t border-emerald-200/50 cursor-pointer"
+              >
+                <Plus size={13} />
+                <span>Usar &quot;{search.trim()}&quot; como valor</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> = ({
   isOpen,
   onClose,
@@ -95,6 +305,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   initialTipo = 'NC',
   setores,
   locais,
+  origens,
   currentUser,
   records,
   totalExistingRecords = 0,
@@ -104,9 +315,43 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const hojeStr = getLocalDateStr();
   const agoraStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
+  // Sincronização em tempo real de cadastros (Setores, Locais, Origens)
+  const [liveSetores, setLiveSetores] = useState<NcAc2Setor[]>(() => (setores && setores.length > 0 ? setores : loadStoredNcAc2Setores()));
+  const [liveLocais, setLiveLocais] = useState<NcAc2Local[]>(() => (locais && locais.length > 0 ? locais : loadStoredNcAc2Locais()));
+  const [liveOrigens, setLiveOrigens] = useState<NcAc2OrigemItem[]>(() => (origens && origens.length > 0 ? origens : loadStoredNcAc2Origens()));
+
+  useEffect(() => {
+    if (setores && setores.length > 0) setLiveSetores(setores);
+  }, [setores]);
+
+  useEffect(() => {
+    if (locais && locais.length > 0) setLiveLocais(locais);
+  }, [locais]);
+
+  useEffect(() => {
+    if (origens && origens.length > 0) setLiveOrigens(origens);
+  }, [origens]);
+
+  useEffect(() => {
+    const handleSync = () => {
+      setLiveSetores(loadStoredNcAc2Setores());
+      setLiveLocais(loadStoredNcAc2Locais());
+      setLiveOrigens(loadStoredNcAc2Origens());
+    };
+    window.addEventListener('capri_ncac2_cadastros_updated', handleSync);
+    return () => window.removeEventListener('capri_ncac2_cadastros_updated', handleSync);
+  }, []);
+
+  // Rascunho Persistente (Salvar e voltar de onde parou para NC e OM)
+  const draftKey = `capri_ncac2_draft_${initialTipo || 'NC'}`;
+  const [hasDraft, setHasDraft] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [toastDraftMsg, setToastDraftMsg] = useState<string | null>(null);
+
+
   // 1. Setores obtidos dinamicamente da aba Cadastros (unificados com NCAC2_SETORES_HOMOLOGADOS)
   const setoresDisponiveis = useMemo(() => {
-    const lista = setores && setores.length > 0 ? setores : loadStoredNcAc2Setores();
+    const lista = liveSetores && liveSetores.length > 0 ? liveSetores : loadStoredNcAc2Setores();
     const ativos = lista.filter(s => s.ativo);
     const existingNames = new Set(ativos.map(s => s.nome));
     const merged: NcAc2Setor[] = [...ativos];
@@ -121,8 +366,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         });
       }
     });
-    return merged.length > 0 ? merged : INITIAL_NCAC2_SETORES;
-  }, [setores, hojeStr]);
+    return (merged.length > 0 ? merged : INITIAL_NCAC2_SETORES).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  }, [liveSetores, hojeStr]);
 
   // 2. Máquinas cadastradas no Registro Patrimonial (sem duplicar cadastros)
   const equipamentosPatrimonio = useMemo(() => {
@@ -286,13 +531,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   // Cadastros centralizados homologados (Item 12): Locais ativos da aba Cadastro de Locais
   const cadastrosLocais = useMemo(() => {
-    const base = (locais && locais.length > 0) ? locais : loadStoredNcAc2Locais();
-    return base.filter(l => l.ativo);
-  }, [locais, isOpen]);
+    const base = (liveLocais && liveLocais.length > 0) ? liveLocais : loadStoredNcAc2Locais();
+    return base.filter(l => l.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  }, [liveLocais, isOpen]);
 
   const cadastrosOrigens = useMemo(() => {
-    return loadStoredNcAc2Origens().filter(o => o.ativo);
-  }, [isOpen]);
+    const base = (liveOrigens && liveOrigens.length > 0) ? liveOrigens : loadStoredNcAc2Origens();
+    return base.filter(o => o.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  }, [liveOrigens, isOpen]);
 
   const cadastrosDisposicoes = useMemo(() => {
     return loadStoredNcAc2Disposicoes().filter(d => d.ativo);
@@ -343,6 +589,102 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isLocalDropdownOpen]);
+
+
+  // Carregar rascunho salvo ao abrir o modal
+  useEffect(() => {
+    if (!isOpen) return;
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && typeof d === 'object') {
+          if (d.descricaoDesvio) setDescricaoDesvio(d.descricaoDesvio);
+          if (d.titulo) setTitulo(d.titulo);
+          if (d.acaoImediataTexto) setAcaoImediataTexto(d.acaoImediataTexto);
+          if (d.dataOcorrido) setDataOcorrido(d.dataOcorrido);
+          if (d.setorEmitente) setSetorEmitente(d.setorEmitente);
+          if (d.setorDestino) {
+            setSetorDestino(d.setorDestino);
+            setDepartamento(d.setorDestino);
+          }
+          if (d.localOcorrido) {
+            setLocalOcorrido(d.localOcorrido);
+            setLocalEspecifico(d.localOcorrido);
+          }
+          if (d.atividade) setAtividade(d.atividade);
+          if (d.origem) setOrigem(d.origem);
+          if (d.origemEmpresa) setOrigemEmpresa(d.origemEmpresa);
+          if (d.origemContexto) setOrigemContexto(d.origemContexto);
+          if (d.disposicao) setDisposicao(d.disposicao);
+          if (d.prazoInicial) setPrazoInicial(d.prazoInicial);
+          if (d.gravidade) setGravidade(d.gravidade);
+          if (d.responsavelInicial) setResponsavelInicial(d.responsavelInicial);
+          setHasDraft(true);
+          setDraftSavedAt(d.salvoEm ? new Date(d.salvoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null);
+          return;
+        }
+      }
+    } catch (_) {}
+    setHasDraft(false);
+    setDraftSavedAt(null);
+  }, [isOpen, draftKey]);
+
+  // Salvar rascunho manualmente ou no auto-save
+  const salvarRascunho = (manual = false) => {
+    try {
+      const temDados = Boolean(
+        descricaoDesvio.trim() ||
+        titulo.trim() ||
+        acaoImediataTexto.trim() ||
+        localOcorrido.trim() ||
+        localEspecifico.trim() ||
+        atividade.trim() ||
+        origemEmpresa.trim() ||
+        origemContexto.trim()
+      );
+      if (!temDados) return;
+
+      const draftObj = {
+        tipo: initialTipo || 'NC',
+        descricaoDesvio,
+        titulo,
+        acaoImediataTexto,
+        dataOcorrido,
+        setorEmitente,
+        setorDestino,
+        localOcorrido: localOcorrido || localEspecifico,
+        atividade,
+        origem,
+        origemEmpresa,
+        origemContexto,
+        disposicao,
+        prazoInicial,
+        gravidade,
+        responsavelInicial,
+        salvoEm: new Date().toISOString()
+      };
+      localStorage.setItem(draftKey, JSON.stringify(draftObj));
+      setHasDraft(true);
+      const horario = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      setDraftSavedAt(horario);
+      if (manual) {
+        setToastDraftMsg('Rascunho salvo com sucesso! Você pode fechar e continuar de onde parou a qualquer momento.');
+        setTimeout(() => setToastDraftMsg(null), 3500);
+      }
+    } catch (_) {}
+  };
+
+  const descartarRascunho = () => {
+    try {
+      localStorage.removeItem(draftKey);
+      setHasDraft(false);
+      setDraftSavedAt(null);
+      resetFormState();
+      setToastDraftMsg('Rascunho descartado. O formulário foi restaurado.');
+      setTimeout(() => setToastDraftMsg(null), 3000);
+    } catch (_) {}
+  };
 
   // Atualiza dados da máquina selecionada
   const maquinaSelecionada = useMemo(() => {
@@ -431,8 +773,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   // Fechamento forçado (limpa tudo e fecha)
   const handleForceCloseModal = () => {
+    salvarRascunho(false);
     setShowConfirmDiscard(false);
-    resetFormState();
     onClose();
   };
 
@@ -973,6 +1315,51 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
             {/* Formulário */}
             <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+
+              {/* Toast de notificação de rascunho */}
+              {toastDraftMsg && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold shadow-md flex items-center justify-between animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <Check size={15} />
+                    <span>{toastDraftMsg}</span>
+                  </div>
+                  <button type="button" onClick={() => setToastDraftMsg(null)} className="text-emerald-200 hover:text-white cursor-pointer">
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
+              {/* Banner de Rascunho Recuperado */}
+              {hasDraft && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <Bookmark size={15} className="text-amber-600 shrink-0" />
+                    <span>
+                      <strong>Rascunho recuperado</strong> {draftSavedAt ? `(salvo às ${draftSavedAt})` : ''} • Você pode continuar de onde parou ou salvar e fazer outra coisa no sistema.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => salvarRascunho(true)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
+                      title="Salvar rascunho imediatamente"
+                    >
+                      <Save size={12} />
+                      <span>Salvar agora</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={descartarRascunho}
+                      className="px-2.5 py-1 rounded-lg border border-amber-600/40 hover:bg-amber-500/20 text-amber-900 dark:text-amber-100 font-bold text-[11px] transition cursor-pointer"
+                      title="Descartar este rascunho e recomeçar do zero"
+                    >
+                      Descartar Rascunho
+                    </button>
+                  </div>
+                </div>
+              )}
+
               
               {erro && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center space-x-2">
@@ -1077,46 +1464,30 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     />
                   </div>
 
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                      <Building2 size={13} className="text-emerald-600" />
-                      <span>Setor Emitente</span>
-                    </label>
-                    <select
-                      value={setorEmitente}
-                      onChange={(e) => setSetorEmitente(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-medium"
-                    >
-                      {setorEmitente && !setoresDisponiveis.some(s => s.nome === setorEmitente) && (
-                        <option value={setorEmitente}>{setorEmitente} (Registrado)</option>
-                      )}
-                      {setoresDisponiveis.map(setor => (
-                        <option key={setor.id} value={setor.nome}>{setor.nome}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <SearchableSelectBox
+                    label="Setor Emitente"
+                    icon={<Building2 size={13} className="text-emerald-600" />}
+                    infoCount={`${setoresDisponiveis.length} cadastrados`}
+                    value={setorEmitente}
+                    onChange={setSetorEmitente}
+                    options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
+                    placeholder="Selecione o setor emitente..."
+                    required
+                  />
 
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                      <Building2 size={13} className="text-emerald-600" />
-                      <span>Setor Destino (Tratamento) *</span>
-                    </label>
-                    <select
-                      value={setorDestino}
-                      onChange={(e) => {
-                        setSetorDestino(e.target.value);
-                        setDepartamento(e.target.value);
-                      }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-700 dark:text-emerald-300"
-                    >
-                      {setorDestino && !setoresDisponiveis.some(s => s.nome === setorDestino) && (
-                        <option value={setorDestino}>{setorDestino} (Registrado)</option>
-                      )}
-                      {setoresDisponiveis.map(setor => (
-                        <option key={setor.id} value={setor.nome}>{setor.nome}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <SearchableSelectBox
+                    label="Setor Destino (Tratamento)"
+                    icon={<Building2 size={13} className="text-emerald-600" />}
+                    infoCount={`${setoresDisponiveis.length} cadastrados`}
+                    value={setorDestino}
+                    onChange={(val) => {
+                      setSetorDestino(val);
+                      setDepartamento(val);
+                    }}
+                    options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
+                    placeholder="Selecione o setor destino..."
+                    required
+                  />
 
                   {/* Campo de Direcionamento do Tratamento Inicial (Sugestão Homologada) */}
                   <div className="md:col-span-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-2">
@@ -1170,148 +1541,18 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="relative" ref={localContainerRef}>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
-                      <span className="flex items-center gap-1">
-                        <MapPin size={13} className="text-emerald-600" />
-                        <span>Local do Ocorrido</span>
-                      </span>
-                      <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                        {cadastrosLocais.length} locais na aba Cadastros
-                      </span>
-                    </label>
-                    <div className="relative flex items-center">
-                      <input
-                        type="text"
-                        placeholder="Selecione ou digite para filtrar os locais..."
-                        value={localOcorrido || localEspecifico}
-                        onFocus={() => setIsLocalDropdownOpen(true)}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setLocalOcorrido(val);
-                          setLocalEspecifico(val);
-                          setIsLocalDropdownOpen(true);
-                          setLocalHighlightIndex(0);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'ArrowDown') {
-                            e.preventDefault();
-                            setIsLocalDropdownOpen(true);
-                            setLocalHighlightIndex(prev =>
-                              prev < locaisFiltrados.length - 1 ? prev + 1 : 0
-                            );
-                          } else if (e.key === 'ArrowUp') {
-                            e.preventDefault();
-                            setIsLocalDropdownOpen(true);
-                            setLocalHighlightIndex(prev =>
-                              prev > 0 ? prev - 1 : locaisFiltrados.length - 1
-                            );
-                          } else if (e.key === 'Enter') {
-                            if (isLocalDropdownOpen && localHighlightIndex >= 0 && locaisFiltrados[localHighlightIndex]) {
-                              e.preventDefault();
-                              const escolhido = locaisFiltrados[localHighlightIndex];
-                              setLocalOcorrido(escolhido.nome);
-                              setLocalEspecifico(escolhido.nome);
-                              setIsLocalDropdownOpen(false);
-                            }
-                          } else if (e.key === 'Escape') {
-                            if (isLocalDropdownOpen) {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setIsLocalDropdownOpen(false);
-                            }
-                          }
-                        }}
-                        className="w-full pl-3 pr-16 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-slate-900 dark:text-slate-100"
-                        aria-expanded={isLocalDropdownOpen}
-                        aria-autocomplete="list"
-                      />
-                      <div className="absolute right-2 flex items-center gap-1">
-                        {(localOcorrido || localEspecifico) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLocalOcorrido('');
-                              setLocalEspecifico('');
-                              setIsLocalDropdownOpen(true);
-                            }}
-                            className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                            title="Limpar seleção"
-                            aria-label="Limpar local selecionado"
-                          >
-                            <X size={14} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setIsLocalDropdownOpen(prev => !prev)}
-                          className="p-1 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
-                          title="Exibir locais cadastrados"
-                          aria-label="Abrir lista de locais cadastrados"
-                        >
-                          <ChevronDown size={16} className={`transform transition-transform ${isLocalDropdownOpen ? 'rotate-180' : ''}`} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Dropdown Filtrável de Locais Cadastrados na aba Cadastros -> Locais */}
-                    {isLocalDropdownOpen && (
-                      <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl py-1 animate-fadeIn">
-                        <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
-                          <span>Aba Cadastros → Locais</span>
-                          <span>{locaisFiltrados.length} encontrado(s)</span>
-                        </div>
-
-                        {locaisFiltrados.length > 0 ? (
-                          locaisFiltrados.map((localItem, idx) => {
-                            const isSelected = (localOcorrido || localEspecifico) === localItem.nome;
-                            const isHighlighted = idx === localHighlightIndex;
-                            return (
-                              <button
-                                key={localItem.id}
-                                type="button"
-                                onClick={() => {
-                                  setLocalOcorrido(localItem.nome);
-                                  setLocalEspecifico(localItem.nome);
-                                  setIsLocalDropdownOpen(false);
-                                }}
-                                onMouseEnter={() => setLocalHighlightIndex(idx)}
-                                className={`w-full text-left px-3 py-2 transition-colors flex items-start justify-between gap-2 border-b border-slate-100/50 dark:border-slate-800/50 last:border-b-0 ${
-                                  isSelected
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300'
-                                    : isHighlighted
-                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
-                                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'
-                                }`}
-                              >
-                                <div>
-                                  <div className="text-sm font-semibold flex items-center gap-1.5">
-                                    <MapPin size={12} className={isSelected ? 'text-emerald-600' : 'text-slate-400'} />
-                                    <span>{localItem.nome}</span>
-                                  </div>
-                                  {localItem.descricao && (
-                                    <div className="text-xs text-slate-500 dark:text-slate-400 pl-4 mt-0.5 line-clamp-1">
-                                      {localItem.descricao}
-                                    </div>
-                                  )}
-                                </div>
-                                {isSelected && (
-                                  <Check size={14} className="text-emerald-600 dark:text-emerald-400 mt-1 shrink-0" />
-                                )}
-                              </button>
-                            );
-                          })
-                        ) : (
-                          <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
-                            <p>Nenhum local cadastrado corresponde à busca.</p>
-                            <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                              O texto digitado será registrado na ocorrência. Para uso frequente, cadastre-o na aba <strong>Cadastros → Locais</strong>.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  <SearchableSelectBox
+                    label="Local do Ocorrido"
+                    icon={<MapPin size={13} className="text-emerald-600" />}
+                    infoCount={`${cadastrosLocais.length} locais na aba Cadastros`}
+                    value={localOcorrido || localEspecifico}
+                    onChange={(val) => {
+                      setLocalOcorrido(val);
+                      setLocalEspecifico(val);
+                    }}
+                    options={cadastrosLocais.map(l => ({ id: l.id, nome: l.nome, descricao: l.descricao }))}
+                    placeholder="Selecione ou digite para filtrar os locais..."
+                  />
 
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1331,25 +1572,16 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               {/* 4. Origem do Desvio com Campos Condicionais Reais */}
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Origem do Desvio *
-                    </label>
-                    <select
-                      value={origem}
-                      onChange={(e) => setOrigem(e.target.value as NcAc2Origin)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
-                    >
-                      {cadastrosOrigens.map((origemItem) => (
-                        <option key={origemItem.id} value={origemItem.nome}>
-                          {origemItem.nome} {origemItem.tipo ? `(${origemItem.tipo})` : ''}
-                        </option>
-                      ))}
-                      {!cadastrosOrigens.some(o => o.nome === origem) && (
-                        <option value={origem}>{origem}</option>
-                      )}
-                    </select>
-                  </div>
+                  <SearchableSelectBox
+                    label="Origem do Desvio"
+                    icon={<Compass size={13} className="text-emerald-600" />}
+                    infoCount={`${cadastrosOrigens.length} cadastradas`}
+                    value={origem}
+                    onChange={(val) => setOrigem(val as NcAc2Origin)}
+                    options={cadastrosOrigens.map(o => ({ id: o.id, nome: o.nome, descricao: o.descricao, badge: o.tipo }))}
+                    placeholder="Selecione a origem do desvio..."
+                    required
+                  />
 
                   <div>
                     {origem === 'Cliente' ? (
@@ -1782,6 +2014,16 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
                 <div className="flex items-center justify-end">
                   <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => salvarRascunho(true)}
+                      disabled={isSubmitting}
+                      className="px-3.5 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold transition flex items-center gap-1.5 text-xs cursor-pointer"
+                      title="Salvar rascunho para continuar depois a qualquer momento"
+                    >
+                      <Bookmark size={14} />
+                      <span>Salvar Rascunho</span>
+                    </button>
                     <button
                       type="button"
                       onClick={handleCloseModal}
