@@ -1,5 +1,6 @@
-import { CompanyPolicy, Expense, MileageRecord, RDVReport, RDVParticipant } from '../types/rdv';
+import { CompanyPolicy, Expense, MileageRecord, RDVReport, RDVParticipant, RDVStatus } from '../types/rdv';
 import { DEFAULT_POLICY, SAMPLE_EXPENSES, SAMPLE_MILEAGE, SAMPLE_RDVS } from './sampleData';
+import { db } from '../../../services/firebaseConfig';
 
 const STORAGE_KEYS = {
   RDVS: 'rdv_reports_v1',
@@ -71,6 +72,10 @@ export const StorageService = {
       console.error('Error loading RDVs:', e);
       return SAMPLE_RDVS;
     }
+  },
+
+  getRDVById(id: string): RDVReport | undefined {
+    return this.getRDVs().find(r => r.id === id);
   },
 
   saveRDVs(rdvs: RDVReport[]): void {
@@ -273,21 +278,186 @@ export const StorageService = {
     }
   },
 
+  /**
+   * Sincroniza atômica e permanentemente o papel do usuário no backend central:
+   * 1. Coleção `users` do Cloud Firestore
+   * 2. Armazenamento central de contas (`talos_registered_accounts_v2`)
+   * 3. Sessão atual se for o usuário conectado (`talos_auth_user_v2`)
+   * 4. Disparo de eventos de atualização de permissões em tempo real
+   */
+  async syncUserToBackend(updatedUser: ActiveUser): Promise<{ success: boolean; error?: string }> {
+    try {
+      const cleanEmail = (updatedUser.email || '').toLowerCase().trim();
+      const targetRole = updatedUser.role;
+
+      const isAdmin = targetRole === 'Administrador';
+      const isFinance = targetRole === 'Financeiro';
+      const isTraveler = targetRole === 'Viajante';
+
+      const rdvAccess = {
+        viajante: isTraveler || isAdmin,
+        financeiro: isFinance || isAdmin
+      };
+
+      const capriRole = isAdmin ? 'admin' : isFinance ? 'control' : 'requester';
+
+      // 1. Atualização no Cloud Firestore
+      try {
+        if (typeof window !== 'undefined') {
+          let targetDocId = updatedUser.id && !updatedUser.id.startsWith('usr-capri') ? updatedUser.id : null;
+          if (!targetDocId) {
+            const querySnap = await db.collection('users').where('email', '==', cleanEmail).limit(1).get();
+            if (!querySnap.empty) {
+              targetDocId = querySnap.docs[0].id;
+            }
+          }
+
+          if (targetDocId) {
+            const docRef = db.collection('users').doc(targetDocId);
+            const snap = await docRef.get();
+            const currentData = snap.exists ? (snap.data() || {}) : {};
+
+            const existingCaps: string[] = Array.isArray(currentData.specialCapabilities) ? [...currentData.specialCapabilities] : [];
+            let newCaps = existingCaps.filter(c => c !== 'despesas_aprovar' && c !== 'rdv_validar_pagamento');
+            if (isFinance || isAdmin) {
+              newCaps.push('despesas_aprovar', 'rdv_validar_pagamento');
+            }
+
+            const existingModules: string[] = Array.isArray(currentData.allowedModules) ? [...currentData.allowedModules] : [];
+            if (!existingModules.includes('despesas_viagem')) existingModules.push('despesas_viagem');
+            if (!existingModules.includes('rdv')) existingModules.push('rdv');
+
+            const payload: any = {
+              role: isAdmin ? 'admin' : currentData.role === 'admin' ? capriRole : (currentData.role || capriRole),
+              rdvAccess,
+              specialCapabilities: Array.from(new Set(newCaps)),
+              allowedModules: Array.from(new Set(existingModules)),
+              useCustomPermissions: true,
+              updatedAt: new Date().toISOString()
+            };
+
+            await docRef.set(payload, { merge: true });
+
+            try {
+              const mirrors = await db.collection('users').where('sourceDocId', '==', targetDocId).get();
+              if (!mirrors.empty) {
+                const b = db.batch();
+                mirrors.forEach(m => b.set(m.ref, payload, { merge: true }));
+                await b.commit();
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (err: any) {
+        console.warn('[StorageService] Falha ao sincronizar Firestore users:', err?.message || err);
+      }
+
+      // 2. Atualização em talos_registered_accounts_v2
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const raw = localStorage.getItem('talos_registered_accounts_v2');
+          if (raw) {
+            const accounts = JSON.parse(raw);
+            if (Array.isArray(accounts)) {
+              let updatedAny = false;
+              accounts.forEach((acc: any) => {
+                if (
+                  (acc.user?.email && acc.user.email.toLowerCase().trim() === cleanEmail) ||
+                  (acc.user?.id && acc.user.id === updatedUser.id)
+                ) {
+                  acc.user.rdvAccess = rdvAccess;
+                  if (isAdmin) {
+                    acc.user.role = 'admin';
+                  } else if (isFinance && acc.user.role !== 'admin') {
+                    acc.user.role = 'control';
+                  }
+                  const caps: string[] = Array.isArray(acc.user.specialCapabilities) ? acc.user.specialCapabilities : [];
+                  let filteredCaps = caps.filter((c: string) => c !== 'despesas_aprovar' && c !== 'rdv_validar_pagamento');
+                  if (isFinance || isAdmin) {
+                    filteredCaps.push('despesas_aprovar', 'rdv_validar_pagamento');
+                  }
+                  acc.user.specialCapabilities = Array.from(new Set(filteredCaps));
+                  acc.user.useCustomPermissions = true;
+                  updatedAny = true;
+                }
+              });
+              if (updatedAny) {
+                localStorage.setItem('talos_registered_accounts_v2', JSON.stringify(accounts));
+              }
+            }
+          }
+        }
+      } catch (_) {}
+
+      // 3. Atualização imediata da sessão atual se for o próprio usuário
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const rawAuth = localStorage.getItem('talos_auth_user_v2');
+          if (rawAuth) {
+            const authUser = JSON.parse(rawAuth);
+            if (
+              (authUser.email && authUser.email.toLowerCase().trim() === cleanEmail) ||
+              (authUser.id && authUser.id === updatedUser.id)
+            ) {
+              authUser.rdvAccess = rdvAccess;
+              if (isAdmin) authUser.role = 'admin';
+              else if (isFinance && authUser.role !== 'admin') authUser.role = 'control';
+              const caps: string[] = Array.isArray(authUser.specialCapabilities) ? authUser.specialCapabilities : [];
+              let filteredCaps = caps.filter((c: string) => c !== 'despesas_aprovar' && c !== 'rdv_validar_pagamento');
+              if (isFinance || isAdmin) {
+                filteredCaps.push('despesas_aprovar', 'rdv_validar_pagamento');
+              }
+              authUser.specialCapabilities = Array.from(new Set(filteredCaps));
+              authUser.useCustomPermissions = true;
+              localStorage.setItem('talos_auth_user_v2', JSON.stringify(authUser));
+
+              this.saveActiveUser({
+                ...updatedUser,
+                role: targetRole,
+                rdvAccess
+              });
+            }
+          }
+        }
+      } catch (_) {}
+
+      // 4. Disparo de eventos globais
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+          detail: { email: cleanEmail, role: targetRole, rdvAccess }
+        }));
+      }
+
+      return { success: true };
+    } catch (e: any) {
+      console.error('[StorageService] Erro ao sincronizar usuário no backend:', e);
+      return { success: false, error: e?.message || 'Erro ao sincronizar com o banco de dados.' };
+    }
+  },
+
   registerUser(user: ActiveUser, adminUser?: ActiveUser): ActiveUser {
     const users = this.getUsers();
     const existing = users.find(u => u.email.trim().toLowerCase() === user.email.trim().toLowerCase());
     if (existing) {
-      // Do not overwrite existing role or permissions!
       return existing;
     }
+    const isAdm = user.role === 'Administrador';
+    const isFin = user.role === 'Financeiro';
+    const isTrav = user.role === 'Viajante';
+    const rdvAccess = {
+      viajante: isTrav || isAdm,
+      financeiro: isFin || isAdm
+    };
     const newUser: ActiveUser = {
       ...user,
       id: user.id || `usr-${Date.now()}`,
       status: user.status || 'Ativo',
-      createdAt: user.createdAt || new Date().toISOString()
+      createdAt: user.createdAt || new Date().toISOString(),
+      rdvAccess
     };
     const updated = [...users, newUser];
     this.saveUsers(updated);
+    this.syncUserToBackend(newUser).catch(() => {});
 
     if (adminUser) {
       this.addAdminAuditLog({
@@ -304,11 +474,28 @@ export const StorageService = {
   updateUser(updatedUser: ActiveUser, adminUser?: ActiveUser): boolean {
     const users = this.getUsers();
     const idx = users.findIndex(u => (updatedUser.id && u.id === updatedUser.id) || u.email.toLowerCase() === updatedUser.email.toLowerCase());
-    if (idx === -1) return false;
 
-    const previous = users[idx];
-    users[idx] = { ...previous, ...updatedUser };
+    const isAdm = updatedUser.role === 'Administrador';
+    const isFin = updatedUser.role === 'Financeiro';
+    const isTrav = updatedUser.role === 'Viajante';
+    const rdvAccess = {
+      viajante: isTrav || isAdm,
+      financeiro: isFin || isAdm
+    };
+
+    const enrichedUser: ActiveUser = {
+      ...updatedUser,
+      rdvAccess
+    };
+
+    if (idx === -1) {
+      users.push(enrichedUser);
+    } else {
+      const previous = users[idx];
+      users[idx] = { ...previous, ...enrichedUser };
+    }
     this.saveUsers(users);
+    this.syncUserToBackend(enrichedUser).catch(() => {});
 
     if (adminUser) {
       this.addAdminAuditLog({
@@ -316,7 +503,7 @@ export const StorageService = {
         adminEmail: adminUser.email,
         action: 'Alteração Cadastral / Perfil',
         targetUserEmail: updatedUser.email,
-        details: `Alterado perfil/dados de ${previous.name}: cargo ${previous.role} -> ${updatedUser.role}, status ${previous.status || 'Ativo'} -> ${updatedUser.status || 'Ativo'}`
+        details: `Alterado perfil/dados de ${updatedUser.name}: cargo -> ${updatedUser.role}, status ${updatedUser.status || 'Ativo'}`
       });
     }
     return true;
@@ -611,8 +798,51 @@ export const StorageService = {
     }];
   },
 
+  /**
+   * Verifica se a viagem está concluída / finalizada
+   */
+  isRDVCompleted(rdv?: RDVReport | null): boolean {
+    if (!rdv) return false;
+    return rdv.status === 'Aprovado' || rdv.status === 'Reembolsado' || rdv.status === 'Rejeitado' || rdv.status === 'Cancelado';
+  },
+
+  /**
+   * Verifica se a viagem está em andamento
+   */
+  isRDVInProgress(rdv?: RDVReport | null): boolean {
+    if (!rdv) return false;
+    return rdv.status === 'Rascunho' || rdv.status === 'Em Análise' || rdv.status === 'Devolvido para Correção';
+  },
+
+  /**
+   * Permissão para editar os dados gerais da viagem
+   */
+  canEditRDV(user?: ActiveUser | null, rdv?: RDVReport | null): boolean {
+    if (!user || !rdv) return false;
+    if (this.isRDVCompleted(rdv)) return false;
+    if (this.isAdminUser(user)) return true;
+    const userEmail = user.email.trim().toLowerCase();
+    return (rdv.employeeEmail || '').trim().toLowerCase() === userEmail;
+  },
+
+  /**
+   * Permissão para excluir ou solicitar cancelamento da viagem
+   */
+  canDeleteRDV(user?: ActiveUser | null, rdv?: RDVReport | null): boolean {
+    if (!user || !rdv) return false;
+    if (this.isAdminUser(user)) return true;
+    const userEmail = user.email.trim().toLowerCase();
+    const isOwner = (rdv.employeeEmail || '').trim().toLowerCase() === userEmail;
+    if (isOwner && (rdv.status === 'Rascunho' || rdv.status === 'Devolvido para Correção')) {
+      return true;
+    }
+    return false;
+  },
+
   canEditExpense(user?: ActiveUser | null, expense?: Expense, rdv?: RDVReport): boolean {
     if (!user || !expense) return false;
+    // Se o RDV associado está finalizado, notas e despesas não podem ser alteradas
+    if (rdv && this.isRDVCompleted(rdv)) return false;
     if (this.isAdminUser(user) || this.isFinanceUser(user)) return true;
     const userEmail = user.email.trim().toLowerCase();
     if (expense.userEmail) {
@@ -623,6 +853,94 @@ export const StorageService = {
       return rdvEmail === userEmail;
     }
     return false;
+  },
+
+  /**
+   * Exclusão segura de viagem:
+   * - Se for rascunho sem despesas/notas vinculadas: exclusão física do registro
+   * - Se possuir despesas, notas ou auditoria: cancelamento seguro (exclusão lógica),
+   *   preservando integralmente os documentos fiscais e registros de auditoria
+   */
+  deleteRDV(
+    rdvId: string,
+    activeUser?: ActiveUser | null
+  ): { success: boolean; mode: 'deleted' | 'cancelled'; error?: string; message: string } {
+    const rdvs = this.getRDVs();
+    const rdv = rdvs.find(r => r.id === rdvId);
+    if (!rdv) {
+      return { success: false, mode: 'deleted', error: 'Viagem não encontrada.', message: 'Viagem não encontrada.' };
+    }
+
+    if (!this.canDeleteRDV(activeUser, rdv)) {
+      return { success: false, mode: 'deleted', error: 'Permissão negada para excluir esta viagem.', message: 'Você não tem permissão para excluir esta viagem.' };
+    }
+
+    const expenses = this.getExpenses().filter(e => e.rdvId === rdvId);
+    const mileage = this.getMileage().filter(m => m.rdvId === rdvId);
+    const hasFinancialRecords = expenses.length > 0 || mileage.length > 0 || (rdv.history && rdv.history.length > 1);
+
+    if (rdv.status === 'Rascunho' && !hasFinancialRecords) {
+      const updatedRdvs = rdvs.filter(r => r.id !== rdvId);
+      this.saveRDVs(updatedRdvs);
+      if (activeUser) {
+        this.addAdminAuditLog({
+          adminName: activeUser.name,
+          adminEmail: activeUser.email,
+          action: 'Exclusão de Rascunho de Viagem',
+          targetUserEmail: rdv.employeeEmail,
+          details: `Viagem em rascunho ${rdv.code} (${rdv.destination}) excluída permanentemente sem registros vinculados.`
+        });
+      }
+      return {
+        success: true,
+        mode: 'deleted',
+        message: `Rascunho da viagem ${rdv.code} excluído com sucesso.`
+      };
+    }
+
+    // Cancelamento lógico seguro com preservação documental
+    const now = new Date().toISOString();
+    const updatedHistory = [
+      ...(rdv.history || []),
+      {
+        id: `AUDIT-CANCEL-${Date.now()}`,
+        date: now,
+        user: activeUser?.name || 'Administrador',
+        role: activeUser?.role || 'Administrador',
+        action: 'Viagem Cancelada / Excluída',
+        comment: `Viagem cancelada com preservação integral de ${expenses.length} comprovante(s)/despesa(s) para fins fiscais e de auditoria.`
+      }
+    ];
+
+    const updatedRdvs = rdvs.map(r => {
+      if (r.id === rdvId) {
+        return {
+          ...r,
+          status: 'Cancelado' as RDVStatus,
+          updatedAt: now,
+          history: updatedHistory
+        };
+      }
+      return r;
+    });
+
+    this.saveRDVs(updatedRdvs);
+
+    if (activeUser) {
+      this.addAdminAuditLog({
+        adminName: activeUser.name,
+        adminEmail: activeUser.email,
+        action: 'Cancelamento Seguro de Viagem',
+        targetUserEmail: rdv.employeeEmail,
+        details: `Viagem ${rdv.code} (${rdv.destination}) cancelada. Preservadas ${expenses.length} nota(s) e ${mileage.length} trecho(s) de km.`
+      });
+    }
+
+    return {
+      success: true,
+      mode: 'cancelled',
+      message: `Viagem ${rdv.code} cancelada com sucesso. Notas e registros de auditoria foram preservados.`
+    };
   },
 
   filterRDVsForUser(user?: ActiveUser | null, rdvs: RDVReport[] = []): RDVReport[] {

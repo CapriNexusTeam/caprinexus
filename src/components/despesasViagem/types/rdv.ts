@@ -21,7 +21,8 @@ export type RDVStatus =
   | 'Devolvido para Correção'
   | 'Aprovado'
   | 'Rejeitado'
-  | 'Reembolsado';
+  | 'Reembolsado'
+  | 'Cancelado';
 
 export interface ExpenseItem {
   id: string;

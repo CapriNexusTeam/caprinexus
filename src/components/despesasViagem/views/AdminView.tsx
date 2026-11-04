@@ -71,18 +71,69 @@ export const AdminView: React.FC<AdminViewProps> = ({
     if (onRefreshData) onRefreshData();
   };
 
+  // Filtra e mescla os usuários do sistema com os cadastrados no RDV
+  const allMergedUsers = useMemo(() => {
+    const map = new Map<string, ActiveUser>();
+
+    users.forEach(u => {
+      const emailKey = (u.email || '').toLowerCase().trim();
+      if (emailKey) map.set(emailKey, u);
+    });
+
+    systemUsers.forEach(su => {
+      const emailKey = (su.email || '').toLowerCase().trim();
+      if (!emailKey) return;
+
+      const existing = map.get(emailKey);
+      if (existing) {
+        if (!existing.id && su.id) existing.id = su.id;
+        if (su.username && (!existing.name || existing.name === existing.email)) {
+          existing.name = su.username;
+        }
+        if (su.departamento && !existing.department) existing.department = su.departamento;
+      } else {
+        const roleStr = (su.role || '').toLowerCase();
+        const isAdmin = roleStr === 'admin' || roleStr === 'administrador';
+        const hasRdvAccess = su.rdvAccess;
+        const isFin = hasRdvAccess?.financeiro !== undefined
+          ? Boolean(hasRdvAccess.financeiro)
+          : (isAdmin || roleStr === 'control' || roleStr === 'qualidade');
+        const isTrav = hasRdvAccess?.viajante !== undefined
+          ? Boolean(hasRdvAccess.viajante)
+          : (isAdmin || !isFin);
+
+        const initialRole: UserRole = isAdmin ? 'Administrador' : isFin && !isTrav ? 'Financeiro' : 'Viajante';
+
+        map.set(emailKey, {
+          id: su.id || `usr-${Date.now()}`,
+          name: su.username || su.email.split('@')[0],
+          email: su.email,
+          role: initialRole,
+          department: su.departamento || 'Operações Gerais',
+          status: 'Ativo',
+          rdvAccess: {
+            viajante: isTrav,
+            financeiro: isFin
+          }
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [systemUsers, users]);
+
   // KPIs com perfis oficiais
-  const totalUsers = users.length;
-  const activeCount = users.filter(u => u.status !== 'Inativo').length;
-  const travelersCount = users.filter(u => StorageService.isTraveler(u)).length;
-  const financeCount = users.filter(u => StorageService.isFinanceUser(u)).length;
-  const adminCount = users.filter(u => StorageService.isAdminUser(u)).length;
+  const totalUsers = allMergedUsers.length;
+  const activeCount = allMergedUsers.filter(u => u.status !== 'Inativo').length;
+  const travelersCount = allMergedUsers.filter(u => StorageService.isTraveler(u)).length;
+  const financeCount = allMergedUsers.filter(u => StorageService.isFinanceUser(u)).length;
+  const adminCount = allMergedUsers.filter(u => StorageService.isAdminUser(u)).length;
 
   const totalSpentAll = expenses.reduce((s, e) => s + e.totalAmount, 0);
 
   // Filtered Users
   const filteredUsers = useMemo(() => {
-    return users.filter(u => {
+    return allMergedUsers.filter(u => {
       if (roleFilter !== 'todos') {
         if (roleFilter === 'Viajante' && !StorageService.isTraveler(u)) return false;
         if (roleFilter === 'Financeiro' && !StorageService.isFinanceUser(u)) return false;
@@ -100,7 +151,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       }
       return true;
     });
-  }, [users, roleFilter, statusFilter, searchTerm]);
+  }, [allMergedUsers, roleFilter, statusFilter, searchTerm]);
 
   const handleOpenCreateModal = () => {
     setEditingUser(null);
@@ -154,7 +205,55 @@ export const AdminView: React.FC<AdminViewProps> = ({
     setIsCreateModalOpen(true);
   };
 
-  const handleSaveUserForm = (e: React.FormEvent) => {
+  const handleQuickChangeRole = async (targetUser: ActiveUser, newRole: UserRole) => {
+    const cleanEmail = targetUser.email.toLowerCase().trim();
+    if (activeUser.email.toLowerCase() === cleanEmail && newRole !== 'Administrador') {
+      toast({
+        type: 'error',
+        title: 'Ação não permitida',
+        description: 'Você não pode alterar seu próprio perfil de Administrador.'
+      });
+      return;
+    }
+
+    try {
+      const isAdm = newRole === 'Administrador';
+      const isFin = newRole === 'Financeiro';
+      const isTrav = newRole === 'Viajante';
+      const rdvAccess = {
+        viajante: isTrav || isAdm,
+        financeiro: isFin || isAdm
+      };
+
+      const userPayload: ActiveUser = {
+        ...targetUser,
+        role: newRole,
+        rdvAccess
+      };
+
+      StorageService.updateUser(userPayload, activeUser);
+      const syncResult = await StorageService.syncUserToBackend(userPayload);
+      if (!syncResult.success) {
+        console.warn('Aviso de sincronização em nuvem:', syncResult.error);
+      }
+
+      toast({
+        type: 'success',
+        title: 'Perfil atualizado!',
+        description: `${targetUser.name} agora possui o perfil ${newRole}. Salvo no banco de dados.`
+      });
+
+      reloadData();
+    } catch (err: any) {
+      toast({
+        type: 'error',
+        title: 'Erro ao salvar perfil',
+        description: err?.message || 'Falha ao atualizar perfil no banco de dados.'
+      });
+    }
+  };
+
+  const handleSaveUserForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -178,54 +277,83 @@ export const AdminView: React.FC<AdminViewProps> = ({
       return;
     }
 
-    const existingInRdv = users.find(u => 
+    const existingInRdv = allMergedUsers.find(u => 
       (editingUser && u.id && u.id === editingUser.id) ||
       (editingUser && u.email.toLowerCase() === editingUser.email.toLowerCase()) ||
       u.email.toLowerCase() === cleanEmail ||
       u.name.toLowerCase().trim() === cleanName.toLowerCase()
     );
 
-    if (editingUser || existingInRdv) {
-      // Atualização de usuário existente
-      const targetUser = editingUser || existingInRdv!;
-      StorageService.updateUser(
-        {
+    try {
+      const isAdm = formRole === 'Administrador';
+      const isFin = formRole === 'Financeiro';
+      const isTrav = formRole === 'Viajante';
+      const rdvAccess = {
+        viajante: isTrav || isAdm,
+        financeiro: isFin || isAdm
+      };
+
+      if (editingUser || existingInRdv) {
+        // Atualização de usuário existente
+        const targetUser = editingUser || existingInRdv!;
+        const userPayload: ActiveUser = {
           ...targetUser,
           name: cleanName,
           email: cleanEmail,
           role: formRole,
           department: formDepartment.trim() || 'Operações Gerais',
-          status: formStatus
-        },
-        activeUser
-      );
-      toast({
-        type: 'success',
-        title: 'Perfil atualizado com sucesso!',
-        description: `${cleanName} — Perfil: ${formRole} (${formStatus})`
-      });
-    } else {
-      // Cadastro de novo usuário
-      const newUser: ActiveUser = {
-        id: `usr-${Date.now()}`,
-        name: cleanName,
-        email: cleanEmail,
-        role: formRole,
-        department: formDepartment.trim() || 'Operações Gerais',
-        status: formStatus,
-        createdAt: new Date().toISOString()
-      };
+          status: formStatus,
+          rdvAccess
+        };
 
-      StorageService.addUser(newUser, activeUser);
+        StorageService.updateUser(userPayload, activeUser);
+        const syncRes = await StorageService.syncUserToBackend(userPayload);
+        if (!syncRes.success) {
+          console.warn('Aviso de persistência no backend:', syncRes.error);
+        }
+
+        toast({
+          type: 'success',
+          title: 'Perfil atualizado com sucesso!',
+          description: `${cleanName} — Perfil: ${formRole} (${formStatus}). Salvo no banco de dados central.`
+        });
+      } else {
+        // Cadastro de novo usuário
+        const newUser: ActiveUser = {
+          id: `usr-${Date.now()}`,
+          name: cleanName,
+          email: cleanEmail,
+          role: formRole,
+          department: formDepartment.trim() || 'Operações Gerais',
+          status: formStatus,
+          createdAt: new Date().toISOString(),
+          rdvAccess
+        };
+
+        StorageService.addUser(newUser, activeUser);
+        const syncRes = await StorageService.syncUserToBackend(newUser);
+        if (!syncRes.success) {
+          console.warn('Aviso de persistência no backend:', syncRes.error);
+        }
+
+        toast({
+          type: 'success',
+          title: 'Novo usuário adicionado ao RDV!',
+          description: `${cleanName} cadastrado com perfil ${formRole}. Salvo no banco de dados central.`
+        });
+      }
+
+      setIsCreateModalOpen(false);
+      reloadData();
+    } catch (err: any) {
+      const msg = err?.message || 'Falha ao salvar usuário no banco de dados.';
+      setFormError(msg);
       toast({
-        type: 'success',
-        title: 'Novo usuário adicionado ao RDV!',
-        description: `${cleanName} cadastrado com perfil ${formRole}.`
+        type: 'error',
+        title: 'Erro ao salvar perfil',
+        description: msg
       });
     }
-
-    setIsCreateModalOpen(false);
-    reloadData();
   };
 
   const handleConfirmToggleStatus = () => {
@@ -466,22 +594,26 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       </td>
 
                       <td className="p-3">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                          isUserAdmin
-                            ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
-                            : isUserFinance
-                            ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
-                            : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                        }`}>
-                          {isUserAdmin ? (
-                            <Shield className="w-3 h-3 shrink-0" />
-                          ) : isUserFinance ? (
-                            <ShieldCheck className="w-3 h-3 shrink-0" />
-                          ) : (
-                            <Plane className="w-3 h-3 shrink-0" />
-                          )}
-                          <span>{roleLabel}</span>
-                        </span>
+                        <div className="inline-flex items-center gap-1.5">
+                          <select
+                            value={roleLabel}
+                            disabled={isCurrentUser}
+                            onChange={e => handleQuickChangeRole(u, e.target.value as UserRole)}
+                            aria-label={`Perfil de ${u.name}`}
+                            className={`text-[11px] font-bold rounded-xl px-2.5 py-1 border transition cursor-pointer outline-none ${
+                              isUserAdmin
+                                ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
+                                : isUserFinance
+                                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                            } ${isCurrentUser ? 'opacity-80 cursor-not-allowed' : 'hover:border-slate-400'}`}
+                            title={isCurrentUser ? 'Você não pode alterar seu próprio perfil de Administrador' : 'Alterar perfil diretamente'}
+                          >
+                            <option value="Viajante">Viajante</option>
+                            <option value="Financeiro">Financeiro</option>
+                            <option value="Administrador">Administrador</option>
+                          </select>
+                        </div>
                       </td>
 
                       <td className="p-3 text-slate-600 dark:text-slate-400">

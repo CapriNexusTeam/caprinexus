@@ -34,8 +34,10 @@ interface RDVListViewProps {
   onSelectRDV: (rdvId: string) => void;
   onOpenNewRDV: () => void;
   onDeleteRDVs: (rdvIds: string[]) => void;
+  onDeleteSingleRDV?: (rdvId: string) => void;
   searchTerm: string;
   activeUser?: ActiveUser;
+  mode?: 'in_progress' | 'completed';
 }
 
 export const RDVListView: React.FC<RDVListViewProps> = ({
@@ -45,8 +47,10 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
   onSelectRDV,
   onOpenNewRDV,
   onDeleteRDVs,
+  onDeleteSingleRDV,
   searchTerm,
-  activeUser
+  activeUser,
+  mode = 'in_progress'
 }) => {
   const canCreate = activeUser ? StorageService.canCreateRDV(activeUser) : false;
   const { toast } = useToast();
@@ -56,6 +60,7 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('todos');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showConfirmDelete, setShowConfirmDelete] = useState<boolean>(false);
+  const [singleRdvToDelete, setSingleRdvToDelete] = useState<RDVReport | null>(null);
 
   // Compute financials for all RDVs
   const computedRdvs = useMemo(() => {
@@ -65,6 +70,14 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
   // Filtered RDVs
   const filteredRdvs = useMemo(() => {
     return computedRdvs.filter(r => {
+      // Separação obrigatória entre Viagens em Andamento e Viagens Finalizadas
+      const isCompleted = StorageService.isRDVCompleted(r);
+      if (mode === 'completed') {
+        if (!isCompleted) return false;
+      } else {
+        if (isCompleted) return false;
+      }
+
       // RBAC: Se for estritamente Viajante (sem acesso Financeiro ou Administrador), exibe apenas os seus relatórios
       if (StorageService.isOnlyTraveler(activeUser)) {
         const isOwn =
@@ -420,6 +433,21 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
                         <span>CSV</span>
                       </button>
 
+                      {StorageService.canDeleteRDV(activeUser, rdv) && (
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setSingleRdvToDelete(rdv);
+                          }}
+                          title="Excluir ou cancelar viagem"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Excluir</span>
+                        </button>
+                      )}
+
                       <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-rose-600 group-hover:text-white text-slate-400 dark:text-slate-500 flex items-center justify-center transition-colors">
                         <ChevronRight className="w-4 h-4" />
                       </div>
@@ -430,6 +458,58 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* Confirm Single Delete Modal com Verificação de Vínculos Financeiros */}
+      {singleRdvToDelete && (
+        <ConfirmModal
+          isOpen={true}
+          title={`Excluir Viagem ${singleRdvToDelete.code}?`}
+          message={(() => {
+            const linkedExp = expenses.filter(e => e.rdvId === singleRdvToDelete.id).length;
+            const linkedKm = mileage.filter(m => m.rdvId === singleRdvToDelete.id).length;
+            const hasLinks = linkedExp > 0 || linkedKm > 0 || (singleRdvToDelete.history && singleRdvToDelete.history.length > 1);
+
+            return (
+              <div className="space-y-3 text-left">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                  <div><strong>Viagem:</strong> {singleRdvToDelete.title} ({singleRdvToDelete.code})</div>
+                  <div><strong>Destino:</strong> {singleRdvToDelete.destination}</div>
+                  <div><strong>Viajante:</strong> {singleRdvToDelete.employeeName}</div>
+                  <div><strong>Período:</strong> {singleRdvToDelete.departureDate.split('-').reverse().join('/')} a {singleRdvToDelete.returnDate.split('-').reverse().join('/')}</div>
+                  <div><strong>Situação Atual:</strong> {singleRdvToDelete.status}</div>
+                </div>
+
+                {hasLinks ? (
+                  <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800">
+                    Atenção: Esta viagem possui <strong>{linkedExp} despesa(s)/nota(s)</strong> e <strong>{linkedKm} trecho(s) de km</strong> vinculados. O cancelamento seguro será realizado para preservar o histórico documental e fiscal.
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Esta viagem está em rascunho sem despesas vinculadas e será removida do sistema.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+          confirmLabel="Sim, Confirmar Exclusão"
+          isDestructive={true}
+          onConfirm={() => {
+            if (onDeleteSingleRDV) {
+              onDeleteSingleRDV(singleRdvToDelete.id);
+            } else {
+              const res = StorageService.deleteRDV(singleRdvToDelete.id, activeUser);
+              toast({
+                type: res.success ? 'success' : 'error',
+                title: res.success ? 'Viagem excluída' : 'Erro ao excluir',
+                description: res.message
+              });
+              onDeleteRDVs([singleRdvToDelete.id]);
+            }
+            setSingleRdvToDelete(null);
+          }}
+          onCancel={() => setSingleRdvToDelete(null)}
+        />
       )}
 
       {/* Confirm Bulk Delete Modal */}

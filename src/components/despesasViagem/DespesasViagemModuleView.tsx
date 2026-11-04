@@ -33,11 +33,12 @@ import {
   Plane,
   Receipt,
   CheckSquare,
+  CheckCircle2,
   Sliders,
   Users
 } from 'lucide-react';
 
-export type RdvTab = 'dashboard' | 'rdvs' | 'expenses' | 'approvals' | 'settings' | 'admin';
+export type RdvTab = 'dashboard' | 'rdvs' | 'expenses' | 'approvals' | 'completed' | 'settings' | 'admin';
 
 const RdvModuleInner: React.FC = () => {
   const { user: capriUser } = useAuth();
@@ -221,23 +222,22 @@ const RdvModuleInner: React.FC = () => {
   };
 
   const handleDeleteRDVs = (idsToDelete: string[]) => {
-    const updatedRdvs = rdvs.filter(r => !idsToDelete.includes(r.id));
-    const updatedExpenses = expenses.map(e =>
-      e.rdvId && idsToDelete.includes(e.rdvId) ? { ...e, rdvId: undefined } : e
-    );
-    const updatedMileage = mileage.filter(m => !idsToDelete.includes(m.rdvId));
-
-    setRdvs(updatedRdvs);
-    setExpenses(updatedExpenses);
-    setMileage(updatedMileage);
-
-    StorageService.saveRDVs(updatedRdvs);
-    StorageService.saveExpenses(updatedExpenses);
-    StorageService.saveMileage(updatedMileage);
-
+    idsToDelete.forEach(id => {
+      StorageService.deleteRDV(id, activeUser);
+    });
+    refreshFromStorage();
     if (selectedRdvId && idsToDelete.includes(selectedRdvId)) {
       setSelectedRdvId(null);
     }
+  };
+
+  const handleDeleteSingleRDV = (idToDelete: string) => {
+    const res = StorageService.deleteRDV(idToDelete, activeUser);
+    refreshFromStorage();
+    if (selectedRdvId === idToDelete) {
+      setSelectedRdvId(null);
+    }
+    return res;
   };
 
   const handleSaveExpense = (savedExpense: Expense) => {
@@ -278,15 +278,17 @@ const RdvModuleInner: React.FC = () => {
     StorageService.saveMileage(updated);
   };
 
-  // Pending approvals counter for badge
+  // Contagens para badges oficiais
+  const inProgressRdvsCount = rdvs.filter(r => StorageService.isRDVInProgress(r)).length;
+  const completedRdvsCount = rdvs.filter(r => StorageService.isRDVCompleted(r)).length;
   const pendingApprovalsCount = rdvs.filter(r => r.status === 'Em Análise').length;
   const currentSelectedRdv = selectedRdvId ? rdvs.find(r => r.id === selectedRdvId) : null;
 
-    // Define standard CapriNexus tabs with badges
+  // Define standard CapriNexus tabs with badges
   const moduleTabs: TabItem[] = useMemo(() => {
     const list: TabItem[] = [
       { id: 'dashboard', label: 'Painel Geral', icon: LayoutDashboard },
-      { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: rdvs.length },
+      { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: inProgressRdvsCount },
       { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
     ];
     if (StorageService.isFinanceUser(activeUser) || StorageService.isAdminUser(activeUser)) {
@@ -298,6 +300,12 @@ const RdvModuleInner: React.FC = () => {
         highlightPulse: pendingApprovalsCount > 0,
       });
     }
+    list.push({
+      id: 'completed',
+      label: 'Finalizados',
+      icon: CheckCircle2,
+      badge: completedRdvsCount > 0 ? completedRdvsCount : undefined,
+    });
     if (StorageService.isAdminUser(activeUser)) {
       list.push({
         id: 'admin',
@@ -311,7 +319,7 @@ const RdvModuleInner: React.FC = () => {
       icon: Sliders,
     });
     return list;
-  }, [rdvs.length, expenses.length, activeUser, pendingApprovalsCount]);
+  }, [inProgressRdvsCount, completedRdvsCount, expenses.length, activeUser, pendingApprovalsCount]);
 
   return (
     <div className="space-y-6">
@@ -401,6 +409,7 @@ const RdvModuleInner: React.FC = () => {
               setAuditingRdv(rdv);
               setIsAuditModalOpen(true);
             }}
+            onDeleteRDV={handleDeleteSingleRDV}
           />
         ) : currentTab === 'dashboard' ? (
           <DashboardView
@@ -421,8 +430,23 @@ const RdvModuleInner: React.FC = () => {
             onSelectRDV={id => setSelectedRdvId(id)}
             onOpenNewRDV={handleOpenNewRDV}
             onDeleteRDVs={handleDeleteRDVs}
+            onDeleteSingleRDV={handleDeleteSingleRDV}
             searchTerm={searchTerm}
             activeUser={activeUser}
+            mode="in_progress"
+          />
+        ) : currentTab === 'completed' ? (
+          <RDVListView
+            rdvs={rdvs}
+            expenses={expenses}
+            mileage={mileage}
+            onSelectRDV={id => setSelectedRdvId(id)}
+            onOpenNewRDV={handleOpenNewRDV}
+            onDeleteRDVs={handleDeleteRDVs}
+            onDeleteSingleRDV={handleDeleteSingleRDV}
+            searchTerm={searchTerm}
+            activeUser={activeUser}
+            mode="completed"
           />
         ) : currentTab === 'expenses' ? (
           <AllExpensesView

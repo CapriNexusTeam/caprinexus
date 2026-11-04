@@ -47,6 +47,7 @@ interface RDVDetailViewProps {
   onUpdateRDV: (updated: RDVReport) => void;
   onOpenPrintView: (rdv: RDVReport) => void;
   onOpenApprovalModal: (rdv: RDVReport) => void;
+  onDeleteRDV?: (rdvId: string) => void;
 }
 
 export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
@@ -63,17 +64,21 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
   onDeleteMileage,
   onUpdateRDV,
   onOpenPrintView,
-  onOpenApprovalModal
+  onOpenApprovalModal,
+  onDeleteRDV
 }) => {
   const { toast } = useToast();
   const activeUser = propActiveUser || StorageService.getActiveUser();
 
   const isAuthorized = StorageService.canAccessRDV(activeUser, rdv);
-  const canManage = StorageService.canManageExpenses(activeUser);
+  const isCompleted = StorageService.isRDVCompleted(rdv);
+  const canManage = !isCompleted && StorageService.canManageExpenses(activeUser);
+  const canDeleteThisRDV = StorageService.canDeleteRDV(activeUser, rdv);
 
   const [deleteTargetExpense, setDeleteTargetExpense] = useState<string | null>(null);
   const [deleteTargetMileage, setDeleteTargetMileage] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [isConfirmDeleteRDVOpen, setIsConfirmDeleteRDVOpen] = useState<boolean>(false);
 
   if (!isAuthorized) {
     return (
@@ -372,6 +377,18 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Marcar como Reembolsado</span>
+              </button>
+            )}
+
+            {canDeleteThisRDV && (
+              <button
+                type="button"
+                onClick={() => setIsConfirmDeleteRDVOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                title="Excluir ou cancelar esta viagem"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Excluir Viagem</span>
               </button>
             )}
           </div>
@@ -1042,6 +1059,55 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
           })}
         </div>
       </div>
+
+      {/* Delete RDV Modal */}
+      {isConfirmDeleteRDVOpen && (
+        <ConfirmModal
+          isOpen={true}
+          title={`Excluir Viagem ${rdv.code}?`}
+          message={(() => {
+            const hasLinks = rdvExpenses.length > 0 || rdvMileage.length > 0 || (rdv.history && rdv.history.length > 1);
+            return (
+              <div className="space-y-3 text-left">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                  <div><strong>Viagem:</strong> {rdv.title} ({rdv.code})</div>
+                  <div><strong>Destino:</strong> {rdv.destination}</div>
+                  <div><strong>Viajante:</strong> {rdv.employeeName}</div>
+                  <div><strong>Período:</strong> {rdv.departureDate.split('-').reverse().join('/')} a {rdv.returnDate.split('-').reverse().join('/')}</div>
+                  <div><strong>Situação:</strong> {rdv.status}</div>
+                </div>
+
+                {hasLinks ? (
+                  <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800">
+                    Atenção: Esta viagem possui <strong>{rdvExpenses.length} comprovante(s)/despesa(s)</strong> vinculados. O cancelamento seguro será realizado para preservar o histórico documental e fiscal.
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Esta viagem está em rascunho sem despesas vinculadas e será removida do sistema.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+          confirmLabel="Sim, Confirmar Exclusão"
+          isDestructive={true}
+          onConfirm={() => {
+            if (onDeleteRDV) {
+              onDeleteRDV(rdv.id);
+            } else {
+              const res = StorageService.deleteRDV(rdv.id, activeUser);
+              toast({
+                type: res.success ? 'success' : 'error',
+                title: res.success ? 'Viagem excluída' : 'Erro ao excluir',
+                description: res.message
+              });
+              onBack();
+            }
+            setIsConfirmDeleteRDVOpen(false);
+          }}
+          onCancel={() => setIsConfirmDeleteRDVOpen(false)}
+        />
+      )}
 
       {/* Delete Expense Modal */}
       <ConfirmModal
