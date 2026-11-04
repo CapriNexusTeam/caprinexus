@@ -68,6 +68,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   // Formulário de Novo Checklist
   const [novoLinha, setNovoLinha] = useState(LINHAS_ARMAZEM_PRESET[0]);
   const [novoLinhaCustom, setNovoLinhaCustom] = useState('');
+  const [novoLote, setNovoLote] = useState('');
+  const [erroLote, setErroLote] = useState<string | null>(null);
   const [novaData, setNovaData] = useState(() => new Date().toISOString().slice(0, 10));
   const [novoHorario, setNovoHorario] = useState(() => {
     const d = new Date();
@@ -85,9 +87,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [erroOperacao, setErroOperacao] = useState<string | null>(null);
   const [sucessoOperacao, setSucessoOperacao] = useState<string | null>(null);
 
-  // File input refs por etapa (um para Câmera direta e outro para Galeria)
+  // File input refs por etapa para acionamento direto da Câmera
   const cameraInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
-  const galleryInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   const carregarDados = () => {
     const lista = ChecklistLimpezaService.getChecklists();
@@ -158,8 +159,16 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       return;
     }
 
+    const loteFinal = novoLote.trim();
+    if (!loteFinal) {
+      setErroLote('O preenchimento do campo Lote é obrigatório.');
+      setErroOperacao('O preenchimento do campo Lote é obrigatório para iniciar o checklist.');
+      return;
+    }
+
     const criado = ChecklistLimpezaService.criarNovoChecklist({
       linha: linhaFinal,
+      lote: loteFinal,
       responsavel: nomeUsuarioLogado,
       responsavelId: idUsuarioLogado,
       responsavelUsername: usernameLogado,
@@ -171,7 +180,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     setSelectedChecklistId(criado.id);
     setIsNovoModalOpen(false);
     setNovoLinhaCustom('');
-    setSucessoOperacao(`Checklist iniciado com sucesso por ${nomeUsuarioLogado} para a ${linhaFinal}! Etapa 1 liberada.`);
+    setNovoLote('');
+    setErroLote(null);
+    setSucessoOperacao(`Checklist iniciado com sucesso por ${nomeUsuarioLogado} para a ${linhaFinal} (Lote: ${loteFinal})! Etapa 1 liberada.`);
     setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
@@ -474,8 +485,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   return (
     <div className="w-full max-w-[1600px] mx-auto space-y-5 px-2 sm:px-4 pb-12">
       {/* 1. TOPO CENTRALIZADO: TÍTULO, IDENTIFICAÇÃO E AÇÃO */}
-      <div className="p-4 sm:p-5 rounded-2xl border border-teal-200/90 bg-gradient-to-br from-teal-50/90 via-white to-slate-50 dark:border-teal-900/60 dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="p-4 sm:p-5 rounded-2xl border border-teal-200/90 bg-gradient-to-br from-teal-50/90 via-white to-slate-50 dark:border-teal-900/60 dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 shadow-xs overflow-hidden">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-3 rounded-2xl bg-teal-600 text-white shadow-md shadow-teal-600/20 shrink-0">
               <Sparkles size={22} />
@@ -495,7 +506,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 max-w-full justify-start xl:justify-end">
             {/* Botão de Histórico / Alternar Checklist */}
             <button
               type="button"
@@ -585,6 +596,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
               {/* Informações Resumidas */}
               <div className="grid grid-cols-2 sm:flex sm:items-center gap-3 sm:gap-4 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Lote</span>
+                  <strong className="font-mono text-teal-700 dark:text-teal-300 truncate block max-w-[130px]" title={checklistAtivo.lote || '—'}>
+                    {checklistAtivo.lote || '—'}
+                  </strong>
+                </div>
                 <div>
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
                   <strong className="font-mono">{checklistAtivo.dataExecucao.split('-').reverse().join('/')}</strong>
@@ -840,11 +857,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                       )}
 
-                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA DO CELULAR E BOTÃO PRÓXIMA ETAPA) */}
+                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA DIRETA E BOTÃO PRÓXIMA ETAPA) */}
                       {isEtapaFoto && !isBloqueada && (
                         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 w-full sm:w-auto">
-                          {/* Inputs invisíveis: Câmera direta do celular e Galeria para Desktop */}
+                          {/* Input de Câmera direta: acessível nativamente via label para máxima compatibilidade mobile (Android/iOS) */}
                           <input
+                            id={`camera-input-etapa-${etapaDef.numero}`}
                             type="file"
                             accept="image/*"
                             capture="environment"
@@ -856,20 +874,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               if (file) handleUploadFotoEtapa(etapaDef.numero, file);
                               e.target.value = '';
                             }}
-                            className="hidden"
-                          />
-                          <input
-                            type="file"
-                            accept="image/*"
-                            ref={el => {
-                              galleryInputRefs.current[etapaDef.numero] = el;
-                            }}
-                            onChange={e => {
-                              const file = e.target.files?.[0];
-                              if (file) handleUploadFotoEtapa(etapaDef.numero, file);
-                              e.target.value = '';
-                            }}
-                            className="hidden"
+                            className="sr-only"
+                            aria-label={`Tirar foto da etapa ${etapaDef.numero}`}
                           />
 
                           {/* Miniaturas das Fotos Anexadas e Ações */}
@@ -917,32 +923,33 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 ))}
                               </div>
 
-                              {/* Ações: Tirar mais fotos e Botão Próxima Etapa no mobile */}
+                              {/* Ações: Tirar mais fotos com a câmera e Botão Próxima Etapa */}
                               <div className="flex items-center gap-2 w-full sm:w-auto">
-                                <button
-                                  type="button"
-                                  disabled={isProcessandoFotoEtapa === etapaDef.numero}
-                                  onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
-                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50 whitespace-nowrap"
+                                <label
+                                  htmlFor={`camera-input-etapa-${etapaDef.numero}`}
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={(e) => {
+                                    if (isProcessandoFotoEtapa === etapaDef.numero) {
+                                      e.preventDefault();
+                                    }
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      cameraInputRefs.current[etapaDef.numero]?.click();
+                                    }
+                                  }}
+                                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap ${
+                                    isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
+                                  }`}
                                   title="Tirar outra foto com a câmera"
                                 >
                                   <Camera size={15} />
                                   <span>+ Foto</span>
-                                </button>
+                                </label>
 
-                                {/* Galeria disponível apenas no computador / desktop */}
-                                <button
-                                  type="button"
-                                  disabled={isProcessandoFotoEtapa === etapaDef.numero}
-                                  onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
-                                  className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
-                                  title="Escolher mais uma foto do computador"
-                                >
-                                  <ImageIcon size={15} />
-                                  <span>Galeria</span>
-                                </button>
-
-                                {/* Botão Próxima Etapa: substitui a Galeria no mobile e permite avançar */}
+                                {/* Botão Próxima Etapa: avança sequencialmente */}
                                 <button
                                   type="button"
                                   onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
@@ -956,13 +963,26 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </div>
                           ) : (
                             <div className="flex items-center gap-2 w-full sm:w-auto">
-                              {/* Botão de Tirar Foto com indicador de processamento */}
-                              <button
-                                type="button"
-                                disabled={isProcessandoFotoEtapa === etapaDef.numero}
-                                onClick={() => cameraInputRefs.current[etapaDef.numero]?.click()}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95 disabled:opacity-50"
-                                title="Tirar foto diretamente com a câmera do celular"
+                              {/* Botão de Tirar Foto com indicador de processamento via câmera nativa */}
+                              <label
+                                htmlFor={`camera-input-etapa-${etapaDef.numero}`}
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  if (isProcessandoFotoEtapa === etapaDef.numero) {
+                                    e.preventDefault();
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    cameraInputRefs.current[etapaDef.numero]?.click();
+                                  }
+                                }}
+                                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer active:scale-95 select-none ${
+                                  isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
+                                }`}
+                                title="Tirar foto diretamente com a câmera"
                               >
                                 {isProcessandoFotoEtapa === etapaDef.numero ? (
                                   <>
@@ -975,19 +995,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                     <span>Tirar Foto</span>
                                   </>
                                 )}
-                              </button>
-
-                              {/* Botão Galeria: Oculto no celular (mobile), visível apenas no computador */}
-                              <button
-                                type="button"
-                                disabled={isProcessandoFotoEtapa === etapaDef.numero}
-                                onClick={() => galleryInputRefs.current[etapaDef.numero]?.click()}
-                                className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold cursor-pointer active:scale-95 disabled:opacity-50"
-                                title="Selecionar imagem salva no computador"
-                              >
-                                <ImageIcon size={16} />
-                                <span>Galeria</span>
-                              </button>
+                              </label>
                             </div>
                           )}
                         </div>
@@ -1410,7 +1418,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </div>
 
                       <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                        <span>Data: {chk.dataExecucao.split('-').reverse().join('/')} ({chk.horarioInicio})</span>
+                        <span>Data: {chk.dataExecucao.split('-').reverse().join('/')} ({chk.horarioInicio}) • Lote: <strong className="font-mono text-teal-600 dark:text-teal-400">{chk.lote || '—'}</strong></span>
                         <span className="font-semibold">{chk.responsavelLimpeza}</span>
                       </div>
 
@@ -1484,6 +1492,36 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   />
                 </div>
               )}
+
+              {/* CAMPO DE LOTE OBRIGATÓRIO */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                  <span>Lote da Limpeza *</span>
+                  <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
+                    Obrigatório
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={novoLote}
+                  onChange={e => {
+                    setNovoLote(e.target.value);
+                    if (erroLote) setErroLote(null);
+                  }}
+                  placeholder="Ex: LOTE-2026-089 ou Lote 45"
+                  className={`w-full text-xs h-11 px-3 rounded-xl border bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none transition ${
+                    erroLote
+                      ? 'border-rose-500 focus:border-rose-600 ring-1 ring-rose-500'
+                      : 'border-slate-300 dark:border-slate-700 focus:border-teal-500'
+                  }`}
+                />
+                {erroLote && (
+                  <p className="text-[11px] text-rose-500 mt-1 font-semibold flex items-center gap-1">
+                    <AlertTriangle size={12} /> {erroLote}
+                  </p>
+                )}
+              </div>
 
               {/* IDENTIFICAÇÃO AUTOMÁTICA DO RESPONSÁVEL VIA SESSÃO */}
               <div>

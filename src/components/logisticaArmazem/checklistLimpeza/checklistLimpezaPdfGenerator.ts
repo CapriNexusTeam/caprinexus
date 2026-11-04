@@ -145,7 +145,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
   doc.setFontSize(8.5);
   doc.setTextColor(203, 213, 225); // slate-300
   doc.text(
-    `Linha: ${checklist.linha} • Execução: ${formatarDataBR(checklist.dataExecucao)} • Emissão: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+    `Linha: ${checklist.linha} • Lote: ${checklist.lote || '—'} • Execução: ${formatarDataBR(checklist.dataExecucao)} • Emissão: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
     margin + 6,
     currentY + 16.5
   );
@@ -173,7 +173,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Início: ${checklist.horarioInicio || '—'} • Conclusão: ${checklist.horarioConclusao || '—'}`, margin + 4, currentY + 17.5);
+  doc.text(`Lote: ${checklist.lote || 'Não informado'} • Início: ${checklist.horarioInicio || '—'} • Conclusão: ${checklist.horarioConclusao || '—'}`, margin + 4, currentY + 17.5);
 
   // Coluna 2: Status Geral e Ciclo
   const col2X = margin + 110;
@@ -332,8 +332,8 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
       const imgHeight = 56; // proporção 3:2 aproximadamente
 
       for (let i = 0; i < fotos.length; i += 2) {
-        // Verifica se o par de imagens cabe na página atual
-        checkPageBreak(imgHeight + 14);
+        // Verifica se o par de imagens cabe na página atual (com 2 linhas de legenda)
+        checkPageBreak(imgHeight + 16);
 
         const f1 = fotos[i];
         const f2 = fotos[i + 1];
@@ -344,13 +344,24 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
           doc.rect(margin, currentY, imgWidth, imgHeight, 'S');
           doc.addImage(f1.url, undefined, margin + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
 
+          // Linha 1 de legenda: Etapa e Lote
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(6.8);
+          doc.setTextColor(15, 23, 42);
+          doc.text(
+            `Etapa ${etapaDef.numero}: ${etapaDef.titulo} • Lote: ${checklist.lote || '—'}`,
+            margin + 1,
+            currentY + imgHeight + 3.8
+          );
+
+          // Linha 2 de legenda: Data e horário reais de captura da foto
           doc.setFont('helvetica', 'normal');
           doc.setFontSize(6.5);
-          doc.setTextColor(100, 116, 139);
+          doc.setTextColor(71, 85, 105);
           doc.text(
-            `Foto ${i + 1}: ${f1.nomeArquivo || 'Evidência'} (${formatarDataHoraBR(f1.enviadoEm)})`,
+            `Foto ${i + 1} capturada em: ${formatarDataHoraBR(f1.enviadoEm)}`,
             margin + 1,
-            currentY + imgHeight + 4
+            currentY + imgHeight + 7.2
           );
         } catch (err) {
           console.warn('Erro ao inserir foto no PDF:', err);
@@ -364,20 +375,31 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
             doc.rect(x2, currentY, imgWidth, imgHeight, 'S');
             doc.addImage(f2.url, undefined, x2 + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
 
+            // Linha 1 de legenda: Etapa e Lote
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(6.8);
+            doc.setTextColor(15, 23, 42);
+            doc.text(
+              `Etapa ${etapaDef.numero}: ${etapaDef.titulo} • Lote: ${checklist.lote || '—'}`,
+              x2 + 1,
+              currentY + imgHeight + 3.8
+            );
+
+            // Linha 2 de legenda: Data e horário reais de captura da foto
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(6.5);
-            doc.setTextColor(100, 116, 139);
+            doc.setTextColor(71, 85, 105);
             doc.text(
-              `Foto ${i + 2}: ${f2.nomeArquivo || 'Evidência'} (${formatarDataHoraBR(f2.enviadoEm)})`,
+              `Foto ${i + 2} capturada em: ${formatarDataHoraBR(f2.enviadoEm)}`,
               x2 + 1,
-              currentY + imgHeight + 4
+              currentY + imgHeight + 7.2
             );
           } catch (err) {
             console.warn('Erro ao inserir foto no PDF:', err);
           }
         }
 
-        currentY += imgHeight + 8;
+        currentY += imgHeight + 11;
       }
     }
 

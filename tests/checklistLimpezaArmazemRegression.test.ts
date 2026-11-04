@@ -705,12 +705,12 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.strictEqual(resExclusao.success, true);
     assert.strictEqual(ChecklistLimpezaService.getChecklists().length, 0);
   });
-  it('15. Compatibilidade Mobile: compressão de fotos de câmera, botão Próxima Etapa e Galeria oculta no celular', async () => {
+  it('15. Compatibilidade Mobile: compressão de fotos de câmera, botão Próxima Etapa e remoção da Galeria', async () => {
     const tabPath = path.join(process.cwd(), 'src', 'components', 'logisticaArmazem', 'checklistLimpeza', 'ChecklistLimpezaLinhaTab.tsx');
     const tabCode = fs.readFileSync(tabPath, 'utf-8');
 
-    // 1. Verificação de ocultação da Galeria no mobile e presença do botão Próxima Etapa
-    assert.ok(tabCode.includes('hidden sm:inline-flex'), 'O botão Galeria deve ser oculto no celular (hidden sm:inline-flex)');
+    // 1. Verificação da remoção do botão Galeria e presença do botão Próxima Etapa
+    assert.strictEqual(tabCode.includes('<span>Galeria</span>'), false, 'O botão Galeria deve ser removido da interface de fotos');
     assert.ok(tabCode.includes('Próxima Etapa'), 'Deve possuir o botão Próxima Etapa');
     assert.ok(tabCode.includes('handleAvancarProximaEtapa'), 'Deve possuir o manipulador de navegação suave entre etapas');
     assert.ok(tabCode.includes('id={`etapa-card-${etapaDef.numero}`}'), 'Cada etapa deve possuir id etapa-card para rolagem');
@@ -722,6 +722,7 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     localStorage.clear();
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Linha 04 — Moega de Recebimento',
+      lote: 'LOTE-TEST-004',
       responsavel: 'Operador Fábrica',
       responsavelUsername: 'op_fabrica',
       dataExecucao: '2026-11-04',
@@ -768,5 +769,85 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.ok(tabCode.includes('aspect-square'), 'Deve manter proporção aspect-square padronizada');
     assert.ok(tabCode.includes('object-cover'), 'A imagem deve manter proporção sem distorção');
     assert.ok(tabCode.includes('setFotoVisualizando'), 'Deve abrir o visualizador ampliado ao clicar');
+  });
+
+  it('17. Melhorias solicitadas: Lote obrigatório, Etapa 5 funcional, remoção da Galeria, timestamp de fotos no PDF e layout sem overflow', async () => {
+    const tabPath = path.join(process.cwd(), 'src', 'components', 'logisticaArmazem', 'checklistLimpeza', 'ChecklistLimpezaLinhaTab.tsx');
+    const tabCode = fs.readFileSync(tabPath, 'utf-8');
+    const pdfPath = path.join(process.cwd(), 'src', 'components', 'logisticaArmazem', 'checklistLimpeza', 'checklistLimpezaPdfGenerator.ts');
+    const pdfCode = fs.readFileSync(pdfPath, 'utf-8');
+
+    // 1. Verificação de Lote obrigatório no código da interface e do serviço
+    assert.ok(tabCode.includes('Lote da Limpeza *'), 'Deve possuir o campo obrigatório de Lote');
+    assert.ok(tabCode.includes('novoLote'), 'Deve controlar o estado do lote');
+    assert.throws(() => {
+      ChecklistLimpezaService.criarNovoChecklist({
+        linha: 'Linha 01 — Rebenefício Geral',
+        lote: '   ', // Lote vazio ou apenas espaços
+        responsavel: 'Operador Teste'
+      });
+    }, /O preenchimento do campo Lote é obrigatório/);
+
+    // 2. Criação válida com Lote
+    localStorage.clear();
+    const checklistValido = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Linha 01 — Rebenefício Geral',
+      lote: 'LOTE-2026-ALPHA',
+      responsavel: 'Lucas Pereira',
+      responsavelUsername: 'lucas_p'
+    });
+    assert.strictEqual(checklistValido.lote, 'LOTE-2026-ALPHA');
+    assert.strictEqual(checklistValido.etapas[1].lote, 'LOTE-2026-ALPHA');
+    assert.strictEqual(checklistValido.etapas[5].lote, 'LOTE-2026-ALPHA');
+
+    // 3. Execução sequencial até a Etapa 5 e envio de foto comprovando correção
+    ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 1, { concluida: true, responsavel: 'Lucas' });
+    ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 2, { concluida: true, responsavel: 'Lucas' });
+
+    // Etapa 3 com foto
+    ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 3, {
+      concluida: true,
+      responsavel: 'Lucas',
+      foto: { id: 'F3', url: 'data:image/jpeg;base64,123', nomeArquivo: 'moega_ext.jpg', enviadoEm: '2026-11-04T08:15:00.000Z' }
+    });
+
+    // Etapa 4 com foto
+    ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 4, {
+      concluida: true,
+      responsavel: 'Lucas',
+      foto: { id: 'F4', url: 'data:image/jpeg;base64,456', nomeArquivo: 'moega_int.jpg', enviadoEm: '2026-11-04T08:30:00.000Z' }
+    });
+
+    const chkAntesEt5 = ChecklistLimpezaService.getChecklistById(checklistValido.id)!;
+    assert.strictEqual(chkAntesEt5.etapaAtualLiberada, 5, 'Etapa 5 deve estar liberada para execução');
+
+    // Executa e envia foto da Etapa 5
+    const resEtapa5 = ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 5, {
+      concluida: true,
+      responsavel: 'Lucas',
+      foto: { id: 'F5', url: 'data:image/jpeg;base64,789', nomeArquivo: 'pe_elevador.jpg', enviadoEm: '2026-11-04T08:45:00.000Z' }
+    });
+    assert.strictEqual(resEtapa5.success, true, 'Envio de foto da Etapa 5 deve ser concluído com sucesso');
+
+    const chkAposEt5 = ChecklistLimpezaService.getChecklistById(checklistValido.id)!;
+    assert.strictEqual(chkAposEt5.etapas[5].concluida, true);
+    assert.strictEqual(chkAposEt5.etapas[5].fotos?.length, 1);
+    assert.strictEqual(chkAposEt5.etapas[5].lote, 'LOTE-2026-ALPHA');
+    assert.strictEqual(chkAposEt5.etapaAtualLiberada, 6, 'Etapa 6 deve ser liberada após a Etapa 5');
+
+    // 4. Verificação de remoção de Galeria e input nativo por label
+    assert.strictEqual(tabCode.includes('galleryInputRefs'), false, 'Não deve existir galleryInputRefs');
+    assert.ok(tabCode.includes('id={`camera-input-etapa-${etapaDef.numero}`}'), 'Deve possuir id câmera para ativação nativa via label');
+    assert.ok(tabCode.includes('htmlFor={`camera-input-etapa-${etapaDef.numero}`}'), 'Deve possuir label nativo para disparo tátil no celular');
+
+    // 5. Verificação do relatório PDF com Lote, Etapa e timestamps reais da foto
+    assert.ok(pdfCode.includes('checklist.lote'), 'PDF deve exibir o lote');
+    assert.ok(pdfCode.includes('Etapa ${etapaDef.numero}'), 'PDF deve identificar a etapa sob cada foto');
+    assert.ok(pdfCode.includes('formatarDataHoraBR(f1.enviadoEm)'), 'PDF deve usar a data/hora real de envio da foto');
+
+    // 6. Verificação do topo centralizado e prevenção de overflow do botão Novo Checklist
+    assert.ok(tabCode.includes('xl:flex-row'), 'Cabeçalho deve usar xl:flex-row para evitar quebra em telas intermediárias');
+    assert.ok(tabCode.includes('max-w-full'), 'Wrapper de botões deve possuir max-w-full');
+    assert.ok(tabCode.includes('overflow-hidden'), 'Card de topo deve possuir overflow-hidden para não vazar botões');
   });
 });

@@ -83,15 +83,22 @@ export class ChecklistLimpezaService {
   /**
    * Inicia um novo checklist de limpeza com a Etapa 1 liberada e as demais 2 a 8 estritamente bloqueadas.
    * O responsável é vinculado à sessão do usuário autenticado no sistema.
+   * O campo Lote é de preenchimento obrigatório e vinculado a todas as etapas.
    */
   static criarNovoChecklist(params: {
     linha: string;
+    lote?: string;
     responsavel: string;
     responsavelId?: string;
     responsavelUsername?: string;
     dataExecucao?: string;
     horarioInicio?: string;
   }): ChecklistLimpezaLinha {
+    const loteInformado = params.lote !== undefined ? params.lote.trim() : 'Lote Geral';
+    if (params.lote !== undefined && !params.lote.trim()) {
+      throw new Error('O preenchimento do campo Lote é obrigatório para iniciar o checklist.');
+    }
+
     const now = new Date();
     const dataPadrao = params.dataExecucao || now.toISOString().slice(0, 10);
     const horaPadrao =
@@ -103,7 +110,8 @@ export class ChecklistLimpezaService {
       etapasIniciais[cfg.numero] = {
         numero: cfg.numero,
         concluida: false,
-        statusEtapa: cfg.numero === 1 ? 'EM_ANDAMENTO' : 'BLOQUEADA'
+        statusEtapa: cfg.numero === 1 ? 'EM_ANDAMENTO' : 'BLOQUEADA',
+        lote: loteInformado
       };
     });
 
@@ -114,7 +122,7 @@ export class ChecklistLimpezaService {
       dataHora: now.toISOString(),
       usuario: params.responsavel.trim(),
       acao: 'Checklist de limpeza iniciado — Etapa 1 liberada',
-      detalhes: `Iniciado por ${params.responsavel.trim()}${params.responsavelUsername ? ` (@${params.responsavelUsername})` : ''} para a ${params.linha} às ${horaPadrao}. Etapa 1 disponível para execução.`,
+      detalhes: `Iniciado por ${params.responsavel.trim()}${params.responsavelUsername ? ` (@${params.responsavelUsername})` : ''} para a ${params.linha} (Lote: ${loteInformado}) às ${horaPadrao}. Etapa 1 disponível para execução.`,
       statusNovo: 'EM_ANDAMENTO',
       etapaNumero: 1
     };
@@ -123,6 +131,7 @@ export class ChecklistLimpezaService {
       id: novoId,
       dataExecucao: dataPadrao,
       linha: params.linha.trim(),
+      lote: loteInformado,
       responsavelLimpeza: params.responsavel.trim(),
       responsavelId: params.responsavelId,
       responsavelUsername: params.responsavelUsername,
@@ -215,7 +224,7 @@ export class ChecklistLimpezaService {
 
       if (!registro || !registro.concluida) {
         pendencias.push(`Etapa ${num}: ${etapaConfig.titulo}`);
-      } else if (etapaConfig.fotoObrigatoria && (!registro.foto || !registro.foto.url)) {
+      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(registro).length === 0) {
         pendencias.push(`Etapa ${num}: Foto obrigatória ausente`);
       } else {
         concluidas++;
@@ -356,9 +365,9 @@ export class ChecklistLimpezaService {
 
       // Regra de foto obrigatória
       if (etapaDef.fotoObrigatoria) {
-        const fotoExistente = checklist.etapas[etapaNumero]?.foto;
+        const fotosExistentes = getFotosEtapa(checklist.etapas[etapaNumero]);
         const fotoNova = dados.foto;
-        const temFoto = (fotoNova && fotoNova.url) || (fotoExistente && fotoExistente.url);
+        const temFoto = Boolean((fotoNova && fotoNova.url) || fotosExistentes.length > 0);
 
         if (!temFoto) {
           return {
@@ -390,6 +399,7 @@ export class ChecklistLimpezaService {
       numero: etapaNumero,
       concluida: dados.concluida,
       statusEtapa: dados.concluida ? 'CONCLUIDA' : 'EM_ANDAMENTO',
+      lote: checklist.lote,
       responsavel: nomeExecutor,
       responsavelId: dados.usuarioAtivo?.id,
       responsavelUsername: dados.usuarioAtivo?.username,

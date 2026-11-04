@@ -40,6 +40,7 @@ export interface RegistroEtapaLimpeza {
   numero: number;
   concluida: boolean;
   statusEtapa: EtapaStatus;
+  lote?: string;
   responsavel?: string;
   responsavelId?: string;
   responsavelUsername?: string;
@@ -80,6 +81,7 @@ export interface ChecklistLimpezaLinha {
   id: string;
   dataExecucao: string; // YYYY-MM-DD
   linha: string; // ex: "Linha 01 — Rebenefício Geral", "Linha 02", etc.
+  lote: string; // Identificador / número do lote obrigatório
   responsavelLimpeza: string;
   responsavelId?: string;
   responsavelUsername?: string;
