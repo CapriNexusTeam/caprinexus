@@ -84,23 +84,33 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
   });
 
   await t.test('2. Soma Seletiva de Sacas por passagem de mouse / arraste e seleção com tecla Ctrl', () => {
-    // 2.1 Coluna 6 (Quantidade de Sacas) possui eventos de mouse para passar e somar
+    // 2.1 Coluna 6 (Quantidade de Sacas) possui eventos de mouse e clique para somar
     assert.match(
       code,
-      /onMouseDown=\{\(e\)\s*=>\s*handleSacasMouseDown\(guia\.id,\s*idx,\s*e\)\}/,
+      /onMouseDown=\{\(e\)\s*=>\s*handleSacasMouseDown\(guia\.id,\s*filteredIdx,\s*e\)\}/,
       'A coluna de sacas deve iniciar a seleção no onMouseDown'
     );
     assert.match(
       code,
-      /onMouseEnter=\{\(e\)\s*=>\s*handleSacasMouseEnter\(guia\.id,\s*idx,\s*e\)\}/,
+      /onMouseEnter=\{\(e\)\s*=>\s*handleSacasMouseEnter\(guia\.id,\s*filteredIdx,\s*e\)\}/,
       'A coluna de sacas deve somar em sequência ao passar o mouse com onMouseEnter'
     );
-
-    // 2.2 Suporte a tecla Ctrl/Cmd para somar números de outras linhas
     assert.match(
       code,
-      /const isCtrlOrCmd\s*=\s*e\.ctrlKey\s*\|\|\s*e\.metaKey;/,
-      'Deve verificar e.ctrlKey ou e.metaKey para adicionar linhas avulsas à soma'
+      /onClick=\{\(e\)\s*=>\s*handleSacasClick\(guia\.id,\s*filteredIdx,\s*e\)\}/,
+      'A coluna de sacas deve suportar clique direto com onClick'
+    );
+
+    // 2.2 Suporte a tecla Ctrl/Cmd e estado isCtrlActive para somar números de outras linhas
+    assert.match(
+      code,
+      /const isCtrlOrCmd\s*=\s*e\.ctrlKey\s*\|\|\s*e\.metaKey\s*\|\|\s*isCtrlActive;/,
+      'Deve verificar e.ctrlKey, e.metaKey ou isCtrlActive para adicionar linhas avulsas à soma'
+    );
+    assert.match(
+      code,
+      /const \[isCtrlActive,\s*setIsCtrlActive\]\s*=\s*useState\(false\);/,
+      'Deve rastrear estado de Ctrl ativo no teclado'
     );
 
     // 2.3 Atributo de célula e texto copiável (select-text)
@@ -144,7 +154,7 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
       'Deve limpar IDs que não estão mais presentes no conjunto filtrado'
     );
 
-    // 2.6 Barra de resumo com contagem, total em sacas, botão de copiar total e botão de limpar soma
+    // 2.6 Barra de resumo com contagem, total em sacas, indicador de Ctrl e botão de limpar soma
     assert.match(
       code,
       /guiasSelecionadasVisiveis\.length > 0 &&/,
@@ -154,6 +164,11 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
       code,
       /TOTAL:\s*\{totalSacasSelecionadas\.toLocaleString\('pt-BR'\)\}\s*sacas/,
       'Barra de resumo deve exibir TOTAL no formato brasileiro de sacas'
+    );
+    assert.match(
+      code,
+      /CTRL ATIVO:\s*Clique para somar mais linhas/,
+      'Barra de resumo deve apresentar indicador quando a tecla Ctrl estiver pressionada'
     );
     assert.match(
       code,
