@@ -355,7 +355,7 @@ export const WarehouseGlpIntegrationTab: React.FC<WarehouseGlpIntegrationTabProp
               Gestão Integrada • Produtividade, Equipe & GLP
             </div>
             <h2 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-              Registro Operacional & Consumo de GLP
+              Boletim Diário e Consumo de GLP
             </h2>
             <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
               Cruzamento automático de produção, horas-homem (<span className="text-indigo-200 font-mono font-bold">H.H</span>), empilhadeiras do patrimônio e custos operacionais de gás GLP.

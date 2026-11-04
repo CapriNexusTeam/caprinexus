@@ -112,7 +112,7 @@ export class SystemDataResetService {
   }
 
   /**
-   * Zera todos os dados do Armazém (Boletim de Produção, Metas, Turnos)
+   * Zera todos os dados do Armazém (Boletim Diário, Metas, Turnos)
    */
   public async resetArmazem(): Promise<ResetModuleResult> {
     const c1 = await this.clearFirestoreCollection('warehouse_daily_entries');

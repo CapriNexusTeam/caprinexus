@@ -314,7 +314,7 @@ export const WarehouseVolumeBreakdownModal: React.FC<WarehouseVolumeBreakdownMod
             <div className="py-12 text-center text-slate-400 dark:text-slate-500">
               <Package size={36} className="mx-auto mb-2 opacity-40" />
               <p className="font-bold text-sm">Nenhum apontamento com volume registrado para este período.</p>
-              <p className="text-xs mt-1">Verifique a data selecionada ou adicione novos lançamentos no Boletim de Produção.</p>
+              <p className="text-xs mt-1">Verifique a data selecionada ou adicione novos lançamentos no Boletim Diário.</p>
             </div>
           ) : (
             clientsData.map(cli => {
@@ -379,7 +379,7 @@ export const WarehouseVolumeBreakdownModal: React.FC<WarehouseVolumeBreakdownMod
         <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50">
           <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <CheckCircle2 size={14} className="text-emerald-500" />
-            <span>Dados consolidados em tempo real com base no registro operacional.</span>
+            <span>Dados consolidados em tempo real com base no boletim diário.</span>
           </div>
 
           <button

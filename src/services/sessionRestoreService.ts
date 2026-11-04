@@ -29,7 +29,7 @@ export const MODULE_FRIENDLY_NAMES: Record<string, string> = {
   inventario_patrimonial: 'Registro Patrimonial',
   fog: 'Termonebulização',
   controle_goteiras: 'Pluviometria e Goteiras',
-  boletim_producao: 'Registro Operacional (Armazém)',
+  boletim_producao: 'Boletim Diário',
   movimentacao_carga: 'Movimentação de Carga',
   cafe_terceiros: 'Café de Terceiros',
   logistica_armazem: 'Logística Armazém',

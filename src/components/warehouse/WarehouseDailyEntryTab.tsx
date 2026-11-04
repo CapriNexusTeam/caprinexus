@@ -1198,7 +1198,7 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
             <div>
               <div className="flex items-center gap-2.5">
                 <h3 className="text-base sm:text-lg font-black uppercase tracking-wide">
-                  Registro Operacional • Apontamento Consecutivo
+                  Boletim Diário • Apontamento Consecutivo
                 </h3>
                 {consecutiveSessionCount > 0 && (
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-black flex items-center gap-1">

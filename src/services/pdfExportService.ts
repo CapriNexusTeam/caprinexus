@@ -1354,7 +1354,7 @@ export function prepareBoletimDiarioData(
 
 /**
  * Helper interno para desenhar os 8 blocos de desempenho por setor e atividade operacional
- * Baseado no modelo executivo dos cards da Dashboard do Registro Operacional
+ * Baseado no modelo executivo dos cards da Dashboard do Boletim Diário
  */
 function drawSectorCardsGrid(
   doc: jsPDF,
@@ -2354,7 +2354,7 @@ export const exportBoletimDiarioPDF = ({
   doc.setFontSize(6.0);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(100, 116, 139);
-  doc.text('Indicadores operacionais das atividades do dia (mesma base e critérios da Dashboard do Registro Operacional)', marginLeft + 75.0, sec1Y);
+  doc.text('Indicadores operacionais das atividades do dia (mesma base e critérios da Dashboard do Boletim Diário)', marginLeft + 75.0, sec1Y);
 
   // Desenho dos 8 cards de atividades em 4x2
   drawSectorCardsGrid(doc, marginLeft, sec1Y + 1.8, contentWidth, sectorCards, metaReben);

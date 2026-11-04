@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1793823580547",
-  "buildTime": "2026-11-04T20:19:40.547Z",
-  "description": "Nova versão oficial do sistema CAPRI NEXUS publicada no servidor."
+  "buildId": "BUILD-1793823925000",
+  "buildTime": "2026-11-04T20:25:25.000Z",
+  "description": "Nova versão oficial do sistema CAPRI NEXUS: renomeação visual de Registro Operacional (Produtividade) para Boletim Diário, preservando o Registro Operacional dos setores."
 }

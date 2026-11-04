@@ -392,7 +392,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'projects', label: 'Projetos e Melhoria Contínua', icon: <Target size={18} />, group: 'gestao' },
 
   // Operações Armazém
-  { view: 'boletim_producao', label: 'Boletim de Produção', icon: <FileSpreadsheet size={18} />, group: 'operacoes_armazem' },
+  { view: 'boletim_producao', label: 'Boletim Diário', icon: <FileSpreadsheet size={18} />, group: 'operacoes_armazem' },
   { view: 'movimentacao_carga', label: 'Movimentação de Carga', icon: <Truck size={18} />, group: 'operacoes_armazem' },
   { view: 'cafe_terceiros', label: 'Café de Terceiros', icon: <Layers size={18} />, group: 'operacoes_armazem' },
   { view: 'logistica_armazem', label: 'Logística Armazém', icon: <Warehouse size={18} />, group: 'operacoes_armazem' },

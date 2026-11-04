@@ -581,7 +581,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
         <img 
           src="/boletim_producao_bg.jpg?v=1" 
-          alt="Registro Operacional e Rebenefício de Café" 
+          alt="Boletim Diário e Rebenefício de Café" 
           className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
         />
         <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
@@ -590,7 +590,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
 
       <ModuleContainer className="relative z-10">
         <ModuleBanner
-          title="Registro Operacional"
+          title="Boletim Diário"
           subtitle="Registros operacionais diários, consolidação de sacas, produtividade por equipe e relatórios executivos."
           badgeText={`${entries.length} Registros`}
           icon={<FileSpreadsheet size={24} />}
@@ -695,7 +695,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
             />
             <div className="relative z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-2 mb-2 w-64 flex flex-col gap-1.5 animate-scale-in">
               <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                Novo Registro Operacional
+                Novo Boletim Diário
               </div>
 
               <button

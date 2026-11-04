@@ -15,7 +15,7 @@ export const BACKUP_COLLECTIONS_CATALOG: BackupCollectionDefinition[] = [
   // --- OPERAÇÕES ---
   {
     key: 'boletim_producao',
-    label: 'Registro Operacional (Turso SQL)',
+    label: 'Boletim Diário (Turso SQL)',
     category: 'Operações',
     description: 'Apontamento de lotes, rebenefício, repasse e rendimento de café',
     isSql: true,

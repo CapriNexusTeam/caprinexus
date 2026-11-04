@@ -153,7 +153,7 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   // --- OPERAÇÕES ARMAZÉM ---
   {
     id: 'boletim_producao',
-    label: 'Boletim de Produção',
+    label: 'Boletim Diário',
     group: 'operacoes_armazem',
     groupLabel: 'Operações Armazém',
     route: '/boletim_producao',

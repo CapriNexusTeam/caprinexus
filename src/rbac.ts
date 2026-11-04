@@ -76,7 +76,7 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   // --- OPERAÇÕES ---
   {
     id: 'boletim_producao',
-    label: 'Registro Operacional',
+    label: 'Boletim Diário',
     category: 'Operações Armazém',
     description: 'Apontamento de lotes, rebenefício, repasse e rendimento de café',
     defaultActions: ['view', 'create', 'edit', 'delete']

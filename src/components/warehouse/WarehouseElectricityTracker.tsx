@@ -122,7 +122,7 @@ export const WarehouseElectricityTracker: React.FC<WarehouseElectricityTrackerPr
       });
       onSaveEnergyData(updated);
       if (addNotification) {
-        addNotification(`Volume de ${syncedSacas.toLocaleString('pt-BR')} sacas sincronizado do Registro Operacional para ${monthName}!`, 'success');
+        addNotification(`Volume de ${syncedSacas.toLocaleString('pt-BR')} sacas sincronizado do Boletim Diário para ${monthName}!`, 'success');
       }
     } else {
       if (addNotification) {
@@ -482,7 +482,7 @@ export const WarehouseElectricityTracker: React.FC<WarehouseElectricityTrackerPr
                           type="button"
                           onClick={() => handleSyncMonthWithProduction(row.mes)}
                           className="p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-950 text-blue-600 dark:text-blue-400 transition-colors"
-                          title="Sincronizar sacas reais do Registro Operacional"
+                          title="Sincronizar sacas reais do Boletim Diário"
                         >
                           <RefreshCw size={13} />
                         </button>
@@ -650,7 +650,7 @@ export const WarehouseElectricityTracker: React.FC<WarehouseElectricityTrackerPr
                       }}
                       className="text-[10px] text-blue-600 dark:text-blue-400 font-bold hover:underline"
                     >
-                      Sync Registro Operacional
+                      Sync Boletim Diário
                     </button>
                   </div>
                   <input
