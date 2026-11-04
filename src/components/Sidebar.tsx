@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ShoppingCart, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, Lock } from 'lucide-react';
+import { ShoppingCart, UserPlus, Check, X, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, Lock } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
+import { requestModuleAccess } from '../services/userAccessService';
 import { useUI } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
@@ -24,6 +25,7 @@ interface NavItemProps {
   isActive: boolean;
   isHighlighted?: boolean;
   isRestricted?: boolean;
+  isRequested?: boolean;
   viewKey?: View;
   onClick: (e: React.MouseEvent) => void;
   count?: number;
@@ -45,6 +47,7 @@ const NavItem: React.FC<NavItemProps> = ({
   isActive, 
   isHighlighted,
   isRestricted = false,
+  isRequested = false,
   viewKey, 
   onClick, 
   count,
@@ -97,11 +100,11 @@ const NavItem: React.FC<NavItemProps> = ({
         <span className="flex-1 text-left uppercase font-semibold text-[11px] tracking-wider truncate">{label}</span>
         {isRestricted && (
           <span
-            className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400 bg-amber-100/70 dark:bg-amber-950/30 border border-amber-300/70 dark:border-amber-800/60"
-            aria-label="Sem acesso"
+            className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wide border ${isRequested ? 'text-sky-700 dark:text-sky-400 bg-sky-100/70 dark:bg-sky-950/30 border-sky-300/70 dark:border-sky-800/60' : 'text-amber-700 dark:text-amber-400 bg-amber-100/70 dark:bg-amber-950/30 border-amber-300/70 dark:border-amber-800/60'}`}
+            aria-label={isRequested ? 'Solicitado' : 'Sem acesso'}
           >
             <Lock size={10} />
-            <span>Sem acesso</span>
+            <span>{isRequested ? 'Solicitado' : 'Sem acesso'}</span>
           </span>
         )}
         {typeof count !== 'undefined' && (
@@ -445,6 +448,44 @@ const Sidebar: React.FC<SidebarProps> = ({
     const { showRestrictedTabs, addNotification } = useUI();
     const showRestrictedItems = showRestrictedTabs;
     const [accessDeniedItem, setAccessDeniedItem] = useState<MenuItemConfig | null>(null);
+    const [localRequestedKeys, setLocalRequestedKeys] = useState<string[]>([]);
+    const requestedModuleKeys = React.useMemo(() => {
+      const fromUser = user?.requestedModules?.filter(r => r.status === 'PENDENTE').map(r => r.moduleKey) || [];
+      return Array.from(new Set([...fromUser, ...localRequestedKeys]));
+    }, [user?.requestedModules, localRequestedKeys]);
+    const [isSubmittingAccessRequest, setIsSubmittingAccessRequest] = useState(false);
+    const [requestSuccessItem, setRequestSuccessItem] = useState<string | null>(null);
+
+    const handleRequestAccessForDeniedItem = async (item: MenuItemConfig) => {
+      if (!user?.id) {
+        if (addNotification) {
+          addNotification('Usuário não autenticado para solicitar liberação.', 'error', 'Solicitação negada');
+        }
+        return;
+      }
+      setIsSubmittingAccessRequest(true);
+      try {
+        const success = await requestModuleAccess(user.id, item.view, item.label, user);
+        if (success) {
+          setLocalRequestedKeys(prev => [...prev, item.view]);
+          setRequestSuccessItem(item.view);
+          if (addNotification) {
+            addNotification(`Solicitação de liberação para "${item.label}" enviada aos administradores com sucesso.`, 'success', 'Solicitação Registrada');
+          }
+        } else {
+          if (addNotification) {
+            addNotification(`Não foi possível enviar a solicitação para "${item.label}".`, 'error', 'Erro');
+          }
+        }
+      } catch (err: any) {
+        console.error('Erro ao solicitar acesso:', err);
+        if (addNotification) {
+          addNotification(err?.message || 'Erro ao processar solicitação de acesso.', 'error', 'Erro');
+        }
+      } finally {
+        setIsSubmittingAccessRequest(false);
+      }
+    };
 
     React.useEffect(() => {
       if (!showRestrictedTabs) {
@@ -784,7 +825,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     React.useEffect(() => {
       if (!accessDeniedItem) return;
-      const timeoutId = window.setTimeout(() => setAccessDeniedItem(null), 4200);
+      const timeoutId = window.setTimeout(() => setAccessDeniedItem(null), 8000);
       return () => window.clearTimeout(timeoutId);
     }, [accessDeniedItem]);
 
@@ -1056,6 +1097,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
                 isRestricted={isRestrictedMenuItem(item)}
+                isRequested={requestedModuleKeys.includes(item.view)}
                 isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
                 onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
                 canReview={!isRestrictedMenuItem(item) && isWilian}
@@ -1082,6 +1124,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
                 isRestricted={isRestrictedMenuItem(item)}
+                isRequested={requestedModuleKeys.includes(item.view)}
                 isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
                 onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
                 canReview={!isRestrictedMenuItem(item) && isWilian}
@@ -1108,6 +1151,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
                 isRestricted={isRestrictedMenuItem(item)}
+                isRequested={requestedModuleKeys.includes(item.view)}
                 isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
                 onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
                 canReview={!isRestrictedMenuItem(item) && isWilian}
@@ -1134,6 +1178,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
                 isRestricted={isRestrictedMenuItem(item)}
+                isRequested={requestedModuleKeys.includes(item.view)}
                 isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
                 onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
                 canReview={!isRestrictedMenuItem(item) && isWilian}
@@ -1160,6 +1205,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
                 isRestricted={isRestrictedMenuItem(item)}
+                isRequested={requestedModuleKeys.includes(item.view)}
                 isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
                 onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
                 canReview={!isRestrictedMenuItem(item) && isWilian}
@@ -1186,6 +1232,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
                 isRestricted={isRestrictedMenuItem(item)}
+                isRequested={requestedModuleKeys.includes(item.view)}
                 isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}
                 onToggleFavorite={isRestrictedMenuItem(item) ? undefined : (e) => toggleFavorite(item.view, e)}
                 canReview={!isRestrictedMenuItem(item) && isWilian}
@@ -1245,19 +1292,59 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         {accessDeniedItem && typeof document !== 'undefined' && createPortal(
           <div
-            className="fixed left-1/2 top-5 -translate-x-1/2 z-[10000] w-[min(92vw,460px)] pointer-events-none"
+            className="fixed left-1/2 top-5 -translate-x-1/2 z-[10000] w-[min(92vw,480px)] pointer-events-auto"
             role="status"
             aria-live="polite"
           >
-            <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-white/95 dark:bg-slate-950/95 shadow-2xl backdrop-blur-md px-4 py-3 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <ShieldAlert size={18} />
+            <div className="rounded-2xl border border-amber-300 dark:border-amber-700/80 bg-white/98 dark:bg-slate-950/98 shadow-2xl backdrop-blur-md p-4 text-slate-800 dark:text-slate-100 flex flex-col gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0">
+                  <ShieldAlert size={20} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                      Acesso não permitido
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAccessDeniedItem(null)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                      title="Fechar aviso"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Você não tem acesso à aba <strong>{accessDeniedItem.label}</strong>. Solicite a liberação ao administrador diretamente por aqui.
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-black uppercase tracking-wide text-slate-900 dark:text-white">Acesso não permitido</p>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                  Você não tem acesso à aba <strong>{accessDeniedItem.label}</strong>. Solicite a liberação ao administrador.
-                </p>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
+                <button
+                  type="button"
+                  onClick={() => setAccessDeniedItem(null)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Fechar
+                </button>
+                {requestedModuleKeys.includes(accessDeniedItem.view) || requestSuccessItem === accessDeniedItem.view ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    <Check size={14} />
+                    <span>Solicitação Enviada</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isSubmittingAccessRequest}
+                    onClick={() => handleRequestAccessForDeniedItem(accessDeniedItem)}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 shadow-md shadow-amber-500/20 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <UserPlus size={14} />
+                    <span>Solicitar Liberação</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>,

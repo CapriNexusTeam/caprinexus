@@ -40,6 +40,8 @@ import {
   resetUserPasswordToDefault,
   toggleUserStatus,
   approvePendingUser,
+  approveModuleAccessRequest,
+  rejectModuleAccessRequest,
   isMasterAdmin,
   effectiveAccess
 } from '../../../rbac';
@@ -142,26 +144,21 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   }, [users, isPendingUser]);
 
   const pendingRequests = useMemo(() => {
-    const registeredKeys = new Set<string>();
-    registeredUsers.forEach(u => {
-      if (u.id) registeredKeys.add(u.id);
-      if (u.username) registeredKeys.add(u.username.toLowerCase().trim());
-      if (u.email) registeredKeys.add(u.email.toLowerCase().trim());
-    });
-
     const seen = new Set<string>();
     const result: AppUser[] = [];
 
     users.forEach(u => {
-      if (!isPendingUser(u)) return;
+      const isPending = isPendingUser(u);
+      const hasModuleRequest = Array.isArray(u.requestedModules) && u.requestedModules.some(r => r.status === 'PENDENTE');
+      if (!isPending && !hasModuleRequest) return;
       const key = u.id || (u.username || '').toLowerCase().trim() || (u.email || '').toLowerCase().trim();
-      if (!key || registeredKeys.has(key) || seen.has(key)) return;
+      if (!key || seen.has(key)) return;
       seen.add(key);
       result.push(u);
     });
 
     return result;
-  }, [users, isPendingUser, registeredUsers]);
+  }, [users, isPendingUser]);
 
   // Lista Filtrada e Ordenada
   const filteredUsers = useMemo(() => {
@@ -303,14 +300,57 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   const handleApprovePending = async (u: AppUser) => {
     try {
-      await approvePendingUser(u.id, ['welcome']);
-      addNotification?.(`Usuário ${u.username} aprovado com sucesso!`, 'success');
-      logAction?.('USER_PENDING_APPROVED', { targetUserId: u.id, username: u.username });
-      // Abre imediatamente o modal de acessos para o admin configurar
-      setSelectedUser({ ...u, status: 'Ativo' });
-      setIsAccessModalOpen(true);
+      const pendingModules = (u.requestedModules || []).filter(r => r.status === 'PENDENTE');
+
+      if (pendingModules.length > 0 && !isPendingUser(u)) {
+        // Usuário já cadastrado solicitando liberação de abas específicas
+        for (const req of pendingModules) {
+          await approveModuleAccessRequest(u.id, req.moduleKey);
+        }
+        addNotification?.(`Acesso à(s) aba(s) liberado com sucesso para ${u.username}!`, 'success');
+        logAction?.('USER_MODULE_ACCESS_APPROVED', { targetUserId: u.id, username: u.username, modules: pendingModules.map(m => m.moduleKey) });
+      } else {
+        // Novo cadastro pendente de aprovação inicial
+        const moduleKeysToGrant = ['welcome', ...pendingModules.map(m => m.moduleKey)];
+        await approvePendingUser(u.id, moduleKeysToGrant);
+        addNotification?.(`Usuário ${u.username} aprovado com sucesso!`, 'success');
+        logAction?.('USER_PENDING_APPROVED', { targetUserId: u.id, username: u.username });
+        // Abre imediatamente o modal de acessos para o admin configurar
+        setSelectedUser({ ...u, status: 'Ativo' });
+        setIsAccessModalOpen(true);
+      }
     } catch (err: any) {
-      addNotification?.(err?.message || 'Falha ao aprovar usuário.', 'error');
+      addNotification?.(err?.message || 'Falha ao aprovar solicitação.', 'error');
+    }
+  };
+
+  const handleRejectOrDelete = (u: AppUser) => {
+    const isNewAccount = isPendingUser(u);
+    const pendingModules = (u.requestedModules || []).filter(r => r.status === 'PENDENTE');
+
+    if (!isNewAccount && pendingModules.length > 0) {
+      setModalConfirm({
+        isOpen: true,
+        title: 'Recusar Solicitação de Acesso',
+        description: `Deseja recusar a solicitação de acesso de ${u.name || u.username} (@${u.username}) para a(s) aba(s): ${pendingModules.map(m => m.moduleLabel || m.moduleKey).join(', ')}?\n\nO usuário continuará ativo no sistema, mas não terá permissão para as abas solicitadas.`,
+        confirmText: 'Recusar Solicitação',
+        confirmColor: 'rose',
+        onConfirm: async () => {
+          try {
+            for (const req of pendingModules) {
+              await rejectModuleAccessRequest(u.id, req.moduleKey);
+            }
+            addNotification?.(`Solicitação de acesso recusada para ${u.username}.`, 'success');
+            logAction?.('USER_MODULE_ACCESS_REJECTED', { targetUserId: u.id, username: u.username });
+          } catch (err: any) {
+            addNotification?.(err?.message || 'Falha ao recusar solicitação.', 'error');
+          } finally {
+            setModalConfirm(prev => ({ ...prev, isOpen: false }));
+          }
+        }
+      });
+    } else {
+      handleDeleteUser(u);
     }
   };
 
@@ -742,25 +782,33 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                           @{u.username}
                         </td>
                         <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                            Aguardando Liberação
-                          </span>
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                              {isPendingUser(u) ? 'Aguardando Liberação' : 'Solicitação de Acesso'}
+                            </span>
+                            {(u.requestedModules || []).filter(r => r.status === 'PENDENTE').map(req => (
+                              <span key={req.moduleKey} className="font-mono text-[10px] font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
+                                Aba: {req.moduleLabel || req.moduleKey}
+                              </span>
+                            ))}
+                          </div>
                         </td>
                         <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
                           <div className="flex items-center justify-center gap-2">
                             <button
                               type="button"
                               onClick={() => handleApprovePending(u)}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition active:scale-95"
+                              title="Aprovar e Liberar Acesso"
                             >
                               <CheckCircle2 size={13} />
                               <span>Aprovar e Liberar</span>
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDeleteUser(u)}
+                              onClick={() => handleRejectOrDelete(u)}
                               className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                              title="Rejeitar Solicitação"
+                              title={isPendingUser(u) ? "Rejeitar Cadastro" : "Recusar Solicitação de Acesso"}
                             >
                               <Trash2 size={15} />
                             </button>

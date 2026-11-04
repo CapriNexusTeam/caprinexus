@@ -711,3 +711,163 @@ export async function toggleUserStatus(
 
   return { success: true, newStatus: nextStatus };
 }
+
+export interface ModuleAccessRequestItem {
+  moduleKey: string;
+  moduleLabel: string;
+  requestedAt: string;
+  status: 'PENDENTE' | 'APROVADO' | 'REJEITADO';
+}
+
+/**
+ * Registra a solicitação de acesso a um módulo/aba pelo próprio usuário diretamente na interface.
+ */
+export async function requestModuleAccess(
+  userId: string,
+  moduleKey: string,
+  moduleLabel: string,
+  user?: Partial<AppUser> | null
+): Promise<{ success: boolean; message: string }> {
+  if (!userId || !moduleKey) {
+    throw new Error('Identificador do usuário ou módulo não informado.');
+  }
+
+  const normalizedModule = normalizeNavigationId(moduleKey);
+  const now = new Date().toISOString();
+
+  // 1. Busca solicitações atuais do usuário
+  let currentRequested: ModuleAccessRequestItem[] = [];
+  try {
+    const userDocRef = db.collection('users').doc(userId);
+    const snap = await userDocRef.get();
+    if (snap.exists) {
+      const data = snap.data();
+      currentRequested = Array.isArray(data?.requestedModules) ? data.requestedModules : [];
+    }
+  } catch (err) {
+    console.warn('[UserAccessService] Erro ao ler solicitações de acesso existentes:', err);
+  }
+
+  // 2. Verifica se já existe pendência para o módulo
+  const alreadyPending = currentRequested.some(
+    r => (r.moduleKey === normalizedModule || r.moduleKey === moduleKey) && r.status === 'PENDENTE'
+  );
+
+  if (alreadyPending) {
+    return {
+      success: true,
+      message: `A solicitação de liberação para "${moduleLabel}" já foi enviada e está aguardando aprovação.`
+    };
+  }
+
+  const updatedRequests: ModuleAccessRequestItem[] = [
+    ...currentRequested.filter(r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey),
+    {
+      moduleKey: normalizedModule,
+      moduleLabel,
+      requestedAt: now,
+      status: 'PENDENTE'
+    }
+  ];
+
+  const payload: any = {
+    requestedModules: updatedRequests,
+    hasPendingAccessRequest: true,
+    updatedAt: now
+  };
+
+  if (user?.name) payload.name = user.name;
+  if (user?.username) payload.username = user.username;
+  if (user?.email) payload.email = user.email;
+
+  await db.collection('users').doc(userId).set(payload, { merge: true });
+
+  // Notifica o sistema em tempo real para sincronização com administradores
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_requested', {
+      userId,
+      moduleKey: normalizedModule,
+      moduleLabel,
+      username: user?.username || ''
+    });
+  } catch (_) {}
+
+  return {
+    success: true,
+    message: `Solicitação de liberação para "${moduleLabel}" enviada com sucesso aos administradores.`
+  };
+}
+
+/**
+ * Aprova a solicitação de acesso a um módulo específico para o usuário.
+ */
+export async function approveModuleAccessRequest(
+  userId: string,
+  moduleKey: string
+): Promise<UserAccessMutationResult> {
+  const normalizedModule = normalizeNavigationId(moduleKey);
+
+  const userDocRef = db.collection('users').doc(userId);
+  const snap = await userDocRef.get();
+  if (!snap.exists) {
+    throw new Error('Usuário não encontrado para aprovação de módulo.');
+  }
+
+  const data = snap.data() as any;
+  const currentModules: string[] = Array.isArray(data.allowedModules) ? data.allowedModules : Object.keys(data.permissions || {});
+  const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
+
+  const newAllowedModules = Array.from(new Set([...currentModules, normalizedModule]));
+  const updatedRequests = currentRequests.map(r => 
+    (r.moduleKey === normalizedModule || r.moduleKey === moduleKey) 
+      ? { ...r, status: 'APROVADO' as const } 
+      : r
+  );
+
+  const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
+
+  return saveUserAccess(
+    userId,
+    newAllowedModules,
+    data.specialCapabilities || [],
+    {
+      requestedModules: updatedRequests,
+      hasPendingAccessRequest: hasRemainingPending,
+      status: data.status === 'Inativo' ? 'Inativo' : 'Ativo'
+    }
+  );
+}
+
+/**
+ * Rejeita a solicitação de acesso a um módulo.
+ */
+export async function rejectModuleAccessRequest(
+  userId: string,
+  moduleKey: string
+): Promise<{ success: boolean; message: string }> {
+  const normalizedModule = normalizeNavigationId(moduleKey);
+  const userDocRef = db.collection('users').doc(userId);
+  const snap = await userDocRef.get();
+  if (!snap.exists) {
+    throw new Error('Usuário não encontrado.');
+  }
+
+  const data = snap.data() as any;
+  const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
+
+  const updatedRequests = currentRequests.map(r => 
+    (r.moduleKey === normalizedModule || r.moduleKey === moduleKey) 
+      ? { ...r, status: 'REJEITADO' as const } 
+      : r
+  );
+
+  const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
+
+  await userDocRef.set({
+    requestedModules: updatedRequests,
+    hasPendingAccessRequest: hasRemainingPending,
+    updatedAt: new Date().toISOString()
+  }, { merge: true });
+
+  return { success: true, message: 'Solicitação de acesso rejeitada com sucesso.' };
+}

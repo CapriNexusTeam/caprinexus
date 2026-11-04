@@ -65,10 +65,21 @@ const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode
 
   if (!user) return null;
   if (requiredView !== 'welcome' && !hasPermission(user, requiredView as any)) {
-    const handleSolicitarAcesso = () => {
+    const handleSolicitarAcesso = async () => {
       setSolicitado(true);
-      if (addNotification) {
-        addNotification('Sua solicitação de acesso a este módulo foi registrada e enviada aos administradores.', 'success', 'Solicitação de Acesso');
+      try {
+        if (user?.id) {
+          const res = await requestModuleAccess(user.id, requiredView, requiredView, user);
+          if (addNotification) {
+            addNotification(res.message, 'success', 'Solicitação de Acesso');
+          }
+        } else if (addNotification) {
+          addNotification('Sua solicitação de acesso a este módulo foi registrada e enviada aos administradores.', 'success', 'Solicitação de Acesso');
+        }
+      } catch (err: any) {
+        if (addNotification) {
+          addNotification(err?.message || 'Falha ao registrar solicitação.', 'error');
+        }
       }
     };
 

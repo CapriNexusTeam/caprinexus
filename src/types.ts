@@ -482,6 +482,15 @@ export interface AppUser {
       viajante?: boolean;
       financeiro?: boolean;
     };
+
+    // Solicitações de Acesso a Módulos/Abas
+    requestedModules?: Array<{
+      moduleKey: string;
+      moduleLabel: string;
+      requestedAt: string;
+      status: 'PENDENTE' | 'APROVADO' | 'REJEITADO';
+    }>;
+    hasPendingAccessRequest?: boolean;
 }
 
 export interface InventoryItem {
