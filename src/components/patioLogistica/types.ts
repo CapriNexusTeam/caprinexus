@@ -123,6 +123,24 @@ export interface RegistroChecklistAcesso {
   criadoEm: string;
 }
 
+export interface PdfVinculadoItem {
+  id: string;
+  nome: string;
+  tamanho: number;
+  url?: string;
+  base64?: string;
+  dataUpload: string;
+  scanned?: boolean;
+  quantity?: number | null;
+  netWeight?: number | null;
+  grossWeight?: number | null;
+  packagingWeight?: number | null;
+  status?: 'sucesso' | 'parcial' | 'digitalizado' | 'erro';
+  camposNaoReconhecidos?: string[];
+  numeroRomaneio?: string;
+  lote?: string;
+}
+
 export interface DocumentacaoEmbarque {
   id: string;
   status?: 'rascunho' | 'finalizado';
@@ -141,6 +159,16 @@ export interface DocumentacaoEmbarque {
   quantity: number | '';
   unit: string;
   netWeight: number | '';
+  grossWeight?: number | ''; // Peso Bruto total apurado (kg)
+  packagingWeight?: number | ''; // Peso total das embalagens (kg)
+  averageWeight?: number | ''; // Média de peso
+  biTrem?: string; // Placa do Bi-Trem
+  driverCpf?: string; // CPF do motorista
+  numeroRomaneio?: string; // Número oficial do Romaneio
+  tipoEmbalagem?: string; // Tipo de embalagem (ex: Polipropileno 60kg)
+  qtdEmbalagens?: number | ''; // Quantidade de embalagens
+  client?: string; // Cliente / Destinatário
+  depositante?: string; // Depositante do café
   carrier: string;
   driver: string;
   location: string;
@@ -176,6 +204,8 @@ export interface DocumentacaoEmbarque {
   pdfOrigemNome?: string;
   pdfOrigemTamanho?: number;
   pdfOrigemBase64?: string;
+  pdfOrigemUrl?: string;
+  pdfsVinculados?: PdfVinculadoItem[];
   statusLeituraPdf?: 'pendente' | 'processando' | 'sucesso' | 'parcial' | 'erro' | 'digitalizado';
   camposNaoReconhecidos?: string[];
 

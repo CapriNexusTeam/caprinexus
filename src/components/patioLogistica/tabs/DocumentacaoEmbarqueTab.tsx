@@ -213,6 +213,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
   // Metadados do PDF vinculado ao documento atual e autoria imutável
   const [pdfVinculadoNome, setPdfVinculadoNome] = useState<string | undefined>(undefined);
+  const [pdfVinculadoBase64, setPdfVinculadoBase64] = useState<string | undefined>(undefined);
+  const [pdfVinculadoUrl, setPdfVinculadoUrl] = useState<string | undefined>(undefined);
+  const [pdfsVinculados, setPdfsVinculados] = useState<PdfVinculadoItem[]>([]);
+  const pdfSubstitutoInputRef = useRef<HTMLInputElement | null>(null);
+  const [pdfIdParaSubstituir, setPdfIdParaSubstituir] = useState<string | null>(null);
   const [pdfVinculadoTamanho, setPdfVinculadoTamanho] = useState<number | undefined>(undefined);
   const [pdfVinculadoData, setPdfVinculadoData] = useState<string | undefined>(undefined);
   const [pdfVinculadoAutor, setPdfVinculadoAutor] = useState<string | undefined>(undefined);
@@ -237,6 +242,16 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   const [quantity, setQuantity] = useState<number | ''>('');
   const [unit, setUnit] = useState('Bags / Sacas');
   const [netWeight, setNetWeight] = useState<number | ''>('');
+  const [grossWeight, setGrossWeight] = useState<number | ''>('');
+  const [packagingWeight, setPackagingWeight] = useState<number | ''>('');
+  const [averageWeight, setAverageWeight] = useState<number | ''>('');
+  const [biTrem, setBiTrem] = useState('');
+  const [driverCpf, setDriverCpf] = useState('');
+  const [numeroRomaneio, setNumeroRomaneio] = useState('');
+  const [tipoEmbalagem, setTipoEmbalagem] = useState('Polipropileno 60kg');
+  const [qtdEmbalagens, setQtdEmbalagens] = useState<number | ''>('');
+  const [client, setClient] = useState('');
+  const [depositante, setDepositante] = useState('Exportadora Capricornio Coffees S/A');
   const [carrier, setCarrier] = useState('');
   const [driver, setDriver] = useState('');
   const [location, setLocation] = useState('Ourinhos - SP');
@@ -619,6 +634,123 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setTimeout(() => setMensagemImportacao(''), 5000);
   };
 
+  // Recalcular e atualizar automaticamente os pesos consolidados a partir da lista de PDFs vinculados
+  const recalcularTotaisPdfsVinculados = (lista: PdfVinculadoItem[]) => {
+    let totQtd = 0;
+    let totNetWeight = 0;
+    let totGrossWeight = 0;
+    let totPackagingWeight = 0;
+
+    lista.forEach(item => {
+      totQtd += item.quantity || 0;
+      totNetWeight += item.netWeight || 0;
+      totGrossWeight += item.grossWeight || 0;
+      totPackagingWeight += item.packagingWeight || 0;
+    });
+
+    if (totQtd > 0) setQuantity(totQtd);
+    else if (lista.length === 0) setQuantity('');
+
+    if (totNetWeight > 0) setNetWeight(totNetWeight);
+    else if (lista.length === 0) setNetWeight('');
+
+    if (totGrossWeight > 0) setGrossWeight(totGrossWeight);
+    else if (lista.length === 0) setGrossWeight('');
+
+    if (totPackagingWeight > 0) setPackagingWeight(totPackagingWeight);
+    else if (lista.length === 0) setPackagingWeight('');
+  };
+
+  // Remover um PDF específico dos PDFs vinculados ao lançamento e recalcular pesos
+  const handleRemoverPdfVinculado = (idRemover: string) => {
+    const itemRemovido = pdfsVinculados.find(p => p.id === idRemover);
+    const atualizados = pdfsVinculados.filter(p => p.id !== idRemover);
+    setPdfsVinculados(atualizados);
+    recalcularTotaisPdfsVinculados(atualizados);
+
+    // Se a lista ficar com outros itens, atualiza metadados do cabeçalho
+    if (atualizados.length > 0) {
+      setPdfVinculadoNome(atualizados[0].nome);
+      setPdfVinculadoTamanho(atualizados[0].tamanho);
+      setPdfVinculadoBase64(atualizados[0].base64);
+      setPdfVinculadoUrl(atualizados[0].url || atualizados[0].base64);
+    } else {
+      setPdfVinculadoNome(undefined);
+      setPdfVinculadoTamanho(undefined);
+      setPdfVinculadoBase64(undefined);
+      setPdfVinculadoUrl(undefined);
+    }
+    mostrarToast(`🗑️ PDF "${itemRemovido?.nome || 'documento'}" removido. Pesos recalculados automaticamente.`);
+  };
+
+  // Iniciar substituição de um PDF específico
+  const handleIniciarSubstituicaoPdf = (idPdf: string) => {
+    setPdfIdParaSubstituir(idPdf);
+    if (pdfSubstitutoInputRef.current) {
+      pdfSubstitutoInputRef.current.click();
+    }
+  };
+
+  // Executar a substituição do PDF e atualizar pesos
+  const handleExecutarSubstituicaoPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0 || !pdfIdParaSubstituir) {
+      setPdfIdParaSubstituir(null);
+      return;
+    }
+    const file = e.target.files[0];
+    e.target.value = '';
+
+    try {
+      const previewUrl = URL.createObjectURL(file);
+      const base64Data = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+      const text = await extractTextFromPdf(file);
+      const record = parsePdfRecord(file.name, text);
+
+      const itemSubstituto: PdfVinculadoItem = {
+        id: pdfIdParaSubstituir,
+        nome: file.name,
+        tamanho: file.size,
+        url: previewUrl,
+        base64: base64Data,
+        dataUpload: new Date().toISOString(),
+        scanned: record.scanned,
+        quantity: record.quantity,
+        netWeight: record.netWeight,
+        grossWeight: record.grossWeight,
+        packagingWeight: record.packagingWeight,
+        status: record.statusLeituraPdf,
+        camposNaoReconhecidos: record.camposNaoReconhecidos,
+        numeroRomaneio: record.numeroRomaneio,
+        lote: record.contract
+      };
+
+      const listaAtualizada = pdfsVinculados.map(p => p.id === pdfIdParaSubstituir ? itemSubstituto : p);
+      setPdfsVinculados(listaAtualizada);
+      recalcularTotaisPdfsVinculados(listaAtualizada);
+
+      // Atualiza campos cadastrais com dados do novo PDF
+      if (record.contract) setContract(record.contract);
+      if (record.reference) setReference(record.reference);
+      if (record.booking) setBooking(record.booking);
+      if (record.vessel) setVessel(record.vessel);
+      if (record.container) setContainer(record.container);
+      if (record.truck) setTruck(record.truck);
+      if (record.trailer) setTrailer(record.trailer);
+
+      mostrarToast(`🔄 PDF substituído por "${file.name}". Pesos e dados recalculados com sucesso!`);
+    } catch (err) {
+      console.error('Erro ao substituir PDF:', err);
+      alert('Ocorreu um erro ao processar o arquivo de substituição.');
+    } finally {
+      setPdfIdParaSubstituir(null);
+    }
+  };
+
   // Soma total acumulada de todos os PDFs carregados no momento
   const somaTotalPdfs = React.useMemo(() => {
     let qtd = 0;
@@ -644,6 +776,13 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       setPdfProgressoTexto(`Interpretando ${i + 1} de ${filesList.length}: ${file.name}...`);
       try {
         const previewUrl = URL.createObjectURL(file);
+        // Gera Data URL Base64 para persistência e visualização permanente
+        const base64Data = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
         const text = await extractTextFromPdf(file);
         const record = parsePdfRecord(file.name, text);
         record.fileSize = file.size;
@@ -685,6 +824,8 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       if (rec.movementType) setMovementType(rec.movementType);
 
       setPdfVinculadoNome(rec.name);
+      setPdfVinculadoBase64(rec.pdfBase64 || base64Data);
+      setPdfVinculadoUrl(rec.previewUrl || base64Data);
       setPdfVinculadoTamanho(rec.fileSize);
       setPdfVinculadoData(new Date().toISOString());
       setPdfVinculadoAutor(currentUserName);
@@ -804,6 +945,16 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     if (grupo.totalQuantity) setQuantity(grupo.totalQuantity);
     if (f.unit) setUnit(f.unit);
     if (grupo.totalNetWeight) setNetWeight(grupo.totalNetWeight);
+    if (grupo.totalGrossWeight) setGrossWeight(grupo.totalGrossWeight);
+    if (grupo.totalPackagingWeight) setPackagingWeight(grupo.totalPackagingWeight);
+    if (f.biTrem) setBiTrem(f.biTrem);
+    if (f.driverCpf) setDriverCpf(f.driverCpf);
+    if (f.numeroRomaneio) setNumeroRomaneio(f.numeroRomaneio);
+    if (f.tipoEmbalagem) setTipoEmbalagem(f.tipoEmbalagem);
+    if (f.qtdEmbalagens) setQtdEmbalagens(f.qtdEmbalagens);
+    if (f.client) setClient(f.client);
+    if (f.depositante) setDepositante(f.depositante);
+    if (f.checkerName) setCheckerName(f.checkerName);
     if (f.carrier) setCarrier(f.carrier);
     if (f.driver) setDriver(f.driver);
     if (f.date) setDate(f.date);
@@ -1154,6 +1305,31 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
   };
 
   // Carregar documento salvo no formulário (Open / Abrir) estritamente por ID permanente
+  // Visualizador do arquivo PDF original associado ao embarque
+  const handleVisualizarPdfOriginal = (docAlvo?: DocumentacaoEmbarque | string) => {
+    let doc: DocumentacaoEmbarque | undefined;
+    if (typeof docAlvo === 'string') {
+      doc = (documentos || []).find(d => d.id === docAlvo);
+    } else if (docAlvo && typeof docAlvo === 'object') {
+      doc = docAlvo;
+    } else if (docEmEdicaoId) {
+      doc = (documentos || []).find(d => d.id === docEmEdicaoId);
+    }
+
+    const url = doc?.pdfOrigemUrl || doc?.pdfOrigemBase64 || pdfVinculadoUrl || pdfVinculadoBase64;
+    const nome = doc?.pdfOrigemNome || pdfVinculadoNome || 'documento_embarque.pdf';
+
+    if (url) {
+      setModalVisualizadorPdf({
+        url,
+        nome,
+        scanned: doc?.statusLeituraPdf === 'digitalizado'
+      });
+    } else {
+      alert('O arquivo PDF original não está disponível para este registro.');
+    }
+  };
+
   const handleAbrirDocumento = (docOrId: DocumentacaoEmbarque | string) => {
     const targetId = typeof docOrId === 'string' ? docOrId : docOrId?.id;
     if (!targetId) return;
@@ -1186,6 +1362,16 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setQuantity(doc.quantity !== undefined && doc.quantity !== null ? doc.quantity : '');
     setUnit(doc.unit || 'Bags / Sacas');
     setNetWeight(doc.netWeight !== undefined && doc.netWeight !== null ? doc.netWeight : '');
+    setGrossWeight(doc.grossWeight !== undefined && doc.grossWeight !== null ? doc.grossWeight : '');
+    setPackagingWeight(doc.packagingWeight !== undefined && doc.packagingWeight !== null ? doc.packagingWeight : '');
+    setAverageWeight(doc.averageWeight !== undefined && doc.averageWeight !== null ? doc.averageWeight : '');
+    setBiTrem(doc.biTrem || '');
+    setDriverCpf(doc.driverCpf || '');
+    setNumeroRomaneio(doc.numeroRomaneio || '');
+    setTipoEmbalagem(doc.tipoEmbalagem || 'Polipropileno 60kg');
+    setQtdEmbalagens(doc.qtdEmbalagens !== undefined && doc.qtdEmbalagens !== null ? doc.qtdEmbalagens : '');
+    setClient(doc.client || '');
+    setDepositante(doc.depositante || 'Exportadora Capricornio Coffees S/A');
     setCarrier(doc.carrier || '');
     setDriver(doc.driver || '');
     setLocation(doc.location || 'Ourinhos - SP');
@@ -1202,8 +1388,32 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setFotos(Array.isArray(doc.photos) ? [...doc.photos] : []);
     setModalSalvosAberto(false);
 
+    // Restaurar lista de múltiplos PDFs vinculados
+    if (doc.pdfsVinculados && Array.isArray(doc.pdfsVinculados) && doc.pdfsVinculados.length > 0) {
+      setPdfsVinculados([...doc.pdfsVinculados]);
+    } else if (doc.pdfOrigemNome) {
+      setPdfsVinculados([{
+        id: `pdf_legado_${doc.id}`,
+        nome: doc.pdfOrigemNome,
+        tamanho: doc.pdfOrigemTamanho || 0,
+        url: doc.pdfOrigemUrl || doc.pdfOrigemBase64,
+        base64: doc.pdfOrigemBase64,
+        dataUpload: doc.dataUpload || doc.criadoEm,
+        quantity: typeof doc.quantity === 'number' ? doc.quantity : null,
+        netWeight: typeof doc.netWeight === 'number' ? doc.netWeight : null,
+        grossWeight: typeof doc.grossWeight === 'number' ? doc.grossWeight : null,
+        packagingWeight: typeof doc.packagingWeight === 'number' ? doc.packagingWeight : null,
+        status: doc.statusLeituraPdf || 'sucesso',
+        camposNaoReconhecidos: doc.camposNaoReconhecidos
+      }]);
+    } else {
+      setPdfsVinculados([]);
+    }
+
     // Carregar metadados do PDF e autoria original permanente
     setPdfVinculadoNome(doc.pdfOrigemNome);
+    setPdfVinculadoBase64(doc.pdfOrigemBase64);
+    setPdfVinculadoUrl(doc.pdfOrigemUrl || doc.pdfOrigemBase64);
     setPdfVinculadoTamanho(doc.pdfOrigemTamanho);
     setPdfVinculadoData(doc.dataUpload);
     setPdfVinculadoAutor(doc.uploadPorNome || doc.criadoPorNome);
@@ -1267,6 +1477,9 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
       const pdfOrigemNomeFinal = pdfVinculadoNome || docExistente?.pdfOrigemNome;
       const pdfOrigemTamanhoFinal = pdfVinculadoTamanho || docExistente?.pdfOrigemTamanho;
+      const pdfOrigemBase64Final = pdfVinculadoBase64 || docExistente?.pdfOrigemBase64;
+      const pdfOrigemUrlFinal = pdfVinculadoUrl || docExistente?.pdfOrigemUrl;
+      const pdfsVinculadosFinal = pdfsVinculados.length > 0 ? pdfsVinculados : docExistente?.pdfsVinculados;
       const statusLeituraPdfFinal = statusLeituraPdf || docExistente?.statusLeituraPdf;
       const camposNaoReconhecidosFinal = camposNaoReconhecidos.length > 0
         ? camposNaoReconhecidos
@@ -1325,6 +1538,9 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         dataUpload: dataUploadFinal,
         pdfOrigemNome: pdfOrigemNomeFinal,
         pdfOrigemTamanho: pdfOrigemTamanhoFinal,
+        pdfOrigemBase64: pdfOrigemBase64Final,
+        pdfOrigemUrl: pdfOrigemUrlFinal,
+        pdfsVinculados: pdfsVinculadosFinal,
         statusLeituraPdf: statusLeituraPdfFinal,
         camposNaoReconhecidos: camposNaoReconhecidosFinal,
         dataLancamento,
@@ -1986,7 +2202,16 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
             </div>
 
             <div className="flex items-center gap-2">
-              {statusLeituraPdf === 'sucesso' && (
+                            <button
+                type="button"
+                onClick={() => handleVisualizarPdfOriginal()}
+                className="px-2.5 py-1 rounded-xl bg-pink-600/30 hover:bg-pink-600/50 text-pink-200 border border-pink-500/40 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer"
+                title="Abrir o PDF original para visualização e conferência"
+              >
+                <FileText size={13} />
+                <span>Visualizar PDF</span>
+              </button>
+{statusLeituraPdf === 'sucesso' && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 flex items-center gap-1">
                   ✓ Leitura Concluída
                 </span>
@@ -2021,6 +2246,190 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                 Campos p/ conferência: <strong>{camposNaoReconhecidos.slice(0, 4).join(', ')}{camposNaoReconhecidos.length > 4 ? '...' : ''}</strong>
               </span>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* INPUT OCULTO PARA SUBSTITUIÇÃO DE PDF */}
+      <input
+        type="file"
+        ref={pdfSubstitutoInputRef}
+        onChange={handleExecutarSubstituicaoPdf}
+        accept=".pdf"
+        className="hidden"
+      />
+
+      {/* PAINEL MULTI-PDF: LISTA E CONFERENCIA DE PESOS VINCULADOS */}
+      {pdfsVinculados.length > 0 && (
+        <div className="bg-[#1a1222] border border-pink-900/40 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-2xl bg-pink-500/10 text-pink-400 border border-pink-500/20">
+                <FileText size={20} />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  PDFs e Romaneios Vinculados ao Lançamento
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 font-bold font-mono">
+                    {pdfsVinculados.length}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Cada documento é processado individualmente com soma e conferência automática dos pesos
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => pdfInputRef.current?.click()}
+                className="px-3.5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
+                title="Adicionar mais um PDF a este mesmo lançamento"
+              >
+                <span>+ Adicionar outro PDF</span>
+              </button>
+            </div>
+          </div>
+
+          {/* LISTA INDIVIDUAL DE CADA PDF VINCULADO */}
+          <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+            {pdfsVinculados.map((item, idx) => (
+              <div
+                key={item.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 text-xs gap-3 hover:border-pink-500/30 transition shadow-xs"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-slate-800 text-pink-400 flex items-center justify-center shrink-0 font-mono text-xs font-bold border border-slate-700">
+                    {idx + 1}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-white truncate block max-w-[220px] sm:max-w-md font-mono text-xs" title={item.nome}>
+                        {item.nome}
+                      </strong>
+                      <span className="text-[10px] text-slate-500 font-normal">
+                        ({(item.tamanho / 1024).toFixed(1)} KB)
+                      </span>
+                      {item.status === 'sucesso' && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
+                          ✓ Lido
+                        </span>
+                      )}
+                      {item.status === 'parcial' && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800">
+                          ⚠️ Conferir
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Tags dos pesos e sacas individuais deste PDF */}
+                    <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]">
+                      {item.quantity !== undefined && item.quantity !== null && (
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 font-mono">
+                          Sacas: <strong className="text-white">{item.quantity} sc</strong>
+                        </span>
+                      )}
+                      {item.netWeight !== undefined && item.netWeight !== null && (
+                        <span className="px-2 py-0.5 rounded-lg bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 font-mono">
+                          Líquido: <strong>{item.netWeight.toLocaleString('pt-BR')} kg</strong>
+                        </span>
+                      )}
+                      {item.grossWeight !== undefined && item.grossWeight !== null && (
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 font-mono">
+                          Bruto: <strong className="text-white">{item.grossWeight.toLocaleString('pt-BR')} kg</strong>
+                        </span>
+                      )}
+                      {item.packagingWeight !== undefined && item.packagingWeight !== null && (
+                        <span className="px-2 py-0.5 rounded-lg bg-amber-950/60 border border-amber-800/80 text-amber-300 font-mono">
+                          Emb.: <strong>{item.packagingWeight.toLocaleString('pt-BR')} kg</strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = item.url || item.base64;
+                      if (url) {
+                        setModalVisualizadorPdf({ url, nome: item.nome, scanned: Boolean(item.scanned) });
+                      } else {
+                        alert('Arquivo PDF não disponível para visualização.');
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-pink-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                    title="Visualizar este PDF específico"
+                  >
+                    <Eye size={12} />
+                    <span>Visualizar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleIniciarSubstituicaoPdf(item.id)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                    title="Substituir este arquivo por outro PDF"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Substituir</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRemoverPdfVinculado(item.id)}
+                    className="p-1.5 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
+                    title="Remover este PDF e recalcular os pesos"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* CARD DE TOTAIS CONSOLIDADOS (SOMA AUTOMÁTICA) */}
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-pink-950/40 via-purple-950/30 to-slate-900 border border-pink-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span className="text-[10px] uppercase font-bold text-pink-300 block tracking-wider">
+                Totais Consolidados do Lançamento ({pdfsVinculados.length} PDF{pdfsVinculados.length > 1 ? 's' : ''})
+              </span>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Valores calculados automaticamente pela soma dos documentos válidos vinculados
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700">
+                <span className="text-[10px] text-slate-400 block">Total Sacas:</span>
+                <strong className="text-white text-sm">
+                  {pdfsVinculados.reduce((acc, p) => acc + (p.quantity || 0), 0)} sc
+                </strong>
+              </div>
+
+              <div className="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-800">
+                <span className="text-[10px] text-emerald-400 block">Total Peso Líquido:</span>
+                <strong className="text-emerald-300 text-sm">
+                  {pdfsVinculados.reduce((acc, p) => acc + (p.netWeight || 0), 0).toLocaleString('pt-BR')} kg
+                </strong>
+              </div>
+
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700">
+                <span className="text-[10px] text-slate-400 block">Total Peso Bruto:</span>
+                <strong className="text-white text-sm">
+                  {pdfsVinculados.reduce((acc, p) => acc + (p.grossWeight || 0), 0).toLocaleString('pt-BR')} kg
+                </strong>
+              </div>
+
+              <div className="px-3 py-1.5 rounded-xl bg-amber-950/80 border border-amber-800">
+                <span className="text-[10px] text-amber-400 block">Total Embalagens:</span>
+                <strong className="text-amber-300 text-sm">
+                  {pdfsVinculados.reduce((acc, p) => acc + (p.packagingWeight || 0), 0).toLocaleString('pt-BR')} kg
+                </strong>
+              </div>
+            </div>
           </div>
         </div>
       )}

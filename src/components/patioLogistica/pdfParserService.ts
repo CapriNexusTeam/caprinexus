@@ -13,23 +13,46 @@ export interface PdfExtractedRecord {
   container: string;
   temporarySeal: string;
   finalSeal: string;
-  truck: string;
-  trailer: string;
+  truck: string;      // Cavalo mecânico / Unidade tratora
+  trailer: string;    // Carreta / Truck / Implemento
+  biTrem?: string;    // Bi-Trem
   quantity: number | null;
   unit: string;
-  netWeight: number | null;
+  netWeight: number | null;       // Peso Líquido do Café (kg)
+  grossWeight?: number | null;    // Peso Bruto Apurado (kg)
+  packagingWeight?: number | null;// Peso das Embalagens (kg)
+  averageWeight?: number | null;  // Média de Peso
   carrier: string;
   driver: string;
+  driverCpf?: string;
   movementType: 'Entry / Entrada' | 'Exit / Saída' | '';
   date: string;
   location: string;
   scanned: boolean;
   sourceType?: string;
   previewUrl?: string;
+  pdfBase64?: string;
   hasSelectableText?: boolean;
   statusLeituraPdf?: 'pendente' | 'processando' | 'sucesso' | 'parcial' | 'erro' | 'digitalizado';
   camposNaoReconhecidos?: string[];
   extractedTextPreview?: string;
+  numeroRomaneio?: string;
+  tipoEmbalagem?: string;
+  qtdEmbalagens?: number | null;
+  client?: string;
+  depositante?: string;
+  checkerName?: string;
+}
+
+export interface PdfFileDetail {
+  name: string;
+  size: number;
+  previewUrl?: string;
+  base64?: string;
+  quantity?: number;
+  netWeight?: number;
+  grossWeight?: number;
+  packagingWeight?: number;
 }
 
 export interface PdfGroupSummary {
@@ -40,7 +63,9 @@ export interface PdfGroupSummary {
   booking: string;
   totalQuantity: number;
   totalNetWeight: number;
-  files: Array<{ name: string; size: number; previewUrl?: string }>;
+  totalGrossWeight: number;
+  totalPackagingWeight: number;
+  files: PdfFileDetail[];
   fields: Partial<PdfExtractedRecord>;
 }
 
@@ -53,11 +78,11 @@ if (typeof window !== 'undefined') {
   }
 }
 
-function normalizeKey(value: any): string {
+export function normalizeKey(value: any): string {
   return String(value || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 }
 
-function normalizeEasy(value: any): string {
+export function normalizeEasy(value: any): string {
   return String(value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -66,22 +91,66 @@ function normalizeEasy(value: any): string {
     .trim();
 }
 
-function vehiclePlate(value: any): string {
-  const match = String(value || '')
-    .toUpperCase()
-    .match(/\b([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-?\d{4})\b/);
-  return match ? match[1].replace('-', '') : '';
+/**
+ * Validação e formatação de placa veicular brasileira (Mercosul ou Padrão Antigo)
+ */
+export function vehiclePlate(value: any, _context?: string): string {
+  if (!value) return '';
+  const str = String(value).toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  // Padrão Mercosul: 3 letras, 1 dígito, 1 letra, 2 dígitos (ex: QUO3H96, ABC1D23)
+  // Padrão Antigo: 3 letras, 4 dígitos com ou sem hífen (ex: DSL0862, EYR8471, ABC1234)
+  const match = str.match(/\b([A-Z]{3}[0-9][A-Z][0-9]{2}|[A-Z]{3}-?[0-9]{4})\b/);
+  if (!match) return '';
+  const clean = match[1].replace('-', '');
+
+  // Rejeita tokens com prefixos de documentos fiscais, contratos e identificadores comerciais
+  const prefixo3 = clean.slice(0, 3);
+  const blacklistPrefix = ['CTR', 'NFE', 'VAL', 'QTD', 'PES', 'DAN', 'REF', 'PED', 'BKG', 'ANO', 'DOC', 'NUM', 'CEP', 'OIC', 'COD', 'NOT', 'PIS', 'COF', 'ICM', 'TAR', 'APU'];
+  if (blacklistPrefix.includes(prefixo3)) return '';
+
+  // Se os 4 dígitos forem ano recente (ex: CTR-2026, REF-2026), não é placa
+  const sufixo4 = clean.slice(3);
+  if (/^20(2[0-9]|3[0-5])$/.test(sufixo4)) {
+    if (['CTR', 'CON', 'ANO', 'REF', 'MOD', 'DOC', 'PED'].includes(prefixo3)) return '';
+  }
+
+  return clean;
 }
 
-function sealCode(value: any): string {
+/**
+ * Extrai todas as placas veiculares válidas distintas encontradas em um texto
+ */
+export function extractAllPlates(text: string): string[] {
+  if (!text) return [];
+  // Remove menções de contratos CTR-XXXX para não poluir detecção de placas
+  const sanitizado = String(text).replace(/CTR-\s*\d{4}/gi, '');
+  const matches = sanitizado.toUpperCase().match(/\b([A-Z]{3}[0-9][A-Z][0-9]{2}|[A-Z]{3}-?[0-9]{4})\b/g) || [];
+  const plates: string[] = [];
+  const seen = new Set<string>();
+  for (const m of matches) {
+    const clean = vehiclePlate(m);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      plates.push(clean);
+    }
+  }
+  return plates;
+}
+
+/**
+ * Extração de lacres marítimos e de segurança
+ */
+export function sealCode(value: any): string {
   if (!value) return '';
   const str = String(value).trim().toUpperCase();
-  // Busca tokens que tenham dígitos e letras, ignorando placas
   const tokens = str.match(/\b[A-Z0-9][A-Z0-9\-_]{2,24}\b/g) || [];
   return tokens.find(token => /\d/.test(token) && !vehiclePlate(token)) || '';
 }
 
-function parsePdfNumber(value: any): number | null {
+/**
+ * Conversão de número em formato brasileiro (ex: 19.276,80 ou 76,80) ou internacional
+ */
+export function parsePdfNumber(value: any): number | null {
   const raw = String(value || '').replace(/[^0-9,.-]/g, '');
   if (!raw) return null;
   const comma = raw.lastIndexOf(',');
@@ -110,7 +179,7 @@ function parsePdfNumber(value: any): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
-function firstPdfMatch(text: string, labels: string[], maxLength = 120): string {
+export function firstPdfMatch(text: string, labels: string[], maxLength = 120): string {
   if (!text) return '';
   const escaped = [...labels]
     .sort((a, b) => b.length - a.length)
@@ -119,11 +188,10 @@ function firstPdfMatch(text: string, labels: string[], maxLength = 120): string 
   const expression = new RegExp(`(?:${escaped})\\s*[:#=\\-]?\\s*([^\\n\\r]{1,${maxLength}})`, 'i');
   const match = text.match(expression);
   if (!match) return '';
-  // Limpa espaços extras sem truncar palavras válidas
   return match[1].replace(/\s+/g, ' ').trim();
 }
 
-function labeledPdfValue(text: string, labels: string[], maxLength = 120): string {
+export function labeledPdfValue(text: string, labels: string[], maxLength = 120): string {
   const direct = firstPdfMatch(text, labels, maxLength);
   if (direct) return direct;
   const labelPattern = [...labels]
@@ -139,22 +207,48 @@ function labeledPdfValue(text: string, labels: string[], maxLength = 120): strin
   return '';
 }
 
-function pdfDateToIso(value: any): string {
-  const match = String(value || '').match(/(\d{2})[/.\-](\d{2})[/.\-](20\d{2})/);
+export function pdfDateToIso(value: any): string {
+  if (!value) return '';
+  // Suporte a dd/mm/aaaa ou mm/dd/aaaa (como no Crystal Reports: 10/30/2026)
+  const match = String(value).match(/(\d{1,2})[/.\-](\d{1,2})[/.\-](20\d{2})/);
   if (!match) return '';
-  const first = Number(match[1]);
-  const second = Number(match[2]);
-  const month = second > 12 ? first : second;
-  const day = second > 12 ? second : first;
+  const p1 = Number(match[1]);
+  const p2 = Number(match[2]);
+  const year = match[3];
+
+  let month = p2;
+  let day = p1;
+
+  if (p1 > 12 && p2 <= 12) {
+    // Padrão brasileiro: dia/mês/ano (ex: 30/10/2026)
+    day = p1;
+    month = p2;
+  } else if (p2 > 12 && p1 <= 12) {
+    // Padrão americano: mês/dia/ano (ex: 10/30/2026)
+    month = p1;
+    day = p2;
+  }
+
   if (month < 1 || month > 12 || day < 1 || day > 31) return '';
-  return `${match[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-// Extração avançada de código de contêiner marítimo ISO 6346
+/**
+ * Formata CPF com máscara (xxx.xxx.xxx-xx)
+ */
+export function formatCpf(val: string): string {
+  const digits = String(val || '').replace(/\D/g, '');
+  if (digits.length !== 11) return val;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+}
+
+/**
+ * Extração de código de contêiner marítimo ISO 6346 (4 letras + 6 a 7 dígitos)
+ */
 export function extractContainerCode(text: string): string {
   if (!text) return '';
 
-  // 1. Prioriza menção explícita de container / contêiner
+  // 1. Menção explícita de container / contêiner
   const explicit = text.match(/(?:CONTAINER|CONT[ÊE]INER|CNTR|EQUIPAMENTO|BOX)\s*[:#=\-]?\s*([A-Z]{3,4}\s?[0-9]{6,7}-?[0-9]?)/i);
   if (explicit && explicit[1]) {
     const clean = explicit[1].replace(/[\s-]/g, '').toUpperCase();
@@ -172,8 +266,8 @@ export function extractContainerCode(text: string): string {
     }
   }
 
-  // 3. Prefixos de armadores marítimos internacionais frequentes
-  const armadorMatch = text.match(/\b((?:SUD|MSK|MSC|CMA|HLC|ONE|TEM|TGH|MED|TCL|TRH|BMO|CAI|CAA|CBH)[A-Z]\s?\d{6,7}-?\d?)\b/i);
+  // 3. Prefixos de armadores marítimos frequentes (MSMU, MSCU, SUDU, CMAU, HLCU, etc.)
+  const armadorMatch = text.match(/\b((?:MSM|SUD|MSK|MSC|CMA|HLC|ONE|TEM|TGH|MED|TCL|TRH|BMO|CAI|CAA|CBH)[A-Z]\s?\d{6,7}-?\d?)\b/i);
   if (armadorMatch && armadorMatch[1]) {
     const clean = armadorMatch[1].replace(/[\s-]/g, '').toUpperCase();
     if (clean.length >= 10 && !/^(DATA|HORA|VALO|CNPJ|FONE|NOTA)/.test(clean)) {
@@ -195,59 +289,367 @@ export function extractContainerCode(text: string): string {
   return '';
 }
 
-// Analisador especializado para Romaneio de Saída
+/**
+ * EXTRAÇÃO INTELIGENTE DE CAVALO, CARRETA E BI-TREM
+ */
+export function extractCavaloAndTrailer(text: string): { truck: string; trailer: string; biTrem?: string } {
+  let truck = '';
+  let trailer = '';
+  let biTrem = '';
+
+  const cleanText = String(text || '');
+  const allPlates = extractAllPlates(cleanText);
+
+  // 1. Busca por rótulos estritos de Cavalo / Unidade Tratora
+  const cavaloLabelValue = labeledPdfValue(cleanText, [
+    'PLACA DO CAVALO', 'PLACA CAVALO', 'CAVALO MECÂNICO', 'CAVALO MECANICO',
+    'VEÍCULO TRATOR', 'VEICULO TRATOR', 'UNIDADE TRATORA', 'PLACA TRATOR',
+    'TRACTOR PLATE', 'TRACTOR', 'CAVALO'
+  ]);
+  const cavaloPlateCandidate = vehiclePlate(cavaloLabelValue);
+  if (cavaloPlateCandidate) {
+    truck = cavaloPlateCandidate;
+  }
+
+  // 2. Busca por rótulos estritos de Carreta / Truck / Reboque
+  const trailerLabelValue = labeledPdfValue(cleanText, [
+    'PLACA DA CARRETA', 'PLACA CARRETA', 'SEMI-REBOQUE', 'SEMI REBOQUE',
+    'REBOQUE 1', 'REBOQUE 2', 'REBOQUE', 'CHASSI', 'IMPLEMENTO',
+    'TRAILER PLATE', 'TRAILER', 'CARRETA', 'PLACA DO REBOQUE',
+    'PLACA TRUCK', 'TRUCK'
+  ]);
+  const trailerPlateCandidate = vehiclePlate(trailerLabelValue);
+  if (trailerPlateCandidate && trailerPlateCandidate !== truck) {
+    trailer = trailerPlateCandidate;
+  }
+
+  // 3. Busca por Bi-Trem
+  const biTremLabelValue = labeledPdfValue(cleanText, ['BI-TREM', 'BI TREM', 'BITREM', 'REBOQUE 2', '2º REBOQUE']);
+  const biTremPlateCandidate = vehiclePlate(biTremLabelValue);
+  if (biTremPlateCandidate && biTremPlateCandidate !== truck && biTremPlateCandidate !== trailer) {
+    biTrem = biTremPlateCandidate;
+  }
+
+  // 4. Se tivermos duas ou mais placas no documento e ainda faltar um dos campos:
+  if (allPlates.length >= 2) {
+    if (!truck && trailer) {
+      const other = allPlates.find(p => p !== trailer);
+      if (other) truck = other;
+    } else if (truck && !trailer) {
+      const other = allPlates.find(p => p !== truck);
+      if (other) trailer = other;
+    } else if (!truck && !trailer) {
+      truck = allPlates[0];
+      trailer = allPlates[1];
+      if (allPlates.length >= 3 && !biTrem) {
+        biTrem = allPlates[2];
+      }
+    }
+  } else if (allPlates.length === 1) {
+    if (!truck && !trailer) {
+      if (/carreta|semi-reboque|reboque/i.test(trailerLabelValue)) {
+        trailer = allPlates[0];
+      } else {
+        truck = allPlates[0];
+      }
+    }
+  }
+
+  return { truck, trailer, biTrem: biTrem || undefined };
+}
+
+/**
+ * EXTRAÇÃO INTELIGENTE DA REFERÊNCIA DE EMBARQUE
+ */
+export function extractReferenceCode(text: string, contractNumber?: string): string {
+  if (!text) return '';
+  const cleanText = String(text);
+
+  // 1. Padrão prioritário oficial de café: CC-XXX/YY (ex: CC-115/26, CC-087/26, CC-099/26, CC- 129/26)
+  const ccFullMatch = cleanText.match(/\b(CC\s*[-/]?\s*\d{2,4}\s*\/\s*\d{2})\b/i);
+  if (ccFullMatch) {
+    return ccFullMatch[1].replace(/\s+/g, '').toUpperCase();
+  }
+
+  // 2. Padrão simplificado CC: CC-XXX ou CC XXXX
+  const ccSimpleMatch = cleanText.match(/\b(CC\s*[-/]?\s*\d{3,5})\b/i);
+  if (ccSimpleMatch) {
+    return ccSimpleMatch[1].replace(/\s+/g, '').toUpperCase();
+  }
+
+  // 3. Padrão RV de processo interno de café: RV-XXXX ou RV XXXX
+  const rvMatch = cleanText.match(/\b(RV\s*[-/]?\s*\d{3,5})\b/i);
+  if (rvMatch) {
+    return rvMatch[1].replace(/\s+/g, '').toUpperCase();
+  }
+
+  // 4. Linha Documentos do Romaneio de Saída (ex: Documentos 01001380)
+  const docRomaneioMatch = cleanText.match(/\bDocumentos\s*[:#=\-]?\s*(\d{6,10})\b/i);
+  if (docRomaneioMatch) {
+    return docRomaneioMatch[1];
+  }
+
+  // 5. Rótulos explícitos de Referência / Processo no documento
+  const labeledRef = labeledPdfValue(cleanText, [
+    'PROCESSO / REFERENCE', 'PROCESSO', 'REFERÊNCIA / REFERENCE',
+    'REFERENCE / REFERÊNCIA', 'REFERÊNCIA DO CLIENTE', 'REFERENCIA DO CLIENTE',
+    'REF. CLIENTE', 'REF DO CLIENTE', 'NOSSA REFERÊNCIA', 'NOSSA REFERENCIA',
+    'REFERÊNCIA', 'REFERENCIA', 'REFERENCE', 'REF.'
+  ]);
+
+  if (labeledRef) {
+    const trimmed = labeledRef.trim();
+    const isDanfeKey = /^\d{44}$/.test(trimmed.replace(/\s/g, ''));
+    const isContract12Digits = /^\d{12}$/.test(trimmed);
+    const isPlate = Boolean(vehiclePlate(trimmed));
+    const isSameAsContract = contractNumber && normalizeKey(trimmed) === normalizeKey(contractNumber);
+
+    if (!isDanfeKey && !isContract12Digits && !isPlate && !isSameAsContract && trimmed.length <= 40) {
+      const subCC = trimmed.match(/(CC\s*[-/]?\s*\d{2,4}(?:\s*\/\s*\d{2})?)/i);
+      if (subCC) return subCC[1].replace(/\s+/g, '').toUpperCase();
+      return trimmed;
+    }
+  }
+
+  return '';
+}
+
+/**
+ * EXTRAÇÃO DE CONTRATO DE VENDA / TRADING / PEDIDO DE VENDA
+ */
+export function extractContractCode(text: string, fileName?: string): string {
+  if (!text) return '';
+  const cleanText = String(text);
+
+  // 1. Rótulo explícito no texto (incluindo Pedido de Venda da exportação)
+  let contract = labeledPdfValue(cleanText, [
+    'PEDIDO DE VENDA', 'PEDIDO / CONTRATO', 'PEDIDO', 'CONTRACT / CONTRATO',
+    'CONTRATO / CONTRACT', 'CONTRATO DE VENDA', 'Nº CONTRATO', 'CONTRATO Nº',
+    'CONTRATO', 'CONTRACT', 'CT', 'ORDEM DE VENDA', 'ORDEM DE EMBARQUE', 'NÚMERO DO CONTRATO'
+  ]);
+
+  if (contract && contract.trim().length >= 3 && !/^(DATA|HORA|VALO|CNPJ|NOTA)/i.test(contract.trim())) {
+    const cleanC = contract.trim();
+    const ctrSub = cleanC.match(/\b(CTR-[0-9A-Za-z/.\-]+)\b/i) || cleanC.match(/\b(\d{12})\b/);
+    if (ctrSub) return ctrSub[1].toUpperCase();
+    return cleanC;
+  }
+
+  // 2. Padrão formal CTR-XXXX-...
+  const ctrMatch = cleanText.match(/\b(CTR-[0-9A-Za-z/.\-]+)\b/i);
+  if (ctrMatch) return ctrMatch[1].toUpperCase();
+
+  // 3. Número de contrato/pedido clássico de 12 dígitos (ex: 432593550160)
+  const num12Match = cleanText.match(/\b(432\d{9})\b/);
+  if (num12Match) return num12Match[1];
+
+  // 4. Padrão de 3 blocos (ex: 123/2026/0001)
+  const triMatch = cleanText.match(/\b(\d{3}\/\d{4}\/\d{4})\b/);
+  if (triMatch) return triMatch[1];
+
+  // 5. Fallback pelo nome do arquivo
+  if (fileName) {
+    const nameMatch = fileName.match(/(?:contrato|ct|pedido|pv)[-_ ]?([0-9A-Za-z/.\-]+)/i);
+    if (nameMatch) return nameMatch[1].toUpperCase();
+  }
+
+  return '';
+}
+
+/**
+ * ANALISADOR DE ALTA PRECISÃO PARA ROMANEIO DE SAÍDA (CRYSTAL REPORTS / CRVIEWER / CAPRICORNIO)
+ */
 function parseRomaneioSaida(name: string, text: string): PdfExtractedRecord | null {
   const cleanText = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (!/Romaneio\s+de\s+Saida/i.test(cleanText)) return null;
 
-  const lines = cleanText.split(/\r?\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const lineValue = (label: string) => {
-    const line = lines.find(item => new RegExp(`^${label}\\b`, 'i').test(item));
-    return line ? line.replace(new RegExp(`^${label}\\s*[:#=\\-]?\\s*`, 'i'), '').trim() : '';
-  };
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
-  const vehicleHeader = lines.findIndex(line => /Cavalo\s+Carreta.*Container\s+OIC/i.test(line));
-  const vehicleLine = vehicleHeader >= 0 ? (lines[vehicleHeader + 1] || '') : '';
-  const vehiclePattern = /([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-?\d{4})\s+(?:([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-?\d{4})\s+)?([A-Z]{4})\s*(\d{6}-?\d)\s+(\d{4})\b/i;
-  const vehicleMatch = vehicleLine.match(vehiclePattern) || cleanText.match(vehiclePattern);
-  const containerParsed = extractContainerCode(vehicleLine) || extractContainerCode(cleanText);
-  const oicFallback = cleanText.match(/\bOIC\s*[:#=\-]?\s*([0-9]{2}-?[0-9]{4}-?[0-9]{4}|\d{4})\b/i)?.[1]
-    || cleanText.match(/\b(\d{4})\b/)?.[1] || '';
+  // 1. Número do Romaneio
+  const numRomaneioMatch = text.match(/\bN[uú]mero\s*[:#=\-]?\s*([A-Za-z0-9]+)\b/i);
+  const numeroRomaneio = numRomaneioMatch ? numRomaneioMatch[1] : '';
 
-  const booking = cleanText.match(/\b(?:Booking|Reserva)\s*[:#=\-]?\s*([A-Za-z0-9.-]+)/i)?.[1] || '';
-  const contract = cleanText.match(/(?:Pedido\s+de\s+Venda|Contrato|Contract)\s*[:#=\-]?\s*([A-Za-z0-9/.-]+)/i)?.[1]
-    || cleanText.match(/\b(CTR-[0-9A-Za-z/.-]+)\b/i)?.[1]
-    || cleanText.match(/\b(\d{3}\/\d{4}\/\d{4})\b/)?.[1]
-    || '';
-  const reference = lineValue('Processo')
-    || cleanText.match(/\b(?:Processo|Referencia|Reference|Ref)\s*[:#=\-]?\s*([0-9A-Za-z/.-]+)/i)?.[1]
-    || cleanText.match(/\b(432\d{9})\b/)?.[1]
-    || '';
-  const vessel = (lineValue('Navio') || cleanText.match(/\b(?:Navio|Vessel)\s*[:#=\-]?\s*([A-Za-z0-9\s.-]+)/i)?.[1] || '')
-    .replace(/\s+(?:VIAGEM|VOYAGE|VOY|BOOKING|BKG|DATA).*$/i, '').trim();
-  const destination = lineValue('Porto Destino') || lineValue('Destino') || cleanText.match(/\bPorto\s+Destino\s*[:#=\-]?\s*([A-Za-z\s.-]+)/i)?.[1] || '';
-  const carrier = lineValue('Transportadora') || cleanText.match(/\bTransportadora\s*[:#=\-]?\s*([A-Za-z0-9\s.-]+)/i)?.[1] || '';
-  const driver = lineValue('Motorista') || cleanText.match(/\bMotorista\s*[:#=\-]?\s*([A-Za-z\s.-]+)/i)?.[1] || '';
-  const quantity = parsePdfNumber(lineValue('Qtd. Sacas') || cleanText.match(/\bQtd\.?\s*Sacas\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1] || cleanText.match(/\bQtd\b\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1]);
-  const netWeight = parsePdfNumber(lineValue('Peso Liquido') || cleanText.match(/\bPeso\s+L[íi]quido\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1]);
-  const dateRaw = lineValue('Data Romaneio') || lineValue('Data') || cleanText.match(/\bData\s*[:#=\-]?\s*(\d{2}[/.-]\d{2}[/.-]\d{4})/i)?.[1] || '';
+  // 2. Datas: Estufagem e Impressão
+  const dataEstufagemMatch = text.match(/Data\s+Estufagem\s*[:#=\-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/i);
+  const dateIso = dataEstufagemMatch ? pdfDateToIso(dataEstufagemMatch[1]) : '';
 
-  const temporarySeal = sealCode(
-    labeledPdfValue(text, ['TEMPORARY SEAL', 'LACRE PROVISÓRIO', 'LACRE PROVISORIO', 'LACRE TEMP', 'SEAL TEMP']) ||
-    lineValue('Lacre Provisorio')
-  );
-  let finalSeal = sealCode(
-    labeledPdfValue(text, ['FINAL SEAL', 'LACRE DEFINITIVO', 'LACRE ARMADOR', 'LACRE OFICIAL', 'FINAL CONTAINER SEAL']) ||
-    lineValue('Lacre Definitivo') ||
-    lineValue('Lacre')
-  );
-  if (!finalSeal || finalSeal === temporarySeal) {
-    const semProvisorio = text.replace(/LACRE\s+PROVIS[OÓ]RIO\s*[:#=\-]?\s*[A-Za-z0-9\-_]+/gi, '');
-    finalSeal = sealCode(labeledPdfValue(semProvisorio, ['LACRE DEFINITIVO', 'FINAL SEAL', 'LACRE']));
+  // 3. Depositante, Cliente e Destino
+  const depositanteMatch = text.match(/Depositante\s*[:#=\-]?\s*([^\n\r]+)/i);
+  const depositante = depositanteMatch ? depositanteMatch[1].trim() : 'Exportadora Capricornio Coffees S/A';
+
+  const clienteMatch = text.match(/Cliente\s*[:#=\-]?\s*([^\n\r]+)/i);
+  const client = clienteMatch ? clienteMatch[1].trim() : '';
+
+  const destinoMatch = text.match(/Destino\s*[:#=\-]?\s*([^\n\r]+)/i);
+  const destination = destinoMatch ? destinoMatch[1].trim() : '';
+
+  // 4. Transportadora
+  let carrier = '';
+  const carrierMatch = text.match(/Nome\s+Transportadora\s*[:#=\-]?\s*([A-Za-z0-9\s.-]+?)(?=\s+(?:Cavalo|Carreta|CNPJ|Placa|\n|$))/i)
+    || text.match(/Transportadora\s*[:#=\-]?\s*([A-Za-z0-9\s.-]+?)(?=\s+(?:Cavalo|Carreta|CNPJ|Placa|\n|$))/i);
+  if (carrierMatch && carrierMatch[1]) {
+    carrier = carrierMatch[1].trim();
   }
 
-  const truckFound = vehiclePlate(vehicleMatch ? vehicleMatch[1] : '') || vehiclePlate(labeledPdfValue(text, ['CAVALO', 'TRUCK', 'PLACA']));
-  const trailerFound = vehiclePlate(vehicleMatch && vehicleMatch[2] ? vehicleMatch[2] : '') || vehiclePlate(labeledPdfValue(text, ['CARRETA', 'TRAILER']));
+  // 5. Tabela de Veículos (Cavalo, Carreta, Bi-Trem, Container, OIC, Nota Fiscal, Lacre, Lacre Provisório)
+  let truck = '';
+  let trailer = '';
+  let biTrem = '';
+  let container = '';
+  let oic = '';
+  let finalSeal = '';
+  let temporarySeal = '';
+
+  // Procura linha de dados da tabela de veículos
+  const headerIdx = lines.findIndex(l => /Cavalo\s+Carreta.*Container/i.test(l));
+  if (headerIdx >= 0 && lines[headerIdx + 1]) {
+    const dataLine = lines[headerIdx + 1];
+    // Exemplo real: "quo3h96   dsl0862   eyr8471 MSMU 309339-0   0019   00   320   0,00   0,00   0,00   0,00   FJ28675500"
+    const platesInLine = extractAllPlates(dataLine);
+    if (platesInLine.length >= 1) truck = platesInLine[0];
+    if (platesInLine.length >= 2) trailer = platesInLine[1];
+    if (platesInLine.length >= 3) biTrem = platesInLine[2];
+
+    container = extractContainerCode(dataLine);
+
+    // OIC: token numérico de 4 dígitos após o contêiner ou antes de nota fiscal (ex: 0019)
+    const oicMatch = dataLine.match(/(?:MS[A-Z0-9\s-]+|\b)\s+([0-9]{4})\s+(?:00|\d{1,8})\s+\d+/i);
+    if (oicMatch) {
+      oic = oicMatch[1];
+    } else {
+      const oicGen = dataLine.match(/\b(00\d{2})\b/);
+      if (oicGen) oic = oicGen[1];
+    }
+
+    // Lacre Definitivo (ex: FJ28675500 no final da linha)
+    const seals = dataLine.match(/\b([A-Z0-9]{6,16})\b/g) || [];
+    const validSeal = seals.find(s =>
+      !platesInLine.includes(s) &&
+      !s.startsWith('MSMU') &&
+      !s.startsWith('MSCU') &&
+      !/^(0000|0019|320|00)$/.test(s) &&
+      /\d/.test(s) &&
+      /[A-Z]/.test(s)
+    );
+    if (validSeal) finalSeal = validSeal;
+  }
+
+  // Fallbacks para placas e contêiner caso não ache na linha direta
+  if (!truck || !trailer) {
+    const v = extractCavaloAndTrailer(text);
+    if (!truck) truck = v.truck;
+    if (!trailer) trailer = v.trailer;
+    if (!biTrem && v.biTrem) biTrem = v.biTrem;
+  }
+  if (!container) container = extractContainerCode(text);
+  if (!finalSeal) {
+    const sealDirect = text.match(/\bFJ\d{7,10}\b/i) || text.match(/\b(?:Lacre|Seal)\s*[:#=\-]?\s*([A-Za-z0-9\-]+)/i);
+    if (sealDirect) finalSeal = sealDirect[1] || sealDirect[0];
+  }
+
+  // 6. Seção Exportação (Pedido de Venda, Navio, Booking)
+  const contract = extractContractCode(text, name);
+
+  let booking = '';
+  const bookingMatch = text.match(/\bBooking\s*[:#=\-]?\s*([A-Za-z0-9.-]+)/i);
+  if (bookingMatch) {
+    booking = bookingMatch[1].trim();
+  } else if (numeroRomaneio) {
+    booking = numeroRomaneio;
+  }
+
+  let vessel = '';
+  const vesselMatch = text.match(/\bNavio\s*[:#=\-]?\s*([A-Za-z0-9\s.-]+?)(?=\s+(?:Booking|Bkg|Data|Viagem|$))/i);
+  if (vesselMatch) {
+    vessel = vesselMatch[1].trim();
+  }
+
+  // 7. Seção Embarque e Tabela de Café / Embalagens
+  let quantity: number | null = null;
+  let tipoEmbalagem = '';
+  let qtdEmbalagens: number | null = null;
+
+  // Linha da tabela de café: "432593550160   320   0,00   19.200,00 320 Polipropileno 60kg"
+  const cafeLineMatch = text.match(/\b\d{12}\s+(\d{1,5})\s+[0-9.,]+\s+([0-9.,]+)\s+(\d{1,5})\s+([A-Za-z0-9\s.-]+?)(?=\n|Totais|$)/i);
+  if (cafeLineMatch) {
+    quantity = parsePdfNumber(cafeLineMatch[1]);
+    qtdEmbalagens = parsePdfNumber(cafeLineMatch[3]);
+    tipoEmbalagem = cafeLineMatch[4].trim();
+  }
+
+  // Fallback de sacas pelos totais
+  if (!quantity) {
+    const totaisMatch = text.match(/\bTotais\s*[:#=\-]?\s*(\d{1,5})\b/i);
+    if (totaisMatch) quantity = parsePdfNumber(totaisMatch[1]);
+  }
+
+  // 8. IDENTIFICAÇÃO E SEPARAÇÃO RIGOROSA DOS 4 TIPOS DE PESOS
+  // Peso Bruto (ex: 19.276,80)
+  let grossWeight: number | null = null;
+  const grossMatch = text.match(/Peso\s+Bruto\s*[:#=\-]?\s*([0-9.,]+)/i);
+  if (grossMatch) grossWeight = parsePdfNumber(grossMatch[1]);
+
+  // Peso Embalagens (ex: 76,80)
+  let packagingWeight: number | null = null;
+  const packMatch = text.match(/Peso\s+Embalagens\s*[:#=\-]?\s*([0-9.,]+)/i);
+  if (packMatch) packagingWeight = parsePdfNumber(packMatch[1]);
+
+  // Peso Líquido Café (suporta "Peso Líquido Café", "Peso Líqudo Café" com erro do Crystal Reports ou "Peso Líquido")
+  let netWeight: number | null = null;
+  const netMatch = text.match(/Peso\s+L[íi]qu[ií]?do\s*(?:Caf[eé])?\s*[:#=\-]?\s*([0-9.,]+)/i);
+  if (netMatch) netWeight = parsePdfNumber(netMatch[1]);
+
+  // Se não achou na linha de Peso Líquido, busca na tabela de totais
+  if (!netWeight && cafeLineMatch && cafeLineMatch[2]) {
+    netWeight = parsePdfNumber(cafeLineMatch[2]);
+  }
+
+  // Média de Peso (ex: 0,00)
+  let averageWeight: number | null = null;
+  const avgMatch = text.match(/M[eé]dia\s+de\s+Peso\s*[:#=\-]?\s*([0-9.,]+)/i);
+  if (avgMatch) averageWeight = parsePdfNumber(avgMatch[1]);
+
+  // 9. Motorista e CPF
+  let driver = '';
+  let driverCpf = '';
+
+  // No CRViewer: acima do campo Observação tem o nome do motorista e o CPF em duas linhas:
+  // "edmilson pereira de souza"
+  // "11799614638"
+  const cpfMatch = text.match(/\b(\d{11})\b/);
+  if (cpfMatch) {
+    driverCpf = formatCpf(cpfMatch[1]);
+    const linesWithCpf = lines.findIndex(l => l.includes(cpfMatch[1]));
+    if (linesWithCpf > 0) {
+      const prevLine = lines[linesWithCpf - 1].trim();
+      if (!/vistoria|ve[ií]culo|sim|n[aã]o|confirmo/i.test(prevLine) && prevLine.length > 3) {
+        // Formata nome do motorista com iniciais maiúsculas
+        driver = prevLine.toLowerCase().replace(/(?:^|\s)\S/g, a => a.toUpperCase());
+      }
+    }
+  }
+
+  // Fallback para motorista por rótulo
+  if (!driver) {
+    const driverDirect = text.match(/Motorista\s*[:#=\-]?\s*([A-Za-z\s.-]+)/i);
+    if (driverDirect) driver = driverDirect[1].trim();
+  }
+
+  // 10. Referência / Documentos
+  let reference = '';
+  const docRefMatch = text.match(/Documentos\s*[:#=\-]?\s*(\d+)/i);
+  if (docRefMatch) {
+    reference = docRefMatch[1];
+  } else {
+    reference = extractReferenceCode(text, contract);
+  }
+
+  // 11. Conferente Armazém
+  let checkerName = '';
+  const confMatch = text.match(/Conferente\s+Armaz[eé]m\s*[:#=\-]?\s*([A-Za-z\s.-]+?)(?=\n|$)/i);
+  if (confMatch) {
+    checkerName = confMatch[1].trim();
+  }
 
   return {
     fileId: `pdf_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -258,74 +660,56 @@ function parseRomaneioSaida(name: string, text: string): PdfExtractedRecord | nu
     booking: booking.trim(),
     vessel: vessel.trim(),
     destination: destination.trim(),
-    oic: oicFallback.trim(),
-    container: containerParsed.trim(),
+    oic: oic.trim(),
+    container: container.trim(),
     temporarySeal,
     finalSeal,
-    truck: truckFound,
-    trailer: trailerFound,
+    truck: truck.toUpperCase(),
+    trailer: trailer.toUpperCase(),
+    biTrem: biTrem ? biTrem.toUpperCase() : undefined,
     quantity,
     unit: 'Bags / Sacas',
     netWeight,
+    grossWeight,
+    packagingWeight,
+    averageWeight,
     carrier: carrier.trim(),
     driver: driver.trim(),
+    driverCpf,
     movementType: 'Exit / Saída',
-    date: pdfDateToIso(dateRaw),
+    date: dateIso,
     location: 'Ourinhos - SP',
     scanned: false,
     hasSelectableText: true,
-    sourceType: 'Romaneio de Saída',
-    statusLeituraPdf: 'sucesso'  };
+    sourceType: 'Romaneio de Saída (CRViewer)',
+    statusLeituraPdf: 'sucesso',
+    numeroRomaneio,
+    tipoEmbalagem,
+    qtdEmbalagens,
+    client,
+    depositante,
+    checkerName
+  };
 }
 
-// Analisador para Danfe, Contratos, Booking, Certificados, Invoices e Documentos Digitalizados
+/**
+ * Analisador Geral para PDFs (DANFEs, Ordens de Embarque, Romaneios, Contratos e Certificados)
+ */
 export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
+  // 1. Tenta o analisador especializado de Romaneio de Saída
   const romaneio = parseRomaneioSaida(name, text);
   if (romaneio) return romaneio;
 
   const rawTextClean = (text || '').replace(/\s+/g, ' ').trim();
   const isScanned = rawTextClean.length < 30;
 
-  // 1. Contrato (busca em várias nomenclaturas e formatos comuns de café e trading)
-  let contract = labeledPdfValue(text, [
-    'CONTRACT / CONTRATO', 'CONTRATO / CONTRACT', 'CONTRATO DE VENDA',
-    'Nº CONTRATO', 'CONTRATO Nº', 'CONTRATO', 'CONTRACT', 'PEDIDO / CONTRATO', 'CT',
-    'PEDIDO DE VENDA', 'PEDIDO', 'ORDEM DE VENDA', 'ORDEM DE EMBARQUE', 'NÚMERO DO CONTRATO'
-  ]);
-  if (!contract) {
-    contract = text.match(/\b(?:CONTRATO|CONTRACT|PEDIDO(?:\s+DE\s+VENDA)?|CT|PV)\s*[:#=\-]?\s*([0-9A-Za-z/.\-]+)/i)?.[1] || '';
-  }
-  if (!contract) {
-    contract = text.match(/\b(CTR-[0-9A-Za-z/.\-]+)\b/i)?.[1] || '';
-  }
-  if (!contract) {
-    contract = text.match(/\b(\d{3}\/\d{4}\/\d{4})\b/)?.[1] || '';
-  }
-  if (!contract) {
-    contract = name.match(/(?:contrato|ct|pedido|pv)[-_ ]?([0-9A-Za-z/.\-]+)/i)?.[1] || '';
-  }
+  // Contrato
+  const contract = extractContractCode(text, name);
 
-  // 2. Referência (Easy, chave NFe, processo ou identificador do documento)
-  let reference = labeledPdfValue(text, [
-    'REFERENCE / REFERÊNCIA', 'REFERÊNCIA / REFERENCE', 'REFERÊNCIA', 'REFERENCE', 'PROCESSO', 'REF.', 'IDENTIFICADOR', 'CHAVE DE ACESSO'
-  ]);
-  if (!reference || normalizeKey(reference) === normalizeKey(contract)) {
-    reference = text.match(/\b(432\d{9})\b/)?.[1] || '';
-  }
-  if (!reference) {
-    // Chave de acesso DANFE (44 dígitos contínuos ou em blocos de 4)
-    const danfeKey = text.match(/\b(\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4})\b/);
-    if (danfeKey) reference = danfeKey[1].replace(/\s/g, '');
-  }
-  if (!reference) {
-    // Número da NF / Fatura / Invoice
-    const nfMatch = text.match(/(?:Nº|NÚMERO|INVOICE\s+NUMBER|NF-?e?)\s*[:#=\-]?\s*([A-Za-z0-9.\-]+)/i);
-    if (nfMatch && !contract.includes(nfMatch[1])) {
-      reference = nfMatch[1].trim();
-    }
-  }
+  // Referência
+  const reference = extractReferenceCode(text, contract);
 
-  // 3. Booking / Reserva
+  // Booking / Reserva
   let booking = firstPdfMatch(text, [
     'BOOKING / RESERVA', 'RESERVA / BOOKING', 'RESERVA DE EMBARQUE', 'RESERVA', 'BOOKING NUMBER', 'BOOKING', 'Nº BOOKING', 'BOOKING Nº', 'BKG'
   ]);
@@ -336,7 +720,7 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
     booking = name.match(/(?:booking|bkg|reserva)[-_ ]?([A-Za-z0-9.\-]+)/i)?.[1] || '';
   }
 
-  // 4. Navio (Vessel)
+  // Navio (Vessel)
   let vessel = firstPdfMatch(text, [
     'VESSEL / NAVIO', 'NAVIO / VESSEL', 'NAVIO', 'VESSEL', 'SHIP', 'EMBARCAÇÃO'
   ]);
@@ -344,15 +728,15 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
     vessel = vessel.replace(/\s+(?:VIAGEM|VOYAGE|VOY|BOOKING|BKG|DATA).*$/i, '').trim();
   }
 
-  // 5. Destino (Port of Discharge / Destination)
+  // Destino
   const destination = firstPdfMatch(text, [
     'DESTINATION / DESTINO', 'DESTINO / DESTINATION', 'DESTINO', 'DESTINATION', 'PORTO DE DESTINO', 'PORTO DESTINO', 'PORT OF DISCHARGE', 'POD', 'PORTO DE DESCARGA'
   ]);
 
-  // 6. Contêiner
-  let container = extractContainerCode(text) || extractContainerCode(name);
+  // Contêiner ISO 6346
+  const container = extractContainerCode(text) || extractContainerCode(name);
 
-  // 7. Lacres
+  // Lacres Provisório e Definitivo
   const temporarySeal = sealCode(labeledPdfValue(text, [
     'TEMPORARY SEAL / LACRE PROVISÓRIO', 'TEMPORARY SEAL', 'LACRE PROVISÓRIO', 'LACRE PROVISORIO', 'LACRE TEMP', 'SEAL TEMP'
   ]));
@@ -363,50 +747,39 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
     finalSeal = sealCode(text.match(/(?<!provis[oó]rio\s)(?<!prov\.\s)\b(?:lacre|seal)\b\s*[:#=\-]\s*([A-Za-z0-9\-]+)/i)?.[1] || '');
   }
 
-  // 8. Placas de Cavalo (Truck) e Carreta (Trailer)
-  let truck = vehiclePlate(labeledPdfValue(text, [
-    'TRUCK / CAVALO', 'CAVALO / TRUCK', 'PLACA DO VEÍCULO', 'PLACA VEICULO', 'PLACA CAVALO', 'CAVALO', 'TRUCK', 'PLACA'
-  ]));
-  if (!truck) {
-    const plateMatches = text.match(/\b([A-Z]{3}[0-9][A-Z0-9][0-9]{2}|[A-Z]{3}-\d{4})\b/gi) || [];
-    for (const p of plateMatches) {
-      const cleanP = vehiclePlate(p);
-      if (cleanP && normalizeKey(cleanP) !== normalizeKey(container)) {
-        truck = cleanP;
-        break;
-      }
-    }
-  }
-  if (!truck) {
-    truck = vehiclePlate(name);
-  }
+  // Placas
+  const { truck, trailer, biTrem } = extractCavaloAndTrailer(text);
 
-  const trailer = vehiclePlate(labeledPdfValue(text, [
-    'TRAILER / CARRETA', 'CARRETA / TRAILER', 'PLACA CARRETA', 'CARRETA', 'TRAILER', 'REBOQUE', 'SEMI-REBOQUE'
-  ]));
-
-  // 9. Quantidade e Peso
+  // Quantidade de sacas
   let quantityText = firstPdfMatch(text, [
     'QUANTITY / QUANTIDADE', 'QUANTIDADE / QUANTITY', 'QUANTIDADE', 'QUANTITY', 'QTD VOLUMES', 'QTD VOL', 'QTD', 'VOLUMES TRANSPORTADOS', 'VOLUMES', 'QTDE'
   ]);
   if (!quantityText) {
     quantityText = text.match(/\b(?:QUANTIDADE|QTD|QTDE|VOLUMES)\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1] || '';
   }
+  const quantity = parsePdfNumber(quantityText);
+
+  // Pesos: separação estrita
+  let grossWeight: number | null = null;
+  const grossMatch = text.match(/Peso\s+Bruto\s*[:#=\-]?\s*([0-9.,]+)/i);
+  if (grossMatch) grossWeight = parsePdfNumber(grossMatch[1]);
+
+  let packagingWeight: number | null = null;
+  const packMatch = text.match(/Peso\s+Embalagens\s*[:#=\-]?\s*([0-9.,]+)/i);
+  if (packMatch) packagingWeight = parsePdfNumber(packMatch[1]);
 
   let weightText = firstPdfMatch(text, [
     'NET WEIGHT / PESO LÍQUIDO', 'PESO LÍQUIDO / NET WEIGHT', 'PESO LÍQUIDO', 'PESO LIQUIDO', 'PESO LIQ', 'PESO LÍQ', 'NET WEIGHT', 'PESO LÍQ\.?'
   ]);
   if (!weightText) {
-    weightText = text.match(/\b(?:PESO\s+L[ÍI]QUIDO|PESO\s+L[ÍI]Q\.?)\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1] || '';
+    weightText = text.match(/Peso\s+L[íi]qu[ií]?do\s*(?:Caf[eé])?\s*[:#=\-]?\s*([0-9.,]+)/i)?.[1] || '';
   }
-
   let netWeight = parsePdfNumber(weightText);
   if (netWeight != null && netWeight > 0 && netWeight < 500) {
-    // Se estiver em toneladas (ex: 19.2 t para sacas de café), converte para kg
     netWeight *= 1000;
   }
 
-  // 10. Atores e OIC
+  // Atores e OIC
   const carrier = firstPdfMatch(text, [
     'CARRIER / TRANSPORTADORA', 'TRANSPORTADORA / CARRIER', 'TRANSPORTADORA', 'CARRIER', 'RAZÃO SOCIAL DO TRANSPORTADOR', 'RAZAO SOCIAL DO TRANSPORTADOR', 'NOME / RAZÃO SOCIAL'
   ]);
@@ -415,7 +788,7 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
   ]);
   const oic = firstPdfMatch(text, ['OIC / ICO', 'OIC', 'CERTIFICADO OIC', 'ICO']);
 
-  // 11. Movimentação e Data
+  // Movimentação e Data
   const movementRaw = firstPdfMatch(text, [
     'MOVEMENT TYPE / TIPO DE MOVIMENTAÇÃO', 'MOVEMENT TYPE', 'TIPO DE MOVIMENTAÇÃO', 'TIPO DE MOVIMENTO'
   ]);
@@ -427,34 +800,32 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
       ? 'Entry / Entrada'
       : 'Exit / Saída';
 
-  const dateMatch = text.match(/\b(20\d{2}[-/.]\d{2}[-/.]\d{2})\b/) || text.match(/\b(\d{2})[-/.](\d{2})[-/.](20\d{2})\b/);
+  const dateMatch = text.match(/\b(20\d{2}[-/.]\d{2}[-/.]\d{2})\b/) || text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/);
   let date = '';
   if (dateMatch) {
     if (dateMatch[1] && dateMatch[1].startsWith('20')) {
       date = dateMatch[1].replace(/[./]/g, '-');
     } else if (dateMatch[2] && dateMatch[3]) {
-      date = `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}`;
+      date = pdfDateToIso(dateMatch[0]);
     }
   }
 
-  const quantity = parsePdfNumber(quantityText);
-
-  // 12. Identificar campos não reconhecidos para conferência transparente do usuário
   const camposNaoReconhecidos: string[] = [];
   if (!contract) camposNaoReconhecidos.push('Contrato');
+  if (!reference) camposNaoReconhecidos.push('Referência');
   if (!container) camposNaoReconhecidos.push('Contêiner');
-  if (!truck) camposNaoReconhecidos.push('Cavalo / Placa');
+  if (!truck) camposNaoReconhecidos.push('Cavalo (Placa)');
+  if (!trailer) camposNaoReconhecidos.push('Carreta / Truck');
   if (!booking) camposNaoReconhecidos.push('Booking');
   if (!vessel) camposNaoReconhecidos.push('Navio');
   if (!finalSeal) camposNaoReconhecidos.push('Lacre Definitivo');
   if (!quantity) camposNaoReconhecidos.push('Quantidade');
   if (!netWeight) camposNaoReconhecidos.push('Peso Líquido');
 
-  // 13. Determinar status da leitura
   let statusLeituraPdf: 'sucesso' | 'parcial' | 'digitalizado' | 'erro' = 'parcial';
   if (isScanned) {
     statusLeituraPdf = 'digitalizado';
-  } else if ((contract || reference || container) && (truck || quantity || netWeight)) {
+  } else if ((contract || reference || container) && (truck || trailer || quantity || netWeight)) {
     statusLeituraPdf = camposNaoReconhecidos.length <= 3 ? 'sucesso' : 'parcial';
   } else if (!contract && !reference && !container && !truck) {
     statusLeituraPdf = 'erro';
@@ -475,9 +846,12 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
     finalSeal,
     truck,
     trailer,
+    biTrem,
     quantity,
     unit: 'Bags / Sacas',
     netWeight,
+    grossWeight,
+    packagingWeight,
     carrier: carrier.trim(),
     driver: driver.trim(),
     movementType,
@@ -492,7 +866,9 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
   };
 }
 
-// Extrai o texto completo de um arquivo PDF com ordenação de fluxo e múltiplos fallbacks
+/**
+ * Extrai o texto completo de um arquivo PDF com ordenação de fluxo e múltiplos fallbacks
+ */
 export async function extractTextFromPdf(file: File): Promise<string> {
   const bytes = await file.arrayBuffer();
   try {
@@ -510,13 +886,10 @@ export async function extractTextFromPdf(file: File): Promise<string> {
       const items = (content.items || []) as any[];
       if (!items.length) continue;
 
-      // Ordena blocos por Y decrescente (topo para base) e X crescente (esquerda para direita)
       const sortedItems = [...items].sort((a, b) => {
         const yA = a.transform ? a.transform[5] : 0;
         const yB = b.transform ? b.transform[5] : 0;
-        if (Math.abs(yA - yB) > 4) {
-          return yB - yA;
-        }
+        if (Math.abs(yA - yB) > 4) return yB - yA;
         const xA = a.transform ? a.transform[4] : 0;
         const xB = b.transform ? b.transform[4] : 0;
         return xA - xB;
@@ -555,7 +928,7 @@ export async function extractTextFromPdf(file: File): Promise<string> {
     console.warn('Tentativa padrão com PDF.js falhou, acionando fallback estrutural:', err);
   }
 
-  // Fallback 1: decodificação de texto direto em latin1 para operadores Tj e TJ
+  // Fallback: decodificação direta latin1 de operadores Tj e TJ
   try {
     const latin1 = new TextDecoder('latin1').decode(bytes);
     const extractedPieces: string[] = [];
@@ -586,12 +959,28 @@ export async function extractTextFromPdf(file: File): Promise<string> {
   return '';
 }
 
-// Agrupa e soma múltiplos PDFs (ex: NFs que compõem o mesmo contrato)
+/**
+ * AGRUPA E SOMA MÚLTIPLOS PDFs COM SEPARAÇÃO ESTRITA DE PESOS
+ * Regras obrigatórias:
+ * 1. Soma separada de Peso Bruto (totalGrossWeight).
+ * 2. Soma separada de Peso Líquido (totalNetWeight).
+ * 3. Soma separada de Peso Embalagens (totalPackagingWeight).
+ * 4. Soma de Quantidade de sacas (totalQuantity).
+ * 5. Detalhe individual de cada arquivo preservado (files).
+ * 6. NUNCA soma categorias de pesos diferentes.
+ */
 export function groupPdfRecords(records: PdfExtractedRecord[]): PdfGroupSummary[] {
   if (!records.length) return [];
   const groups: PdfGroupSummary[] = [];
 
+  // Prevenção de duplicidade por hash ou nome + tamanho
+  const processedFiles = new Set<string>();
+
   records.forEach(rec => {
+    const fileKey = `${rec.name}_${rec.fileSize || 0}_${rec.netWeight || 0}`;
+    if (processedFiles.has(fileKey)) return;
+    processedFiles.add(fileKey);
+
     let matched = groups.find(g => {
       if (rec.contract && g.contract && normalizeKey(rec.contract) === normalizeKey(g.contract)) return true;
       if (rec.booking && g.booking && normalizeKey(rec.booking) === normalizeKey(g.booking)) return true;
@@ -616,17 +1005,32 @@ export function groupPdfRecords(records: PdfExtractedRecord[]): PdfGroupSummary[
         booking: rec.booking,
         totalQuantity: 0,
         totalNetWeight: 0,
+        totalGrossWeight: 0,
+        totalPackagingWeight: 0,
         files: [],
         fields: { ...rec }
       };
       groups.push(matched);
     }
 
-    matched.files.push({ name: rec.name, size: rec.fileSize, previewUrl: rec.previewUrl });
+    // Identificação individual dos pesos de cada documento
+    matched.files.push({
+      name: rec.name,
+      size: rec.fileSize,
+      previewUrl: rec.previewUrl,
+      base64: rec.pdfBase64,
+      quantity: rec.quantity || 0,
+      netWeight: rec.netWeight || 0,
+      grossWeight: rec.grossWeight || 0,
+      packagingWeight: rec.packagingWeight || 0
+    });
+
+    // Soma automática separada por tipo de peso (sem misturar naturezas)
     matched.totalQuantity += rec.quantity || 0;
     matched.totalNetWeight += rec.netWeight || 0;
+    matched.totalGrossWeight += rec.grossWeight || 0;
+    matched.totalPackagingWeight += rec.packagingWeight || 0;
 
-    // Preserva campos não vazios no grupo consolidado
     const f = matched.fields;
     if (!f.contract && rec.contract) f.contract = rec.contract;
     if (!f.reference && rec.reference) f.reference = rec.reference;
@@ -639,9 +1043,22 @@ export function groupPdfRecords(records: PdfExtractedRecord[]): PdfGroupSummary[
     if (!f.finalSeal && rec.finalSeal) f.finalSeal = rec.finalSeal;
     if (!f.truck && rec.truck) f.truck = rec.truck;
     if (!f.trailer && rec.trailer) f.trailer = rec.trailer;
+    if (!f.biTrem && rec.biTrem) f.biTrem = rec.biTrem;
     if (!f.carrier && rec.carrier) f.carrier = rec.carrier;
     if (!f.driver && rec.driver) f.driver = rec.driver;
+    if (!f.driverCpf && rec.driverCpf) f.driverCpf = rec.driverCpf;
     if (!f.date && rec.date) f.date = rec.date;
+    if (!f.checkerName && rec.checkerName) f.checkerName = rec.checkerName;
+    if (!f.tipoEmbalagem && rec.tipoEmbalagem) f.tipoEmbalagem = rec.tipoEmbalagem;
+    if (!f.client && rec.client) f.client = rec.client;
+    if (!f.depositante && rec.depositante) f.depositante = rec.depositante;
+    if (!f.numeroRomaneio && rec.numeroRomaneio) f.numeroRomaneio = rec.numeroRomaneio;
+
+    // Atualiza os totais consolidados no fields do grupo
+    f.quantity = matched.totalQuantity;
+    f.netWeight = matched.totalNetWeight;
+    f.grossWeight = matched.totalGrossWeight;
+    f.packagingWeight = matched.totalPackagingWeight;
   });
 
   return groups;
