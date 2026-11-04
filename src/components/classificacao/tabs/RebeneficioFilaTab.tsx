@@ -31,7 +31,8 @@ import {
   Check,
   X,
   Filter,
-  AlertCircle
+  AlertCircle,
+  Copy
 } from 'lucide-react';
 
 import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
@@ -127,8 +128,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   } | null>(null);
   const [isSavingAspecto, setIsSavingAspecto] = useState(false);
 
-  // 2. Seleção exclusiva na coluna Quantidade de Sacas para soma automática
+  // 2. Seleção exclusiva na coluna Quantidade de Sacas para soma automática por passagem de mouse / arraste e Ctrl
   const [selectedSacasGuiaIds, setSelectedSacasGuiaIds] = useState<string[]>([]);
+  const [isSelectingSacasDrag, setIsSelectingSacasDrag] = useState(false);
+  const [sacasDragStartIndex, setSacasDragStartIndex] = useState<number | null>(null);
+  const [sacasDragInitialSelection, setSacasDragInitialSelection] = useState<string[]>([]);
 
   const handleAspectoSelectChange = (guia: GuiaRebeneficio, novoAspectoValue: string) => {
     const aspectoAtual = guia.aspecto || '';
@@ -199,7 +203,111 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
   const clearSacasSelection = () => {
     setSelectedSacasGuiaIds([]);
+    setIsSelectingSacasDrag(false);
+    setSacasDragStartIndex(null);
+    setSacasDragInitialSelection([]);
   };
+
+  // Início da seleção ao pressionar o botão do mouse sobre a célula/número de sacas
+  const handleSacasMouseDown = (guiaId: string, rowIndex: number, e: React.MouseEvent) => {
+    if (e.button !== 0) return; // apenas botão esquerdo principal
+
+    const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+    setIsSelectingSacasDrag(true);
+    setSacasDragStartIndex(rowIndex);
+
+    if (isCtrlOrCmd) {
+      // Modo alternância/adição avulsa com Ctrl/Cmd
+      setSacasDragInitialSelection([...selectedSacasGuiaIds]);
+      setSelectedSacasGuiaIds(prev =>
+        prev.includes(guiaId) ? prev.filter(id => id !== guiaId) : [...prev, guiaId]
+      );
+    } else {
+      // Modo seleção direta/arraste em bloco contínuo
+      setSacasDragInitialSelection([]);
+      setSelectedSacasGuiaIds([guiaId]);
+    }
+  };
+
+  // Arraste contínuo do mouse passando sobre outras linhas na coluna de sacas (estilo seleção/cópia de texto)
+  const handleSacasMouseEnter = (guiaId: string, rowIndex: number, e: React.MouseEvent) => {
+    if (!isSelectingSacasDrag || sacasDragStartIndex === null) return;
+    if (e.buttons !== 1) {
+      setIsSelectingSacasDrag(false);
+      setSacasDragStartIndex(null);
+      return;
+    }
+
+    const minIdx = Math.min(sacasDragStartIndex, rowIndex);
+    const maxIdx = Math.max(sacasDragStartIndex, rowIndex);
+
+    const sweptIds = paginatedGuias
+      .slice(minIdx, maxIdx + 1)
+      .map(g => g.id);
+
+    const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+    if (isCtrlOrCmd) {
+      const combined = Array.from(new Set([...sacasDragInitialSelection, ...sweptIds]));
+      setSelectedSacasGuiaIds(combined);
+    } else {
+      setSelectedSacasGuiaIds(sweptIds);
+    }
+  };
+
+  // Finalização do arraste global em window mouseup
+  useEffect(() => {
+    const handleWindowMouseUp = () => {
+      if (isSelectingSacasDrag) {
+        setIsSelectingSacasDrag(false);
+        setSacasDragStartIndex(null);
+      }
+    };
+    window.addEventListener('mouseup', handleWindowMouseUp);
+    return () => window.removeEventListener('mouseup', handleWindowMouseUp);
+  }, [isSelectingSacasDrag]);
+
+  // Tecla Escape para desmarcar soma de sacas
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && selectedSacasGuiaIds.length > 0) {
+        clearSacasSelection();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedSacasGuiaIds]);
+
+  // Suporte complementar a seleção de texto nativo com mouse sobre a coluna de sacas
+  useEffect(() => {
+    const handleNativeSelectionChange = () => {
+      if (isSelectingSacasDrag) return;
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+
+      const sacasElements = document.querySelectorAll('[data-sacas-cell="true"]');
+      if (sacasElements.length === 0) return;
+
+      const matchedIds: string[] = [];
+      sacasElements.forEach(el => {
+        if (sel.containsNode(el, true)) {
+          const gid = el.getAttribute('data-sacas-id');
+          if (gid) matchedIds.push(gid);
+        }
+      });
+
+      if (matchedIds.length > 0) {
+        setSelectedSacasGuiaIds(prev => {
+          if (prev.length === matchedIds.length && matchedIds.every(id => prev.includes(id))) {
+            return prev;
+          }
+          return matchedIds;
+        });
+      }
+    };
+
+    document.addEventListener('selectionchange', handleNativeSelectionChange);
+    return () => document.removeEventListener('selectionchange', handleNativeSelectionChange);
+  }, [isSelectingSacasDrag]);
 
   // Proteção por senha no botão Planilha Excel (.xlsx)
   const [isExcelUnlocked, setIsExcelUnlocked] = useState(false);
@@ -1069,16 +1177,37 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             <span className="font-mono font-black text-sm text-amber-700 dark:text-amber-300 bg-amber-500/20 px-2.5 py-0.5 rounded-lg border border-amber-500/40">
               TOTAL: {totalSacasSelecionadas.toLocaleString('pt-BR')} sacas
             </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal hidden lg:inline ml-2">
+              (Arraste com o mouse para somar em sequência • Segure Ctrl para somar linhas avulsas • Esc para limpar)
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={clearSacasSelection}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold cursor-pointer"
-            title="Limpar seleção de quantidades"
-          >
-            <X size={14} />
-            <span>Limpar soma</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(totalSacasSelecionadas.toString()).then(() => {
+                  notify.success({
+                    title: 'Total Copiado',
+                    message: `${totalSacasSelecionadas.toLocaleString('pt-BR')} sacas copiado para a área de transferência.`
+                  });
+                }).catch(() => {});
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 border border-amber-500/40 transition-all text-xs font-bold cursor-pointer"
+              title="Copiar total numérico de sacas para a área de transferência"
+            >
+              <Copy size={13} />
+              <span>Copiar total</span>
+            </button>
+            <button
+              type="button"
+              onClick={clearSacasSelection}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold cursor-pointer"
+              title="Limpar seleção de quantidades (Esc)"
+            >
+              <X size={14} />
+              <span>Limpar soma</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -1390,29 +1519,25 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         })()}
                       </td>
 
-                      {/* 6. Quantidade de Sacas (Seleção exclusiva para soma automática) */}
-                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60">
-                        <div className="flex items-center justify-end gap-2">
-                          <label 
-                            className="inline-flex items-center gap-1.5 cursor-pointer select-none group"
-                            title="Selecionar quantidade de sacas desta guia para soma automática"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={selectedSacasGuiaIds.includes(guia.id)}
-                              onChange={() => toggleSacasSelection(guia.id)}
-                              className="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500/30 border-slate-300 dark:border-slate-700 dark:bg-slate-800 cursor-pointer transition-all"
-                              aria-label={`Selecionar ${Number(guia.quantidadeSacas).toLocaleString('pt-BR')} sacas da guia ${guia.numeroGuia} para somar`}
-                            />
-                            <span className={`transition-colors ${
+                      {/* 6. Quantidade de Sacas (Soma automática por passagem de mouse / arraste e seleção com Ctrl) */}
+                      <td 
+                        className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap border-r border-slate-100 dark:border-slate-800/60 select-text"
+                        data-sacas-cell="true"
+                        data-sacas-id={guia.id}
+                        onMouseDown={(e) => handleSacasMouseDown(guia.id, idx, e)}
+                        onMouseEnter={(e) => handleSacasMouseEnter(guia.id, idx, e)}
+                      >
+                        <div className="flex items-center justify-end">
+                          <span
+                            className={`inline-block font-mono font-bold px-2.5 py-1 rounded-lg transition-all cursor-pointer select-text border ${
                               selectedSacasGuiaIds.includes(guia.id)
-                                ? 'text-amber-700 dark:text-amber-300 font-black'
-                                : 'text-slate-900 dark:text-slate-100 group-hover:text-amber-600 dark:group-hover:text-amber-400'
-                            }`}>
-                              {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
-                            </span>
-                          </label>
+                                ? 'bg-amber-500/25 dark:bg-amber-400/25 text-amber-950 dark:text-amber-100 font-black border-amber-500/60 dark:border-amber-400/60 shadow-xs ring-1 ring-amber-500/30'
+                                : 'text-slate-900 dark:text-slate-100 border-transparent hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:border-slate-200 dark:hover:border-slate-700'
+                            }`}
+                            title="Passe o mouse ou clique para somar • Segure Ctrl para somar linhas avulsas"
+                          >
+                            {Number(guia.quantidadeSacas).toLocaleString('pt-BR')}
+                          </span>
                         </div>
                       </td>
 

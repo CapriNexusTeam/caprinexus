@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 
-test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas', async (t) => {
+test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas (Passar o Mouse & Ctrl)', async (t) => {
   const repoRoot = process.cwd();
   const filePath = path.join(repoRoot, 'src/components/classificacao/tabs/RebeneficioFilaTab.tsx');
   assert.ok(fs.existsSync(filePath), 'RebeneficioFilaTab.tsx deve existir');
@@ -83,23 +83,39 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
     );
   });
 
-  await t.test('2. Soma Seletiva de Sacas restrita exclusivamente à coluna Quantidade de Sacas', () => {
-    // 2.1 Coluna 6 (Quantidade de Sacas) possui checkbox de seleção
+  await t.test('2. Soma Seletiva de Sacas por passagem de mouse / arraste e seleção com tecla Ctrl', () => {
+    // 2.1 Coluna 6 (Quantidade de Sacas) possui eventos de mouse para passar e somar
     assert.match(
       code,
-      /toggleSacasSelection\(guia\.id\)/,
-      'A coluna de quantidade de sacas deve alternar a seleção pelo ID estável da guia'
+      /onMouseDown=\{\(e\)\s*=>\s*handleSacasMouseDown\(guia\.id,\s*idx,\s*e\)\}/,
+      'A coluna de sacas deve iniciar a seleção no onMouseDown'
+    );
+    assert.match(
+      code,
+      /onMouseEnter=\{\(e\)\s*=>\s*handleSacasMouseEnter\(guia\.id,\s*idx,\s*e\)\}/,
+      'A coluna de sacas deve somar em sequência ao passar o mouse com onMouseEnter'
     );
 
-    // 2.2 Nenhuma outra coluna possui toggleSacasSelection ou checkbox de soma
-    const sacasOccurrences = (code.match(/toggleSacasSelection/g) || []).length;
-    // Definição da função + 1 chamada no checkbox
-    assert.ok(
-      sacasOccurrences <= 2,
-      `toggleSacasSelection deve ocorrer apenas na definição e na coluna de sacas, encontrado: ${sacasOccurrences}`
+    // 2.2 Suporte a tecla Ctrl/Cmd para somar números de outras linhas
+    assert.match(
+      code,
+      /const isCtrlOrCmd\s*=\s*e\.ctrlKey\s*\|\|\s*e\.metaKey;/,
+      'Deve verificar e.ctrlKey ou e.metaKey para adicionar linhas avulsas à soma'
     );
 
-    // 2.3 Cálculo do total por useMemo e somatório numérico de Number(g.quantidadeSacas)
+    // 2.3 Atributo de célula e texto copiável (select-text)
+    assert.match(
+      code,
+      /data-sacas-cell="true"/,
+      'Deve identificar a célula com data-sacas-cell="true"'
+    );
+    assert.match(
+      code,
+      /select-text/,
+      'Deve permitir que o texto seja selecionável e copiado livremente com mouse'
+    );
+
+    // 2.4 Cálculo do total por useMemo e somatório numérico de Number(g.quantidadeSacas)
     assert.match(
       code,
       /const guiasSelecionadasVisiveis\s*=\s*useMemo\(/,
@@ -116,7 +132,7 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
       'A soma deve utilizar o valor numérico de quantidadeSacas'
     );
 
-    // 2.4 Resiliência a filtros: guias filtradas não entram no total e seleção é limpa
+    // 2.5 Resiliência a filtros: guias filtradas não entram no total e seleção é limpa
     assert.match(
       code,
       /filteredGuias\.filter\(g\s*=>\s*idSet\.has\(g\.id\)\)/,
@@ -128,7 +144,7 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
       'Deve limpar IDs que não estão mais presentes no conjunto filtrado'
     );
 
-    // 2.5 Barra de resumo com contagem, total em sacas e botão de limpar soma
+    // 2.6 Barra de resumo com contagem, total em sacas, botão de copiar total e botão de limpar soma
     assert.match(
       code,
       /guiasSelecionadasVisiveis\.length > 0 &&/,
@@ -141,8 +157,20 @@ test('Fila de Rebenefício — Confirmação de Aspecto e Soma Seletiva de Sacas
     );
     assert.match(
       code,
+      /navigator\.clipboard\?\.writeText\(totalSacasSelecionadas\.toString\(\)\)/,
+      'Deve possuir botão para copiar o total de sacas'
+    );
+    assert.match(
+      code,
       /onClick=\{clearSacasSelection\}/,
       'Deve possuir botão para limpar soma'
+    );
+
+    // 2.7 Desmarcar soma com tecla Escape
+    assert.match(
+      code,
+      /if\s*\(e\.key === 'Escape' && selectedSacasGuiaIds\.length > 0\)\s*\{\s*clearSacasSelection\(\);\s*\}/,
+      'Deve desmarcar a soma ao pressionar a tecla Escape'
     );
   });
 });
