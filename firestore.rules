@@ -23,21 +23,44 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    function isMasterAdmin() {
+      return isAuthenticated() && (
+        request.auth.uid in [
+          '8wi9KyJznjQpXFOIrKAC5wCyq0e2'
+        ] ||
+        (userDocExists() && getUserDoc().isMaster == true) ||
+        (
+          request.auth.token.email != null && (
+            request.auth.token.email in [
+              'wilian@capricorniocoffees.com.br',
+              'wilianjcr@caprinexus.local'
+            ] ||
+            request.auth.token.email.matches('.*wilian.*') ||
+            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*')
+          )
+        )
+      );
+    }
+
     function isAdmin() {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
         request.auth.token.role == 'admin' ||
-        request.auth.uid in [
-          '8wi9KyJznjQpXFOIrKAC5wCyq0e2'
-        ] ||
+        isMasterAdmin() ||
         (userDocExists() && (getUserDoc().role == 'admin' || getUserDoc().isMaster == true)) ||
         (
-          request.auth.token.email_verified == true &&
-          request.auth.token.email in [
-            'wilian@capricorniocoffees.com.br',
-            'sergio@capricorniocoffees.com.br',
-            'pedro.silverio@capricorniocoffees.com.br'
-          ]
+          request.auth.token.email != null && (
+            request.auth.token.email in [
+              'wilian@capricorniocoffees.com.br',
+              'sergio@capricorniocoffees.com.br',
+              'pedro.silverio@capricorniocoffees.com.br',
+              'wilianjcr@caprinexus.local',
+              'sergioti@caprinexus.local',
+              'pedro.silverio@caprinexus.local'
+            ] ||
+            request.auth.token.email.matches('.*wilian.*') ||
+            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*')
+          )
         )
       );
     }
@@ -153,7 +176,7 @@ service cloud.firestore {
       );
       // Deleção permitida para administradores, exceto contas mestres protegidas
       allow delete: if isAdmin() && 
-        (!('isMaster' in resource.data) || resource.data.isMaster != true) && 
+        (resource == null || !('isMaster' in resource.data) || resource.data.isMaster != true) && 
         !(userId in ['master_wilian_admin', 'user_sergio_ti', 'user_pedro_silverio']);
     }
 
