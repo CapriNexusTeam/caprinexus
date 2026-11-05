@@ -1087,13 +1087,46 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Exclui permanentemente um checklist específico e desvincula suas notificações órfãs.
+   * Exclui um checklist em andamento e desvincula suas fotos, histórico e notificações.
+   * Regra de segurança: Permite a exclusão SOMENTE de processos em andamento.
+   * Processos finalizados ou aprovados NUNCA podem ser excluídos.
+   * Valida permissão do usuário solicitante.
    */
-  static excluirChecklist(id: string): { success: boolean; error?: string } {
+  static excluirChecklist(
+    id: string,
+    options?: {
+      usuario?: {
+        id?: string;
+        username?: string;
+        role?: string;
+        isMaster?: boolean;
+        permissions?: Record<string, any>;
+      } | null;
+      apenasEmAndamento?: boolean;
+    }
+  ): { success: boolean; error?: string } {
     const todos = this.getChecklists();
     const idx = todos.findIndex(c => c.id === id);
     if (idx === -1) {
       return { success: false, error: 'Checklist não encontrado.' };
+    }
+
+    const item = todos[idx];
+
+    // Validação de permissões de acesso ao módulo
+    if (options?.usuario && !this.canUserAccessChecklistModule(options.usuario)) {
+      return {
+        success: false,
+        error: 'Acesso negado: Usuário não possui permissão para excluir registros de limpeza da linha.'
+      };
+    }
+
+    // Processos finalizados/aprovados não podem ser excluídos
+    if (item.status === 'APROVADO') {
+      return {
+        success: false,
+        error: 'Operação não permitida: Não é permitido excluir processos de limpeza já finalizados ou aprovados.'
+      };
     }
 
     todos.splice(idx, 1);

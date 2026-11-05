@@ -431,4 +431,139 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
     assert.ok(resSemParecer.error?.includes('justificativa detalhada'));
   });
 
+  it('10. Exclusão segura de limpezas em andamento nas 3 linhas operacionais (Recebimento, Rebenefício, Expedição)', () => {
+    const usuarioAutorizado = {
+      id: 'usr-gestor-1',
+      username: 'gestor.armazem',
+      name: 'Gestor Armazém',
+      role: 'operador',
+      permissions: {
+        'logistica_armazem:subtab:limpeza_linha': ['view', 'edit']
+      }
+    };
+
+    // Cria checklists em andamento nas 3 linhas
+    const chkRec = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Recebimento',
+      lote: 'LOTE-REC-EXCLUIR',
+      responsavel: 'Op Recebimento'
+    });
+    const chkReb = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Rebenefício',
+      lote: 'LOTE-REB-MANTER',
+      responsavel: 'Op Rebenefício'
+    });
+    const chkExp = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Expedição',
+      lote: 'LOTE-EXP-EXCLUIR',
+      responsavel: 'Op Expedição'
+    });
+
+    // Estado antes da exclusão
+    let statusLinhas = ChecklistLimpezaService.getStatusLinhasOperacao();
+    assert.strictEqual(statusLinhas['Recebimento'].status, 'EM_LIMPEZA');
+    assert.strictEqual(statusLinhas['Rebenefício'].status, 'EM_LIMPEZA');
+    assert.strictEqual(statusLinhas['Expedição'].status, 'EM_LIMPEZA');
+
+    // 1. Exclui o checklist da linha Recebimento
+    const resRec = ChecklistLimpezaService.excluirChecklist(chkRec.id, { usuario: usuarioAutorizado });
+    assert.strictEqual(resRec.success, true);
+    assert.strictEqual(ChecklistLimpezaService.getChecklistById(chkRec.id), undefined);
+
+    // Linha Recebimento deve ter sido liberada imediatamente
+    statusLinhas = ChecklistLimpezaService.getStatusLinhasOperacao();
+    assert.strictEqual(statusLinhas['Recebimento'].status, 'LIBERADA');
+    assert.strictEqual(statusLinhas['Recebimento'].checklistAtivo, undefined);
+
+    // As outras duas linhas NÃO devem ter sido afetadas
+    assert.strictEqual(statusLinhas['Rebenefício'].status, 'EM_LIMPEZA');
+    assert.strictEqual(statusLinhas['Rebenefício'].checklistAtivo?.id, chkReb.id);
+    assert.strictEqual(statusLinhas['Expedição'].status, 'EM_LIMPEZA');
+    assert.strictEqual(statusLinhas['Expedição'].checklistAtivo?.id, chkExp.id);
+
+    // 2. Exclui o checklist da linha Expedição
+    const resExp = ChecklistLimpezaService.excluirChecklist(chkExp.id, { usuario: usuarioAutorizado });
+    assert.strictEqual(resExp.success, true);
+    assert.strictEqual(ChecklistLimpezaService.getChecklistById(chkExp.id), undefined);
+
+    statusLinhas = ChecklistLimpezaService.getStatusLinhasOperacao();
+    assert.strictEqual(statusLinhas['Expedição'].status, 'LIBERADA');
+    assert.strictEqual(statusLinhas['Rebenefício'].status, 'EM_LIMPEZA'); // Continua intocada
+
+    // 3. Exclui o checklist da linha Rebenefício
+    const resReb = ChecklistLimpezaService.excluirChecklist(chkReb.id, { usuario: usuarioAutorizado });
+    assert.strictEqual(resReb.success, true);
+    assert.strictEqual(ChecklistLimpezaService.getChecklistById(chkReb.id), undefined);
+
+    statusLinhas = ChecklistLimpezaService.getStatusLinhasOperacao();
+    assert.strictEqual(statusLinhas['Rebenefício'].status, 'LIBERADA');
+  });
+
+  it('11. Bloqueio estrito de exclusão para processos já finalizados ou aprovados', () => {
+    const usuarioAutorizado = {
+      id: 'usr-gestor-1',
+      username: 'gestor.armazem',
+      name: 'Gestor Armazém',
+      role: 'admin',
+      isMaster: true
+    };
+
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Recebimento',
+      lote: 'LOTE-REC-APROVADO',
+      responsavel: 'Op Recebimento'
+    });
+
+    // Conclui e aprova o checklist
+    for (let e = 1; e <= 7; e++) {
+      ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
+        concluida: true,
+        responsavel: 'Op Recebimento',
+        foto: e >= 3 ? { id: `f-${e}`, url: 'data:img', nomeArquivo: 'f.jpg', enviadoEm: new Date().toISOString() } : undefined
+      });
+    }
+
+    const resAprov = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'APROVADO',
+      usuarioAprovador: usuarioAutorizado,
+      etapa8Preenchida: false
+    });
+    assert.strictEqual(resAprov.success, true);
+
+    const chkAprovado = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    assert.strictEqual(chkAprovado.status, 'APROVADO');
+
+    // Tentativa de excluir processo finalizado / aprovado DEVE falhar
+    const resExclusao = ChecklistLimpezaService.excluirChecklist(chk.id, { usuario: usuarioAutorizado });
+    assert.strictEqual(resExclusao.success, false);
+    assert.ok(resExclusao.error?.includes('Não é permitido excluir processos de limpeza já finalizados ou aprovados'));
+
+    // O registro DEVE continuar preservado no banco / storage
+    const chkPreservado = ChecklistLimpezaService.getChecklistById(chk.id);
+    assert.ok(chkPreservado, 'O checklist aprovado deve permanecer intacto');
+    assert.strictEqual(chkPreservado?.status, 'APROVADO');
+  });
+
+  it('12. Bloqueio de exclusão quando o usuário não possui permissão de acesso ao módulo', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Rebenefício',
+      lote: 'LOTE-SEM-PERM',
+      responsavel: 'Op Teste'
+    });
+
+    const usuarioSemPerm = {
+      id: 'usr-visitante',
+      username: 'visitante',
+      name: 'Visitante',
+      role: 'visitante'
+    };
+
+    const resExclusao = ChecklistLimpezaService.excluirChecklist(chk.id, { usuario: usuarioSemPerm });
+    assert.strictEqual(resExclusao.success, false);
+    assert.ok(resExclusao.error?.includes('Acesso negado'));
+
+    // O checklist deve permanecer intocado
+    assert.ok(ChecklistLimpezaService.getChecklistById(chk.id));
+  });
+
 });

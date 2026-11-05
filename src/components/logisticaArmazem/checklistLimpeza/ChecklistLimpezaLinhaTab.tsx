@@ -84,6 +84,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [isSugestaoModalOpen, setIsSugestaoModalOpen] = useState(false);
   const [isGerandoPdf, setIsGerandoPdf] = useState(false);
   const [isProcessandoFotoEtapa, setIsProcessandoFotoEtapa] = useState<number | null>(null);
+  const [checklistParaExcluir, setChecklistParaExcluir] = useState<ChecklistLimpezaLinha | null>(null);
 
   // Formulário de Novo Checklist
   const [novoLinha, setNovoLinha] = useState<string>(LINHAS_ARMAZEM_PRESET[0]);
@@ -320,22 +321,40 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
   };
 
-  const handleExcluirChecklist = (id: string, linha: string) => {
-    if (!window.confirm(`Excluir permanentemente o checklist da ${linha} e todas as fotos anexas? Esta ação não pode ser desfeita.`)) {
+  const handleExcluirChecklist = (id: string, linha?: string) => {
+    const chk = checklists.find(c => c.id === id);
+    if (!chk) return;
+    if (chk.status === 'APROVADO') {
+      setErroOperacao('Operação não permitida: Não é permitido excluir processos de limpeza já finalizados ou aprovados.');
       return;
     }
-    const res = ChecklistLimpezaService.excluirChecklist(id);
+    setChecklistParaExcluir(chk);
+  };
+
+  const executarExclusaoChecklist = (id: string, linha: string) => {
+    setErroOperacao(null);
+    const res = ChecklistLimpezaService.excluirChecklist(id, {
+      usuario: user ? {
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        isMaster: user.isMaster,
+        permissions: (user as any).permissions
+      } : null,
+      apenasEmAndamento: true
+    });
+
     if (!res.success) {
       setErroOperacao(res.error || 'Erro ao excluir checklist.');
       return;
     }
+
     carregarDados();
     if (selectedChecklistId === id) {
-      const restantes = ChecklistLimpezaService.getChecklists();
-      setSelectedChecklistId(restantes[0]?.id || null);
+      setSelectedChecklistId(null);
     }
-    setSucessoOperacao(`Checklist da ${linha} excluído com sucesso.`);
-    setTimeout(() => setSucessoOperacao(null), 3000);
+    setSucessoOperacao(`Limpeza em andamento da ${linha} excluída com sucesso. Linha liberada para novo processo.`);
+    setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
   const handleLimparTestes = () => {
@@ -711,12 +730,26 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <ArrowLeft size={16} className="text-teal-600" />
                 <span>Voltar ao Painel das Linhas</span>
               </button>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-semibold text-slate-500">Linha Ativa:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-100">{checklistAtivo.linha}</span>
-                <span className="text-slate-300 dark:text-slate-600">•</span>
-                <span className="font-semibold text-slate-500">Lote:</span>
-                <span className="font-mono font-bold text-teal-700 dark:text-teal-300">{checklistAtivo.lote || '—'}</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-500">Linha Ativa:</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-100">{checklistAtivo.linha}</span>
+                  <span className="text-slate-300 dark:text-slate-600">•</span>
+                  <span className="font-semibold text-slate-500">Lote:</span>
+                  <span className="font-mono font-bold text-teal-700 dark:text-teal-300">{checklistAtivo.lote || '—'}</span>
+                </div>
+
+                {checklistAtivo.status !== 'APROVADO' && (
+                  <button
+                    type="button"
+                    onClick={() => setChecklistParaExcluir(checklistAtivo)}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition cursor-pointer shadow-2xs"
+                    title="Excluir esta limpeza em andamento"
+                  >
+                    <Trash2 size={13} />
+                    <span>Excluir Limpeza</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1579,14 +1612,32 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   {/* Botão de Ação do Card */}
                   <div className="pt-4 mt-auto">
                     {chkAtivoLinha ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedChecklistId(chkAtivoLinha.id)}
-                        className="w-full h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer flex items-center justify-center gap-2"
-                      >
-                        <span>{chkAtivoLinha.status === 'AGUARDANDO_APROVACAO' ? 'Conferir e Liberar Linha' : 'Continuar Limpeza'}</span>
-                        <ChevronRight size={16} />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedChecklistId(chkAtivoLinha.id)}
+                          className="flex-1 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                        >
+                          <span>{chkAtivoLinha.status === 'AGUARDANDO_APROVACAO' ? 'Conferir e Liberar Linha' : 'Continuar Limpeza'}</span>
+                          <ChevronRight size={16} />
+                        </button>
+
+                        {chkAtivoLinha.status !== 'APROVADO' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setChecklistParaExcluir(chkAtivoLinha);
+                            }}
+                            className="h-11 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs shrink-0"
+                            title={`Excluir limpeza em andamento da ${linhaKey}`}
+                            aria-label={`Excluir limpeza em andamento da ${linhaKey}`}
+                          >
+                            <Trash2 size={15} />
+                            <span className="hidden sm:inline">Excluir</span>
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <button
                         type="button"
@@ -1640,6 +1691,20 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                       <div className="flex items-center gap-2 shrink-0">
                         {renderStatusBadge(chk.status)}
+                        {chk.status !== 'APROVADO' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setChecklistParaExcluir(chk);
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-800 transition cursor-pointer"
+                            title={`Excluir limpeza em andamento da ${chk.linha}`}
+                            aria-label={`Excluir limpeza em andamento da ${chk.linha}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                         <ChevronRight size={16} className="text-slate-400" />
                       </div>
                     </div>
@@ -1907,17 +1972,19 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {renderStatusBadge(chk.status)}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleExcluirChecklist(chk.id, chk.linha);
-                            }}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                            title="Excluir este checklist de limpeza"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {chk.status !== 'APROVADO' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleExcluirChecklist(chk.id, chk.linha);
+                              }}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                              title="Excluir este checklist de limpeza em andamento"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -1941,6 +2008,80 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   );
                 })
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO DE LIMPEZA EM ANDAMENTO */}
+      {checklistParaExcluir && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-excluir-limpeza-titulo"
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="p-3 rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 shrink-0">
+                <Trash2 size={24} />
+              </div>
+              <div className="space-y-1">
+                <h3 id="modal-excluir-limpeza-titulo" className="text-base font-black text-slate-900 dark:text-slate-100">
+                  Excluir Limpeza em Andamento
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Tem certeza de que deseja excluir esta limpeza em andamento? Essa ação não poderá ser desfeita.
+                </p>
+              </div>
+            </div>
+
+            {/* Detalhes da Linha e Lote */}
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Linha:</span>
+                <strong className="text-slate-800 dark:text-slate-100 font-bold">{checklistParaExcluir.linha}</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Lote:</span>
+                <strong className="font-mono text-teal-700 dark:text-teal-300 font-bold">{checklistParaExcluir.lote || '—'}</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Responsável:</span>
+                <span className="text-slate-700 dark:text-slate-300 font-medium">
+                  {checklistParaExcluir.criadoPor || checklistParaExcluir.responsavelLimpeza}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Data e Início:</span>
+                <span className="font-mono text-slate-600 dark:text-slate-400">
+                  {checklistParaExcluir.dataExecucao.split('-').reverse().join('/')} ({checklistParaExcluir.horarioInicio})
+                </span>
+              </div>
+            </div>
+
+            {/* Ações: Cancelar e Confirmar Exclusão */}
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setChecklistParaExcluir(null)}
+                className="w-full sm:w-auto h-11 px-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const alvo = checklistParaExcluir;
+                  setChecklistParaExcluir(null);
+                  executarExclusaoChecklist(alvo.id, alvo.linha);
+                }}
+                className="w-full sm:w-auto h-11 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-md shadow-rose-600/20 transition cursor-pointer flex items-center justify-center gap-2"
+              >
+                <Trash2 size={16} />
+                <span>Confirmar exclusão</span>
+              </button>
             </div>
           </div>
         </div>
