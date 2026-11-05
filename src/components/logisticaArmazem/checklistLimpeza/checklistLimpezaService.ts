@@ -8,7 +8,9 @@ import {
   ETAPAS_LIMPEZA_CONFIG,
   FotoAnexo,
   HistoricoEventoLimpeza,
-  RegistroEtapaLimpeza
+  RegistroEtapaLimpeza,
+  LinhaOperacaoArmazem,
+  normalizarLinhaOperacao
 } from './types';
 import { notificationEngine, EmitNotificationParams } from '../../../services/notificationEngine';
 
@@ -259,6 +261,70 @@ export class ChecklistLimpezaService {
   static getChecklistById(id: string): ChecklistLimpezaLinha | undefined {
     const todos = this.getChecklists();
     return todos.find(c => c.id === id);
+  }
+
+  /**
+   * Retorna os checklists aprovados e finalizados (aba Salvos / Finalizados).
+   */
+  static getChecklistsFinalizados(): ChecklistLimpezaLinha[] {
+    return this.getChecklists().filter(c => c.status === 'APROVADO');
+  }
+
+  /**
+   * Retorna os checklists ativos em andamento ou aguardando aprovação.
+   */
+  static getChecklistsEmAndamento(): ChecklistLimpezaLinha[] {
+    return this.getChecklists().filter(c => c.status !== 'APROVADO');
+  }
+
+  /**
+   * Retorna o status operacional consolidado das 3 linhas homologadas:
+   * Recebimento, Rebenefício e Expedição.
+   */
+  static getStatusLinhasOperacao(): Record<
+    LinhaOperacaoArmazem,
+    {
+      linha: LinhaOperacaoArmazem;
+      status: 'LIBERADA' | 'EM_LIMPEZA' | 'AGUARDANDO_APROVACAO' | 'CORRECAO_PENDENTE';
+      checklistAtivo?: ChecklistLimpezaLinha;
+      ultimoFinalizado?: ChecklistLimpezaLinha;
+    }
+  > {
+    const todos = this.getChecklists();
+    const linhas: LinhaOperacaoArmazem[] = ['Recebimento', 'Rebenefício', 'Expedição'];
+    const resultado: any = {};
+
+    linhas.forEach(linha => {
+      const ativos = todos.filter(
+        c => normalizarLinhaOperacao(c.linha) === linha && c.status !== 'APROVADO'
+      );
+      const finalizados = todos.filter(
+        c => normalizarLinhaOperacao(c.linha) === linha && c.status === 'APROVADO'
+      );
+
+      const checklistAtivo = ativos[0] || undefined;
+      const ultimoFinalizado = finalizados[0] || undefined;
+
+      let status: 'LIBERADA' | 'EM_LIMPEZA' | 'AGUARDANDO_APROVACAO' | 'CORRECAO_PENDENTE' = 'LIBERADA';
+      if (checklistAtivo) {
+        if (checklistAtivo.status === 'AGUARDANDO_APROVACAO') {
+          status = 'AGUARDANDO_APROVACAO';
+        } else if (checklistAtivo.status === 'REPROVADO') {
+          status = 'CORRECAO_PENDENTE';
+        } else {
+          status = 'EM_LIMPEZA';
+        }
+      }
+
+      resultado[linha] = {
+        linha,
+        status,
+        checklistAtivo,
+        ultimoFinalizado
+      };
+    });
+
+    return resultado;
   }
 
   /**

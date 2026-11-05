@@ -167,9 +167,22 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
 ];
 
 export const LINHAS_ARMAZEM_PRESET = [
-  'Linha 01 — Rebenefício Geral',
-  'Linha 02 — Descascador e Catador',
-  'Linha 03 — Balança e Embegadeira',
-  'Linha 04 — Moega de Recebimento',
-  'Linha 05 — Pré-Limpeza e Peneiras'
-];
+  'Recebimento',
+  'Rebenefício',
+  'Expedição'
+] as const;
+
+export type LinhaOperacaoArmazem = typeof LINHAS_ARMAZEM_PRESET[number];
+
+/**
+ * Normaliza e identifica com segurança a linha de operação correspondente,
+ * garantindo compatibilidade retroativa com registros legados do sistema.
+ */
+export function normalizarLinhaOperacao(linha?: string): LinhaOperacaoArmazem {
+  if (!linha) return 'Rebenefício';
+  const l = linha.trim().toLowerCase();
+  if (l.includes('recebimento') || l.includes('moega')) return 'Recebimento';
+  if (l.includes('expedi')) return 'Expedição';
+  if (l.includes('rebenef') || l.includes('geral') || l.includes('descascador') || l.includes('catador') || l.includes('balan') || l.includes('peneira')) return 'Rebenefício';
+  return 'Rebenefício';
+}

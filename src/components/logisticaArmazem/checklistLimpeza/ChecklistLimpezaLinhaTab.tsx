@@ -6,6 +6,8 @@ import {
   ETAPAS_LIMPEZA_CONFIG,
   FotoAnexo,
   LINHAS_ARMAZEM_PRESET,
+  LinhaOperacaoArmazem,
+  normalizarLinhaOperacao,
   EtapaStatus,
   getFotosEtapa
 } from './types';
@@ -42,7 +44,12 @@ import {
   ChevronDown,
   FileDown,
   Trash2,
-  Lightbulb
+  Lightbulb,
+  ArrowLeft,
+  Truck,
+  Cpu,
+  Send,
+  Check
 } from 'lucide-react';
 
 export const ChecklistLimpezaLinhaTab: React.FC = () => {
@@ -50,8 +57,16 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [checklists, setChecklists] = useState<ChecklistLimpezaLinha[]>([]);
   const [selectedChecklistId, setSelectedChecklistId] = useState<string | null>(null);
 
+  // Sub-abas principais: 'EM_ANDAMENTO' (Linhas ativas e execução) ou 'FINALIZADOS' (Salvos e Finalizados)
+  const [abaAtiva, setAbaAtiva] = useState<'EM_ANDAMENTO' | 'FINALIZADOS'>('EM_ANDAMENTO');
+
+  // Filtros da aba Salvos e Finalizados
+  const [filtroLinhaFinalizados, setFiltroLinhaFinalizados] = useState<string>('TODAS');
+  const [buscaFinalizados, setBuscaFinalizados] = useState<string>('');
+  const [checklistModalDetalhes, setChecklistModalDetalhes] = useState<ChecklistLimpezaLinha | null>(null);
+
   // Usuário autenticado
-  const nomeUsuarioLogado = user?.name || user?.displayName || user?.username || 'Operador Armazém';
+  const nomeUsuarioLogado = user?.name || user?.displayName || user?.username || '';
   const idUsuarioLogado = user?.id || '';
   const usernameLogado = user?.username || '';
   const isAutorizadoFilipe = useMemo(() => isUsuarioAutorizadoAprovacaoFilipe(user), [user]);
@@ -71,7 +86,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [isProcessandoFotoEtapa, setIsProcessandoFotoEtapa] = useState<number | null>(null);
 
   // Formulário de Novo Checklist
-  const [novoLinha, setNovoLinha] = useState(LINHAS_ARMAZEM_PRESET[0]);
+  const [novoLinha, setNovoLinha] = useState<string>(LINHAS_ARMAZEM_PRESET[0]);
   const [novoLinhaCustom, setNovoLinhaCustom] = useState('');
   const [novoLote, setNovoLote] = useState('');
   const [erroLote, setErroLote] = useState<string | null>(null);
@@ -85,9 +100,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [filtroStatus, setFiltroStatus] = useState<string>('TODOS');
   const [buscaTexto, setBuscaTexto] = useState<string>('');
 
-  // Formulário de Parecer de Filipe
+  // Formulário de Parecer Técnico
   const [parecerFilipe, setParecerFilipe] = useState('');
-  const [nomeAprovador, setNomeAprovador] = useState(() => 'Encarregado');
   const [etapaReprovarSelecionada, setEtapaReprovarSelecionada] = useState<number>(7);
   const [erroOperacao, setErroOperacao] = useState<string | null>(null);
   const [sucessoOperacao, setSucessoOperacao] = useState<string | null>(null);
@@ -110,8 +124,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     if (targetChecklistId && lista.some(c => c.id === targetChecklistId)) {
       setSelectedChecklistId(targetChecklistId);
-    } else if (!selectedChecklistId && lista.length > 0) {
-      setSelectedChecklistId(lista[0].id);
     }
   };
 
@@ -140,7 +152,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           if (prev && listaAtualizada.some(c => c.id === prev)) {
             return prev;
           }
-          return listaAtualizada[0]?.id || null;
+          return null;
         });
       }
     });
@@ -151,9 +163,21 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   }, [temPermissaoAcesso]);
 
   const checklistAtivo = useMemo(() => {
-    if (!selectedChecklistId) return checklists[0] || null;
+    if (!selectedChecklistId) return null;
     return checklists.find(c => c.id === selectedChecklistId) || null;
   }, [checklists, selectedChecklistId]);
+
+  const checklistsFinalizados = useMemo(() => {
+    return checklists.filter(c => c.status === 'APROVADO');
+  }, [checklists]);
+
+  const checklistsEmAndamento = useMemo(() => {
+    return checklists.filter(c => c.status !== 'APROVADO');
+  }, [checklists]);
+
+  const statusLinhas = useMemo(() => {
+    return ChecklistLimpezaService.getStatusLinhasOperacao();
+  }, [checklists]);
 
   const progresso = useMemo(() => {
     if (!checklistAtivo) return null;
@@ -419,22 +443,25 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
+    if (!user) {
+      setErroOperacao('É necessário estar autenticado com login ativo para aprovar e liberar a linha.');
+      return;
+    }
+
     const now = new Date();
     const horaAgora = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
     const res = ChecklistLimpezaService.avaliarPorFilipe(checklistAtivo.id, {
       decisao: 'APROVADO',
-      usuarioAprovador: user ? {
+      usuarioAprovador: {
         id: user.id,
         username: user.username,
-        name: user.name,
+        name: user.name || user.displayName || user.username || 'Aprovador Autorizado',
         displayName: user.displayName,
         email: user.email,
         role: user.role,
         isMaster: user.isMaster,
         cargo: user.cargo
-      } : {
-        id: 'user-encarregado', username: 'encarregado', name: 'Encarregado'
       },
       parecer: parecerFilipe.trim() || 'Linha inspecionada e aprovada para operação.',
       horarioConclusao: horaAgora
@@ -445,14 +472,24 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       return;
     }
 
+    const linhaAprovada = checklistAtivo.linha;
+    const loteAprovado = checklistAtivo.lote;
+
     carregarDados();
     setParecerFilipe('');
-    setSucessoOperacao(`Checklist aprovado por ${nomeUsuarioLogado}! Linha 100% liberada para rebenefício.`);
-    setTimeout(() => setSucessoOperacao(null), 5000);
+    // Retorno automático para a tela inicial da Limpeza da Linha e liberação da linha
+    setSelectedChecklistId(null);
+    setSucessoOperacao(`Checklist da linha ${linhaAprovada} (Lote: ${loteAprovado}) aprovado com sucesso por ${nomeUsuarioLogado}! Linha liberada para novo processo e registro movido para Salvos e Finalizados.`);
+    setTimeout(() => setSucessoOperacao(null), 6000);
   };
 
   const handleSolicitarCorrecaoPorFilipe = () => {
     if (!checklistAtivo) return;
+    if (!user) {
+      setErroOperacao('É necessário estar autenticado para solicitar correção.');
+      return;
+    }
+
     if (!parecerFilipe.trim()) {
       setErroOperacao('Informe as ressalvas ou pendências na justificativa para que a equipe realize as correções.');
       return;
@@ -460,17 +497,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     const res = ChecklistLimpezaService.avaliarPorFilipe(checklistAtivo.id, {
       decisao: 'SOLICITADA_CORRECAO',
-      usuarioAprovador: user ? {
+      usuarioAprovador: {
         id: user.id,
         username: user.username,
-        name: user.name,
+        name: user.name || user.displayName || user.username || 'Aprovador Autorizado',
         displayName: user.displayName,
         email: user.email,
         role: user.role,
         isMaster: user.isMaster,
         cargo: user.cargo
-      } : {
-        id: 'user-encarregado', username: 'encarregado', name: 'Encarregado'
       },
       parecer: parecerFilipe.trim(),
       etapaReprovadaNumero: etapaReprovarSelecionada
@@ -630,9 +665,62 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         </div>
       )}
 
-      {checklistAtivo ? (
-        <>
-          {/* 2. CARD PRINCIPAL CENTRALIZADO: IDENTIFICAÇÃO E PROGRESSO DAS 8 ETAPAS */}
+      {/* NAVEGAÇÃO ENTRE SUB-ABAS: LINHAS E EM ANDAMENTO VS SALVOS E FINALIZADOS */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <button
+          type="button"
+          onClick={() => {
+            setAbaAtiva('EM_ANDAMENTO');
+          }}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            abaAtiva === 'EM_ANDAMENTO'
+              ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20'
+              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
+          }`}
+        >
+          <Layers size={16} />
+          <span>Linhas e Em Andamento ({checklistsEmAndamento.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAbaAtiva('FINALIZADOS');
+          }}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            abaAtiva === 'FINALIZADOS'
+              ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20'
+              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
+          }`}
+        >
+          <CheckCircle2 size={16} />
+          <span>Salvos e Finalizados ({checklistsFinalizados.length})</span>
+        </button>
+      </div>
+
+      {abaAtiva === 'EM_ANDAMENTO' ? (
+        checklistAtivo ? (
+          <>
+            {/* BARRA DE NAVEGAÇÃO: VOLTAR PARA O PAINEL DAS LINHAS */}
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setSelectedChecklistId(null)}
+                className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-teal-600 dark:hover:text-teal-400 transition cursor-pointer"
+              >
+                <ArrowLeft size={16} className="text-teal-600" />
+                <span>Voltar ao Painel das Linhas</span>
+              </button>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-semibold text-slate-500">Linha Ativa:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">{checklistAtivo.linha}</span>
+                <span className="text-slate-300 dark:text-slate-600">•</span>
+                <span className="font-semibold text-slate-500">Lote:</span>
+                <span className="font-mono font-bold text-teal-700 dark:text-teal-300">{checklistAtivo.lote || '—'}</span>
+              </div>
+            </div>
+
+            {/* 2. CARD PRINCIPAL CENTRALIZADO: IDENTIFICAÇÃO E PROGRESSO DAS 8 ETAPAS */}
           <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="space-y-1">
@@ -1337,23 +1425,382 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           </div>
         </>
       ) : (
-        <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-          <ClipboardCheck size={38} className="mx-auto text-teal-600" />
-          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            Nenhum checklist de limpeza em andamento
-          </h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Inicie um novo checklist de limpeza para acompanhar as 8 etapas operacionais da linha.
-          </p>
-          <button
-            type="button"
-            onClick={() => setIsNovoModalOpen(true)}
-            className="inline-flex items-center gap-1.5 h-11 px-5 rounded-xl bg-teal-600 text-white text-xs font-bold cursor-pointer"
-          >
-            <Plus size={16} /> Iniciar Novo Checklist
-          </button>
+        /* PAINEL OPERACIONAL DAS 3 LINHAS HOMOLOGADAS */
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Layers size={18} className="text-teal-600" />
+                Linhas de Operação do Armazém
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Acompanhe a situação operacional individual de cada uma das três linhas e inicie a limpeza quando necessário.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNovoLinha(LINHAS_ARMAZEM_PRESET[0]);
+                setIsNovoModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 cursor-pointer self-start sm:self-auto"
+            >
+              <Plus size={16} /> Iniciar Novo Checklist
+            </button>
+          </div>
+
+          {/* CARDS DAS 3 LINHAS HOMOLOGADAS: RECEBIMENTO, REBENEFÍCIO, EXPEDIÇÃO */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {(['Recebimento', 'Rebenefício', 'Expedição'] as LinhaOperacaoArmazem[]).map(linhaKey => {
+              const infoLinha = statusLinhas[linhaKey];
+              const chkAtivoLinha = infoLinha?.checklistAtivo;
+              const ultFinalizadoLinha = infoLinha?.ultimoFinalizado;
+              const prog = chkAtivoLinha ? ChecklistLimpezaService.calcularProgresso(chkAtivoLinha) : null;
+
+              const getLinhaMeta = () => {
+                switch (linhaKey) {
+                  case 'Recebimento':
+                    return {
+                      icone: <Truck size={22} className="text-blue-500" />,
+                      fundoIcone: 'bg-blue-100 dark:bg-blue-950/60',
+                      descricao: 'Moega de recebimento, descarga e fluxo inicial de grãos.'
+                    };
+                  case 'Rebenefício':
+                    return {
+                      icone: <Cpu size={22} className="text-teal-500" />,
+                      fundoIcone: 'bg-teal-100 dark:bg-teal-950/60',
+                      descricao: 'Pré-limpeza, peneiras, descascador, catador e maquinação.'
+                    };
+                  case 'Expedição':
+                  default:
+                    return {
+                      icone: <Send size={22} className="text-emerald-500" />,
+                      fundoIcone: 'bg-emerald-100 dark:bg-emerald-950/60',
+                      descricao: 'Balança de precisão, embegadeira e esteiras de carregamento.'
+                    };
+                }
+              };
+
+              const meta = getLinhaMeta();
+
+              return (
+                <div
+                  key={linhaKey}
+                  className={`p-5 rounded-2xl border transition-all duration-300 flex flex-col justify-between ${
+                    chkAtivoLinha
+                      ? chkAtivoLinha.status === 'AGUARDANDO_APROVACAO'
+                        ? 'border-amber-300 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/20 shadow-sm'
+                        : chkAtivoLinha.status === 'REPROVADO'
+                        ? 'border-rose-300 dark:border-rose-800 bg-rose-50/30 dark:bg-rose-950/20 shadow-sm'
+                        : 'border-blue-300 dark:border-blue-800 bg-blue-50/30 dark:bg-blue-950/20 shadow-sm'
+                      : 'border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-slate-900 shadow-xs hover:border-teal-300'
+                  }`}
+                >
+                  <div className="space-y-3.5">
+                    {/* Topo do Card com Ícone e Status */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className={`p-2.5 rounded-xl ${meta.fundoIcone} shrink-0`}>
+                          {meta.icone}
+                        </div>
+                        <div>
+                          <h4 className="text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
+                            {linhaKey}
+                          </h4>
+                          <p className="text-[11px] text-slate-500 leading-tight">
+                            {meta.descricao}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Status da Linha */}
+                    {chkAtivoLinha ? (
+                      <div className="space-y-2.5 p-3 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] uppercase font-bold text-slate-400">Situação Atual</span>
+                          {renderStatusBadge(chkAtivoLinha.status)}
+                        </div>
+
+                        <div className="text-xs space-y-1">
+                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                            <span>Lote:</span>
+                            <strong className="font-mono text-teal-700 dark:text-teal-300">
+                              {chkAtivoLinha.lote || '—'}
+                            </strong>
+                          </div>
+                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                            <span>Iniciado por:</span>
+                            <strong className="truncate max-w-[140px]" title={chkAtivoLinha.criadoPor || chkAtivoLinha.responsavelLimpeza}>
+                              {chkAtivoLinha.criadoPor || chkAtivoLinha.responsavelLimpeza}
+                            </strong>
+                          </div>
+                          <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                            <span>Data / Início:</span>
+                            <span>{chkAtivoLinha.dataExecucao.split('-').reverse().join('/')} ({chkAtivoLinha.horarioInicio})</span>
+                          </div>
+                        </div>
+
+                        {/* Progresso */}
+                        <div className="space-y-1 pt-1">
+                          <div className="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                            <span>Progresso:</span>
+                            <span className="font-mono">{prog?.concluidas}/8 etapas</span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+                            <div
+                              className="h-full bg-teal-500 rounded-full"
+                              style={{ width: `${prog?.porcentagem || 0}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40">
+                        <div className="flex items-center gap-1.5 text-xs font-black text-emerald-800 dark:text-emerald-300">
+                          <CheckCircle2 size={16} />
+                          <span>Linha Liberada e Operacional</span>
+                        </div>
+                        <p className="text-[11px] text-emerald-700 dark:text-emerald-400 leading-snug">
+                          Pronta para produção. Nenhum ciclo de limpeza pendente no momento.
+                        </p>
+                        {ultFinalizadoLinha && (
+                          <div className="pt-1.5 text-[10px] text-slate-500 dark:text-slate-400 border-t border-emerald-200/60 dark:border-emerald-900/40">
+                            <span>Última liberação: Lote <strong>{ultFinalizadoLinha.lote}</strong> em {ultFinalizadoLinha.dataExecucao.split('-').reverse().join('/')} ({ultFinalizadoLinha.horarioConclusao || '12:00'}) por {ultFinalizadoLinha.aprovacaoFinal?.nomeAprovador || 'Aprovador'}.</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Botão de Ação do Card */}
+                  <div className="pt-4 mt-auto">
+                    {chkAtivoLinha ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedChecklistId(chkAtivoLinha.id)}
+                        className="w-full h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <span>{chkAtivoLinha.status === 'AGUARDANDO_APROVACAO' ? 'Conferir e Liberar Linha' : 'Continuar Limpeza'}</span>
+                        <ChevronRight size={16} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNovoLinha(linhaKey);
+                          setIsNovoModalOpen(true);
+                        }}
+                        className="w-full h-11 px-4 rounded-xl border border-teal-600/40 bg-teal-50 dark:bg-teal-950/30 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/40 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2"
+                      >
+                        <Plus size={16} />
+                        <span>Iniciar Limpeza nesta Linha</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* LISTAGEM DE CHECKLISTS ATIVOS EM ANDAMENTO (SE HOUVER) */}
+          {checklistsEmAndamento.length > 0 && (
+            <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3">
+              <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <Clock size={15} className="text-teal-600" />
+                Checklists Ativos em Execução ({checklistsEmAndamento.length})
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {checklistsEmAndamento.map(chk => {
+                  const prog = ChecklistLimpezaService.calcularProgresso(chk);
+                  return (
+                    <div
+                      key={chk.id}
+                      onClick={() => setSelectedChecklistId(chk.id)}
+                      className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-teal-50/50 dark:hover:bg-slate-800 transition cursor-pointer flex items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black text-slate-900 dark:text-slate-100">{chk.linha}</span>
+                          <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-300">• Lote: {chk.lote}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Por {chk.criadoPor || chk.responsavelLimpeza} • {chk.dataExecucao.split('-').reverse().join('/')} às {chk.horarioInicio}
+                        </p>
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <div className="w-24 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                            <div className="h-full bg-teal-500" style={{ width: `${prog.porcentagem}%` }} />
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-400">{prog.concluidas}/8 etapas</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {renderStatusBadge(chk.status)}
+                        <ChevronRight size={16} className="text-slate-400" />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      )
+    ) : (
+      /* ABA SALVOS E FINALIZADOS */
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm sm:text-base font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <CheckCircle2 size={18} className="text-emerald-600" />
+              Checklists Salvos e Finalizados ({checklistsFinalizados.length})
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Consulte o histórico permanente de checklists aprovados das três linhas com relatórios e fotos arquivados.
+            </p>
+          </div>
+        </div>
+
+        {/* BARRA DE FILTROS DA ABA FINALIZADOS */}
+        <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row items-center gap-3">
+          {/* Seletor de Linha */}
+          <div className="flex items-center gap-2 w-full md:w-auto">
+            <span className="text-xs font-bold text-slate-500 shrink-0">Filtrar Linha:</span>
+            <select
+              value={filtroLinhaFinalizados}
+              onChange={e => setFiltroLinhaFinalizados(e.target.value)}
+              className="text-xs h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none w-full md:w-48"
+            >
+              <option value="TODAS">Todas as Linhas</option>
+              <option value="Recebimento">Recebimento</option>
+              <option value="Rebenefício">Rebenefício</option>
+              <option value="Expedição">Expedição</option>
+            </select>
+          </div>
+
+          {/* Campo de Busca por Texto */}
+          <div className="relative flex-1 w-full">
+            <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+            <input
+              type="text"
+              value={buscaFinalizados}
+              onChange={e => setBuscaFinalizados(e.target.value)}
+              placeholder="Buscar por lote, responsável, aprovador ou data..."
+              className="w-full text-xs h-10 pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+            />
+          </div>
+        </div>
+
+        {/* LISTA DE FINALIZADOS */}
+        {(() => {
+          const filtrados = checklistsFinalizados.filter(c => {
+            if (filtroLinhaFinalizados !== 'TODAS') {
+              if (normalizarLinhaOperacao(c.linha) !== filtroLinhaFinalizados) return false;
+            }
+            if (buscaFinalizados.trim()) {
+              const termo = buscaFinalizados.toLowerCase();
+              const matchLinha = c.linha.toLowerCase().includes(termo);
+              const matchLote = (c.lote || '').toLowerCase().includes(termo);
+              const matchResp = (c.responsavelLimpeza || '').toLowerCase().includes(termo) || (c.criadoPor || '').toLowerCase().includes(termo);
+              const matchAprov = (c.aprovacaoFinal?.nomeAprovador || '').toLowerCase().includes(termo);
+              const matchData = (c.dataExecucao || '').includes(termo);
+              if (!matchLinha && !matchLote && !matchResp && !matchAprov && !matchData) return false;
+            }
+            return true;
+          });
+
+          if (filtrados.length === 0) {
+            return (
+              <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+                <CheckCircle2 size={36} className="mx-auto text-slate-400" />
+                <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                  Nenhum checklist finalizado encontrado
+                </h4>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  Os checklists aprovados das linhas Recebimento, Rebenefício e Expedição ficarão arquivados permanentemente nesta aba.
+                </p>
+              </div>
+            );
+          }
+
+          return (
+            <div className="grid grid-cols-1 gap-3.5">
+              {filtrados.map(chk => (
+                <div
+                  key={chk.id}
+                  className="p-4 sm:p-5 rounded-2xl border border-emerald-200/90 dark:border-emerald-900/60 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-emerald-400 transition"
+                >
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-xs font-black uppercase px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800">
+                        {chk.linha}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
+                        Lote: <strong className="text-teal-700 dark:text-teal-300">{chk.lote || '—'}</strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                        <CheckCircle2 size={12} /> Aprovado e Linha Liberada
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-600 dark:text-slate-400 pt-1">
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.dataExecucao.split('-').reverse().join('/')}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">Início / Conclusão</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.horarioInicio} → {chk.horarioConclusao || '12:00'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">Criado / Executado Por</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block" title={chk.criadoPor || chk.responsavelLimpeza}>
+                          {chk.criadoPor || chk.responsavelLimpeza}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">Aprovador Técnico</span>
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block" title={chk.aprovacaoFinal?.nomeAprovador || 'Aprovador'}>
+                          {chk.aprovacaoFinal?.nomeAprovador || 'Aprovador'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {chk.aprovacaoFinal?.parecer && (
+                      <p className="text-xs text-slate-500 italic bg-slate-50 dark:bg-slate-800/60 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+                        &ldquo;{chk.aprovacaoFinal.parecer}&rdquo;
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setChecklistModalDetalhes(chk)}
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                    >
+                      <Eye size={15} />
+                      <span>Visualizar Detalhes e Fotos</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => gerarRelatorioLimpezaLinhaPDF(chk)}
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition cursor-pointer"
+                    >
+                      <FileDown size={15} />
+                      <span>Relatório PDF</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </div>
+    )}
 
       {/* MODAL: SELETOR DE CHECKLISTS E HISTÓRICO */}
       {isSeletorModalOpen && (
@@ -1714,6 +2161,147 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           ]}
           areaName="Limpeza da Linha"
         />
+      )}
+
+      {/* MODAL: DETALHES COMPLETOS DO CHECKLIST SALVO / FINALIZADO */}
+      {checklistModalDetalhes && (
+        <div
+          onClick={() => setChecklistModalDetalhes(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in cursor-pointer"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="relative w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden cursor-default"
+          >
+            {/* Header do Modal */}
+            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400">
+                    {checklistModalDetalhes.id}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                    <CheckCircle2 size={12} /> Finalizado e Aprovado
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
+                  {checklistModalDetalhes.linha} • Lote: <strong className="font-mono text-teal-700 dark:text-teal-300">{checklistModalDetalhes.lote || '—'}</strong>
+                </h3>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setChecklistModalDetalhes(null)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Corpo do Modal */}
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
+              {/* Metadados */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
+                  <strong className="text-slate-800 dark:text-slate-200 font-semibold">{checklistModalDetalhes.dataExecucao.split('-').reverse().join('/')}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Início / Conclusão</span>
+                  <strong className="text-slate-800 dark:text-slate-200 font-semibold">{checklistModalDetalhes.horarioInicio} → {checklistModalDetalhes.horarioConclusao || '12:00'}</strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Criado / Executado Por</span>
+                  <strong className="text-slate-800 dark:text-slate-200 font-semibold truncate block" title={checklistModalDetalhes.criadoPor || checklistModalDetalhes.responsavelLimpeza}>
+                    {checklistModalDetalhes.criadoPor || checklistModalDetalhes.responsavelLimpeza}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Aprovador Técnico</span>
+                  <strong className="text-emerald-700 dark:text-emerald-400 font-semibold truncate block" title={checklistModalDetalhes.aprovacaoFinal?.nomeAprovador || 'Aprovador'}>
+                    {checklistModalDetalhes.aprovacaoFinal?.nomeAprovador || 'Aprovador'}
+                  </strong>
+                </div>
+              </div>
+
+              {/* Parecer do Aprovador */}
+              {checklistModalDetalhes.aprovacaoFinal?.parecer && (
+                <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40">
+                  <span className="block text-[10px] uppercase font-extrabold text-emerald-800 dark:text-emerald-300 mb-1">
+                    Parecer Técnico de Liberação
+                  </span>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 italic">
+                    &ldquo;{checklistModalDetalhes.aprovacaoFinal.parecer}&rdquo;
+                  </p>
+                </div>
+              )}
+
+              {/* Lista das 8 Etapas */}
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300">
+                  Conferência das 8 Etapas
+                </h4>
+                {ETAPAS_LIMPEZA_CONFIG.map(et => {
+                  const reg = checklistModalDetalhes.etapas[et.numero];
+                  const fotos = getFotosEtapa(reg);
+                  return (
+                    <div
+                      key={et.numero}
+                      className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center font-bold text-xs">
+                            <CheckCircle2 size={14} />
+                          </span>
+                          <span className="font-bold text-slate-800 dark:text-slate-200">
+                            {et.numero === 8 ? 'Etapa 8' : `Etapa ${et.numero}: ${et.titulo}`}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                          Concluída
+                        </span>
+                      </div>
+
+                      {fotos.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                          {fotos.map(f => (
+                            <div
+                              key={f.id}
+                              onClick={() => setFotoVisualizando({ url: f.url, titulo: `Etapa ${et.numero} — ${et.titulo}`, dataHora: f.enviadoEm })}
+                              className="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 cursor-pointer hover:ring-2 hover:ring-teal-500 transition"
+                            >
+                              <img src={f.url} alt={f.nomeArquivo} className="w-full h-full object-cover" />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Rodapé do Modal */}
+            <div className="flex items-center justify-end gap-2.5 p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850">
+              <button
+                type="button"
+                onClick={() => setChecklistModalDetalhes(null)}
+                className="h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100 cursor-pointer"
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                onClick={() => gerarRelatorioLimpezaLinhaPDF(checklistModalDetalhes)}
+                className="h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileDown size={15} />
+                <span>Baixar Relatório em PDF</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>
