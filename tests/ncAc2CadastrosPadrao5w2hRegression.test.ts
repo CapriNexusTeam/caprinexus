@@ -63,9 +63,9 @@ describe('Refatoração Técnica: NC e Melhorias — Cadastro no Modelo Padrão 
     assert.match(content, /Inativar Item/);
   });
 
-  it('9. Deve apresentar layout em colunas responsivas para acomodar as categorias', () => {
+  it('9. Não deve ter abas superiores redundantes para navegar individualmente, renderizando o grid de 5 colunas diretamente', () => {
+    assert.doesNotMatch(content, /Todas as Categorias/);
     assert.match(content, /xl:grid-cols-5/);
-    assert.match(content, /Todas as Categorias/);
   });
 
   it('10. Deve manter import explícito de useEffect e hooks de React para prevenir ReferenceError', () => {

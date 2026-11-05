@@ -1,7 +1,7 @@
 // src/components/nc_ac2/tabs/NcAc2CadastrosTab.tsx
 // Aba Oficial de Cadastros Centralizados da NC e Melhorias
 // Padronizada integralmente no mesmo modelo visual, estrutural e funcional do Cadastro do Plano de Ação 5W2H
-// Gerencia as 5 categorias: SETORES, LOCAIS, ORIGEM, DISPOSIÇÃO e TIPO DE FALHA
+// Gerencia as 5 categorias diretamente em colunas: SETORES, LOCAIS, ORIGEM, DISPOSIÇÃO e TIPO DE FALHA
 
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -17,11 +17,7 @@ import {
   X,
   Lock,
   Unlock,
-  AlertTriangle,
-  Search,
-  Layers,
-  CheckCircle2,
-  AlertCircle
+  AlertTriangle
 } from 'lucide-react';
 import {
   NcAc2Setor,
@@ -131,12 +127,6 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
   const [disposicoes, setDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => loadStoredNcAc2Disposicoes());
   const [tiposFalha, setTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => loadStoredNcAc2TiposFalha());
 
-  // Estado de controle de visão: 'todas' para exibir todas as 5 colunas ou visualização focada em uma categoria
-  const [activeViewFilter, setActiveViewFilter] = useState<'todas' | NcAc2CadastrosSecao>('todas');
-
-  // Termo de busca opcional para pesquisa rápida nos cadastros
-  const [searchTerm, setSearchTerm] = useState('');
-
   // Estado para itens desbloqueados (cadeado aberto individual idêntico ao modelo 5W2H)
   const [unlockedItems, setUnlockedItems] = useState<Set<string>>(new Set());
 
@@ -150,22 +140,6 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       }
       return next;
     });
-  };
-
-  // Travar ou destravar todos os itens da categoria visível
-  const handleToggleUnlockAll = () => {
-    const allKeys: string[] = [];
-    COLUMNS_NCAC2.forEach(col => {
-      const list = getRawList(col.key);
-      list.forEach(it => allKeys.push(`${col.key}-${it.id}`));
-    });
-
-    const isAllUnlocked = allKeys.length > 0 && allKeys.every(k => unlockedItems.has(k));
-    if (isAllUnlocked) {
-      setUnlockedItems(new Set());
-    } else {
-      setUnlockedItems(new Set(allKeys));
-    }
   };
 
   // Estado para inclusão rápida por coluna no padrão do 5W2H (+ Adicionar {singular}...)
@@ -255,27 +229,22 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
 
   // Listas ordenadas estritamente em ordem alfabética por padrão
   const sortedLists = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-
-    const filterAndSort = <T extends { id: string; nome: string; ativo?: boolean }>(arr: T[]): T[] => {
-      const filtered = term
-        ? arr.filter(item => (item.nome || '').toLowerCase().includes(term))
-        : arr;
-      return [...filtered].sort((a, b) =>
+    const sortArr = <T extends { id: string; nome: string; ativo?: boolean }>(arr: T[]): T[] => {
+      return [...arr].sort((a, b) =>
         (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' })
       );
     };
 
     return {
-      setores: filterAndSort(setores),
-      locais: filterAndSort(locais),
-      origens: filterAndSort(origens),
-      disposicoes: filterAndSort(disposicoes),
-      tipos_falha: filterAndSort(tiposFalha)
+      setores: sortArr(setores),
+      locais: sortArr(locais),
+      origens: sortArr(origens),
+      disposicoes: sortArr(disposicoes),
+      tipos_falha: sortArr(tiposFalha)
     };
-  }, [setores, locais, origens, disposicoes, tiposFalha, searchTerm]);
+  }, [setores, locais, origens, disposicoes, tiposFalha]);
 
-  // Inclusão rápida de item no topo da coluna
+  // Inclusão rápida de item no topo da coluna (+ Adicionar...)
   const handleAddSubmit = (category: NcAc2CadastrosSecao, e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const val = (newValues[category] || '').trim();
@@ -534,119 +503,12 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
     setItemToDelete(null);
   };
 
-  // Colunas a renderizar conforme o filtro de visualização superior
-  const visibleColumns = useMemo(() => {
-    if (activeViewFilter === 'todas') {
-      return COLUMNS_NCAC2;
-    }
-    return COLUMNS_NCAC2.filter(col => col.key === activeViewFilter);
-  }, [activeViewFilter]);
-
   return (
     <div className="space-y-6">
-      {/* BARRA SUPERIOR: SELETOR DE CATEGORIAS, BUSCA E DESTRAVAMENTO GLOBAL */}
-      <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-center justify-between gap-3">
-        {/* Seletor de Categorias / Abas compactas */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700/80 text-xs w-full lg:w-auto">
-          <button
-            type="button"
-            onClick={() => setActiveViewFilter('todas')}
-            className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeViewFilter === 'todas'
-                ? 'bg-[#1b5e91] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Todas as Categorias</span>
-          </button>
-
-          {COLUMNS_NCAC2.map(col => {
-            const count = getRawList(col.key).length;
-            const Icon = col.icon;
-            const isActive = activeViewFilter === col.key;
-
-            return (
-              <button
-                key={col.key}
-                type="button"
-                onClick={() => setActiveViewFilter(col.key)}
-                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#1b5e91] text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>
-                  {col.title} ({count})
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Busca Rápida e Controle de Cadeados */}
-        <div className="flex items-center gap-2 w-full lg:w-auto justify-end">
-          <div className="relative flex-1 lg:w-56">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-            <input
-              type="text"
-              placeholder="Filtrar por nome..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-1.5 focus:ring-indigo-500"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleToggleUnlockAll}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 border ${
-              unlockedItems.size > 0
-                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200/60'
-            }`}
-            title={
-              unlockedItems.size > 0
-                ? 'Clique para travar todos os itens e proteger contra alterações acidentais'
-                : 'Clique para destravar todos os itens e liberar edição rápida'
-            }
-          >
-            {unlockedItems.size > 0 ? (
-              <>
-                <Unlock className="w-3.5 h-3.5 text-amber-500" />
-                <span>Bloquear Todos</span>
-              </>
-            ) : (
-              <>
-                <Lock className="w-3.5 h-3.5 text-slate-400" />
-                <span>Destravar Todos</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* GRID DE COLUNAS: SETORES, LOCAIS, ORIGEM, DISPOSIÇÃO E TIPO DE FALHA */}
-      {/* Modelo 100% idêntico ao do Plano de Ação 5W2H */}
-      <div
-        className={`grid gap-5 ${
-          activeViewFilter !== 'todas'
-            ? 'grid-cols-1 max-w-2xl mx-auto'
-            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
-        }`}
-      >
-        {visibleColumns.map(col => {
+      {/* GRID DE 5 COLUNAS: SETORES, LOCAIS, ORIGEM, DISPOSIÇÃO E TIPO DE FALHA */}
+      {/* Modelo 100% idêntico ao do Plano de Ação 5W2H, sem abas superiores redundantes */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 lg:gap-5">
+        {COLUMNS_NCAC2.map(col => {
           const list = sortedLists[col.key] || [];
           const rawTotal = getRawList(col.key).length;
           const IconComponent = col.icon;
@@ -701,7 +563,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
               <div className="flex-1 overflow-y-auto max-h-[560px] divide-y divide-slate-100 dark:divide-slate-800/60 p-1">
                 {list.length === 0 ? (
                   <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">
-                    {searchTerm ? 'Nenhum resultado para a busca' : 'Nenhum item cadastrado'}
+                    Nenhum item cadastrado
                   </div>
                 ) : (
                   list.map((item, originalIdx) => {

@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1793887754386",
-  "buildTime": "2026-11-05T14:09:14.386Z",
-  "description": "Nova versão oficial do sistema CAPRI NEXUS publicada no servidor."
+  "buildId": "BUILD-1793892600000",
+  "buildTime": "2026-11-05T15:30:00.000Z",
+  "description": "Remoção das abas superiores redundantes na aba Cadastros de NC e Melhorias, exibindo o grid de 5 colunas diretamente."
 }
