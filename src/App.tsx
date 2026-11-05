@@ -12,7 +12,7 @@ import LoginView from './components/LoginView';
 import { Spinner, NotificationContainer, Button } from './components/ui';
 import EditTicketModal from './components/EditTicketModal';
 import ErrorBoundary from './components/ErrorBoundary';
-import { hasPermission, ROLE_DISPLAY_NAMES } from './rbac';
+import { hasPermission, ROLE_DISPLAY_NAMES, requestModuleAccess } from './rbac';
 import { ShieldAlert, UserPlus, CheckCircle2 } from 'lucide-react';
 import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
 import { lazyRetry } from './utils/lazyRetry';

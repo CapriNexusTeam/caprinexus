@@ -29,6 +29,37 @@ export const USERS_CACHE_KEY = 'talos_users_cache';
 export const DEFAULT_TEMPORARY_PASSWORD = '0000';
 
 /**
+ * Conjunto de rotas e identificadores utilitários/globais que NUNCA são módulos operacionais configuráveis.
+ */
+export const NON_OPERATIONAL_MODULE_IDS = new Set(['welcome', 'notifications']);
+
+/**
+ * Retorna os módulos operacionais reais e válidos liberados para o usuário (excluindo rotas do sistema como 'welcome').
+ */
+export function getOperationalModules(allowedModules: string[] = []): string[] {
+  if (!Array.isArray(allowedModules) || allowedModules.length === 0) return [];
+  const permissionNodeIds = new Set(getPermissionNodes().map(n => normalizeNavigationId(n.id)));
+  return Array.from(new Set(
+    allowedModules
+      .map(m => normalizeNavigationId(m))
+      .filter(m => !NON_OPERATIONAL_MODULE_IDS.has(m) && permissionNodeIds.has(m))
+  ));
+}
+
+/**
+ * Retorna o nome amigável oficial de um módulo para exibição em aprovações e notificações.
+ */
+export function getModuleLabel(moduleId: string): string {
+  if (!moduleId) return '';
+  const norm = normalizeNavigationId(moduleId);
+  const found = NAVIGATION_CONFIG.find(item => normalizeNavigationId(item.id) === norm);
+  if (found && found.label) return found.label;
+  if (norm === 'boletim_producao') return 'Boletim Diário';
+  if (norm === 'produtividade_operacional') return 'Produtividade Operacional';
+  return moduleId;
+}
+
+/**
  * Converte a lista limpa de módulos autorizados (allowedModules) e capacidades especiais
  * para o mapa granular `UserPermissions` legado, garantindo retrocompatibilidade total com
  * qualquer componente que ainda consulte `user.permissions[moduleId]`.
@@ -180,8 +211,6 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
   // Administrador possui acesso irrestrito a todos os nós de permissão e capacidades
   if (isAdmin) {
     const allModuleIds = getPermissionNodes().map(n => n.id);
-    // Inclui também 'welcome' e rotas operacionais
-    allModuleIds.push('welcome', 'notifications');
     const allCapabilities = [
       'rdv_validar_pagamento',
       'he_aprovar',
@@ -229,10 +258,6 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
     }
   }
 
-  // Universalmente acessíveis
-  if (!allowed.includes('welcome')) allowed.push('welcome');
-  if (!allowed.includes('notifications')) allowed.push('notifications');
-
   // Regra do portal Almoxarifado:
   // Se possuir acesso a qualquer um dos três almoxarifados filhos, o portal pai está liberado
   const hasChildAlmox = 
@@ -243,7 +268,10 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
     allowed.push('almoxarifado');
   }
 
+  // allowedSet para checagem interna de rotas
   const allowedSet = new Set(allowed.map(m => normalizeNavigationId(m)));
+  allowedSet.add('welcome');
+  allowedSet.add('notifications');
   const capabilitiesSet = new Set(capabilities);
 
   const checkAccess = (moduleIdOrRoute: string): boolean => {
@@ -258,12 +286,15 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
     return capabilitiesSet.has(capId);
   };
 
+  // allowedModules público retorna estritamente os módulos operacionais configuráveis reais
+  const operationalAllowed = getOperationalModules(allowed);
+
   return {
     userId: user.id || '',
     role: user.role || 'requester',
     isMaster,
     isAdmin: false,
-    allowedModules: Array.from(allowedSet),
+    allowedModules: operationalAllowed,
     specialCapabilities: Array.from(capabilitiesSet),
     hasAccess: checkAccess,
     hasCapability: checkCapability
@@ -674,9 +705,9 @@ export async function createNewUserAccount(
     status: 'Pendente',
     forcePasswordChange: true,
     useCustomPermissions: true,
-    allowedModules: ['welcome'],
+    allowedModules: [],
     specialCapabilities: [],
-    permissions: { welcome: ['view'] },
+    permissions: {},
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   } as any;
@@ -719,7 +750,7 @@ export async function createNewUserAccount(
  */
 export async function approvePendingUser(
   userId: string,
-  allowedModules: string[] = ['welcome']
+  allowedModules: string[] = []
 ): Promise<UserAccessMutationResult> {
   return saveUserAccess(userId, allowedModules, [], { status: 'Ativo' });
 }
@@ -781,7 +812,7 @@ export interface ModuleAccessRequestItem {
 export async function requestModuleAccess(
   userId: string,
   moduleKey: string,
-  moduleLabel: string,
+  moduleLabel?: string,
   user?: Partial<AppUser> | null
 ): Promise<{ success: boolean; message: string }> {
   if (!userId || !moduleKey) {
@@ -789,6 +820,9 @@ export async function requestModuleAccess(
   }
 
   const normalizedModule = normalizeNavigationId(moduleKey);
+  const resolvedLabel = (moduleLabel && moduleLabel !== moduleKey) 
+    ? moduleLabel 
+    : getModuleLabel(normalizedModule);
   const now = new Date().toISOString();
 
   // 1. Busca solicitações atuais do usuário
@@ -812,7 +846,7 @@ export async function requestModuleAccess(
   if (alreadyPending) {
     return {
       success: true,
-      message: `A solicitação de liberação para "${moduleLabel}" já foi enviada e está aguardando aprovação.`
+      message: `A solicitação de liberação para "${resolvedLabel}" já foi enviada e está aguardando aprovação.`
     };
   }
 
@@ -820,7 +854,7 @@ export async function requestModuleAccess(
     ...currentRequested.filter(r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey),
     {
       moduleKey: normalizedModule,
-      moduleLabel,
+      moduleLabel: resolvedLabel,
       requestedAt: now,
       status: 'PENDENTE'
     }
@@ -856,7 +890,26 @@ export async function requestModuleAccess(
     }
   }
 
-  // 3. Atualiza cache local (localStorage) para feedback instantâneo na UI
+  // 3. Atualiza cache local de usuários (USERS_STORAGE_KEY)
+  try {
+    const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
+    if (rawUsers) {
+      const accounts = JSON.parse(rawUsers);
+      let changed = false;
+      accounts.forEach((acc: any) => {
+        if (acc.user && (acc.user.id === userId || acc.user.username === user?.username)) {
+          acc.user.requestedModules = updatedRequests;
+          acc.user.hasPendingAccessRequest = true;
+          changed = true;
+        }
+      });
+      if (changed) {
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+      }
+    }
+  } catch (_) {}
+
+  // 4. Atualiza cache local da sessão (AUTH_STORAGE_KEY)
   try {
     const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
     if (rawAuth) {
@@ -872,19 +925,26 @@ export async function requestModuleAccess(
     await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_requested', {
       userId,
       moduleKey: normalizedModule,
-      moduleLabel,
+      moduleLabel: resolvedLabel,
       username: user?.username || ''
     });
   } catch (_) {}
 
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+      detail: { userId, requestedModules: updatedRequests, hasPendingAccessRequest: true }
+    }));
+  }
+
   return {
     success: true,
-    message: `Solicitação de liberação para "${moduleLabel}" enviada com sucesso aos administradores.`
+    message: `Solicitação de liberação para "${resolvedLabel}" enviada com sucesso aos administradores.`
   };
 }
 
 /**
  * Aprova a solicitação de acesso a um módulo específico para o usuário.
+ * Ao aprovar, concede o módulo e remove a pendência da fila.
  */
 export async function approveModuleAccessRequest(
   userId: string,
@@ -903,10 +963,9 @@ export async function approveModuleAccessRequest(
   const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
 
   const newAllowedModules = Array.from(new Set([...currentModules, normalizedModule]));
-  const updatedRequests = currentRequests.map(r => 
-    (r.moduleKey === normalizedModule || r.moduleKey === moduleKey) 
-      ? { ...r, status: 'APROVADO' as const } 
-      : r
+  // Remove da lista de pendências (some da aba após aprovação)
+  const updatedRequests = currentRequests.filter(
+    r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey
   );
 
   const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
@@ -925,6 +984,7 @@ export async function approveModuleAccessRequest(
 
 /**
  * Rejeita a solicitação de acesso a um módulo.
+ * Remove a solicitação para que saia da fila e permita o usuário solicitar novamente no futuro.
  */
 export async function rejectModuleAccessRequest(
   userId: string,
@@ -940,19 +1000,76 @@ export async function rejectModuleAccessRequest(
   const data = snap.data() as any;
   const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
 
-  const updatedRequests = currentRequests.map(r => 
-    (r.moduleKey === normalizedModule || r.moduleKey === moduleKey) 
-      ? { ...r, status: 'REJEITADO' as const } 
-      : r
+  // Remove a solicitação recusada da lista para que suma e possa ser pedida novamente
+  const updatedRequests = currentRequests.filter(
+    r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey
   );
 
   const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
-
-  await userDocRef.set({
+  const now = new Date().toISOString();
+  const updates = {
     requestedModules: updatedRequests,
     hasPendingAccessRequest: hasRemainingPending,
-    updatedAt: new Date().toISOString()
-  }, { merge: true });
+    updatedAt: now
+  };
 
-  return { success: true, message: 'Solicitação de acesso rejeitada com sucesso.' };
+  await userDocRef.set(updates, { merge: true });
+
+  // Espelhos
+  try {
+    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+    if (!mirrorSnaps.empty) {
+      const batch = db.batch();
+      mirrorSnaps.docs.forEach(docSnap => {
+        batch.set(docSnap.ref, updates, { merge: true });
+      });
+      await batch.commit();
+    }
+  } catch (err) {
+    console.warn('[UserAccessService] Falha ao sincronizar espelhos na recusa:', err);
+  }
+
+  // LocalStorage USERS_STORAGE_KEY
+  try {
+    const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
+    if (rawUsers) {
+      const accounts = JSON.parse(rawUsers);
+      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+      if (idx !== -1) {
+        accounts[idx].user.requestedModules = updatedRequests;
+        accounts[idx].user.hasPendingAccessRequest = hasRemainingPending;
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+      }
+    }
+  } catch (_) {}
+
+  // LocalStorage AUTH_STORAGE_KEY
+  try {
+    const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (rawAuth) {
+      const authUser = JSON.parse(rawAuth);
+      if (authUser.id === userId || authUser.username === data.username) {
+        authUser.requestedModules = updatedRequests;
+        authUser.hasPendingAccessRequest = hasRemainingPending;
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
+      }
+    }
+  } catch (_) {}
+
+  // Notifica via systemSyncService
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_rejected', {
+      userId,
+      moduleKey: normalizedModule,
+      username: data.username
+    });
+  } catch (_) {}
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+      detail: { userId, requestedModules: updatedRequests, hasPendingAccessRequest: hasRemainingPending }
+    }));
+  }
+
+  return { success: true, message: 'Solicitação de acesso recusada com sucesso.' };
 }

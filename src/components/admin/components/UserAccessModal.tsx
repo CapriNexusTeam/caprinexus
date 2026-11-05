@@ -23,7 +23,9 @@ import {
   extractAllowedModulesFromUser,
   saveUserAccess,
   isMasterAdmin,
-  normalizeNavigationId
+  normalizeNavigationId,
+  NON_OPERATIONAL_MODULE_IDS,
+  getOperationalModules
 } from '../../../rbac';
 
 interface UserAccessModalProps {
@@ -199,7 +201,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   // Limpar todos os módulos
   const handleClearAll = () => {
     if (isAdmin) return;
-    setSelectedModules(new Set(['welcome']));
+    setSelectedModules(new Set());
     setSelectedCaps(new Set());
   };
 
@@ -209,13 +211,8 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     setSaveStatus(null);
 
     try {
-      const allowedArray = Array.from(selectedModules);
+      const allowedArray = Array.from(selectedModules).filter(m => !NON_OPERATIONAL_MODULE_IDS.has(m));
       const capsArray = Array.from(selectedCaps);
-
-      // Sempre garante que 'welcome' esteja presente
-      if (!allowedArray.includes('welcome')) {
-        allowedArray.push('welcome');
-      }
 
       const result = await saveUserAccess(
         user.id,
@@ -268,7 +265,9 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     }).filter(group => group.items.length > 0);
   }, [searchTerm]);
 
-  const totalSelectedCount = selectedModules.size;
+  const operationalSelectedCount = useMemo(() => {
+    return getOperationalModules(Array.from(selectedModules)).length;
+  }, [selectedModules]);
 
   return (
     <div 
@@ -365,7 +364,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
           {/* Contador de selecionados */}
           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0 self-center">
-            Liberados: <span className="font-mono text-amber-500 font-black">{totalSelectedCount}</span> nós
+            Liberados: <span className="font-mono text-amber-500 font-black">{operationalSelectedCount}</span> {operationalSelectedCount === 1 ? 'módulo' : 'módulos'}
           </div>
         </div>
 

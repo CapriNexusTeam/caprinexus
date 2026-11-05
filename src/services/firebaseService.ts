@@ -911,12 +911,37 @@ export const getUsersSubscription = (callback: (users: AppUser[]) => void, limit
             if (primary) {
                 const mUpdated = (m as any).updatedAt;
                 const pUpdated = (primary as any).updatedAt;
-                if (mUpdated && (!pUpdated || mUpdated > pUpdated)) {
+                const isMirrorNewer = mUpdated && (!pUpdated || mUpdated > pUpdated);
+
+                if (isMirrorNewer) {
                     if (m.permissions && Object.keys(m.permissions).length > 0) {
                         primary.permissions = { ...primary.permissions, ...m.permissions };
                     }
                     if (m.role) primary.role = m.role;
                     if (m.status) primary.status = m.status;
+                    if (Array.isArray((m as any).allowedModules) && (m as any).allowedModules.length > 0) {
+                        (primary as any).allowedModules = (m as any).allowedModules;
+                    }
+                    if (Array.isArray((m as any).specialCapabilities) && (m as any).specialCapabilities.length > 0) {
+                        (primary as any).specialCapabilities = (m as any).specialCapabilities;
+                    }
+                }
+
+                // Sincronização resiliente de solicitações de acesso a módulos (F6 / Acesso Negado)
+                if (Array.isArray(m.requestedModules)) {
+                    if (m.requestedModules.length > 0) {
+                        const primaryReqs: any[] = Array.isArray(primary.requestedModules) ? primary.requestedModules : [];
+                        const reqMap = new Map<string, any>();
+                        primaryReqs.forEach(r => reqMap.set(r.moduleKey, r));
+                        m.requestedModules.forEach((r: any) => reqMap.set(r.moduleKey, r));
+                        primary.requestedModules = Array.from(reqMap.values());
+                    } else if (isMirrorNewer) {
+                        primary.requestedModules = [];
+                    }
+                }
+
+                if (m.hasPendingAccessRequest !== undefined) {
+                    primary.hasPendingAccessRequest = Boolean(primary.hasPendingAccessRequest || m.hasPendingAccessRequest);
                 }
             } else {
                 // Caso não exista documento primário correspondente, inclui o espelho como perfil oficial

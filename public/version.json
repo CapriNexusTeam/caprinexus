@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1793893800000",
-  "buildTime": "2026-11-05T19:47:00.000Z",
-  "description": "Retorno da funcionalidade de criacao/solicitacao de usuario na tela de login com pendencia de liberacao pelo administrador."
+  "buildId": "BUILD-1793922000000",
+  "buildTime": "2026-11-05T23:38:30.000Z",
+  "description": "Correção canônica da contagem de módulos operacionais e fluxo de solicitações F6 na Gestão de Usuários."
 }

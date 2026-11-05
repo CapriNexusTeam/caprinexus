@@ -43,7 +43,10 @@ import {
   approveModuleAccessRequest,
   rejectModuleAccessRequest,
   isMasterAdmin,
-  effectiveAccess
+  effectiveAccess,
+  getOperationalModules,
+  getModuleLabel,
+  ModuleAccessRequestItem
 } from '../../../rbac';
 import { useAuth } from '../../../context/AuthContext';
 import { db } from '../../../services/firebaseConfig';
@@ -131,17 +134,58 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     };
   }, [activeActionMenuUserId]);
 
-  // Identificação de Usuários Pendentes
+  // Formata data e horário no padrão brasileiro (Rule 21)
+  const formatBrazilianDateTime = (isoString?: string): string => {
+    if (!isoString) return '';
+    try {
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return '';
+      const pad = (n: number) => n.toString().padStart(2, '0');
+      const day = pad(d.getDate());
+      const month = pad(d.getMonth() + 1);
+      const year = d.getFullYear();
+      const hours = pad(d.getHours());
+      const mins = pad(d.getMinutes());
+      return `${day}/${month}/${year} às ${hours}:${mins}`;
+    } catch (_) {
+      return '';
+    }
+  };
+
+  // Identificação de Usuários Pendentes de Primeiro Acesso
   const isPendingUser = useCallback((u: AppUser): boolean => {
     return u.status === 'pending' || 
            u.status === 'AGUARDANDO_LIBERACAO' || 
            u.status === 'Pendente';
   }, []);
 
-  // Separação de Cadastrados (Ativos/Inativos) e Pendentes
+  // Separação de Cadastrados (Ativos/Inativos)
   const registeredUsers = useMemo(() => {
     return users.filter(u => !isPendingUser(u));
   }, [users, isPendingUser]);
+
+  // Novos usuários cadastrados aguardando liberação de primeiro acesso
+  const pendingNewUsers = useMemo(() => {
+    return users.filter(u => isPendingUser(u));
+  }, [users, isPendingUser]);
+
+  // Solicitações individuais de módulos feitas por usuários (via F6 ou atalho)
+  const pendingModuleRequests = useMemo(() => {
+    const list: { user: AppUser; request: ModuleAccessRequestItem }[] = [];
+    users.forEach(u => {
+      if (Array.isArray(u.requestedModules)) {
+        u.requestedModules
+          .filter(r => r.status === 'PENDENTE')
+          .forEach(r => {
+            list.push({ user: u, request: r });
+          });
+      }
+    });
+    return list;
+  }, [users]);
+
+  // Total de pendências consolidado (novos cadastros + solicitações de módulos)
+  const totalPendingCount = pendingNewUsers.length + pendingModuleRequests.length;
 
   const pendingRequests = useMemo(() => {
     const seen = new Set<string>();
@@ -217,9 +261,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       admins,
       ativos,
       inativos,
-      pendentes: pendingRequests.length
+      pendentes: totalPendingCount
     };
-  }, [registeredUsers, pendingRequests]);
+  }, [registeredUsers, totalPendingCount]);
 
   // Manipuladores de Ações
   const handleOpenEditData = (u: AppUser) => {
@@ -298,60 +342,60 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     });
   };
 
-  const handleApprovePending = async (u: AppUser) => {
+  // 1. Aprovação individual de solicitação de módulo (via F6 ou tentativa de acesso)
+  const handleApproveSingleModuleRequest = async (u: AppUser, moduleKey: string, moduleLabel?: string) => {
     try {
-      const pendingModules = (u.requestedModules || []).filter(r => r.status === 'PENDENTE');
-
-      if (pendingModules.length > 0 && !isPendingUser(u)) {
-        // Usuário já cadastrado solicitando liberação de abas específicas
-        for (const req of pendingModules) {
-          await approveModuleAccessRequest(u.id, req.moduleKey);
-        }
-        addNotification?.(`Acesso à(s) aba(s) liberado com sucesso para ${u.username}!`, 'success');
-        logAction?.('USER_MODULE_ACCESS_APPROVED', { targetUserId: u.id, username: u.username, modules: pendingModules.map(m => m.moduleKey) });
-      } else {
-        // Novo cadastro pendente de aprovação inicial
-        const moduleKeysToGrant = ['welcome', ...pendingModules.map(m => m.moduleKey)];
-        await approvePendingUser(u.id, moduleKeysToGrant);
-        addNotification?.(`Usuário ${u.username} aprovado com sucesso!`, 'success');
-        logAction?.('USER_PENDING_APPROVED', { targetUserId: u.id, username: u.username });
-        // Abre imediatamente o modal de acessos para o admin configurar
-        setSelectedUser({ ...u, status: 'Ativo' });
-        setIsAccessModalOpen(true);
-      }
+      await approveModuleAccessRequest(u.id, moduleKey);
+      const label = moduleLabel || getModuleLabel(moduleKey);
+      addNotification?.(`Acesso ao módulo "${label}" liberado com sucesso para ${u.username}!`, 'success');
+      logAction?.('USER_MODULE_ACCESS_APPROVED', { targetUserId: u.id, username: u.username, module: moduleKey });
     } catch (err: any) {
-      addNotification?.(err?.message || 'Falha ao aprovar solicitação.', 'error');
+      addNotification?.(err?.message || 'Falha ao aprovar módulo.', 'error');
     }
   };
 
-  const handleRejectOrDelete = (u: AppUser) => {
-    const isNewAccount = isPendingUser(u);
-    const pendingModules = (u.requestedModules || []).filter(r => r.status === 'PENDENTE');
-
-    if (!isNewAccount && pendingModules.length > 0) {
-      setModalConfirm({
-        isOpen: true,
-        title: 'Recusar Solicitação de Acesso',
-        description: `Deseja recusar a solicitação de acesso de ${u.name || u.username} (@${u.username}) para a(s) aba(s): ${pendingModules.map(m => m.moduleLabel || m.moduleKey).join(', ')}?\n\nO usuário continuará ativo no sistema, mas não terá permissão para as abas solicitadas.`,
-        confirmText: 'Recusar Solicitação',
-        confirmColor: 'rose',
-        onConfirm: async () => {
-          try {
-            for (const req of pendingModules) {
-              await rejectModuleAccessRequest(u.id, req.moduleKey);
-            }
-            addNotification?.(`Solicitação de acesso recusada para ${u.username}.`, 'success');
-            logAction?.('USER_MODULE_ACCESS_REJECTED', { targetUserId: u.id, username: u.username });
-          } catch (err: any) {
-            addNotification?.(err?.message || 'Falha ao recusar solicitação.', 'error');
-          } finally {
-            setModalConfirm(prev => ({ ...prev, isOpen: false }));
-          }
+  // 2. Recusa individual de solicitação de módulo (remove a pendência e permite nova solicitação)
+  const handleRejectSingleModuleRequest = (u: AppUser, moduleKey: string, moduleLabel?: string) => {
+    const label = moduleLabel || getModuleLabel(moduleKey);
+    setModalConfirm({
+      isOpen: true,
+      title: 'Recusar Solicitação de Acesso',
+      description: `Deseja recusar a solicitação de acesso de ${u.name || u.username} (@${u.username}) para o módulo "${label}"?\n\nA solicitação será removida e o usuário poderá solicitá-la novamente se necessário.`,
+      confirmText: 'Recusar Solicitação',
+      confirmColor: 'rose',
+      onConfirm: async () => {
+        try {
+          await rejectModuleAccessRequest(u.id, moduleKey);
+          addNotification?.(`Solicitação para o módulo "${label}" de @${u.username} foi recusada.`, 'success');
+          logAction?.('USER_MODULE_ACCESS_REJECTED', { targetUserId: u.id, username: u.username, module: moduleKey });
+        } catch (err: any) {
+          addNotification?.(err?.message || 'Falha ao recusar solicitação.', 'error');
+        } finally {
+          setModalConfirm(prev => ({ ...prev, isOpen: false }));
         }
-      });
-    } else {
-      handleDeleteUser(u);
+      }
+    });
+  };
+
+  // 3. Aprovação de novo cadastro de usuário
+  const handleApprovePending = async (u: AppUser) => {
+    try {
+      const pendingModules = (u.requestedModules || []).filter(r => r.status === 'PENDENTE');
+      const moduleKeysToGrant = pendingModules.map(m => m.moduleKey);
+      await approvePendingUser(u.id, moduleKeysToGrant);
+      addNotification?.(`Usuário ${u.username} aprovado com sucesso!`, 'success');
+      logAction?.('USER_PENDING_APPROVED', { targetUserId: u.id, username: u.username });
+      // Abre imediatamente o modal de acessos para o admin configurar
+      setSelectedUser({ ...u, status: 'Ativo' });
+      setIsAccessModalOpen(true);
+    } catch (err: any) {
+      addNotification?.(err?.message || 'Falha ao aprovar usuário.', 'error');
     }
+  };
+
+  // 4. Rejeição/exclusão de novo cadastro pendente
+  const handleRejectPendingUser = (u: AppUser) => {
+    handleDeleteUser(u);
   };
 
   return (
@@ -391,9 +435,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
             activeSubTab === 'solicitacoes' ? 'bg-slate-950 text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
           }`}>
-            {pendingRequests.length}
+            {totalPendingCount}
           </span>
-          {pendingRequests.length > 0 && activeSubTab !== 'solicitacoes' && (
+          {totalPendingCount > 0 && activeSubTab !== 'solicitacoes' && (
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse absolute -top-1 -right-1" />
           )}
         </button>
@@ -561,6 +605,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       const isMaster = isMasterAdmin(u);
                       const isAdmin = u.role === 'admin' || isMaster;
                       const access = effectiveAccess(u);
+                      const operationalModules = getOperationalModules(access.allowedModules);
                       const isActionMenuOpen = activeActionMenuUserId === u.id;
 
                       return (
@@ -608,8 +653,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                               </span>
                             ) : (
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-mono text-xs font-black text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                                  {access.allowedModules.length} módulos
+                                <span className={`font-mono text-xs font-black px-2 py-0.5 rounded-md border ${
+                                  operationalModules.length === 0
+                                    ? 'text-slate-400 bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+                                    : 'text-amber-500 bg-amber-500/10 border-amber-500/20'
+                                }`}>
+                                  {operationalModules.length} {operationalModules.length === 1 ? 'módulo' : 'módulos'}
                                 </span>
                                 {access.specialCapabilities.length > 0 && (
                                   <span className="text-[10px] font-bold text-indigo-500 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
@@ -739,7 +788,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
       {/* SUB-ABA 2: PENDENTES DE APROVAÇÃO */}
       {activeSubTab === 'solicitacoes' && (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <div className="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/60 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Clock size={18} className="text-blue-500" />
@@ -748,84 +797,168 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   Solicitações Pendentes de Liberação
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Usuários recém-criados ou aguardando aprovação dos administradores
+                  Novos cadastros de colaboradores e solicitações de acesso a módulos via atalho F6 ou interface
                 </p>
               </div>
             </div>
+            <div className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+              {totalPendingCount} {totalPendingCount === 1 ? 'pendência' : 'pendências'}
+            </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm bg-white dark:bg-slate-900">
-            <div className="overflow-x-auto max-h-[500px] overflow-y-auto overscroll-contain">
-              <table className="w-full min-w-[650px] text-xs sm:text-sm border-collapse border border-slate-200 dark:border-slate-800">
-                <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                  <tr>
-                    <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-left">NOME</th>
-                    <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-left">LOGIN</th>
-                    <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">SITUAÇÃO</th>
-                    <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center w-52">AÇÕES DE APROVAÇÃO</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {pendingRequests.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-12 text-center border border-slate-200 dark:border-slate-800 text-slate-400 text-xs">
-                        Nenhuma solicitação pendente no momento.
-                      </td>
-                    </tr>
-                  ) : (
-                    pendingRequests.map(u => (
-                      <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 font-bold text-slate-900 dark:text-white">
-                          {u.name || u.username}
-                        </td>
-                        <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
-                          @{u.username}
-                        </td>
-                        <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                              {isPendingUser(u) ? 'Aguardando Liberação' : 'Solicitação de Acesso'}
-                            </span>
-                            {(u.requestedModules || []).filter(r => r.status === 'PENDENTE').map(req => (
-                              <span key={req.moduleKey} className="font-mono text-[10px] font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
-                                Aba: {req.moduleLabel || req.moduleKey}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleApprovePending(u)}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition active:scale-95"
-                              title="Aprovar e Liberar Acesso"
-                            >
-                              <CheckCircle2 size={13} />
-                              <span>Aprovar e Liberar</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRejectOrDelete(u)}
-                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                              title={isPendingUser(u) ? "Rejeitar Cadastro" : "Recusar Solicitação de Acesso"}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+          {totalPendingCount === 0 ? (
+            <div className="p-12 text-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-400 text-xs sm:text-sm shadow-sm space-y-2">
+              <CheckCircle2 size={32} className="mx-auto text-emerald-500/70 mb-2" />
+              <p className="font-bold text-slate-700 dark:text-slate-300">Nenhuma solicitação pendente no momento.</p>
+              <p className="text-[11px] text-slate-400">Todos os usuários e módulos solicitados estão devidamente processados.</p>
             </div>
-            {/* Rodapé Informativo */}
-            <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-between">
-              <span>Exibindo {pendingRequests.length} solicitações</span>
-              <span>total de {pendingRequests.length} solicitações pendentes</span>
+          ) : (
+            <div className="space-y-6">
+              {/* 1. SEÇÃO DE SOLICITAÇÕES DE MÓDULOS (F6 / ATALHO) */}
+              {pendingModuleRequests.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 px-1">
+                    <KeyRound size={16} className="text-amber-500" />
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      Solicitações de Acesso a Módulos ({pendingModuleRequests.length})
+                    </h4>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm bg-white dark:bg-slate-900">
+                    <div className="overflow-x-auto max-h-[500px] overflow-y-auto overscroll-contain">
+                      <table className="w-full min-w-[700px] text-xs sm:text-sm border-collapse border border-slate-200 dark:border-slate-800">
+                        <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                          <tr>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-left">COLABORADOR</th>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-left">LOGIN</th>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-left">MÓDULO SOLICITADO</th>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center w-56">AÇÕES</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {pendingModuleRequests.map(({ user: u, request: req }) => {
+                            const label = req.moduleLabel || getModuleLabel(req.moduleKey);
+                            const formattedDate = formatBrazilianDateTime(req.requestedAt);
+
+                            return (
+                              <tr key={`${u.id}_${req.moduleKey}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 font-bold text-slate-900 dark:text-white">
+                                  {u.name || u.username}
+                                </td>
+                                <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
+                                  @{u.username}
+                                </td>
+                                <td className="border border-slate-200 dark:border-slate-800 px-4 py-3">
+                                  <div className="flex flex-col gap-0.5">
+                                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 w-fit">
+                                      <KeyRound size={13} className="text-indigo-500" />
+                                      <span>{label}</span>
+                                    </div>
+                                    {formattedDate && (
+                                      <span className="text-[10px] text-slate-400 pl-1">
+                                        Pedido em: {formattedDate}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
+                                  <div className="flex items-center justify-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApproveSingleModuleRequest(u, req.moduleKey, label)}
+                                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer transition active:scale-95"
+                                      title={`Aprovar acesso ao módulo "${label}"`}
+                                    >
+                                      <CheckCircle2 size={13} />
+                                      <span>Aprovar Módulo</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRejectSingleModuleRequest(u, req.moduleKey, label)}
+                                      className="px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                                      title={`Recusar solicitação para "${label}"`}
+                                    >
+                                      <XCircle size={13} />
+                                      <span>Recusar</span>
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. SEÇÃO DE NOVOS CADASTROS PENDENTES */}
+              {pendingNewUsers.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 px-1">
+                    <UserPlus size={16} className="text-amber-500" />
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      Novos Cadastros Aguardando Liberação ({pendingNewUsers.length})
+                    </h4>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm bg-white dark:bg-slate-900">
+                    <div className="overflow-x-auto max-h-[500px] overflow-y-auto overscroll-contain">
+                      <table className="w-full min-w-[700px] text-xs sm:text-sm border-collapse border border-slate-200 dark:border-slate-800">
+                        <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                          <tr>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-left">NOME</th>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-left">LOGIN</th>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">SITUAÇÃO</th>
+                            <th className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center w-56">AÇÕES DE APROVAÇÃO</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {pendingNewUsers.map(u => (
+                            <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                              <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 font-bold text-slate-900 dark:text-white">
+                                {u.name || u.username}
+                              </td>
+                              <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
+                                @{u.username}
+                              </td>
+                              <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                  Aguardando Liberação Inicial
+                                </span>
+                              </td>
+                              <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
+                                <div className="flex items-center justify-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApprovePending(u)}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer transition active:scale-95"
+                                    title="Aprovar usuário e configurar acessos"
+                                  >
+                                    <CheckCircle2 size={13} />
+                                    <span>Aprovar e Liberar</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRejectPendingUser(u)}
+                                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                                    title="Rejeitar Cadastro"
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
