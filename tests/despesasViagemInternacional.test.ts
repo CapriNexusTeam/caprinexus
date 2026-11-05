@@ -263,4 +263,28 @@ Total: MEX$ 850.50
     assert.strictEqual(parseLocaleAmount('12,500', 'JPY'), 12500);
     assert.strictEqual(parseLocaleAmount('85,50', 'BRL'), 85.50);
   });
+
+  it('12. Deve extrair nota fiscal chinesa (增值税普通发票) em Yuan/RMB (CNY) com USCC e valor', () => {
+    const textoZh = `
+北京华联综合超市股份有限公司
+统一社会信用代码：91110108MA00123456
+发票号码：202688990011
+开票日期：2026年11月04日
+
+01 商务午餐及茶饮 1 185.00 185.00
+税额：11.10
+价税合计（小写）：¥196.10
+微信支付
+`;
+
+    const parsed = extractFiscalFieldsFromText(textoZh);
+
+    assert.strictEqual(parsed.detectedLanguage, 'zh');
+    assert.strictEqual(parsed.currency, 'CNY');
+    assert.strictEqual(parsed.issuingCountry, 'China');
+    assert.strictEqual(parsed.originalAmount, 196.10);
+    assert.strictEqual(parsed.date, '2026-11-04');
+    assert.strictEqual(parsed.isForeignCurrency, true);
+    assert.ok(parsed.convertedAmountBrl && parsed.convertedAmountBrl > 0);
+  });
 });

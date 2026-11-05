@@ -242,13 +242,16 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     result.illegibleMarkers = illegibleMarkers;
   }
 
-  // Detect Language: Japanese, German, French, Italian, Dutch, Spanish, English, Portuguese
-  const hasJapaneseChars = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(text);
-  if (
-    hasJapaneseChars ||
-    /(?:領収書|請求書|合計金額|発行日|日本円|伝票番号|登録番号|株式会社)/.test(text)
-  ) {
+  // Detect Language: Japanese, Chinese, German, French, Italian, Dutch, Spanish, English, Portuguese
+  const hasJapaneseKana = /[\u3040-\u309F\u30A0-\u30FF]/.test(text);
+  const hasJapaneseKeywords = /(?:領収書|請求書|合計金額|発行日|日本円|伝票番号|登録番号|株式会社)/.test(text);
+  const hasChineseKeywords = /(?:发票|增值税|普通发票|专用发票|电子发票|税额|价税合计|销售方|购买方|收款单位|开票人|统一社会信用代码|纳税人识别号|收据|结账单|人民币|元|大写|小写|微信支付|支付宝)/.test(text);
+  const hasCjkIdeographs = /[\u4E00-\u9FAF]/.test(text);
+
+  if (hasJapaneseKana || hasJapaneseKeywords) {
     result.detectedLanguage = 'ja';
+  } else if (hasChineseKeywords || (hasCjkIdeographs && !hasJapaneseKana && !hasJapaneseKeywords)) {
+    result.detectedLanguage = 'zh';
   } else if (/(?:RECHNUNG|BELEG|GESAMTBETRAG|ENDBETRAG|MWST|RECHNUNGSDATUM|UST\-IDNR|STEUNR)/i.test(text)) {
     result.detectedLanguage = 'de';
   } else if (/(?:FACTURE|NOTE\s*DE\s*FRAIS|TOTAL\s*TTC|NET\s*[AÀ]\s*PAYER|TVA|DATE\s*DE\s*FACTURATION)/i.test(text)) {
@@ -269,10 +272,13 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   let currency = 'BRL';
   let issuingCountry = 'Brasil';
 
-  if (/R\$|CNPJ|SEFAZ|DANFE|\bBRL\b/i.test(text) && !/(?:USD|EUR|GBP|JPY|CHF|CAD|MXN|ARS)/i.test(text)) {
+  if (/R\$|CNPJ|SEFAZ|DANFE|\bBRL\b/i.test(text) && !/(?:USD|EUR|GBP|JPY|CHF|CAD|MXN|ARS|CNY)/i.test(text)) {
     currency = 'BRL';
     issuingCountry = 'Brasil';
-  } else if (result.detectedLanguage === 'ja' || /(?:\bJPY\b|¥|円|日本円)/i.test(text)) {
+  } else if (result.detectedLanguage === 'zh' || /(?:\bCNY\b|\bRMB\b|元|人民币)/i.test(text)) {
+    currency = 'CNY';
+    issuingCountry = 'China';
+  } else if (result.detectedLanguage === 'ja' || /(?:\bJPY\b|円|日本円)/i.test(text)) {
     currency = 'JPY';
     issuingCountry = 'Japão';
   } else if (/(?:\bCHF\b|\bFr\.|\bSFr\.)/i.test(text) || /(?:SCHWEIZ|SUISSE|SVIZZERA|SWITZERLAND)/i.test(text)) {
@@ -290,9 +296,9 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   } else if (/(?:\bCAD\b|\bCA\$\b)/i.test(text) || /(?:CANADA|TORONTO|VANCOUVER|MONTREAL)/i.test(text)) {
     currency = 'CAD';
     issuingCountry = 'Canadá';
-  } else if (/(?:\bCNY\b|\bRMB\b|元)/i.test(text)) {
-    currency = 'CNY';
-    issuingCountry = 'China';
+  } else if (/¥/i.test(text)) {
+    currency = result.detectedLanguage === 'zh' ? 'CNY' : 'JPY';
+    issuingCountry = result.detectedLanguage === 'zh' ? 'China' : 'Japão';
   } else if (/(?:\bEUR\b|€)/i.test(text)) {
     currency = 'EUR';
     if (result.detectedLanguage === 'de' || /DEUTSCHLAND|GERMANY|GMBH/i.test(text)) issuingCountry = 'Alemanha';
@@ -327,6 +333,16 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     const taxNum = jpInvoiceNumMatch[1].startsWith('T') ? jpInvoiceNumMatch[1] : `T${jpInvoiceNumMatch[1]}`;
     result.taxId = taxNum;
     result.cnpj = taxNum;
+  }
+
+  // 1.0b Chinese Unified Social Credit Code (统一社会信用代码 / 纳税人识别号)
+  if (!result.taxId) {
+    const zhTaxIdMatch = text.match(/(?:统一社会信用代码|纳税人识别号|税号)[\s\:\：\(\（]*([0-9A-Z]{15,18})/i) ||
+      (result.detectedLanguage === 'zh' ? text.match(/\b([0-9A-HJ-NP-RT-UW-YA-Z]{2}[0-9]{6}[0-9A-HJ-NP-RT-UW-YA-Z]{10})\b/) : null);
+    if (zhTaxIdMatch && zhTaxIdMatch[1]) {
+      result.taxId = zhTaxIdMatch[1].trim();
+      result.cnpj = zhTaxIdMatch[1].trim();
+    }
   }
 
   // 1.1 Brazilian CNPJ (formatted XX.XXX.XXX/XXXX-XX)
@@ -457,7 +473,9 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:^|\n)[^\S\r\n]*(?:IMPORTO\s*TOTALE|TOTALE\s*(?:FATTURA|DOVUTO|DOCUMENTO))[^\S\r\n\:\=\-]*[\:\=\-]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,]+)/i,
     // Dutch specific (Totaalbedrag, Totaal incl BTW, Te betalen)
     /(?:^|\n)[^\S\r\n]*(?:TOTAALBEDRAG|TOTAAL\s*(?:INCL\.?\s*BTW)|TE\s*BETALEN)[^\S\r\n\:\=\-]*[\:\=\-]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,]+)/i,
-    // Japanese Total (合計金額, 合計, ご請求額, お支払金額, 小計)
+    // Chinese Total (价税合计, 总计, 实收金额, 金额合计, 合计)
+    /(?:价税合计|总计|实收金额|金额合计)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
+    // Japanese Total (合計金額, 合計, ご請求額, お支払金額, 小计)
     /(?:合計金額|合計|ご請求額|お支払金額)[\s\:\=\-]*(?:[¥円]?\s*([\d\.\,]+))/i,
     // Portuguese specific total labels
     /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA)?|TOTAL\s*DA\s*NOTA|VALOR\s*L[IÍ]QUIDO|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*GERAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
@@ -484,6 +502,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
   // 3.1 Valor dos Tributos / Impostos Multilíngues (MwSt, TVA, IVA, BTW, Tax, Lei 12.741)
   const taxPatterns = [
+    /(?:税额|税款)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
     /(?:Valor\s*aproximado\s*dos\s*Tributos(?:\s*deste\s*Cupom)?|Tributos\s*Aproximados|Total\s*dos\s*Tributos)[\s\S]{0,30}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
     /(?:MWST(?:\s*\d{1,2}%)?|UST(?:\s*\d{1,2}%)?|TVA(?:\s*\d{1,2}%)?|IVA(?:\s*\d{1,2}%)?|BTW(?:\s*\d{1,2}%)?|SALES\s*TAX|VAT(?:\s*\d{1,2}%)?)[\s\:\=\-]+[R\$€£¥USCHF]*\s*([\d\.\,\'\s]+)/i,
     /(?:^|\n)\s*(?:TRIBUTOS|TAX|IMPOSTO|MWST|TVA|IVA|BTW)[\s\:\=\-]+[R\$€£¥USCHF]*\s*([\d\.\,\'\s]+)/i
@@ -611,6 +630,8 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     // Portuguese
     /(?:(?:^|\s|\n)(?:No\.?|N[ºo]\.?|Doc\s*N[ºo]?|Extrato\s*N[ºo]?)\s*[:#=\-]?\s*(\d{3,15}))/i,
     /(?:(?:NFC\-e|NF\-e|NFS\-e)\s*(?:Nº?|No\.?|N)?\s*[:#=\-]?\s*(\d{3,15}))/i,
+    // Chinese Invoice Number (发票号码, 发票代码, 单号, 收据号)
+    /(?:发票号码|发票代码|单号|收据号)[\s\:\：\.]*([A-Z0-9\-]{6,25})/i,
     // Japanese
     /(?:伝票番号|領収書番号|請求番号)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
     // English
@@ -641,6 +662,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   // 6. Razão Social / Estabelecimento (Multilingual recognition)
   // Check explicit labels (Vendor, Fornecedor, 発行者, 販売者, Razão Social, Prestador)
   const explicitVendorPatterns = [
+    /(?:销售方(?:\s*[\(（]章[\)）])?|销售单位|开票单位|收款单位)[\s\S]{0,12}?(?:名称)?[\s\:\：\-]+([^\n\r]+)/i,
     /(?:発行者(?:\s*[\(（]販売者[\)）])?|販売者)[\s\:\-]*([^\n\r]+)/,
     /(?:^|\n)\s*Vendor[\s\:\-]+([^\n\r]+)/i,
     /(?:^|\n)\s*Fornecedor[\s\:\-]+([^\n\r]+)/i,
