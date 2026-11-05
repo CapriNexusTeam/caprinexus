@@ -1,39 +1,37 @@
 // src/components/nc_ac2/tabs/NcAc2CadastrosTab.tsx
 // Aba Oficial de Cadastros Centralizados da NC e Melhorias
-// Gerencia: Setores, Locais (desvinculados), Origens, Disposições e Tipos de Falha (Itens 12 e 13)
+// Padronizada integralmente no mesmo modelo visual, estrutural e funcional do Cadastro do Plano de Ação 5W2H
+// Gerencia as 5 categorias: SETORES, LOCAIS, ORIGEM, DISPOSIÇÃO e TIPO DE FALHA
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Building2, 
-  Plus, 
-  Search, 
-  Edit2, 
-  CheckCircle2, 
-  XCircle,
-  Trash2,
-  AlertTriangle, 
-  Filter, 
-  Layers, 
-  ShieldCheck, 
-  AlertCircle, 
-  X,
-  FileSpreadsheet,
-  Lock,
-  Unlock,
+import {
+  Building2,
   MapPin,
   Compass,
   PackageCheck,
-  Wrench
+  Wrench,
+  Plus,
+  Trash2,
+  Edit2,
+  Check,
+  X,
+  Lock,
+  Unlock,
+  AlertTriangle,
+  Search,
+  Layers,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
-import { 
-  NcAc2Setor, 
-  NcAc2Record, 
-  NcAc2Local, 
-  NcAc2OrigemItem, 
-  NcAc2DisposicaoItem, 
-  NcAc2TipoFalhaItem 
+import {
+  NcAc2Setor,
+  NcAc2Record,
+  NcAc2Local,
+  NcAc2OrigemItem,
+  NcAc2DisposicaoItem,
+  NcAc2TipoFalhaItem
 } from '../../../types/ncAc2Types';
-import { 
+import {
   addNcAc2Log,
   loadStoredNcAc2Locais,
   saveStoredNcAc2Locais,
@@ -46,6 +44,46 @@ import {
 } from '../../../services/ncAc2Data';
 
 export type NcAc2CadastrosSecao = 'setores' | 'locais' | 'origens' | 'disposicoes' | 'tipos_falha';
+
+interface ColumnConfig {
+  key: NcAc2CadastrosSecao;
+  title: string;
+  singular: string;
+  icon: React.ElementType;
+}
+
+const COLUMNS_NCAC2: ColumnConfig[] = [
+  {
+    key: 'setores',
+    title: 'SETORES',
+    singular: 'Setor',
+    icon: Building2
+  },
+  {
+    key: 'locais',
+    title: 'LOCAIS',
+    singular: 'Local',
+    icon: MapPin
+  },
+  {
+    key: 'origens',
+    title: 'ORIGEM',
+    singular: 'Origem',
+    icon: Compass
+  },
+  {
+    key: 'disposicoes',
+    title: 'DISPOSIÇÃO',
+    singular: 'Disposição',
+    icon: PackageCheck
+  },
+  {
+    key: 'tipos_falha',
+    title: 'TIPO DE FALHA',
+    singular: 'Tipo de Falha',
+    icon: Wrench
+  }
+];
 
 interface NcAc2CadastrosTabProps {
   setores: NcAc2Setor[];
@@ -72,199 +110,130 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
   onSaveSetores,
   currentUser
 }) => {
-  const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
+  const currentUserName =
+    currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
-  // Seção ativa de cadastros (Item 12)
-  const [secaoAtiva, setSecaoAtiva] = useState<NcAc2CadastrosSecao>('setores');
-
-  // Controle de Proteção com Cadeado: Bloqueado (padrão) vs Desbloqueado (Item 13)
-  const [isBloqueado, setIsBloqueado] = useState(true);
-
-  // Estados locais para os outros 4 cadastros centralizados
+  // Sincronização dos estados das 5 categorias
   const [locais, setLocais] = useState<NcAc2Local[]>(() => locaisProp || loadStoredNcAc2Locais());
-
   useEffect(() => {
     if (locaisProp) {
       setLocais(locaisProp);
     }
   }, [locaisProp]);
-  const [origens, setOrigens] = useState<NcAc2OrigemItem[]>(() => origensProp || loadStoredNcAc2Origens());
 
+  const [origens, setOrigens] = useState<NcAc2OrigemItem[]>(() => origensProp || loadStoredNcAc2Origens());
   useEffect(() => {
     if (origensProp) {
       setOrigens(origensProp);
     }
   }, [origensProp]);
+
   const [disposicoes, setDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => loadStoredNcAc2Disposicoes());
   const [tiposFalha, setTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => loadStoredNcAc2TiposFalha());
 
+  // Estado de controle de visão: 'todas' para exibir todas as 5 colunas ou visualização focada em uma categoria
+  const [activeViewFilter, setActiveViewFilter] = useState<'todas' | NcAc2CadastrosSecao>('todas');
+
+  // Termo de busca opcional para pesquisa rápida nos cadastros
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'TODOS' | 'ATIVOS' | 'INATIVOS'>('TODOS');
 
-  // Modais de Criação / Edição
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formNome, setFormNome] = useState('');
-  const [formDescricao, setFormDescricao] = useState('');
-  const [formSubtipo, setFormSubtipo] = useState('');
-  const [formAtivo, setFormAtivo] = useState(true);
-  const [formError, setFormError] = useState<string | null>(null);
+  // Estado para itens desbloqueados (cadeado aberto individual idêntico ao modelo 5W2H)
+  const [unlockedItems, setUnlockedItems] = useState<Set<string>>(new Set());
 
-  // Mapeamento de contagem de NCs reais vinculadas a cada setor
-  const ncCountPorSetor = useMemo(() => {
-    const map: Record<string, number> = {};
-    records.forEach(r => {
-      const dep = r.departamento;
-      if (dep) {
-        map[dep] = (map[dep] || 0) + 1;
+  const toggleLock = (itemKey: string) => {
+    setUnlockedItems(prev => {
+      const next = new Set(prev);
+      if (next.has(itemKey)) {
+        next.delete(itemKey);
+      } else {
+        next.add(itemKey);
       }
+      return next;
     });
-    return map;
-  }, [records]);
-
-  // Lista da seção ativa filtrada
-  const itensFiltrados = useMemo(() => {
-    const term = searchTerm.toLowerCase();
-
-    if (secaoAtiva === 'setores') {
-      return setores.filter(s => {
-        const matchSearch = !term || s.nome.toLowerCase().includes(term) || (s.descricao && s.descricao.toLowerCase().includes(term));
-        const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? s.ativo : !s.ativo;
-        return matchSearch && matchStatus;
-      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
-    }
-
-    if (secaoAtiva === 'locais') {
-      return locais.filter(l => {
-        const matchSearch = !term || l.nome.toLowerCase().includes(term) || (l.descricao && l.descricao.toLowerCase().includes(term));
-        const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? l.ativo : !l.ativo;
-        return matchSearch && matchStatus;
-      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
-    }
-
-    if (secaoAtiva === 'origens') {
-      return origens.filter(o => {
-        const matchSearch = !term || o.nome.toLowerCase().includes(term) || (o.descricao && o.descricao.toLowerCase().includes(term)) || (o.tipo && o.tipo.toLowerCase().includes(term));
-        const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? o.ativo : !o.ativo;
-        return matchSearch && matchStatus;
-      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
-    }
-
-    if (secaoAtiva === 'disposicoes') {
-      return disposicoes.filter(d => {
-        const matchSearch = !term || d.nome.toLowerCase().includes(term) || (d.descricao && d.descricao.toLowerCase().includes(term));
-        const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? d.ativo : !d.ativo;
-        return matchSearch && matchStatus;
-      }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
-    }
-
-    // tipos_falha
-    return tiposFalha.filter(t => {
-      const matchSearch = !term || t.nome.toLowerCase().includes(term) || (t.descricao && t.descricao.toLowerCase().includes(term));
-      const matchStatus = statusFilter === 'TODOS' ? true : statusFilter === 'ATIVOS' ? t.ativo : !t.ativo;
-      return matchSearch && matchStatus;
-    }).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' }));
-  }, [secaoAtiva, setores, locais, origens, disposicoes, tiposFalha, searchTerm, statusFilter]);
-
-  // Verificação de bloqueio antes de qualquer ação de escrita
-  const verificarPermissaoEdicao = (): boolean => {
-    if (isBloqueado) {
-      alert('🔒 Cadastros Bloqueados:\nPara prevenir alterações acidentais nas fontes de dados operacionais, clique no botão do Cadeado no topo da página para liberar a edição.');
-      return false;
-    }
-    return true;
   };
 
-  // Abrir Modal de Criação
-  const handleOpenNewModal = () => {
-    if (!verificarPermissaoEdicao()) return;
-    setEditingId(null);
-    setFormNome('');
-    setFormDescricao('');
-    setFormSubtipo(secaoAtiva === 'origens' ? 'Interno' : '');
-    setFormAtivo(true);
-    setFormError(null);
-    setIsModalOpen(true);
-  };
+  // Travar ou destravar todos os itens da categoria visível
+  const handleToggleUnlockAll = () => {
+    const allKeys: string[] = [];
+    COLUMNS_NCAC2.forEach(col => {
+      const list = getRawList(col.key);
+      list.forEach(it => allKeys.push(`${col.key}-${it.id}`));
+    });
 
-  // Abrir Modal de Edição
-  const handleOpenEditModal = (item: any) => {
-    if (!verificarPermissaoEdicao()) return;
-    setEditingId(item.id);
-    setFormNome(item.nome);
-    setFormDescricao(item.descricao || '');
-    setFormSubtipo(item.tipo || '');
-    setFormAtivo(item.ativo);
-    setFormError(null);
-    setIsModalOpen(true);
-  };
-
-  // Alternar Ativo/Inativo
-  const handleToggleAtivo = (item: any) => {
-    if (!verificarPermissaoEdicao()) return;
-    const novoStatus = !item.ativo;
-    const agoraStr = new Date().toISOString();
-
-    if (secaoAtiva === 'setores') {
-      const updated = setores.map(s => s.id === item.id ? { ...s, ativo: novoStatus, atualizadoEm: agoraStr } : s);
-      onSaveSetores(updated);
-    } else if (secaoAtiva === 'locais') {
-      const updated = locais.map(l => l.id === item.id ? { ...l, ativo: novoStatus } : l);
-      setLocais(updated);
-      saveStoredNcAc2Locais(updated);
-      onSaveLocais?.(updated);
-    } else if (secaoAtiva === 'origens') {
-      const updated = origens.map(o => o.id === item.id ? { ...o, ativo: novoStatus } : o);
-      setOrigens(updated);
-      saveStoredNcAc2Origens(updated);
-      onSaveOrigens?.(updated);
-    } else if (secaoAtiva === 'disposicoes') {
-      const updated = disposicoes.map(d => d.id === item.id ? { ...d, ativo: novoStatus } : d);
-      setDisposicoes(updated);
-      saveStoredNcAc2Disposicoes(updated);
-    } else if (secaoAtiva === 'tipos_falha') {
-      const updated = tiposFalha.map(t => t.id === item.id ? { ...t, ativo: novoStatus } : t);
-      setTiposFalha(updated);
-      saveStoredNcAc2TiposFalha(updated);
+    const isAllUnlocked = allKeys.length > 0 && allKeys.every(k => unlockedItems.has(k));
+    if (isAllUnlocked) {
+      setUnlockedItems(new Set());
+    } else {
+      setUnlockedItems(new Set(allKeys));
     }
-
-    addNcAc2Log(
-      'Alteração de Status de Cadastro',
-      `Item "${item.nome}" (${secaoAtiva}) ${novoStatus ? 'ativado' : 'inativado'}`,
-      `Atualização autorizada por ${currentUserName}.`,
-      currentUserName
-    );
   };
 
-  
-  // Controle de Exclusão Segura com Verificação de Integridade Referencial (Item 26 e 27)
-  const [itemToDelete, setItemToDelete] = useState<any | null>(null);
-  const [deleteUsageCount, setDeleteUsageCount] = useState<number>(0);
+  // Estado para inclusão rápida por coluna no padrão do 5W2H (+ Adicionar {singular}...)
+  const [newValues, setNewValues] = useState<Record<NcAc2CadastrosSecao, string>>({
+    setores: '',
+    locais: '',
+    origens: '',
+    disposicoes: '',
+    tipos_falha: ''
+  });
 
-  const countItemReferences = (item: any, secao: NcAc2CadastrosSecao): number => {
+  // Estado para edição inline
+  const [editingItem, setEditingItem] = useState<{
+    category: NcAc2CadastrosSecao;
+    id: string;
+    value: string;
+  } | null>(null);
+
+  // Modal para exclusão segura / inativação preventiva de itens em uso histórico
+  const [itemToDelete, setItemToDelete] = useState<{
+    category: NcAc2CadastrosSecao;
+    item: { id: string; nome: string; ativo?: boolean };
+    usageCount: number;
+  } | null>(null);
+
+  // Retorna a lista bruta de uma categoria
+  const getRawList = (key: NcAc2CadastrosSecao): Array<{ id: string; nome: string; ativo?: boolean; tipo?: string }> => {
+    switch (key) {
+      case 'setores':
+        return setores;
+      case 'locais':
+        return locais;
+      case 'origens':
+        return origens;
+      case 'disposicoes':
+        return disposicoes;
+      case 'tipos_falha':
+        return tiposFalha;
+      default:
+        return [];
+    }
+  };
+
+  // Contagem de referências históricas de um item para integridade referencial
+  const countItemReferences = (item: { nome: string }, category: NcAc2CadastrosSecao): number => {
     if (!item || !item.nome) return 0;
     const nomeLower = item.nome.trim().toLowerCase();
     return records.filter(r => {
-      if (secao === 'setores') {
+      if (category === 'setores') {
         return (
           (r.departamento && r.departamento.trim().toLowerCase() === nomeLower) ||
           (r.setorEmitente && r.setorEmitente.trim().toLowerCase() === nomeLower) ||
           (r.setorDestino && r.setorDestino.trim().toLowerCase() === nomeLower)
         );
       }
-      if (secao === 'locais') {
+      if (category === 'locais') {
         return (
           (r.localOcorrido && r.localOcorrido.trim().toLowerCase() === nomeLower) ||
           (r.localEspecifico && r.localEspecifico.trim().toLowerCase() === nomeLower)
         );
       }
-      if (secao === 'origens') {
+      if (category === 'origens') {
         return (
           (r.origem && r.origem.trim().toLowerCase() === nomeLower) ||
           (r.origemEmpresa && r.origemEmpresa.trim().toLowerCase() === nomeLower)
         );
       }
-      if (secao === 'disposicoes') {
+      if (category === 'disposicoes') {
         const rAny = r as any;
         return (
           (r.disposicao && r.disposicao.trim().toLowerCase() === nomeLower) ||
@@ -272,7 +241,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
           (rAny.disposicaoDescricao && String(rAny.disposicaoDescricao).trim().toLowerCase() === nomeLower)
         );
       }
-      if (secao === 'tipos_falha') {
+      if (category === 'tipos_falha') {
         const rAny = r as any;
         return (
           (r.tipoFalhaMaquina && r.tipoFalhaMaquina.trim().toLowerCase() === nomeLower) ||
@@ -284,583 +253,627 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
     }).length;
   };
 
-  const handleRequestDelete = (item: any) => {
-    if (!verificarPermissaoEdicao()) return;
-    const usage = countItemReferences(item, secaoAtiva);
-    setItemToDelete(item);
-    setDeleteUsageCount(usage);
-  };
+  // Listas ordenadas estritamente em ordem alfabética por padrão
+  const sortedLists = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
 
-  const handleConfirmPermanentDelete = () => {
-    if (!itemToDelete) return;
-    const item = itemToDelete;
-    const nomeItem = item.nome;
+    const filterAndSort = <T extends { id: string; nome: string; ativo?: boolean }>(arr: T[]): T[] => {
+      const filtered = term
+        ? arr.filter(item => (item.nome || '').toLowerCase().includes(term))
+        : arr;
+      return [...filtered].sort((a, b) =>
+        (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' })
+      );
+    };
 
-    if (secaoAtiva === 'setores') {
-      const updated = setores.filter(s => s.id !== item.id);
-      onSaveSetores(updated);
-    } else if (secaoAtiva === 'locais') {
-      const updated = locais.filter(l => l.id !== item.id);
+    return {
+      setores: filterAndSort(setores),
+      locais: filterAndSort(locais),
+      origens: filterAndSort(origens),
+      disposicoes: filterAndSort(disposicoes),
+      tipos_falha: filterAndSort(tiposFalha)
+    };
+  }, [setores, locais, origens, disposicoes, tiposFalha, searchTerm]);
+
+  // Inclusão rápida de item no topo da coluna
+  const handleAddSubmit = (category: NcAc2CadastrosSecao, e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const val = (newValues[category] || '').trim();
+    if (!val) return;
+
+    const raw = getRawList(category);
+    const duplicado = raw.some(it => it.nome.trim().toLowerCase() === val.toLowerCase());
+    if (duplicado) {
+      alert(`O item "${val}" já está cadastrado nesta categoria.`);
+      return;
+    }
+
+    const agoraStr = new Date().toISOString();
+    const ts = Date.now();
+
+    if (category === 'setores') {
+      const novo: NcAc2Setor = {
+        id: `setor-${ts}`,
+        nome: val,
+        ativo: true,
+        criadoEm: agoraStr.split('T')[0]
+      };
+      onSaveSetores([...setores, novo]);
+    } else if (category === 'locais') {
+      const novo: NcAc2Local = {
+        id: `loc-${ts}`,
+        nome: val,
+        ativo: true
+      };
+      const updated = [...locais, novo];
       setLocais(updated);
       saveStoredNcAc2Locais(updated);
       onSaveLocais?.(updated);
-    } else if (secaoAtiva === 'origens') {
-      const updated = origens.filter(o => o.id !== item.id);
+    } else if (category === 'origens') {
+      const novo: NcAc2OrigemItem = {
+        id: `orig-${ts}`,
+        nome: val,
+        tipo: 'Interno',
+        ativo: true
+      };
+      const updated = [...origens, novo];
       setOrigens(updated);
       saveStoredNcAc2Origens(updated);
-    } else if (secaoAtiva === 'disposicoes') {
-      const updated = disposicoes.filter(d => d.id !== item.id);
+      onSaveOrigens?.(updated);
+    } else if (category === 'disposicoes') {
+      const novo: NcAc2DisposicaoItem = {
+        id: `disp-${ts}`,
+        nome: val,
+        ativo: true
+      };
+      const updated = [...disposicoes, novo];
       setDisposicoes(updated);
       saveStoredNcAc2Disposicoes(updated);
-    } else if (secaoAtiva === 'tipos_falha') {
-      const updated = tiposFalha.filter(t => t.id !== item.id);
+    } else if (category === 'tipos_falha') {
+      const novo: NcAc2TipoFalhaItem = {
+        id: `tf-${ts}`,
+        nome: val,
+        ativo: true
+      };
+      const updated = [...tiposFalha, novo];
       setTiposFalha(updated);
       saveStoredNcAc2TiposFalha(updated);
     }
 
     addNcAc2Log(
-      'Exclusão Definitiva de Cadastro',
-      `Item "${nomeItem}" removido da categoria ${secaoAtiva}`,
-      `Exclusão autorizada e realizada por ${currentUserName}.`,
+      'Cadastro Realizado',
+      `Novo item "${val}" cadastrado na categoria ${category.toUpperCase()}`,
+      `Cadastrado por ${currentUserName}.`,
       currentUserName
     );
 
-    setItemToDelete(null);
+    setNewValues(prev => ({ ...prev, [category]: '' }));
   };
 
-  const handleInactivateInsteadOfDelete = () => {
-    if (!itemToDelete) return;
-    if (itemToDelete.ativo) {
-      handleToggleAtivo(itemToDelete);
+  // Iniciar edição inline
+  const handleStartEdit = (category: NcAc2CadastrosSecao, item: { id: string; nome: string }) => {
+    setEditingItem({
+      category,
+      id: item.id,
+      value: item.nome
+    });
+  };
+
+  // Salvar edição inline
+  const handleSaveEdit = () => {
+    if (!editingItem) return;
+    const { category, id, value } = editingItem;
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setEditingItem(null);
+      return;
     }
-    setItemToDelete(null);
-  };
 
-  // Salvar Formulário
-  const handleSaveForm = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!verificarPermissaoEdicao()) return;
-
-    setFormError(null);
-    const nomeTrim = formNome.trim();
-    if (!nomeTrim) {
-      setFormError('Informe o nome do item.');
+    const raw = getRawList(category);
+    const duplicado = raw.some(
+      it => it.id !== id && it.nome.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (duplicado) {
+      alert(`Já existe outro item com o nome "${trimmed}" nesta categoria.`);
       return;
     }
 
     const agoraStr = new Date().toISOString();
 
-    if (secaoAtiva === 'setores') {
-      const existeDuplicado = setores.some(s => s.nome.toLowerCase() === nomeTrim.toLowerCase() && s.id !== editingId);
-      if (existeDuplicado) {
-        setFormError('Já existe um setor cadastrado com este nome.');
-        return;
-      }
-      if (editingId) {
-        const updated = setores.map(s => s.id === editingId ? { ...s, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo, atualizadoEm: agoraStr } : s);
-        onSaveSetores(updated);
-      } else {
-        const novo: NcAc2Setor = { id: `setor-${Date.now()}`, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo, criadoEm: agoraStr.split('T')[0] };
-        onSaveSetores([...setores, novo]);
-      }
-    } else if (secaoAtiva === 'locais') {
-      const existeDuplicado = locais.some(l => l.nome.toLowerCase() === nomeTrim.toLowerCase() && l.id !== editingId);
-      if (existeDuplicado) {
-        setFormError('Já existe um local cadastrado com este nome.');
-        return;
-      }
-      let updated: NcAc2Local[];
-      if (editingId) {
-        updated = locais.map(l => l.id === editingId ? { ...l, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo } : l);
-      } else {
-        updated = [...locais, { id: `loc-${Date.now()}`, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo }];
-      }
+    if (category === 'setores') {
+      const updated = setores.map(s =>
+        s.id === id ? { ...s, nome: trimmed, atualizadoEm: agoraStr } : s
+      );
+      onSaveSetores(updated);
+    } else if (category === 'locais') {
+      const updated = locais.map(l =>
+        l.id === id ? { ...l, nome: trimmed } : l
+      );
       setLocais(updated);
       saveStoredNcAc2Locais(updated);
       onSaveLocais?.(updated);
-    } else if (secaoAtiva === 'origens') {
-      const existeDuplicado = origens.some(o => o.nome.toLowerCase() === nomeTrim.toLowerCase() && o.id !== editingId);
-      if (existeDuplicado) {
-        setFormError('Já existe uma origem cadastrada com este nome.');
-        return;
-      }
-      let updated: NcAc2OrigemItem[];
-      const tipoOrigem = (formSubtipo as 'Interno' | 'Externo') || 'Interno';
-      if (editingId) {
-        updated = origens.map(o => o.id === editingId ? { ...o, nome: nomeTrim, tipo: tipoOrigem, descricao: formDescricao.trim() || undefined, ativo: formAtivo } : o);
-      } else {
-        updated = [...origens, { id: `orig-${Date.now()}`, nome: nomeTrim, tipo: tipoOrigem, descricao: formDescricao.trim() || undefined, ativo: formAtivo }];
-      }
+    } else if (category === 'origens') {
+      const updated = origens.map(o =>
+        o.id === id ? { ...o, nome: trimmed } : o
+      );
       setOrigens(updated);
       saveStoredNcAc2Origens(updated);
-    } else if (secaoAtiva === 'disposicoes') {
-      const existeDuplicado = disposicoes.some(d => d.nome.toLowerCase() === nomeTrim.toLowerCase() && d.id !== editingId);
-      if (existeDuplicado) {
-        setFormError('Já existe uma disposição cadastrada com este nome.');
-        return;
-      }
-      let updated: NcAc2DisposicaoItem[];
-      if (editingId) {
-        updated = disposicoes.map(d => d.id === editingId ? { ...d, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo } : d);
-      } else {
-        updated = [...disposicoes, { id: `disp-${Date.now()}`, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo }];
-      }
+      onSaveOrigens?.(updated);
+    } else if (category === 'disposicoes') {
+      const updated = disposicoes.map(d =>
+        d.id === id ? { ...d, nome: trimmed } : d
+      );
       setDisposicoes(updated);
       saveStoredNcAc2Disposicoes(updated);
-    } else if (secaoAtiva === 'tipos_falha') {
-      const existeDuplicado = tiposFalha.some(t => t.nome.toLowerCase() === nomeTrim.toLowerCase() && t.id !== editingId);
-      if (existeDuplicado) {
-        setFormError('Já existe um tipo de falha cadastrado com este nome.');
-        return;
-      }
-      let updated: NcAc2TipoFalhaItem[];
-      if (editingId) {
-        updated = tiposFalha.map(t => t.id === editingId ? { ...t, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo } : t);
-      } else {
-        updated = [...tiposFalha, { id: `tf-${Date.now()}`, nome: nomeTrim, descricao: formDescricao.trim() || undefined, ativo: formAtivo }];
-      }
+    } else if (category === 'tipos_falha') {
+      const updated = tiposFalha.map(t =>
+        t.id === id ? { ...t, nome: trimmed } : t
+      );
       setTiposFalha(updated);
       saveStoredNcAc2TiposFalha(updated);
     }
 
     addNcAc2Log(
-      'Atualização de Cadastro',
-      `Item "${nomeTrim}" salvo na seção ${secaoAtiva}`,
-      `Salvo por ${currentUserName}.`,
+      'Edição de Cadastro',
+      `Item alterado para "${trimmed}" na categoria ${category.toUpperCase()}`,
+      `Atualizado por ${currentUserName}.`,
       currentUserName
     );
 
-    setIsModalOpen(false);
+    setEditingItem(null);
   };
+
+  const handleCancelEdit = () => {
+    setEditingItem(null);
+  };
+
+  // Solicitar exclusão do item (com verificação de vínculos históricos)
+  const handleRequestDelete = (
+    category: NcAc2CadastrosSecao,
+    item: { id: string; nome: string; ativo?: boolean }
+  ) => {
+    const usage = countItemReferences(item, category);
+    if (usage > 0) {
+      setItemToDelete({
+        category,
+        item,
+        usageCount: usage
+      });
+      return;
+    }
+
+    if (window.confirm(`Excluir definitivamente o item "${item.nome}" da categoria ${category.toUpperCase()}?`)) {
+      executePermanentDelete(category, item.id, item.nome);
+    }
+  };
+
+  // Execução da exclusão definitiva (quando sem vínculos históricos)
+  const executePermanentDelete = (category: NcAc2CadastrosSecao, id: string, nome: string) => {
+    if (category === 'setores') {
+      const updated = setores.filter(s => s.id !== id);
+      onSaveSetores(updated);
+    } else if (category === 'locais') {
+      const updated = locais.filter(l => l.id !== id);
+      setLocais(updated);
+      saveStoredNcAc2Locais(updated);
+      onSaveLocais?.(updated);
+    } else if (category === 'origens') {
+      const updated = origens.filter(o => o.id !== id);
+      setOrigens(updated);
+      saveStoredNcAc2Origens(updated);
+      onSaveOrigens?.(updated);
+    } else if (category === 'disposicoes') {
+      const updated = disposicoes.filter(d => d.id !== id);
+      setDisposicoes(updated);
+      saveStoredNcAc2Disposicoes(updated);
+    } else if (category === 'tipos_falha') {
+      const updated = tiposFalha.filter(t => t.id !== id);
+      setTiposFalha(updated);
+      saveStoredNcAc2TiposFalha(updated);
+    }
+
+    addNcAc2Log(
+      'Exclusão de Cadastro',
+      `Item "${nome}" excluído da categoria ${category.toUpperCase()}`,
+      `Ação autorizada por ${currentUserName}.`,
+      currentUserName
+    );
+
+    setItemToDelete(null);
+  };
+
+  // Inativação preventiva de item em uso histórico para proteção da integridade dos registros
+  const handleInactivateItem = (
+    category: NcAc2CadastrosSecao,
+    id: string,
+    nome: string,
+    novoStatus: boolean
+  ) => {
+    const agoraStr = new Date().toISOString();
+
+    if (category === 'setores') {
+      const updated = setores.map(s =>
+        s.id === id ? { ...s, ativo: novoStatus, atualizadoEm: agoraStr } : s
+      );
+      onSaveSetores(updated);
+    } else if (category === 'locais') {
+      const updated = locais.map(l =>
+        l.id === id ? { ...l, ativo: novoStatus } : l
+      );
+      setLocais(updated);
+      saveStoredNcAc2Locais(updated);
+      onSaveLocais?.(updated);
+    } else if (category === 'origens') {
+      const updated = origens.map(o =>
+        o.id === id ? { ...o, ativo: novoStatus } : o
+      );
+      setOrigens(updated);
+      saveStoredNcAc2Origens(updated);
+      onSaveOrigens?.(updated);
+    } else if (category === 'disposicoes') {
+      const updated = disposicoes.map(d =>
+        d.id === id ? { ...d, ativo: novoStatus } : d
+      );
+      setDisposicoes(updated);
+      saveStoredNcAc2Disposicoes(updated);
+    } else if (category === 'tipos_falha') {
+      const updated = tiposFalha.map(t =>
+        t.id === id ? { ...t, ativo: novoStatus } : t
+      );
+      setTiposFalha(updated);
+      saveStoredNcAc2TiposFalha(updated);
+    }
+
+    addNcAc2Log(
+      'Alteração de Status de Cadastro',
+      `Item "${nome}" (${category.toUpperCase()}) alterado para ${novoStatus ? 'Ativo' : 'Inativo'}`,
+      `Atualização autorizada por ${currentUserName}.`,
+      currentUserName
+    );
+
+    setItemToDelete(null);
+  };
+
+  // Colunas a renderizar conforme o filtro de visualização superior
+  const visibleColumns = useMemo(() => {
+    if (activeViewFilter === 'todas') {
+      return COLUMNS_NCAC2;
+    }
+    return COLUMNS_NCAC2.filter(col => col.key === activeViewFilter);
+  }, [activeViewFilter]);
 
   return (
     <div className="space-y-6">
-      
-      {/* BARRA SUPERIOR: CONTROLE DE CADEADO E NAVEGAÇÃO DE CADASTROS (ITENS 12 e 13) */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-        
-        {/* Abas dos 5 Cadastros */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs w-full md:w-auto">
+      {/* BARRA SUPERIOR: SELETOR DE CATEGORIAS, BUSCA E DESTRAVAMENTO GLOBAL */}
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-center justify-between gap-3">
+        {/* Seletor de Categorias / Abas compactas */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700/80 text-xs w-full lg:w-auto">
           <button
             type="button"
-            onClick={() => { setSecaoAtiva('setores'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-              secaoAtiva === 'setores'
-                ? 'bg-emerald-600 text-white shadow-xs'
+            onClick={() => setActiveViewFilter('todas')}
+            className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeViewFilter === 'todas'
+                ? 'bg-[#1b5e91] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>Setores ({setores.length})</span>
+            <Layers className="w-3.5 h-3.5" />
+            <span>Todas as Categorias</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => { setSecaoAtiva('locais'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-              secaoAtiva === 'locais'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <MapPin className="w-3.5 h-3.5" />
-            <span>Locais ({locais.length})</span>
-          </button>
+          {COLUMNS_NCAC2.map(col => {
+            const count = getRawList(col.key).length;
+            const Icon = col.icon;
+            const isActive = activeViewFilter === col.key;
 
-          <button
-            type="button"
-            onClick={() => { setSecaoAtiva('origens'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-              secaoAtiva === 'origens'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Origens ({origens.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => { setSecaoAtiva('disposicoes'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-              secaoAtiva === 'disposicoes'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <PackageCheck className="w-3.5 h-3.5" />
-            <span>Disposições ({disposicoes.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => { setSecaoAtiva('tipos_falha'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${
-              secaoAtiva === 'tipos_falha'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Wrench className="w-3.5 h-3.5" />
-            <span>Tipos de Falha ({tiposFalha.length})</span>
-          </button>
+            return (
+              <button
+                key={col.key}
+                type="button"
+                onClick={() => setActiveViewFilter(col.key)}
+                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-[#1b5e91] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>
+                  {col.title} ({count})
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Controle com Cadeado (Item 13) */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsBloqueado(prev => !prev)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer ${
-              isBloqueado
-                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20'
-                : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 animate-pulse'
-            }`}
-            title={isBloqueado ? "Cadastros protegidos. Clique para desbloquear e autorizar edições" : "Cadastros liberados para edição. Clique para bloquear novamente"}
-          >
-            {isBloqueado ? <Lock className="w-4 h-4 text-emerald-500" /> : <Unlock className="w-4 h-4 text-amber-500" />}
-            <span>{isBloqueado ? 'Bloqueado (Somente Leitura)' : 'Desbloqueado (Edição Liberada)'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenNewModal}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 text-white shadow-xs transition-all cursor-pointer ${
-              isBloqueado ? 'bg-slate-400 cursor-not-allowed opacity-60' : 'bg-emerald-600 hover:bg-emerald-700'
-            }`}
-            title={isBloqueado ? "Desbloqueie o cadeado para adicionar novos cadastros" : "Adicionar novo item"}
-          >
-            <Plus className="w-4 h-4" />
-            <span>Novo</span>
-          </button>
-        </div>
-      </div>
-
-      {/* BARRA DE FILTROS: PESQUISA E STATUS */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-        {/* Pesquisa */}
-        <div className="relative flex-1 w-full md:w-auto">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder={`Buscar em ${secaoAtiva.replace('_', ' ')}...`}
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-1 focus:ring-emerald-500"
-          />
-        </div>
-
-        {/* Filtro Status */}
-        <div className="flex items-center space-x-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
-          <button
-            type="button"
-            onClick={() => setStatusFilter('TODOS')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-              statusFilter === 'TODOS'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-            }`}
-          >
-            Todos ({itensFiltrados.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter('ATIVOS')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-              statusFilter === 'ATIVOS'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-            }`}
-          >
-            Ativos
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter('INATIVOS')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-              statusFilter === 'INATIVOS'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-            }`}
-          >
-            Inativos
-          </button>
-        </div>
-      </div>
-
-      {/* TABELA DE REGISTROS DA SEÇÃO ATIVA */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto overscroll-contain">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-slate-950 text-white border-b border-slate-800 font-bold uppercase text-[10px] tracking-wider">
-                <th className="py-3 px-4 border-r border-slate-800">Nome / Identificação</th>
-                {secaoAtiva === 'origens' && (
-                  <th className="py-3 px-4 border-r border-slate-800 text-center w-28">Tipo</th>
-                )}
-                <th className="py-3 px-4 border-r border-slate-800">Descrição / Escopo</th>
-                <th className="py-3 px-4 text-center border-r border-slate-800 w-28">Status</th>
-                {secaoAtiva === 'setores' && (
-                  <th className="py-3 px-4 text-center border-r border-slate-800 w-36">Ocorrências</th>
-                )}
-                <th className="py-3 px-4 text-center w-36">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {itensFiltrados.length === 0 ? (
-                <tr>
-                  <td colSpan={secaoAtiva === 'setores' ? 5 : secaoAtiva === 'origens' ? 5 : 4} className="py-10 text-center text-slate-400 italic">
-                    Nenhum registro encontrado nesta categoria com os filtros aplicados.
-                  </td>
-                </tr>
-              ) : (
-                itensFiltrados.map((item: any) => {
-                  const ncCount = secaoAtiva === 'setores' ? (ncCountPorSetor[item.nome] || 0) : 0;
-
-                  return (
-                    <tr 
-                      key={item.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
-                    >
-                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-800">
-                        <div className="flex items-center space-x-2">
-                          <div className={`w-2 h-2 rounded-full ${item.ativo ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
-                          <span>{item.nome}</span>
-                        </div>
-                      </td>
-
-                      {secaoAtiva === 'origens' && (
-                        <td className="py-3 px-4 text-center border-r border-slate-200 dark:border-slate-800 whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            item.tipo === 'Externo'
-                              ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300'
-                              : 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
-                          }`}>
-                            {item.tipo || 'Interno'}
-                          </span>
-                        </td>
-                      )}
-
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800 max-w-xs">
-                        {item.descricao || <span className="text-slate-400 italic">Sem descrição</span>}
-                      </td>
-
-                      <td className="py-3 px-4 text-center border-r border-slate-200 dark:border-slate-800">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                          item.ativo
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                        }`}>
-                          {item.ativo ? 'Ativo' : 'Inativo'}
-                        </span>
-                      </td>
-
-                      {secaoAtiva === 'setores' && (
-                        <td className="py-3 px-4 text-center font-mono font-bold border-r border-slate-200 dark:border-slate-800">
-                          <span className={`px-2 py-0.5 rounded-lg text-xs ${
-                            ncCount > 0 
-                              ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800' 
-                              : 'text-slate-400'
-                          }`}>
-                            {ncCount}
-                          </span>
-                        </td>
-                      )}
-
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center space-x-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditModal(item)}
-                            disabled={isBloqueado}
-                            className={`p-1.5 rounded-lg transition cursor-pointer ${
-                              isBloqueado 
-                                ? 'text-slate-300 dark:text-slate-600 cursor-not-allowed' 
-                                : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                            }`}
-                            title={isBloqueado ? "Cadastros bloqueados" : "Editar item"}
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRequestDelete(item)}
-                            disabled={isBloqueado}
-                            className={`p-1.5 rounded-lg transition cursor-pointer ${
-                              isBloqueado 
-                                ? 'text-slate-300 dark:text-slate-600 cursor-not-allowed' 
-                                : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
-                            }`}
-                            title={isBloqueado ? "Cadastros bloqueados" : "Excluir cadastro"}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleAtivo(item)}
-                            disabled={isBloqueado}
-                            className={`px-2 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                              isBloqueado
-                                ? 'text-slate-400 bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-50'
-                                : item.ativo
-                                ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300'
-                                : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300'
-                            }`}
-                            title={isBloqueado ? "Cadastros bloqueados" : item.ativo ? "Inativar" : "Ativar"}
-                          >
-                            {item.ativo ? 'Inativar' : 'Ativar'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* MODAL DE CRIAÇÃO / EDIÇÃO */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 bg-slate-950 text-white flex items-center justify-between">
-              <h3 className="font-bold text-sm">
-                {editingId ? 'Editar Cadastro' : 'Novo Cadastro'} — {secaoAtiva.replace('_', ' ').toUpperCase()}
-              </h3>
+        {/* Busca Rápida e Controle de Cadeados */}
+        <div className="flex items-center gap-2 w-full lg:w-auto justify-end">
+          <div className="relative flex-1 lg:w-56">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+            <input
+              type="text"
+              placeholder="Filtrar por nome..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:ring-1.5 focus:ring-indigo-500"
+            />
+            {searchTerm && (
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
-                <X size={16} />
+                <X className="w-3.5 h-3.5" />
               </button>
-            </div>
-
-            <form onSubmit={handleSaveForm} className="p-5 space-y-4">
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
-                  <AlertCircle size={15} />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Nome / Identificação *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Nome do item..."
-                  value={formNome}
-                  onChange={(e) => setFormNome(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-
-              {secaoAtiva === 'origens' && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Tipo de Origem *
-                  </label>
-                  <select
-                    value={formSubtipo}
-                    onChange={(e) => setFormSubtipo(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="Interno">Interno</option>
-                    <option value="Externo">Externo</option>
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Descrição / Detalhes (Opcional)
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Descreva detalhes adicionais ou contexto de aplicação..."
-                  value={formDescricao}
-                  onChange={(e) => setFormDescricao(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
-                />
-              </div>
-
-              <div className="flex items-center space-x-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="chk-cad-ativo"
-                  checked={formAtivo}
-                  onChange={(e) => setFormAtivo(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
-                />
-                <label htmlFor="chk-cad-ativo" className="text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
-                  Item Ativo (disponível para seleção nas ocorrências)
-                </label>
-              </div>
-
-              <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/30 transition cursor-pointer"
-                >
-                  Salvar
-                </button>
-              </div>
-            </form>
+            )}
           </div>
-        </div>
-      )}
 
-    
-      {/* MODAL DE EXCLUSÃO SEGURA / INATIVAÇÃO DE CADASTROS (ITENS 26 E 27) */}
+          <button
+            type="button"
+            onClick={handleToggleUnlockAll}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 border ${
+              unlockedItems.size > 0
+                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200/60'
+            }`}
+            title={
+              unlockedItems.size > 0
+                ? 'Clique para travar todos os itens e proteger contra alterações acidentais'
+                : 'Clique para destravar todos os itens e liberar edição rápida'
+            }
+          >
+            {unlockedItems.size > 0 ? (
+              <>
+                <Unlock className="w-3.5 h-3.5 text-amber-500" />
+                <span>Bloquear Todos</span>
+              </>
+            ) : (
+              <>
+                <Lock className="w-3.5 h-3.5 text-slate-400" />
+                <span>Destravar Todos</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* GRID DE COLUNAS: SETORES, LOCAIS, ORIGEM, DISPOSIÇÃO E TIPO DE FALHA */}
+      {/* Modelo 100% idêntico ao do Plano de Ação 5W2H */}
+      <div
+        className={`grid gap-5 ${
+          activeViewFilter !== 'todas'
+            ? 'grid-cols-1 max-w-2xl mx-auto'
+            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
+        }`}
+      >
+        {visibleColumns.map(col => {
+          const list = sortedLists[col.key] || [];
+          const rawTotal = getRawList(col.key).length;
+          const IconComponent = col.icon;
+
+          return (
+            <div
+              key={col.key}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden flex flex-col min-h-[560px]"
+            >
+              {/* Cabeçalho da Coluna (Azul Royal no padrão de layout homologado) */}
+              <div className="bg-[#1b5e91] dark:bg-[#124268] text-white px-4 py-3.5 flex items-center justify-between border-b border-blue-900/30">
+                <div className="flex items-center gap-2">
+                  <IconComponent className="w-4 h-4 text-blue-200" />
+                  <span className="font-extrabold text-sm tracking-wide text-white uppercase">
+                    {col.title}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold bg-white/20 px-2.5 py-0.5 rounded-full text-white">
+                    {rawTotal}
+                  </span>
+                </div>
+              </div>
+
+              {/* Input de Adicionar Novo Item (+ Maiszinho) */}
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800">
+                <form
+                  onSubmit={(e) => handleAddSubmit(col.key, e)}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    placeholder={`+ Adicionar ${col.singular.toLowerCase()}...`}
+                    value={newValues[col.key]}
+                    onChange={(e) =>
+                      setNewValues(prev => ({ ...prev, [col.key]: e.target.value }))
+                    }
+                    className="flex-1 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:ring-1.5 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newValues[col.key]?.trim()}
+                    className="p-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold transition-colors cursor-pointer shrink-0"
+                    title={`Adicionar ${col.singular}`}
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </form>
+              </div>
+
+              {/* Lista dos Itens Cadastrados em Ordem Alfabética (Item a Item) */}
+              <div className="flex-1 overflow-y-auto max-h-[560px] divide-y divide-slate-100 dark:divide-slate-800/60 p-1">
+                {list.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                    {searchTerm ? 'Nenhum resultado para a busca' : 'Nenhum item cadastrado'}
+                  </div>
+                ) : (
+                  list.map((item, originalIdx) => {
+                    const itemKey = `${col.key}-${item.id}`;
+                    const isUnlocked = unlockedItems.has(itemKey);
+                    const isEditing =
+                      editingItem?.category === col.key && editingItem?.id === item.id;
+                    const isInativo = item.ativo === false;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`group flex items-center justify-between px-3 py-2 text-xs transition-colors rounded-lg ${
+                          isEditing
+                            ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-200'
+                        } ${isInativo ? 'opacity-60 bg-slate-50/50 dark:bg-slate-900/40' : ''}`}
+                      >
+                        {isEditing ? (
+                          <div className="flex items-center gap-1.5 w-full">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={editingItem.value}
+                              onChange={(e) =>
+                                setEditingItem(prev =>
+                                  prev ? { ...prev, value: e.target.value } : null
+                                )
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveEdit();
+                                if (e.key === 'Escape') handleCancelEdit();
+                              }}
+                              className="flex-1 text-xs bg-white dark:bg-slate-900 border border-indigo-400 dark:border-indigo-600 rounded px-2 py-1 text-slate-900 dark:text-white font-medium focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleSaveEdit}
+                              className="p-1 text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded transition-colors cursor-pointer"
+                              title="Salvar alteração"
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEdit}
+                              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 rounded transition-colors cursor-pointer"
+                              title="Cancelar"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-2 overflow-hidden pr-2 flex-1">
+                              {/* Cadeado de Proteção (Travado por padrão para evitar alterações/exclusões acidentais) */}
+                              <button
+                                type="button"
+                                onClick={() => toggleLock(itemKey)}
+                                className={`p-1 rounded-md transition-all cursor-pointer shrink-0 ${
+                                  isUnlocked
+                                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950/50 hover:bg-emerald-200'
+                                    : 'text-amber-500 hover:text-amber-600 dark:text-amber-400 hover:bg-amber-100/60 dark:hover:bg-amber-950/40'
+                                }`}
+                                title={
+                                  isUnlocked
+                                    ? 'Item desbloqueado para alteração ou exclusão. Clique para travar novamente.'
+                                    : 'Item bloqueado contra alterações acidentais. Clique para destravar.'
+                                }
+                              >
+                                {isUnlocked ? (
+                                  <Unlock className="w-3.5 h-3.5 stroke-[2.2]" />
+                                ) : (
+                                  <Lock className="w-3.5 h-3.5 stroke-[2.2]" />
+                                )}
+                              </button>
+
+                              <span className="text-[10px] font-mono text-slate-400 select-none w-4 text-right shrink-0">
+                                {originalIdx + 1}.
+                              </span>
+
+                              <span
+                                onDoubleClick={() => {
+                                  if (isUnlocked) {
+                                    handleStartEdit(col.key, item);
+                                  }
+                                }}
+                                className={`truncate transition-colors flex items-center gap-1.5 ${
+                                  isUnlocked
+                                    ? 'cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 font-medium'
+                                    : 'cursor-default text-slate-700 dark:text-slate-300'
+                                } ${isInativo ? 'line-through text-slate-400 dark:text-slate-500' : ''}`}
+                                title={
+                                  isUnlocked
+                                    ? 'Dê duplo clique para editar o nome do item'
+                                    : 'Item bloqueado. Clique no cadeado para liberar edição ou exclusão.'
+                                }
+                              >
+                                <span>{item.nome}</span>
+                                {isInativo && (
+                                  <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 bg-amber-100/60 dark:bg-amber-950/40 px-1.5 py-0.2 rounded no-underline">
+                                    Inativo
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+
+                            {/* Ações: Editar e Excluir protegidas pelo cadeado individual */}
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={!isUnlocked}
+                                onClick={() => handleStartEdit(col.key, item)}
+                                className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 disabled:opacity-20 disabled:hover:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed rounded transition-colors cursor-pointer"
+                                title={isUnlocked ? 'Editar item' : 'Desbloqueie o cadeado para editar'}
+                              >
+                                <Edit2 className="w-3 h-3" />
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={!isUnlocked}
+                                onClick={() => handleRequestDelete(col.key, item)}
+                                className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-20 disabled:hover:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed rounded transition-colors cursor-pointer"
+                                title={isUnlocked ? 'Excluir item' : 'Desbloqueie o cadeado para excluir'}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Rodapé da Coluna */}
+              <div className="p-2.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-400 text-center font-mono">
+                Total: {list.length} {list.length === 1 ? 'item' : 'itens'}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* MODAL DE EXCLUSÃO SEGURA / INATIVAÇÃO DE CADASTROS COM HISTÓRICO */}
       {itemToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4 animate-scaleIn">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
             <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-xl shrink-0 ${deleteUsageCount > 0 ? 'bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' : 'bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'}`}>
-                {deleteUsageCount > 0 ? <AlertTriangle className="w-5 h-5" /> : <Trash2 className="w-5 h-5" />}
+              <div className="p-2.5 rounded-xl shrink-0 bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
+                <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="font-bold text-sm text-slate-900 dark:text-white">
-                  {deleteUsageCount > 0 ? 'Item em Uso Histórico' : 'Confirmar Exclusão Definitiva'}
+                  Item com Registros Históricos
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Categoria: <span className="capitalize font-semibold">{secaoAtiva.replace('_', ' ')}</span>
+                  Categoria: <span className="capitalize font-semibold">{itemToDelete.category}</span>
                 </p>
               </div>
             </div>
 
-            {deleteUsageCount > 0 ? (
-              <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                <p>
-                  O cadastro <strong className="text-slate-900 dark:text-white">"{itemToDelete.nome}"</strong> está vinculado a <strong className="text-amber-600 dark:text-amber-400">{deleteUsageCount} ocorrência(s)</strong> de Não Conformidade ou Oportunidade de Melhoria.
-                </p>
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-amber-800 dark:text-amber-300 text-[11px]">
-                  Para preservar a rastreabilidade e integridade dos registros históricos, a exclusão física está bloqueada. Recomendamos a <strong>Inativação</strong>: o item continuará visível nos relatórios passados, mas deixará de ser sugerido em novos cadastros.
-                </div>
+            <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p>
+                O item <strong className="text-slate-900 dark:text-white">"{itemToDelete.item.nome}"</strong> está vinculado a <strong className="text-amber-600 dark:text-amber-400">{itemToDelete.usageCount} ocorrência(s)</strong> já registradas no sistema.
+              </p>
+              <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-amber-800 dark:text-amber-300 text-[11px]">
+                Para manter a integridade dos relatórios e dossiês existentes, a exclusão física é desaconselhada. Recomendamos <strong>Inativar</strong>: o item deixará de aparecer em novas seleções, mas permanecerá preservado no histórico de ocorrências anteriores.
               </div>
-            ) : (
-              <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                <p>
-                  Deseja realmente excluir definitivamente o item <strong className="text-slate-900 dark:text-white">"{itemToDelete.nome}"</strong>?
-                </p>
-                <p className="text-slate-400 text-[11px]">
-                  Nenhum registro histórico depende deste item. Esta ação não poderá ser desfeita.
-                </p>
-              </div>
-            )}
+            </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
               <button
@@ -870,28 +883,40 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
               >
                 Cancelar
               </button>
-              {deleteUsageCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={handleInactivateInsteadOfDelete}
-                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-amber-600/20"
-                >
-                  Inativar Item
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleConfirmPermanentDelete}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-rose-600/20"
-                >
-                  Excluir Definitivamente
-                </button>
-              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleInactivateItem(
+                    itemToDelete.category,
+                    itemToDelete.item.id,
+                    itemToDelete.item.nome,
+                    false
+                  )
+                }
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition cursor-pointer shadow-lg shadow-amber-600/20"
+              >
+                Inativar Item
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  executePermanentDelete(
+                    itemToDelete.category,
+                    itemToDelete.item.id,
+                    itemToDelete.item.nome
+                  )
+                }
+                className="px-3 py-2 rounded-xl text-rose-600 dark:text-rose-400 text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                title="Forçar exclusão física do item"
+              >
+                Excluir Mesmo Assim
+              </button>
             </div>
           </div>
         </div>
       )}
-
     </div>
   );
 };
