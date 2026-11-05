@@ -164,8 +164,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         setSelectedChecklistId(targetChecklistId);
       } else {
         setSelectedChecklistId(prev => {
-          if (prev && listaAtualizada.some(c => c.id === prev)) {
-            return prev;
+          if (prev) {
+            const chk = listaAtualizada.find(c => c.id === prev);
+            // Se o checklist estiver em andamento, mantém selecionado; se foi finalizado (APROVADO), retorna à tela inicial
+            if (chk && chk.status !== 'APROVADO') {
+              return prev;
+            }
           }
           return null;
         });
@@ -585,48 +589,54 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
   };
 
-  const handleAprovarPorFilipe = () => {
+  const handleFinalizarChecklist = (parecerCustom?: string) => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
-    if (!user) {
-      setErroOperacao('É necessário estar autenticado com login ativo para aprovar e liberar a linha.');
-      return;
-    }
+    const currentUser = user || {
+      id: idUsuarioLogado || 'usr-sessao',
+      username: usernameLogado || 'usuario',
+      name: nomeUsuarioLogado || usernameLogado || 'Responsável Conectado',
+      displayName: nomeUsuarioLogado || usernameLogado || 'Responsável Conectado',
+      role: 'operator'
+    };
 
     const now = new Date();
     const horaAgora = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const parecer = (parecerCustom !== undefined ? parecerCustom : parecerFilipe).trim();
 
-    const res = ChecklistLimpezaService.avaliarPorFilipe(checklistAtivo.id, {
-      decisao: 'APROVADO',
-      usuarioAprovador: {
-        id: user.id,
-        username: user.username,
-        name: nomeUsuarioLogado || user.name || user.displayName || user.username || 'Aprovador Autorizado',
-        displayName: user.displayName || nomeUsuarioLogado || user.username,
-        email: user.email,
-        role: user.role,
-        isMaster: user.isMaster,
-        cargo: user.cargo
+    const res = ChecklistLimpezaService.finalizarChecklistEtapa8(checklistAtivo.id, {
+      usuario: {
+        id: currentUser.id,
+        username: currentUser.username,
+        name: nomeUsuarioLogado || currentUser.name || currentUser.username,
+        displayName: currentUser.displayName || nomeUsuarioLogado,
+        role: currentUser.role,
+        cargo: currentUser.cargo,
+        isMaster: currentUser.isMaster
       },
-      parecer: parecerFilipe.trim() || 'Linha inspecionada e aprovada para operação.',
+      parecer: parecer || undefined,
       horarioConclusao: horaAgora
     });
 
     if (!res.success) {
-      setErroOperacao(res.error || 'Não foi possível aprovar o checklist.');
+      setErroOperacao(res.error || 'Não foi possível finalizar o checklist.');
       return;
     }
 
-    const linhaAprovada = checklistAtivo.linha;
-    const loteAprovado = checklistAtivo.lote;
+    const linhaFinalizada = checklistAtivo.linha;
+    const loteFinalizado = checklistAtivo.lote;
 
     carregarDados();
     setParecerFilipe('');
     // Retorno automático para a tela inicial da Limpeza da Linha e liberação da linha
     setSelectedChecklistId(null);
-    setSucessoOperacao(`Checklist da linha ${linhaAprovada} (Lote: ${loteAprovado}) aprovado com sucesso por ${nomeUsuarioLogado}! Linha liberada para novo processo e registro movido para Salvos e Finalizados.`);
+    setSucessoOperacao(`Checklist da linha ${linhaFinalizada} (Lote: ${loteFinalizado}) finalizado com sucesso por ${nomeUsuarioLogado || currentUser.username}! Linha liberada para nova operação e registro movido para Salvos e Finalizados.`);
     setTimeout(() => setSucessoOperacao(null), 6000);
+  };
+
+  const handleAprovarPorFilipe = () => {
+    handleFinalizarChecklist(parecerFilipe);
   };
 
   const handleSolicitarCorrecaoPorFilipe = () => {
@@ -1404,26 +1414,23 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                       )}
 
-                      {/* ETAPA 8: CONFIRMAÇÃO DO RESPONSÁVEL (OPCIONAL) */}
+                      {/* ETAPA 8: FINALIZAÇÃO DO CHECKLIST E LIBERAÇÃO DA LINHA */}
                       {etapaDef.numero === 8 && !isBloqueada && (
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
-                          {isConcluida ? (
-                            <button
-                              type="button"
-                              onClick={() => handleReabrirEtapa(8)}
-                              className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 bg-emerald-600 text-white hover:bg-emerald-700"
-                            >
-                              <CheckCircle2 size={16} className="shrink-0" />
-                              <span>Conferência Registrada (Reabrir)</span>
-                            </button>
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                          {checklistAtivo.status === 'APROVADO' ? (
+                            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                              <CheckCircle2 size={16} /> Linha Finalizada e Liberada
+                            </span>
                           ) : (
                             <button
                               type="button"
-                              onClick={() => handleConcluirEtapa(8)}
-                              className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700"
+                              disabled={!submissaoStatus.pode}
+                              onClick={() => handleFinalizarChecklist()}
+                              className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-6 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer shadow-md shadow-emerald-600/20 active:scale-95 bg-emerald-600 hover:bg-emerald-500 text-white disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                              title={submissaoStatus.pode ? "Finalizar o checklist de limpeza e liberar a linha" : "Complete as etapas anteriores de 1 a 7 para liberar a finalização"}
                             >
-                              <CheckCircle2 size={16} className="shrink-0" />
-                              <span>Registrar Conferência (Opcional)</span>
+                              <CheckCircle2 size={17} className="shrink-0" />
+                              <span>{submissaoStatus.pode ? 'Finalizar e Liberar Linha' : 'Finalização Bloqueada (Pendências 1 a 7)'}</span>
                             </button>
                           )}
                         </div>

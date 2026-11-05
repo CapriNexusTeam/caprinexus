@@ -831,9 +831,128 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Avaliação final realizada pelo Filipe.
+   * Finalização oficial do Checklist de Limpeza da Linha na Etapa 8.
+   * Valida o cumprimento das etapas operacionais de 1 a 7 (com fotos ou parecer técnico).
+   * A seção de conferência da Etapa 8 não é obrigatória para a conclusão.
+   * Conclui a Etapa 8, altera o status para 'APROVADO' (Finalizado), registra data/hora e usuário autenticado,
+   * salva no localStorage e Cloud Firestore, liberando a linha correspondente para nova operação.
+   */
+  static finalizarChecklistEtapa8(
+    checklistId: string,
+    params: {
+      usuario?: {
+        id?: string;
+        username?: string;
+        name?: string;
+        displayName?: string;
+        email?: string;
+        role?: string;
+        cargo?: string;
+        isMaster?: boolean;
+      };
+      nomeAprovador?: string;
+      parecer?: string;
+      horarioConclusao?: string;
+    }
+  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
+    const todos = this.getChecklists();
+    const idx = todos.findIndex(c => c.id === checklistId);
+    if (idx === -1) {
+      return { success: false, error: 'Checklist não encontrado.' };
+    }
+
+    const checklist = { ...todos[idx] };
+
+    // Valida apenas os requisitos reais obrigatórios das etapas 1 a 7
+    const checagem = this.podeSubmeterAprovacao(checklist);
+    if (!checagem.pode) {
+      return {
+        success: false,
+        error: `Não é permitido finalizar o checklist enquanto houver pendências: ${checagem.pendencias.join('; ')}`
+      };
+    }
+
+    const now = new Date();
+    const horaConclusao =
+      params.horarioConclusao ||
+      `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const nomeFinalizador = (
+      params.usuario?.name ||
+      params.usuario?.displayName ||
+      params.usuario?.username ||
+      params.nomeAprovador ||
+      checklist.responsavelLimpeza ||
+      'Responsável da Linha'
+    ).trim();
+
+    const ehAutorizado = isUsuarioAutorizadoAprovacaoFilipe(params.usuario || (params.nomeAprovador ? {
+      username: params.nomeAprovador,
+      name: params.nomeAprovador
+    } : null));
+
+    const parecerFinal = params.parecer?.trim() || (
+      ehAutorizado
+        ? 'Linha inspecionada e aprovada para operação.'
+        : 'Checklist concluído e linha liberada após cumprimento das etapas de 1 a 7 (Etapa 8 não preenchida / opcional).'
+    );
+
+    // Conclui e registra formalmente a Etapa 8 com lote vinculado
+    checklist.etapas[8] = {
+      numero: 8,
+      concluida: true,
+      statusEtapa: 'CONCLUIDA',
+      lote: checklist.lote,
+      responsavel: nomeFinalizador,
+      responsavelId: params.usuario?.id,
+      responsavelUsername: params.usuario?.username,
+      dataHoraConclusao: now.toISOString(),
+      observacoes: parecerFinal
+    };
+
+    // Altera o status do processo para Finalizado (APROVADO)
+    checklist.status = 'APROVADO';
+    checklist.horarioConclusao = horaConclusao;
+    checklist.etapaAtualLiberada = 8;
+
+    const registroAprovacao: AprovacaoFinalFilipe = {
+      conferidoPorFilipe: ehAutorizado,
+      nomeAprovador: nomeFinalizador,
+      aprovadorId: params.usuario?.id,
+      aprovadorUsername: params.usuario?.username,
+      dataHora: now.toISOString(),
+      parecer: parecerFinal,
+      decisao: 'APROVADO'
+    };
+
+    checklist.aprovacaoFinal = registroAprovacao;
+    checklist.historicoAprovacoes = [registroAprovacao, ...(checklist.historicoAprovacoes || [])];
+
+    checklist.historico = [
+      {
+        id: `EVT-${Date.now()}-finalizado`,
+        dataHora: now.toISOString(),
+        usuario: nomeFinalizador,
+        acao: `Checklist de Limpeza Finalizado e Aprovado por ${nomeFinalizador}`,
+        detalhes: parecerFinal,
+        statusAnterior: checklist.status,
+        statusNovo: 'APROVADO',
+        etapaNumero: 8
+      },
+      ...checklist.historico
+    ];
+
+    todos[idx] = checklist;
+    this.salvarChecklists(todos);
+    this.salvarChecklistNoFirestore(checklist);
+
+    return { success: true, checklist };
+  }
+
+  /**
+   * Avaliação final realizada pelo Filipe ou liderança autorizada.
    * Não permite aprovação final enquanto houver qualquer pendência nas etapas 1 a 7.
-   * Valida autorização de Filipe / gestão no backend para impedir aprovação indevida.
+   * Valida autorização de Filipe / gestão no backend para solicitação de correções.
    * Permite solicitar correções (reprovar etapa específica ou linha geral), recuando o checklist
    * para a etapa correspondente e mantendo todo o histórico intacto.
    * Incrementa o ciclo de aprovação em caso de reprovação para gerar novo alerta após correção.
@@ -865,6 +984,7 @@ export class ChecklistLimpezaService {
     }
 
     const checklist = { ...todos[idx] };
+    const now = new Date();
 
     // REGRA DE SEGURANÇA BACKEND: Identificar se o usuário possui a permissão de aprovador técnico
     const userParaValidar = params.usuarioAprovador || (params.nomeAprovador ? {
@@ -897,63 +1017,13 @@ export class ChecklistLimpezaService {
       params.nomeAprovador ||
       'Responsável pela Linha'
     ).trim();
-    const now = new Date();
 
     if (params.decisao === 'APROVADO') {
-      const checagem = this.podeSubmeterAprovacao(checklist);
-      if (!checagem.pode) {
-        return {
-          success: false,
-          error: `Não é permitido aprovar o checklist enquanto houver pendências: ${checagem.pendencias.join('; ')}`
-        };
-      }
-
-      const horaConclusao =
-        params.horarioConclusao ||
-        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-      checklist.status = 'APROVADO';
-      checklist.horarioConclusao = horaConclusao;
-      checklist.etapaAtualLiberada = 8;
-
-      const parecerFinal = params.parecer?.trim() || (
-        ehAutorizadoFilipe
-          ? 'Linha inspecionada e aprovada para operação.'
-          : 'Checklist concluído e linha liberada após cumprimento das etapas de 1 a 7 (Etapa 8 não preenchida / opcional).'
-      );
-
-      checklist.etapas[8] = {
-        numero: 8,
-        concluida: true,
-        statusEtapa: 'CONCLUIDA',
-        responsavel: nomeAprovador,
-        responsavelId: params.usuarioAprovador?.id,
-        responsavelUsername: params.usuarioAprovador?.username,
-        dataHoraConclusao: now.toISOString(),
-        observacoes: parecerFinal
-      };
-
-      const registroAprovacao: AprovacaoFinalFilipe = {
-        conferidoPorFilipe: ehAutorizadoFilipe,
+      return this.finalizarChecklistEtapa8(checklistId, {
+        usuario: userParaValidar || undefined,
         nomeAprovador,
-        aprovadorId: params.usuarioAprovador?.id,
-        aprovadorUsername: params.usuarioAprovador?.username,
-        dataHora: now.toISOString(),
-        parecer: parecerFinal,
-        decisao: 'APROVADO'
-      };
-
-      checklist.aprovacaoFinal = registroAprovacao;
-      checklist.historicoAprovacoes = [registroAprovacao, ...(checklist.historicoAprovacoes || [])];
-
-      checklist.historico.unshift({
-        id: `EVT-${Date.now()}-aprov`,
-        dataHora: now.toISOString(),
-        usuario: nomeAprovador,
-        acao: `Checklist de Limpeza Aprovado por ${nomeAprovador}`,
-        detalhes: params.parecer || 'Conferência técnica final aprovada sem ressalvas. Linha liberada para operação.',
-        statusAnterior: checklist.status,
-        statusNovo: 'APROVADO'
+        parecer: params.parecer,
+        horarioConclusao: params.horarioConclusao
       });
     } else {
       // Reprovação / Solicitação de Correção com etapa alvo
@@ -1278,4 +1348,5 @@ export class ChecklistLimpezaService {
   }
 
   static avaliarEtapa8Limpeza = ChecklistLimpezaService.avaliarPorFilipe;
+  static concluirEtapa8EFinalizar = ChecklistLimpezaService.finalizarChecklistEtapa8;
 }
