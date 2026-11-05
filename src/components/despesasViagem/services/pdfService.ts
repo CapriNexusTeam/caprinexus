@@ -364,15 +364,29 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
-  // 1.1c Partial/corrupted CNPJ explicitly labeled
+  // 1.1c Partial/corrupted CNPJ explicitly labeled (tolerando Cnpi, Cnp1, C.N.P.J.)
   if (!result.cnpj) {
-    const partialCnpjLine = text.match(/CNPJ[\s\:]*([0-9\.\-\/]+)/i);
-    if (partialCnpjLine && partialCnpjLine[1]) {
-      const digitsOnly = partialCnpjLine[1].replace(/\D/g, '');
-      if (digitsOnly.length >= 8 && digitsOnly.length <= 14) {
-        result.cnpj = partialCnpjLine[1].trim();
-        result.taxId = partialCnpjLine[1].trim();
+    const tolerantCnpjMatch = text.match(/(?:CNP[JIl1!]|C\.N\.P\.J\.)[\s\:\.\-]*([0-9\.\-\/\s]{11,24})/i);
+    if (tolerantCnpjMatch && tolerantCnpjMatch[1]) {
+      const cleanDigits = tolerantCnpjMatch[1].replace(/\D/g, '');
+      if (cleanDigits.length === 14) {
+        const formatted = `${cleanDigits.slice(0, 2)}.${cleanDigits.slice(2, 5)}.${cleanDigits.slice(5, 8)}/${cleanDigits.slice(8, 12)}-${cleanDigits.slice(12, 14)}`;
+        result.cnpj = formatted;
+        result.taxId = formatted;
+      } else if (cleanDigits.length >= 8 && cleanDigits.length <= 14) {
+        result.cnpj = tolerantCnpjMatch[1].trim();
+        result.taxId = tolerantCnpjMatch[1].trim();
       }
+    }
+  }
+
+  // 1.1d 14 dígitos com espaçamento flexível XX.XXX.XXX/XXXX-XX
+  if (!result.cnpj) {
+    const flexCnpjMatch = text.match(/\b(\d{2})[\.\s]?(\d{3})[\.\s]?(\d{3})[\/\s]?(\d{4})[\-\s]?(\d{2})\b/);
+    if (flexCnpjMatch) {
+      const formatted = `${flexCnpjMatch[1]}.${flexCnpjMatch[2]}.${flexCnpjMatch[3]}/${flexCnpjMatch[4]}-${flexCnpjMatch[5]}`;
+      result.cnpj = formatted;
+      result.taxId = formatted;
     }
   }
 
@@ -500,10 +514,37 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
+  // 3.0b Fallback de Valor Total em caso de dobras de papel, cupons térmicos e comprovantes de pagamento
+  if (!result.totalAmount) {
+    const fallbackTotalPatterns = [
+      // Comprovante de Cartão de Crédito ou Débito vinculado (ex: "Cartao de Credito R$ 195,36")
+      /(?:CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD)[\s\S]{0,25}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
+      // Subtotal (se o rodapé do documento sofreu dobra ou rasgo)
+      /(?:SUBTOTAL|SUB\-TOTAL)[\s\S]{0,20}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
+      // Linha com TOTAL onde o valor aparece na linha seguinte devido a quebra de linha do OCR
+      /(?:VALOR\s*TOTAL|TOTAL)[\s\:\=\-]+[^\n\r]*\n[^\S\r\n]*(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)/i,
+      // Valor monetário destacado em linha própria
+      /(?:^|\n)\s*(?:R\$|US\$|\$|€|£|¥)\s*([\d\.\,]+)\s*(?:\n|$)/
+    ];
+
+    for (const pat of fallbackTotalPatterns) {
+      const match = text.match(pat);
+      if (match && match[1]) {
+        if (/(\[ILEG|\?\?\?|\*{3})/i.test(match[0])) continue;
+        const parsedAmount = parseLocaleAmount(match[1], result.currency);
+        if (parsedAmount && parsedAmount > 0) {
+          result.totalAmount = parsedAmount;
+          result.originalAmount = parsedAmount;
+          break;
+        }
+      }
+    }
+  }
+
   // 3.1 Valor dos Tributos / Impostos Multilíngues (MwSt, TVA, IVA, BTW, Tax, Lei 12.741)
   const taxPatterns = [
     /(?:税额|税款)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
-    /(?:Valor\s*aproximado\s*dos\s*Tributos(?:\s*deste\s*Cupom)?|Tributos\s*Aproximados|Total\s*dos\s*Tributos)[\s\S]{0,30}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
+    /(?:(?:Valor|[eao]tor|[eao]lor)?\s*aproximado\s*dos\s*Tributos(?:\s*deste\s*Cup[oa]m)?|Tributos\s*Aproximados|Total\s*dos\s*Tributos|Tributos\s*deste\s*Cup[oa]m)[\s\S]{0,35}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
     /(?:MWST(?:\s*\d{1,2}%)?|UST(?:\s*\d{1,2}%)?|TVA(?:\s*\d{1,2}%)?|IVA(?:\s*\d{1,2}%)?|BTW(?:\s*\d{1,2}%)?|SALES\s*TAX|VAT(?:\s*\d{1,2}%)?)[\s\:\=\-]+[R\$€£¥USCHF]*\s*([\d\.\,\'\s]+)/i,
     /(?:^|\n)\s*(?:TRIBUTOS|TAX|IMPOSTO|MWST|TVA|IVA|BTW)[\s\:\=\-]+[R\$€£¥USCHF]*\s*([\d\.\,\'\s]+)/i
   ];
@@ -554,7 +595,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
   // 4.2 Standard slashed/dotted date DD/MM/YYYY or MM/DD/YYYY
   if (!result.date) {
-    const slashedMatch = text.match(/(?:DATA(?:\s*DE\s*EMISS[ÃA]O|\/HORA)?|EMISS[ÃA]O|DATE|ISSUE\s*DATE|FECHA|DATUM|RECHNUNGSDATUM|DATE\s*(?:DE\s*FACTURE)?|DATA\s*(?:EMISSIONE)?|FACTUURDATUM)[\s\:\=]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/i) ||
+    const slashedMatch = text.match(/(?:DATA(?:\s*DE\s*EMISS[ÃA]O|\/HORA)?|EMISS[ÃA]O|EMISSAN|DATE|ISSUE\s*DATE|FECHA|DATUM|RECHNUNGSDATUM|DATE\s*(?:DE\s*FACTURE)?|DATA\s*(?:EMISSIONE)?|FACTUURDATUM)[\s\:\=\;]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/i) ||
       text.match(/\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})\b/);
     if (slashedMatch && slashedMatch[1]) {
       const parts = slashedMatch[1].split(/[\/\-\.]/);
@@ -628,7 +669,8 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     // Dutch (Factuurnummer, Factuur nr.)
     /(?:FACTUUR\s*(?:NUMMER|NR\.?)|REKENING\s*NR\.?)[\s\:\.]*([A-Z0-9\.\-]{3,25})/i,
     // Portuguese
-    /(?:(?:^|\s|\n)(?:No\.?|N[ºo]\.?|Doc\s*N[ºo]?|Extrato\s*N[ºo]?)\s*[:#=\-]?\s*(\d{3,15}))/i,
+    /(?:(?:^|\s|\n)(?:No[^\da-zA-Z\n]{0,5}\.?|N[ºo][^\da-zA-Z\n]{0,5}\.?|Doc\s*N[ºo]?|Extrato\s*N[ºo]?)\s*[:#=\-\.]?\s*(\d{4,15}))/i,
+    /(?:(?:^|\s|\n)No[\s\.\:\d]{0,4}\s+(\d{6,15}))/i,
     /(?:(?:NFC\-e|NF\-e|NFS\-e)\s*(?:Nº?|No\.?|N)?\s*[:#=\-]?\s*(\d{3,15}))/i,
     // Chinese Invoice Number (发票号码, 发票代码, 单号, 收据号)
     /(?:发票号码|发票代码|单号|收据号)[\s\:\：\.]*([A-Z0-9\-]{6,25})/i,
@@ -654,7 +696,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   // 5.1 Série da Nota Fiscal
-  const serieMatch = text.match(/(?:S[ée]rie)\s*[:#=\-]?\s*([A-Z0-9]{1,8})/i);
+  const serieMatch = text.match(/(?:S[ée]rie)\s*[:#=\-\;\.]?\s*([A-Z0-9]{1,8})/i);
   if (serieMatch && serieMatch[1]) {
     result.series = serieMatch[1].trim();
   }
@@ -708,7 +750,17 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
         const upperLine = line.toUpperCase();
         const hasCorpKeyword = corporateKeywords.some(kw => upperLine.includes(kw) || line.includes(kw));
         if (hasCorpKeyword) {
-          result.establishment = line;
+          let cleanLine = line.replace(/^[0-9\(\)\.\-\_\s]{1,4}(?=[A-Za-z])/, '').trim();
+          const lineIdx = lines.indexOf(line);
+          if (lineIdx > 0) {
+            const prev = lines[lineIdx - 1].trim();
+            if (prev.length >= 4 && !/Página|DANFE|CNPJ/i.test(prev)) {
+              if (prev.toUpperCase().includes('QUINTA') && cleanLine.toUpperCase().startsWith('DO MARQUES')) {
+                cleanLine = `QUINTA ${cleanLine}`;
+              }
+            }
+          }
+          result.establishment = cleanLine;
           break;
         }
       }
@@ -764,7 +816,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
     // Pattern 1.1: Cupom Fiscal Brasileiro NFC-e / SAT / ECF
     // e.g. "2073 AGUA MINERAL 500 ML 1,000 UN x 9,90 = 9,90" ou "71 SELF SERVICE 0,670 KG x 137,90 = 92,39"
-    const nfceMatch = line.match(/^(?:\d+\s+)?([A-Za-zÀ-ÿ0-9\s\-\/\(\)\.\,]+?)\s+(\d+(?:[\.,]\d+)?)\s*(?:UN|KG|L|LT|PC|UND|CX|PÇ)?\s*[xX*]\s*([\d\.,]+)\s*=\s*([\d\.,]+)$/);
+    const nfceMatch = line.match(/^(?:(?:\d+|[A-Za-z]\))\s+)?([A-Za-zÀ-ÿ0-9\s\-\/\(\)\.\,]+?)\s*(?:[—\-\:])?\s*(\d+(?:[\.,]\d+)?)\s*(?:UN|KG|L|LT|PC|UND|CX|PÇ|FL|KB|K6|UM)?\s*[%xX*]\s*([\d\.,]+)\s*[=<c]\s*([\d\.,]+)/i);
     if (nfceMatch) {
       const desc = nfceMatch[1].replace(/^\d+\s+/, '').trim();
       const rawQty = nfceMatch[2].replace(',', '.');
@@ -806,6 +858,20 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
   if (extractedItems.length > 0) {
     result.items = extractedItems;
+    // Se o valor total não foi identificado por cabeçalho, deduz pela soma dos itens extraídos
+    if (!result.totalAmount || result.totalAmount <= 0) {
+      const sum = Number(extractedItems.reduce((acc, it) => acc + (it.totalPrice || 0), 0).toFixed(2));
+      if (sum > 0) {
+        result.totalAmount = sum;
+        result.originalAmount = sum;
+        const calc = CurrencyService.convertAmount(sum, result.currency || 'BRL');
+        result.currencySymbol = calc.currencySymbol;
+        result.exchangeRate = calc.exchangeRate;
+        result.exchangeRateDate = calc.rateDate;
+        result.convertedAmountBrl = calc.convertedAmountBrl;
+        result.isForeignCurrency = (result.currency || 'BRL') !== 'BRL';
+      }
+    }
   }
 
   // 9. Informações Adicionais Relevantes

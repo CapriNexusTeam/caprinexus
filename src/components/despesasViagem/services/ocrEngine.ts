@@ -16,13 +16,12 @@ let sharedWorker: Worker | null = null;
 let isInitializingWorker = false;
 
 /**
- * Obtém ou inicializa uma instância reutilizável do Worker Tesseract
+ * Obtém ou inicializa uma instância reutilizável do Worker Tesseract com timeout de segurança
  */
 async function getOcrWorker(): Promise<Worker> {
   if (sharedWorker) return sharedWorker;
   if (isInitializingWorker) {
-    // Aguarda inicialização em andamento
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 30; i++) {
       await new Promise(r => setTimeout(r, 200));
       if (sharedWorker) return sharedWorker;
     }
@@ -30,7 +29,11 @@ async function getOcrWorker(): Promise<Worker> {
 
   isInitializingWorker = true;
   try {
-    const worker = await createWorker('por');
+    const initPromise = createWorker(['por', 'eng']);
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Timeout de inicialização do motor OCR (15s)')), 15000)
+    );
+    const worker = await Promise.race([initPromise, timeoutPromise]);
     sharedWorker = worker;
     return worker;
   } finally {
@@ -39,7 +42,7 @@ async function getOcrWorker(): Promise<Worker> {
 }
 
 /**
- * Aplica rotação e/ou aumento de contraste em um elemento de imagem via Canvas
+ * Aplica rotação, redimensionamento proporcional e/ou aumento de contraste em imagem via Canvas
  */
 export async function preprocessImageCanvas(
   source: string,
@@ -47,28 +50,36 @@ export async function preprocessImageCanvas(
     rotationDegrees?: number;
     enhanceContrast?: boolean;
     grayscale?: boolean;
+    binarize?: boolean;
     scale?: number;
+    maxDimension?: number;
   } = {}
 ): Promise<string> {
   if (typeof document === 'undefined') {
-    // Ambiente sem DOM (ex: Node unit test com mock)
     return source;
   }
 
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
         const degrees = options.rotationDegrees || 0;
-        const scale = options.scale || 1.0;
         const rads = (degrees * Math.PI) / 180;
+        const isOrthogonal = degrees === 90 || degrees === 270;
+        const baseWidth = isOrthogonal ? img.height : img.width;
+        const baseHeight = isOrthogonal ? img.width : img.height;
+
+        // Limita dimensão máxima a 1600px para economizar memória e acelerar OCR em celulares
+        const maxDim = Math.max(baseWidth, baseHeight);
+        const limitDim = options.maxDimension || 1600;
+        const autoScale = maxDim > limitDim ? limitDim / maxDim : 1.0;
+        const scale = (options.scale || 1.0) * autoScale;
+
+        const targetWidth = Math.max(1, Math.round(baseWidth * scale));
+        const targetHeight = Math.max(1, Math.round(baseHeight * scale));
 
         const canvas = document.createElement('canvas');
-        const isOrthogonal = degrees === 90 || degrees === 270;
-        const targetWidth = Math.round((isOrthogonal ? img.height : img.width) * scale);
-        const targetHeight = Math.round((isOrthogonal ? img.width : img.height) * scale);
-
         canvas.width = targetWidth;
         canvas.height = targetHeight;
 
@@ -90,19 +101,23 @@ export async function preprocessImageCanvas(
           Math.round(img.height * scale)
         );
 
-        // Pré-processamento: escala de cinza e contraste para notas térmicas
+        // Pré-processamento: escala de cinza e contraste adaptativo para notas térmicas desgastadas
         if (options.grayscale || options.enhanceContrast) {
           const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const data = imgData.data;
-          const contrast = options.enhanceContrast ? 1.45 : 1.0;
+          const contrast = options.enhanceContrast ? 1.6 : 1.0;
           const factor = (259 * (contrast * 255 + 255)) / (255 * (259 - contrast * 255));
 
           for (let i = 0; i < data.length; i += 4) {
             // Conversão Luminance Rec. 709
             const gray = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
             let enhanced = factor * (gray - 128) + 128;
-            if (enhanced < 0) enhanced = 0;
-            if (enhanced > 255) enhanced = 255;
+            if (options.binarize) {
+              enhanced = enhanced > 140 ? 255 : 0;
+            } else {
+              if (enhanced < 0) enhanced = 0;
+              if (enhanced > 255) enhanced = 255;
+            }
 
             data[i] = enhanced;
             data[i + 1] = enhanced;
@@ -123,17 +138,36 @@ export async function preprocessImageCanvas(
 }
 
 /**
+ * Calcula a pontuação de relevância fiscal de um texto extraído
+ */
+export function scoreFiscalExtraction(fields: PDFProcessResult['parsedFields'], text: string): number {
+  let score = 0;
+  if (fields.totalAmount && fields.totalAmount > 0) score += 35;
+  if (fields.cnpj || fields.taxId) score += 30;
+  if (fields.establishment && fields.establishment.trim().length >= 3) score += 25;
+  if (fields.date) score += 15;
+  if (fields.receiptNumber) score += 15;
+  if (fields.items && fields.items.length > 0) score += Math.min(fields.items.length * 6, 25);
+
+  // Densidade de palavras-chave fiscais no texto bruto
+  if (/(?:DANFE|NFC\-e|SAT|CUPOM|INVOICE|RECEIPT|RECHNUNG|FACTURE|FATTURA|FACTUUR|发票|領収書)/i.test(text)) score += 15;
+  if (/(?:R\$|US\$|EUR|BRL|TOTAL|SUBTOTAL|VALOR|PAGAMENTO|EMISS[ÃA]O|CONSUMIDOR)/i.test(text)) score += 10;
+
+  return score;
+}
+
+/**
  * Avalia se o resultado textual contém os campos fiscais essenciais
  */
-function hasKeyFiscalData(fields: PDFProcessResult['parsedFields']): boolean {
+function hasKeyFiscalData(fields: PDFProcessResult['parsedFields'], text: string = ''): boolean {
+  const score = scoreFiscalExtraction(fields, text);
   const hasCnpjOrTax = Boolean(fields.cnpj || fields.taxId);
   const hasAmount = Boolean(fields.totalAmount && fields.totalAmount > 0);
   const hasEstablishment = Boolean(fields.establishment && fields.establishment.trim().length >= 3);
   const hasDate = Boolean(fields.date);
   const hasNumber = Boolean(fields.receiptNumber);
 
-  // Considerado satisfatório se tem Valor Total e (CNPJ ou Estabelecimento)
-  return hasAmount && (hasCnpjOrTax || hasEstablishment);
+  return score >= 50 || (hasAmount && (hasCnpjOrTax || hasEstablishment)) || (hasEstablishment && (hasDate || hasNumber));
 }
 
 /**
@@ -167,15 +201,17 @@ export async function recognizeReceiptWithOcr(
     };
   };
 
-  // 1. TENTATIVA 1: Orientação Nativa (0 graus)
+  // 1. TENTATIVA 1: Orientação Nativa (0 graus) com redimensionamento proporcional preventivo
   attemptsCount++;
-  if (options.onProgress) options.onProgress(25, 'Processando imagem original (0°)...');
+  if (options.onProgress) options.onProgress(20, 'Otimizando resolução e analisando imagem (0°)...');
 
-  let currentImg = imageSource;
+  let currentImg = await preprocessImageCanvas(imageSource, { maxDimension: 1600 });
   let ocrResult = await runWorker(currentImg);
   let parsedFields = extractFiscalFieldsFromText(ocrResult.text);
+  let bestScore = scoreFiscalExtraction(parsedFields, ocrResult.text);
+  let bestRotation = 0;
 
-  if (hasKeyFiscalData(parsedFields)) {
+  if (hasKeyFiscalData(parsedFields, ocrResult.text)) {
     recordReceiptTechnicalLog({
       level: 'INFO',
       stage: 'OCR_EXTRACTION',
@@ -193,88 +229,91 @@ export async function recognizeReceiptWithOcr(
     };
   }
 
-  // 2. TENTATIVA 2: Recuperação Automática de Orientação (Rotação 90° e 270°)
-  // Fotografias tiradas por celulares costumam vir giradas em 90 graus
-  if (attemptsCount < maxAttempts) {
-    const rotationCandidates = [90, 270];
+  // 2. TENTATIVA 2: Recuperação Automática de Orientação (Rotação 90°, 270°, 180°)
+  // Fotografias tiradas por celulares frequentemente chegam viradas em 90 ou 270 graus
+  const rotationCandidates = [90, 270, 180];
 
-    for (const deg of rotationCandidates) {
-      attemptsCount++;
-      if (options.onProgress) options.onProgress(50, `Ajustando orientação do documento (${deg}°)...`);
-
-      recordReceiptTechnicalLog({
-        level: 'INFO',
-        stage: 'OCR_EXTRACTION',
-        message: `Orientação padrão incompleta. Executando rotação automática de ${deg}° para leitura de comprovante.`
-      });
-
-      const rotatedImg = await preprocessImageCanvas(imageSource, { rotationDegrees: deg });
-      const rotResult = await runWorker(rotatedImg);
-      const rotParsed = extractFiscalFieldsFromText(rotResult.text);
-
-      if (hasKeyFiscalData(rotParsed)) {
-        recordReceiptTechnicalLog({
-          level: 'INFO',
-          stage: 'OCR_EXTRACTION',
-          message: `Leitura concluída com sucesso após autocorreção de rotação em ${deg}°.`,
-          details: `CNPJ: ${rotParsed.cnpj || 'N/A'}, Total: R$ ${rotParsed.totalAmount?.toFixed(2) || '0.00'}`
-        });
-
-        return {
-          text: rotResult.text,
-          confidence: rotResult.confidence,
-          rotationApplied: deg,
-          stageReached: 'ROTATION_RECOVERY',
-          attemptsCount,
-          parsedFields: rotParsed
-        };
-      }
-
-      // Se extraiu mais texto ou valor total nessa rotação, guardamos como melhor candidata
-      if ((rotParsed.totalAmount || 0) > 0 || rotResult.text.length > ocrResult.text.length) {
-        ocrResult = rotResult;
-        parsedFields = rotParsed;
-        currentImg = rotatedImg;
-      }
-    }
-  }
-
-  // 3. TENTATIVA 3: Pré-processamento com Aumento de Contraste e Escala de Cinza
-  // Indicado para papéis térmicos desgastados ou fotos com pouca iluminação
-  if (attemptsCount < maxAttempts) {
+  for (const deg of rotationCandidates) {
     attemptsCount++;
-    if (options.onProgress) options.onProgress(75, 'Aplicando filtros de nitidez e contraste térmico...');
+    if (options.onProgress) options.onProgress(35 + deg / 10, `Ajustando orientação do documento (${deg}°)...`);
 
     recordReceiptTechnicalLog({
       level: 'INFO',
       stage: 'OCR_EXTRACTION',
-      message: 'Aplicando realce de contraste adaptativo e escala de cinza para leitura térmica.'
+      message: `Orientação padrão incompleta. Executando rotação automática de ${deg}° para leitura de comprovante.`
     });
 
-    const enhancedImg = await preprocessImageCanvas(currentImg, {
-      enhanceContrast: true,
-      grayscale: true
+    const rotatedImg = await preprocessImageCanvas(imageSource, {
+      rotationDegrees: deg,
+      maxDimension: 1600
     });
-    const enhResult = await runWorker(enhancedImg);
-    const enhParsed = extractFiscalFieldsFromText(enhResult.text);
+    const rotResult = await runWorker(rotatedImg);
+    const rotParsed = extractFiscalFieldsFromText(rotResult.text);
+    const rotScore = scoreFiscalExtraction(rotParsed, rotResult.text);
 
-    if (hasKeyFiscalData(enhParsed) || enhResult.text.length > ocrResult.text.length) {
+    if (hasKeyFiscalData(rotParsed, rotResult.text)) {
+      recordReceiptTechnicalLog({
+        level: 'INFO',
+        stage: 'OCR_EXTRACTION',
+        message: `Leitura concluída com sucesso após autocorreção de rotação em ${deg}°.`,
+        details: `CNPJ: ${rotParsed.cnpj || 'N/A'}, Total: R$ ${rotParsed.totalAmount?.toFixed(2) || '0.00'}`
+      });
+
       return {
-        text: enhResult.text,
-        confidence: enhResult.confidence,
-        rotationApplied: 0,
-        stageReached: 'CONTRAST_ENHANCED',
+        text: rotResult.text,
+        confidence: rotResult.confidence,
+        rotationApplied: deg,
+        stageReached: 'ROTATION_RECOVERY',
         attemptsCount,
-        parsedFields: enhParsed
+        parsedFields: rotParsed
       };
     }
+
+    // Se extraiu melhor pontuação fiscal ou mais texto válido, salva como candidata principal
+    if (rotScore > bestScore || rotResult.text.length > ocrResult.text.length) {
+      bestScore = rotScore;
+      bestRotation = deg;
+      ocrResult = rotResult;
+      parsedFields = rotParsed;
+      currentImg = rotatedImg;
+    }
+  }
+
+  // 3. TENTATIVA 3: Pré-processamento com Aumento de Contraste e Escala de Cinza
+  // Indicado para papéis térmicos desgastados ou fotos tiradas em baixa luminosidade
+  if (options.onProgress) options.onProgress(85, 'Aplicando filtros de nitidez e contraste térmico...');
+
+  recordReceiptTechnicalLog({
+    level: 'INFO',
+    stage: 'OCR_EXTRACTION',
+    message: 'Aplicando realce de contraste adaptativo e escala de cinza para leitura térmica.'
+  });
+
+  const enhancedImg = await preprocessImageCanvas(currentImg, {
+    enhanceContrast: true,
+    grayscale: true,
+    maxDimension: 1600
+  });
+  const enhResult = await runWorker(enhancedImg);
+  const enhParsed = extractFiscalFieldsFromText(enhResult.text);
+  const enhScore = scoreFiscalExtraction(enhParsed, enhResult.text);
+
+  if (hasKeyFiscalData(enhParsed, enhResult.text) || enhScore > bestScore) {
+    return {
+      text: enhResult.text,
+      confidence: enhResult.confidence,
+      rotationApplied: bestRotation,
+      stageReached: 'CONTRAST_ENHANCED',
+      attemptsCount: attemptsCount + 1,
+      parsedFields: enhParsed
+    };
   }
 
   // Retorna o melhor resultado apurado nas tentativas
   return {
     text: ocrResult.text,
     confidence: ocrResult.confidence,
-    rotationApplied: 0,
+    rotationApplied: bestRotation,
     stageReached: 'DIRECT_OCR',
     attemptsCount,
     parsedFields

@@ -749,6 +749,84 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
     }
   }
 
+  // 2.5 Acelerador Serverless de Visão Computacional (Vercel /api/ocr com IA Multimodal)
+  if (imageBase64 && !imageBase64.startsWith('data:image/svg+xml') && typeof window !== 'undefined') {
+    try {
+      const serverlessController = new AbortController();
+      const serverlessTimeout = setTimeout(() => serverlessController.abort(), 8000);
+
+      const apiResp = await fetch('/api/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64,
+          mimeType,
+          fileName
+        }),
+        signal: serverlessController.signal
+      });
+      clearTimeout(serverlessTimeout);
+
+      if (apiResp.ok) {
+        const apiData = await apiResp.json();
+        if (apiData.success && apiData.data) {
+          const d = apiData.data;
+          logStep(
+            'INFO',
+            'OCR_EXTRACTION',
+            `Documento processado com alta precisão via Visão Computacional (${apiData.source || 'Serverless Vision'}).`
+          );
+
+          const normalized = normalizeExtractedData(
+            {
+              establishment: d.establishment,
+              cnpj: d.cnpj,
+              taxId: d.taxId,
+              receiptNumber: d.receiptNumber,
+              series: d.series,
+              date: d.date,
+              time: d.time,
+              totalAmount: d.totalAmount,
+              originalAmount: d.originalAmount,
+              currency: d.currency,
+              paymentMethod: d.paymentMethod,
+              fiscalKey: d.fiscalKey,
+              taxesAmount: d.taxesAmount,
+              items: d.items,
+              extractedText: d.rawText || '',
+              confidence: {
+                overall: 0.98,
+                establishment: d.establishment ? 0.98 : 0,
+                date: d.date ? 0.98 : 0,
+                amount: d.totalAmount ? 0.99 : 0,
+                cnpj: d.cnpj ? 0.98 : 0,
+                receiptNumber: d.receiptNumber ? 0.96 : 0,
+                items: d.items && d.items.length > 0 ? 0.95 : 0
+              }
+            },
+            parsedPdfFields
+          );
+
+          const validationSummary = validateExtractedReceipt(normalized, {
+            fileName,
+            mimeType,
+            fileSizeBytes,
+            existingExpenses,
+            sessionLogs
+          });
+
+          return {
+            ...normalized,
+            validationSummary,
+            technicalLogs: validationSummary.technicalLogs
+          };
+        }
+      }
+    } catch {
+      // Segue para o motor nativo client-side se o servidor estiver sem chaves ou offline
+    }
+  }
+
   // 3. Processamento via Motor Nativo de OCR (WebAssembly/Tesseract) com recuperação automática de rotação e contraste
   if (imageBase64 && !imageBase64.startsWith('data:image/svg+xml')) {
     try {
