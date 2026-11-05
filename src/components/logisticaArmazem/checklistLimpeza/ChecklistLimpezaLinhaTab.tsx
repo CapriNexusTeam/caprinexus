@@ -304,8 +304,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (novoEstado) {
       if (numero === 7) {
         setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado.`);
+        setTimeout(() => {
+          handleAvancarProximaEtapa(7);
+        }, 300);
       } else {
         setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) concluída com sucesso! Próxima etapa liberada.`);
+        setTimeout(() => {
+          handleAvancarProximaEtapa(numero);
+        }, 300);
       }
     } else {
       setSucessoOperacao(`Etapa ${numero} reaberta.`);
@@ -340,8 +346,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     carregarDados();
     if (numero === 7) {
       setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado.`);
+      setTimeout(() => {
+        handleAvancarProximaEtapa(7);
+      }, 300);
     } else {
       setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) concluída com sucesso! Próxima etapa liberada.`);
+      setTimeout(() => {
+        handleAvancarProximaEtapa(numero);
+      }, 300);
     }
     setTimeout(() => setSucessoOperacao(null), 4000);
   };
@@ -577,8 +589,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         }, 300);
       } else if (numero === 7) {
         setSucessoOperacao('Etapa 7 concluída! Etapa 8 liberada e alerta enviado ao encarregado.');
+        setTimeout(() => {
+          handleAvancarProximaEtapa(7);
+        }, 300);
       } else {
         setSucessoOperacao(`Foto da Etapa ${numero} registrada com sucesso! Clique em "Próxima Etapa" para avançar.`);
+        setTimeout(() => {
+          handleAvancarProximaEtapa(numero);
+        }, 300);
       }
       setTimeout(() => setSucessoOperacao(null), 4000);
     } catch (err: any) {

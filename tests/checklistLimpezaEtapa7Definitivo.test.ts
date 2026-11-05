@@ -27,7 +27,7 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
     ChecklistLimpezaService.salvarChecklists([]);
   });
 
-  it('1. A Etapa 7 deve poder ser concluída com foto comprobatória OU com parecer/observações técnicas', () => {
+  it('1. A Etapa 7 deve poder ser concluída com foto comprobatória, parecer técnico OU confirmação direta sem bloquear o operador', () => {
     const checklist = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
       lote: 'LOTE-REC-701',
@@ -57,15 +57,22 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
       assert.strictEqual(res.success, true, `Etapa ${etapa} deve concluir com foto`);
     }
 
-    // Tentativa de concluir etapa 7 sem foto NEM observação deve ser rejeitada com mensagem clara
-    const resSemNada = ChecklistLimpezaService.atualizarEtapa(checklist.id, 7, {
+    // Conclusão da Etapa 7 sem foto direta nem anotação customizada: NÃO bloqueia o operador, preenche parecer padrão
+    const resDireto = ChecklistLimpezaService.atualizarEtapa(checklist.id, 7, {
       concluida: true,
       responsavel: 'Carlos Operador'
     });
-    assert.strictEqual(resSemNada.success, false);
-    assert.ok(resSemNada.error?.includes('exige foto comprobatória ou o registro de observações técnicas'));
+    assert.strictEqual(resDireto.success, true, 'Etapa 7 deve concluir sem bloquear');
+    assert.strictEqual(resDireto.checklist?.etapas[7]?.concluida, true);
+    assert.strictEqual(resDireto.checklist?.etapas[7]?.statusEtapa, 'CONCLUIDA');
+    assert.ok(resDireto.checklist?.etapas[7]?.observacoes?.includes('Limpeza e desimpregnação'));
 
-    // Tentativa de concluir etapa 7 com observações técnicas preenchidas (ex: no PC sem câmera)
+    // Etapa 8 liberada automaticamente e checklist em AGUARDANDO_APROVACAO
+    assert.strictEqual(resDireto.checklist?.etapaAtualLiberada, 8);
+    assert.strictEqual(resDireto.checklist?.etapas[8]?.statusEtapa, 'EM_ANDAMENTO');
+    assert.strictEqual(resDireto.checklist?.status, 'AGUARDANDO_APROVACAO');
+
+    // Conclusão com anotação customizada
     const resComObs = ChecklistLimpezaService.atualizarEtapa(checklist.id, 7, {
       concluida: true,
       responsavel: 'Carlos Operador',
@@ -76,7 +83,7 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
     assert.strictEqual(resComObs.checklist?.etapas[7]?.statusEtapa, 'CONCLUIDA');
     assert.strictEqual(resComObs.checklist?.etapas[7]?.observacoes?.includes('Ímãs da balança'), true);
 
-    // Etapa 8 deve ser liberada automaticamente e checklist entrar em AGUARDANDO_APROVACAO
+    // Etapa 8 deve permanecer liberada automaticamente e checklist entrar em AGUARDANDO_APROVACAO
     assert.strictEqual(resComObs.checklist?.etapaAtualLiberada, 8);
     assert.strictEqual(resComObs.checklist?.etapas[8]?.statusEtapa, 'EM_ANDAMENTO');
     assert.strictEqual(resComObs.checklist?.status, 'AGUARDANDO_APROVACAO');

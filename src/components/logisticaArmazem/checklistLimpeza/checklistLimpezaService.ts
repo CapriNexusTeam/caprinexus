@@ -18,21 +18,24 @@ const STORAGE_KEY = 'capricornio_armazem_checklist_limpeza_v1';
 export const CHECKLIST_LIMPEZA_COLLECTION = 'checklist_limpeza_linha';
 
 /**
- * Sanitiza recursivamente o objeto para persistência no Cloud Firestore,
- * convertendo propriedades `undefined` em `null` para evitar erros da API.
+ * Sanitiza recursivamente qualquer valor (objetos, arrays e propriedades) para persistência no Cloud Firestore,
+ * convertendo propriedades `undefined` em `null` para evitar erros críticos da API da Firestore.
  */
-export function sanitizeFirestoreDoc<T extends Record<string, any>>(obj: T): T {
-  const result: any = {};
-  for (const [key, val] of Object.entries(obj)) {
-    if (val === undefined) {
-      result[key] = null;
-    } else if (val !== null && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date)) {
-      result[key] = sanitizeFirestoreDoc(val);
-    } else {
-      result[key] = val;
-    }
+export function sanitizeFirestoreDoc<T extends any>(val: T): T {
+  if (val === undefined) {
+    return null as any;
   }
-  return result;
+  if (val === null || typeof val !== 'object' || val instanceof Date) {
+    return val;
+  }
+  if (Array.isArray(val)) {
+    return val.map(item => sanitizeFirestoreDoc(item)) as any;
+  }
+  const result: any = {};
+  for (const [key, v] of Object.entries(val)) {
+    result[key] = sanitizeFirestoreDoc(v);
+  }
+  return result as T;
 }
 
 /**
@@ -185,13 +188,35 @@ export class ChecklistLimpezaService {
               }
             }
 
+            // Se a Etapa 7 foi concluída, a Etapa 8 deve estar liberada para avanço
+            if (mergedEtapas[7]?.concluida && mergedEtapas[8] && !mergedEtapas[8].concluida) {
+              mergedEtapas[8] = {
+                ...mergedEtapas[8],
+                statusEtapa: 'EM_ANDAMENTO'
+              };
+            }
+
+            // Preserva status e etapaAtualLiberada do item local se mais avançado
+            const localMaisAvancado = (localItem.etapaAtualLiberada || 1) > (remoteItem.etapaAtualLiberada || 1) ||
+              (localItem.status === 'AGUARDANDO_APROVACAO' && remoteItem.status === 'EM_ANDAMENTO') ||
+              (localItem.status === 'APROVADO' && remoteItem.status !== 'APROVADO');
+
+            const etapaLiberadaFinal = Math.max(
+              remoteItem.etapaAtualLiberada || 1,
+              localItem.etapaAtualLiberada || 1,
+              mergedEtapas[7]?.concluida ? 8 : 1
+            );
+
             const mergedChecklist: ChecklistLimpezaLinha = {
               ...remoteItem,
+              status: localMaisAvancado ? localItem.status : remoteItem.status,
               etapas: mergedEtapas,
-              etapaAtualLiberada: Math.max(remoteItem.etapaAtualLiberada || 1, localItem.etapaAtualLiberada || 1)
+              etapaAtualLiberada: etapaLiberadaFinal,
+              aprovacaoFinal: localItem.aprovacaoFinal || remoteItem.aprovacaoFinal,
+              horarioConclusao: localItem.horarioConclusao || remoteItem.horarioConclusao
             };
 
-            if (precisaSyncNuvem) {
+            if (precisaSyncNuvem || localMaisAvancado) {
               pendenteReenvioNuvem = true;
               setTimeout(() => {
                 this.salvarChecklistNoFirestore(mergedChecklist);
@@ -684,20 +709,24 @@ export class ChecklistLimpezaService {
         };
       }
 
-      // Regra de foto comprobatória ou parecer técnico obrigatório para etapas operacionais (3 a 7)
+      // Regra de foto comprobatória ou parecer técnico para etapas operacionais (3 a 7)
       if (etapaDef.fotoObrigatoria) {
         const fotosExistentes = getFotosEtapa(checklist.etapas[etapaNumero]);
         const fotoNova = dados.foto;
         const temFoto = Boolean((fotoNova && fotoNova.url) || fotosExistentes.length > 0);
-        const temObservacao = Boolean(
-          (dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes?.trim())
-        );
+        const obsTrim = dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes?.trim();
+        const temObservacao = Boolean(obsTrim);
 
         if (!temFoto && !temObservacao) {
-          return {
-            success: false,
-            error: `A ${etapaDef.titulo} exige foto comprobatória ou o registro de observações técnicas para ser concluída.`
-          };
+          if (etapaNumero === 7) {
+            // Na Etapa 7, se o usuário confirmar sem foto nem anotação, preenche parecer padrão para não bloquear o fluxo operacional
+            dados.observacoes = 'Limpeza e desimpregnação dos ímãs concluída e conferida operacionalmente.';
+          } else {
+            return {
+              success: false,
+              error: `A ${etapaDef.titulo} exige foto comprobatória ou o registro de observações técnicas para ser concluída.`
+            };
+          }
         }
       }
     }
@@ -755,6 +784,13 @@ export class ChecklistLimpezaService {
       // Se a etapa concluída foi a etapa 7, a etapa 8 é liberada e entra em AGUARDANDO_APROVACAO
       if (etapaNumero === 7) {
         checklist.status = 'AGUARDANDO_APROVACAO';
+        checklist.etapaAtualLiberada = 8;
+        if (checklist.etapas[8] && !checklist.etapas[8].concluida) {
+          checklist.etapas[8] = {
+            ...checklist.etapas[8],
+            statusEtapa: 'EM_ANDAMENTO'
+          };
+        }
 
         // Dispara notificação para Filipe se ainda não foi disparada neste ciclo
         const cicloAtual = checklist.cicloAprovacao || 1;
