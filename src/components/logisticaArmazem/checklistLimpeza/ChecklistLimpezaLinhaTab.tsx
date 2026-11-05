@@ -935,6 +935,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               <Camera size={11} /> Foto Obrigatória
                             </span>
                           )}
+
+                          {etapaDef.numero === 8 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
+                              Opcional
+                            </span>
+                          )}
                         </div>
 
                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -1144,7 +1150,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                       )}
 
-                      {/* ETAPA 8: CONFIRMAÇÃO DO RESPONSÁVEL */}
+                      {/* ETAPA 8: CONFIRMAÇÃO DO RESPONSÁVEL (OPCIONAL) */}
                       {etapaDef.numero === 8 && !isBloqueada && (
                         <button
                           type="button"
@@ -1152,11 +1158,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 ${
                             isConcluida
                               ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'bg-teal-600 text-white shadow-md'
+                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
                           }`}
                         >
                           <CheckCircle2 size={16} />
-                          <span>{isConcluida ? 'Limpeza Confirmada' : 'Confirmar Limpeza'}</span>
+                          <span>{isConcluida ? 'Conferência Registrada' : 'Registrar Conferência (Opcional)'}</span>
                         </button>
                       )}
                     </div>
@@ -1175,10 +1181,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
-                    Conferência Técnica e Aprovação Final — Etapa 8
+                    Conferência Técnica e Aprovação Final — Etapa 8 (Opcional)
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Inspeção presencial dos pontos críticos para autorização de reinício das operações.
+                    Inspeção presencial dos pontos críticos e parecer técnico (seção opcional para liberação da linha).
                   </p>
                 </div>
               </div>
@@ -1212,12 +1218,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-900 dark:text-amber-200">
-                <ShieldAlert size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300">
+                <ShieldCheck size={18} className="text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="block font-bold">Conferência Técnica Restrita ao Encarregado</strong>
+                  <strong className="block font-bold">Conferência Técnica Restrita ao Encarregado (Opcional)</strong>
                   <span>
-                    Apenas usuários com a permissão "Aprovador Etapa 8 — Limpeza" possuem autorização para registrar parecer técnico e aprovar ou solicitar correção na limpeza da linha. Conectado atualmente como <strong>{nomeUsuarioLogado}</strong>.
+                    O preenchimento desta seção não é obrigatório para concluir o checklist e liberar a linha. Usuários com a permissão "Aprovador Etapa 8 — Limpeza" podem emitir parecer técnico ou solicitar correções. Conectado como <strong>{nomeUsuarioLogado}</strong>.
                   </span>
                 </div>
               </div>
@@ -1291,20 +1297,18 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Parecer Técnico ou Justificativa de Correção *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Parecer Técnico ou Observações (Opcional)
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-semibold">Não obrigatório</span>
+                </div>
                 <textarea
                   rows={2}
-                  disabled={!isAutorizadoFilipe}
                   value={parecerFilipe}
                   onChange={e => setParecerFilipe(e.target.value)}
-                  placeholder={
-                    isAutorizadoFilipe
-                      ? "Descreva a avaliação presencial da moega, elevador, batedores e ímãs..."
-                      : "Apenas usuários com a permissão 'Aprovador Etapa 8 — Limpeza' podem registrar parecer técnico."
-                  }
-                  className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500 disabled:opacity-50 disabled:bg-slate-100 dark:disabled:bg-slate-900"
+                  placeholder="Observações ou parecer técnico da avaliação presencial (opcional)..."
+                  className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
                 />
               </div>
 
@@ -1338,13 +1342,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                   <button
                     type="button"
-                    disabled={!submissaoStatus.pode || !isAutorizadoFilipe}
+                    disabled={!submissaoStatus.pode}
                     onClick={handleAprovarPorFilipe}
                     className="w-full sm:w-auto h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {!isAutorizadoFilipe
-                      ? 'Aprovação Restrita ao Encarregado'
-                      : submissaoStatus.pode
+                    {submissaoStatus.pode
                       ? 'Aprovar e Liberar Linha'
                       : 'Aprovação Bloqueada (Pendências 1 a 7)'}
                   </button>

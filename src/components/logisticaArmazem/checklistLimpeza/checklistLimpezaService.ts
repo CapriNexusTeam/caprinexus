@@ -470,7 +470,7 @@ export class ChecklistLimpezaService {
     const pendencias: string[] = [];
     let concluidas = 0;
 
-    for (let num = 1; num <= 8; num++) {
+    for (let num = 1; num <= 7; num++) {
       const etapaConfig = ETAPAS_LIMPEZA_CONFIG.find(c => c.numero === num)!;
       const registro = checklist.etapas[num];
 
@@ -483,7 +483,10 @@ export class ChecklistLimpezaService {
       }
     }
 
-    const porcentagem = Math.round((concluidas / total) * 100);
+    // A Etapa 8 é não obrigatória/opcional. Se preenchida, é somada ao total de concluídas.
+    const reg8 = checklist.etapas[8];
+    const totalConcluidas = concluidas + (reg8?.concluida ? 1 : 0);
+    const porcentagem = Math.min(100, Math.round((concluidas / 7) * 100));
 
     return {
       concluidas,
@@ -794,21 +797,22 @@ export class ChecklistLimpezaService {
 
     const checklist = { ...todos[idx] };
 
-    // REGRA DE SEGURANÇA BACKEND: Validar se quem está aprovando é o Filipe ou autorizado
+    // REGRA DE SEGURANÇA BACKEND: Identificar se o usuário possui a permissão de aprovador técnico
     const userParaValidar = params.usuarioAprovador || (params.nomeAprovador ? {
       username: params.nomeAprovador,
       name: params.nomeAprovador
     } : null);
 
-    if (!isUsuarioAutorizadoAprovacaoFilipe(userParaValidar)) {
-      return {
-        success: false,
-        error: "Acesso negado: Somente usuários com a permissão 'Aprovador Etapa 8 — Limpeza' podem aprovar ou solicitar correção nesta etapa."
-      };
-    }
+    const ehAutorizadoFilipe = isUsuarioAutorizadoAprovacaoFilipe(userParaValidar);
 
-    // Na reprovação, justificativa é obrigatória
+    // Na reprovação (solicitação de correção), permissão técnica de encarregado e justificativa são obrigatórias
     if (params.decisao === 'SOLICITADA_CORRECAO') {
+      if (!ehAutorizadoFilipe) {
+        return {
+          success: false,
+          error: "Acesso negado: Somente usuários com a permissão 'Aprovador Etapa 8 — Limpeza' podem solicitar correção técnica nesta etapa."
+        };
+      }
       if (!params.parecer || !params.parecer.trim()) {
         return {
           success: false,
@@ -822,7 +826,7 @@ export class ChecklistLimpezaService {
       params.usuarioAprovador?.displayName ||
       params.usuarioAprovador?.username ||
       params.nomeAprovador ||
-      'Aprovador Técnico'
+      'Responsável pela Linha'
     ).trim();
     const now = new Date();
 
@@ -843,6 +847,12 @@ export class ChecklistLimpezaService {
       checklist.horarioConclusao = horaConclusao;
       checklist.etapaAtualLiberada = 8;
 
+      const parecerFinal = params.parecer?.trim() || (
+        ehAutorizadoFilipe
+          ? 'Linha inspecionada e aprovada para operação.'
+          : 'Checklist concluído e linha liberada após cumprimento das etapas de 1 a 7 (Etapa 8 não preenchida / opcional).'
+      );
+
       checklist.etapas[8] = {
         numero: 8,
         concluida: true,
@@ -851,16 +861,16 @@ export class ChecklistLimpezaService {
         responsavelId: params.usuarioAprovador?.id,
         responsavelUsername: params.usuarioAprovador?.username,
         dataHoraConclusao: now.toISOString(),
-        observacoes: params.parecer
+        observacoes: parecerFinal
       };
 
       const registroAprovacao: AprovacaoFinalFilipe = {
-        conferidoPorFilipe: true,
+        conferidoPorFilipe: ehAutorizadoFilipe,
         nomeAprovador,
         aprovadorId: params.usuarioAprovador?.id,
         aprovadorUsername: params.usuarioAprovador?.username,
         dataHora: now.toISOString(),
-        parecer: params.parecer,
+        parecer: parecerFinal,
         decisao: 'APROVADO'
       };
 

@@ -273,13 +273,14 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
 
     assert.strictEqual(isUsuarioAutorizadoAprovacaoFilipe(usuarioSemPermissao), false);
 
-    const resAprovNegada = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
-      decisao: 'APROVADO',
+    // A Etapa 8 é não obrigatória: operador comum pode concluir o processo, mas solicitação de correção permanece restrita
+    const resCorrecaoNegada = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'SOLICITADA_CORRECAO',
       usuarioAprovador: usuarioSemPermissao,
       parecer: 'Tentativa não autorizada'
     });
-    assert.strictEqual(resAprovNegada.success, false);
-    assert.ok(resAprovNegada.error?.includes('Aprovador Etapa 8 — Limpeza'));
+    assert.strictEqual(resCorrecaoNegada.success, false);
+    assert.ok(resCorrecaoNegada.error?.includes('Aprovador Etapa 8 — Limpeza'));
 
     // Usuário autorizado com a permissão específica 'Aprovador Etapa 8 — Limpeza'
     const usuarioAutorizado = {

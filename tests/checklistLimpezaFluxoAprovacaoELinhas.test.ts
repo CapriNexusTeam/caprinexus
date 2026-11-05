@@ -318,4 +318,117 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
     assert.ok(finalizadosPosReload.some(f => f.id === chk.id));
   });
 
+  it('7. Deve permitir concluir o processo e liberar a linha SEM preencher a Etapa 8 (seção opcional)', () => {
+    const operadorComum = {
+      id: 'usr-operador-comum',
+      username: 'marcelo.silva',
+      name: 'Marcelo Silva',
+      role: 'operador' // Sem permissão de aprovador técnico
+    };
+
+    // Iniciar novo checklist na linha Recebimento
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Recebimento',
+      lote: 'LOTE-OPCIONAL-8',
+      responsavel: operadorComum.name,
+      responsavelId: operadorComum.id,
+      responsavelUsername: operadorComum.username
+    });
+
+    // Concluir apenas as etapas operacionais obrigatórias de 1 a 7
+    for (let e = 1; e <= 7; e++) {
+      ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
+        concluida: true,
+        responsavel: operadorComum.name,
+        usuarioAtivo: operadorComum,
+        foto: e >= 3 ? {
+          id: `foto-op-${e}`,
+          url: 'data:image/jpeg;base64,mock',
+          nomeArquivo: 'foto.jpg',
+          enviadoEm: new Date().toISOString()
+        } : undefined
+      });
+    }
+
+    const pos7 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    // A etapa 8 NÃO foi concluída e não possui nenhum parecer ou assinatura
+    assert.strictEqual(pos7.etapas[8]?.concluida, false);
+
+    // O status de submissão deve indicar que já PODE aprovar/concluir
+    const checagem = ChecklistLimpezaService.podeSubmeterAprovacao(pos7);
+    assert.strictEqual(checagem.pode, true);
+    assert.strictEqual(checagem.pendencias.length, 0);
+
+    // Operador comum clica diretamente em Aprovar e Liberar Linha SEM preencher Etapa 8
+    const resAprov = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'APROVADO',
+      usuarioAprovador: operadorComum
+      // Sem parecer técnico informado
+    });
+
+    assert.strictEqual(resAprov.success, true);
+    assert.strictEqual(resAprov.checklist?.status, 'APROVADO');
+    assert.strictEqual(resAprov.checklist?.etapas[8].concluida, true);
+    assert.strictEqual(resAprov.checklist?.aprovacaoFinal?.nomeAprovador, 'Marcelo Silva');
+    assert.ok(resAprov.checklist?.aprovacaoFinal?.parecer?.includes('Etapa 8 não preenchida / opcional') || resAprov.checklist?.aprovacaoFinal?.parecer?.length > 0);
+
+    // Linha Recebimento deve estar liberada para nova operação
+    const statusLinhas = ChecklistLimpezaService.getStatusLinhasOperacao();
+    assert.strictEqual(statusLinhas['Recebimento'].status, 'LIBERADA');
+    assert.strictEqual(statusLinhas['Recebimento'].checklistAtivo, undefined);
+  });
+
+  it('8. Progresso das etapas deve atingir 100% e pendências ficam vazias ao finalizar as etapas obrigatórias de 1 a 7', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Expedição',
+      lote: 'LOTE-PROG-100',
+      responsavel: 'Lucas Teste'
+    });
+
+    for (let e = 1; e <= 7; e++) {
+      ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
+        concluida: true,
+        responsavel: 'Lucas Teste',
+        foto: e >= 3 ? {
+          id: `foto-${e}`,
+          url: 'data:image/jpeg;base64,mock',
+          nomeArquivo: 'foto.jpg',
+          enviadoEm: new Date().toISOString()
+        } : undefined
+      });
+    }
+
+    const pos = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    const prog = ChecklistLimpezaService.calcularProgresso(pos);
+
+    assert.strictEqual(prog.porcentagem, 100);
+    assert.strictEqual(prog.pendencias.length, 0);
+  });
+
+  it('9. Solicitação de correção na Etapa 8 continua restrita a aprovador técnico e exige justificativa', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Rebenefício',
+      lote: 'LOTE-REPROV-TEST',
+      responsavel: 'Operador Teste'
+    });
+
+    // Tentativa de solicitar correção por operador comum (sem permissão)
+    const resOperador = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'SOLICITADA_CORRECAO',
+      usuarioAprovador: { id: 'op-1', username: 'op', name: 'Operador', role: 'operador' },
+      parecer: 'Ressalva na moega'
+    });
+    assert.strictEqual(resOperador.success, false);
+    assert.ok(resOperador.error?.includes('Acesso negado'));
+
+    // Tentativa de solicitar correção por aprovador técnico sem justificativa
+    const resSemParecer = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
+      decisao: 'SOLICITADA_CORRECAO',
+      usuarioAprovador: { id: 'adm-1', username: 'adm', name: 'Admin', role: 'admin', isMaster: true },
+      parecer: '   '
+    });
+    assert.strictEqual(resSemParecer.success, false);
+    assert.ok(resSemParecer.error?.includes('justificativa detalhada'));
+  });
+
 });

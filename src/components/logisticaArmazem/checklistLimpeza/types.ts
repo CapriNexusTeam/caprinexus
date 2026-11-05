@@ -159,8 +159,8 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
   },
   {
     numero: 8,
-    titulo: 'Etapa 8',
-    descricao: 'Confirmação da conclusão da limpeza e conferência técnica final para aprovação da linha.',
+    titulo: 'Conferência Técnica e Aprovação Final',
+    descricao: 'Conferência técnica e parecer de liberação da linha (seção opcional).',
     tipo: 'check_aprovacao',
     fotoObrigatoria: false
   }
