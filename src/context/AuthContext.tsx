@@ -257,6 +257,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         ...prev,
                         ...data,
                         id: data.sourceDocId || prev.id || snap.id,
+                        name: data.name || data.nome || data.displayName || prev.name || prev.displayName || prev.username,
+                        displayName: data.displayName || data.name || data.nome || prev.displayName || prev.name || prev.username,
                         permissions: data.permissions || prev.permissions,
                         role: (data.role as UserRole) || prev.role
                       };
@@ -301,6 +303,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...prev,
           ...data,
           id: prev.id, // Preserva ID original de sessão
+          name: data.name || data.nome || data.displayName || prev.name || prev.displayName || prev.username,
+          displayName: data.displayName || data.name || data.nome || prev.displayName || prev.name || prev.username,
           forcePasswordChange: resolvedForceChange,
           role: (data.role as UserRole) || prev.role,
           permissions: data.permissions || prev.permissions,
@@ -499,8 +503,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           const isMustChange = pass === '000' || pass === '0000' || Boolean(docData.forcePasswordChange);
+          const resolvedName = docData.name || docData.nome || docData.displayName || docData.username || cleanId;
+          const resolvedDisplayName = docData.displayName || docData.name || docData.nome || docData.username || cleanId;
           const loggedUser: AppUser = {
             id: snap.docs[0].id,
+            name: resolvedName,
+            displayName: resolvedDisplayName,
             username: docData.username || cleanId,
             email: docData.email || `${cleanId}@capricornio.local`,
             role: (docData.role as UserRole) || 'requester',
@@ -595,8 +603,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             const isMustChange = pass === '000' || pass === '0000' || Boolean(docData.forcePasswordChange);
             const resolvedId = docData.sourceDocId || selfSnap.id;
+            const resolvedName = docData.name || docData.nome || docData.displayName || docData.username || cleanId.split('@')[0];
+            const resolvedDisplayName = docData.displayName || docData.name || docData.nome || docData.username || cleanId.split('@')[0];
             const loggedUser: AppUser = {
               id: resolvedId,
+              name: resolvedName,
+              displayName: resolvedDisplayName,
               username: docData.username || cleanId.split('@')[0],
               email: docData.email || candidateEmail,
               role: (docData.role as UserRole) || 'requester',
@@ -730,6 +742,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       username: cleanUser,
       email: candidateEmail,
       name: fullName || cleanUser,
+      displayName: fullName || cleanUser,
       role: 'requester',
       specialty: fullName || cleanUser,
       cargo: 'Solicitante de Acesso',

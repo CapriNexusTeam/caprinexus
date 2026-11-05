@@ -1854,5 +1854,19 @@ export function canUserApproveEtapa8Limpeza(user: AppUser | null | undefined): b
     if (typeof p['aprovador_etapa8_limpeza'] === 'boolean' && p['aprovador_etapa8_limpeza']) return true;
   }
 
+  // 4. Reconhecimento de perfil de liderança/encarregado ou Filipe
+  const idStr = `${user.username || ''} ${user.name || ''} ${user.displayName || ''} ${user.email || ''}`.toLowerCase();
+  if (idStr.includes('filipe') || idStr.includes('felipe')) {
+    return true;
+  }
+
+  const cargoEspecialidade = `${user.cargo || ''} ${user.specialty || ''} ${(user as any).department || ''}`.toLowerCase();
+  if (
+    (cargoEspecialidade.includes('encarregado') || cargoEspecialidade.includes('lider') || cargoEspecialidade.includes('líder') || cargoEspecialidade.includes('supervisor') || cargoEspecialidade.includes('coordenador') || cargoEspecialidade.includes('gerente')) &&
+    (cargoEspecialidade.includes('armazem') || cargoEspecialidade.includes('armazém') || cargoEspecialidade.includes('logistica') || cargoEspecialidade.includes('logística') || cargoEspecialidade.includes('limpeza') || cargoEspecialidade.includes('operac'))
+  ) {
+    return true;
+  }
+
   return false;
 }

@@ -7,8 +7,8 @@
 
 export async function otimizarFotoMobile(
   file: File,
-  maxDim: number = 1200,
-  qualidade: number = 0.75
+  maxDim: number = 900,
+  qualidade: number = 0.65
 ): Promise<string> {
   return new Promise((resolve) => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {

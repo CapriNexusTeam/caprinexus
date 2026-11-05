@@ -142,18 +142,82 @@ export class ChecklistLimpezaService {
             });
           });
 
+          // Fusão inteligente com o cache local para prevenir que fotos recém-anexadas
+          // ou etapas concluídas localmente sejam sobrescritas por snapshots remotos intermediários
+          const localList = this.getChecklists();
+          const localMap = new Map<string, ChecklistLimpezaLinha>();
+          localList.forEach(c => localMap.set(c.id, c));
+
+          let pendenteReenvioNuvem = false;
+          const mergedList = remoteList.map(remoteItem => {
+            const localItem = localMap.get(remoteItem.id);
+            if (!localItem) return remoteItem;
+
+            const mergedEtapas = { ...(remoteItem.etapas || {}) };
+            let precisaSyncNuvem = false;
+
+            for (let num = 1; num <= 8; num++) {
+              const localEtapa = localItem.etapas?.[num];
+              const remoteEtapa = remoteItem.etapas?.[num];
+
+              if (!localEtapa) continue;
+
+              const localFotos = getFotosEtapa(localEtapa);
+              const remoteFotos = remoteEtapa ? getFotosEtapa(remoteEtapa) : [];
+
+              // Preserva fotos locais se o snapshot remoto ainda não as recebeu
+              if (localFotos.length > remoteFotos.length) {
+                mergedEtapas[num] = {
+                  ...(remoteEtapa || localEtapa),
+                  foto: localEtapa.foto || (remoteEtapa ? remoteEtapa.foto : undefined),
+                  fotos: localFotos,
+                  concluida: localEtapa.concluida || Boolean(remoteEtapa?.concluida),
+                  statusEtapa: localEtapa.concluida ? 'CONCLUIDA' : (remoteEtapa?.statusEtapa || localEtapa.statusEtapa)
+                };
+                precisaSyncNuvem = true;
+              } else if (localEtapa.concluida && (!remoteEtapa || !remoteEtapa.concluida)) {
+                // Preserva conclusão local de etapa recente (ex: Etapa 6 ou Etapa 7)
+                mergedEtapas[num] = {
+                  ...(remoteEtapa || {}),
+                  ...localEtapa
+                };
+                precisaSyncNuvem = true;
+              }
+            }
+
+            const mergedChecklist: ChecklistLimpezaLinha = {
+              ...remoteItem,
+              etapas: mergedEtapas,
+              etapaAtualLiberada: Math.max(remoteItem.etapaAtualLiberada || 1, localItem.etapaAtualLiberada || 1)
+            };
+
+            if (precisaSyncNuvem) {
+              pendenteReenvioNuvem = true;
+              setTimeout(() => {
+                this.salvarChecklistNoFirestore(mergedChecklist);
+              }, 300);
+            }
+
+            return mergedChecklist;
+          });
+
+          // Preserva itens locais em andamento que ainda não subiram para o Firestore
+          const remoteIds = new Set(remoteList.map(r => r.id));
+          const localApenas = localList.filter(l => !remoteIds.has(l.id));
+          const listaFinal = [...mergedList, ...localApenas];
+
           // Ordenação pelo registro mais recente
-          remoteList.sort((a, b) => {
+          listaFinal.sort((a, b) => {
             const timeA = new Date(a.criadoEm || a.dataExecucao).getTime();
             const timeB = new Date(b.criadoEm || b.dataExecucao).getTime();
             return timeB - timeA;
           });
 
-          this.cachedChecklists = remoteList;
+          this.cachedChecklists = listaFinal;
           try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(remoteList));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(listaFinal));
           } catch (_) {}
-          this.notificarListeners(remoteList);
+          this.notificarListeners(listaFinal);
         },
         error => {
           console.warn('[ChecklistLimpezaService] Erro Firestore onSnapshot (mantendo cache local):', error);
@@ -248,7 +312,9 @@ export class ChecklistLimpezaService {
   static salvarChecklists(lista: ChecklistLimpezaLinha[]): void {
     this.cachedChecklists = lista;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
+      }
     } catch (e) {
       console.error('Erro ao salvar checklists de limpeza do Armazém:', e);
     }

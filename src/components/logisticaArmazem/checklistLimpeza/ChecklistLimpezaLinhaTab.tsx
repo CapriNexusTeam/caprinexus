@@ -69,7 +69,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [checklistModalDetalhes, setChecklistModalDetalhes] = useState<ChecklistLimpezaLinha | null>(null);
 
   // Usuário autenticado
-  const nomeUsuarioLogado = user?.name || user?.displayName || user?.username || '';
+  const nomeUsuarioLogado = useMemo(() => {
+    if (!user) return '';
+    if (user.name && user.name.trim()) return user.name.trim();
+    if (user.displayName && user.displayName.trim()) return user.displayName.trim();
+    if (user.username && user.username.trim()) return user.username.trim();
+    return '';
+  }, [user]);
   const idUsuarioLogado = user?.id || '';
   const usernameLogado = user?.username || '';
   const isAutorizadoFilipe = useMemo(() => isUsuarioAutorizadoAprovacaoFilipe(user), [user]);
@@ -560,7 +566,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       }
 
       carregarDados();
-      if (numero === 7) {
+      if (numero === 6) {
+        setSucessoOperacao('Foto da Etapa 6 registrada com sucesso! Etapa 7 liberada para execução.');
+        setTimeout(() => {
+          handleAvancarProximaEtapa(6);
+        }, 300);
+      } else if (numero === 7) {
         setSucessoOperacao('Etapa 7 concluída! Etapa 8 liberada e alerta enviado ao encarregado.');
       } else {
         setSucessoOperacao(`Foto da Etapa ${numero} registrada com sucesso! Clique em "Próxima Etapa" para avançar.`);
@@ -591,8 +602,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       usuarioAprovador: {
         id: user.id,
         username: user.username,
-        name: user.name || user.displayName || user.username || 'Aprovador Autorizado',
-        displayName: user.displayName,
+        name: nomeUsuarioLogado || user.name || user.displayName || user.username || 'Aprovador Autorizado',
+        displayName: user.displayName || nomeUsuarioLogado || user.username,
         email: user.email,
         role: user.role,
         isMaster: user.isMaster,
@@ -635,8 +646,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       usuarioAprovador: {
         id: user.id,
         username: user.username,
-        name: user.name || user.displayName || user.username || 'Aprovador Autorizado',
-        displayName: user.displayName,
+        name: nomeUsuarioLogado || user.name || user.displayName || user.username || 'Aprovador Autorizado',
+        displayName: user.displayName || nomeUsuarioLogado || user.username,
         email: user.email,
         role: user.role,
         isMaster: user.isMaster,
@@ -1053,6 +1064,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words">
                             {etapaDef.numero === 8 ? 'Etapa 8' : `${etapaDef.numero}. ${etapaDef.titulo}`}
                           </h5>
+
+                          {/* Identificação Permanente do Lote da Limpeza */}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800 shrink-0" title={`Lote vinculado: ${checklistAtivo.lote || '—'}`}>
+                            Lote: {checklistAtivo.lote || '—'}
+                          </span>
 
                           {/* Badges de Estado */}
                           {isConcluida && (
@@ -2031,7 +2047,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-600 dark:text-slate-400 pt-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs text-slate-600 dark:text-slate-400 pt-1">
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">Lote</span>
+                        <strong className="font-mono text-teal-700 dark:text-teal-300 font-bold block truncate" title={chk.lote || '—'}>
+                          {chk.lote || '—'}
+                        </strong>
+                      </div>
                       <div>
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.dataExecucao.split('-').reverse().join('/')}</span>
@@ -2564,7 +2586,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             {/* Corpo do Modal */}
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
               {/* Metadados */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Lote da Limpeza</span>
+                  <strong className="font-mono text-teal-700 dark:text-teal-300 font-bold block truncate" title={checklistModalDetalhes.lote || '—'}>
+                    {checklistModalDetalhes.lote || '—'}
+                  </strong>
+                </div>
                 <div>
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
                   <strong className="text-slate-800 dark:text-slate-200 font-semibold">{checklistModalDetalhes.dataExecucao.split('-').reverse().join('/')}</strong>
