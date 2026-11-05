@@ -476,8 +476,8 @@ export class ChecklistLimpezaService {
 
       if (!registro || !registro.concluida) {
         pendencias.push(`Etapa ${num}: ${etapaConfig.titulo}`);
-      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(registro).length === 0) {
-        pendencias.push(`Etapa ${num}: Foto obrigatória ausente`);
+      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(registro).length === 0 && !registro.observacoes?.trim()) {
+        pendencias.push(`Etapa ${num}: Foto comprobatória ou parecer técnico ausente`);
       } else {
         concluidas++;
       }
@@ -526,10 +526,10 @@ export class ChecklistLimpezaService {
         };
       }
 
-      if (etapaAntDef.fotoObrigatoria && getFotosEtapa(etapaAnt).length === 0) {
+      if (etapaAntDef.fotoObrigatoria && getFotosEtapa(etapaAnt).length === 0 && !etapaAnt.observacoes?.trim()) {
         return {
           podeExecutar: false,
-          motivoBloqueio: `A Etapa ${i} (${etapaAntDef.titulo}) exige foto obrigatória antes de liberar a Etapa ${etapaNumero}.`
+          motivoBloqueio: `A Etapa ${i} (${etapaAntDef.titulo}) exige foto ou parecer técnico comprobatório antes de liberar a Etapa ${etapaNumero}.`
         };
       }
     }
@@ -554,8 +554,8 @@ export class ChecklistLimpezaService {
 
       if (!reg || !reg.concluida) {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) não foi confirmada.`);
-      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(reg).length === 0) {
-        pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) exige foto comprobatória.`);
+      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(reg).length === 0 && !reg.observacoes?.trim()) {
+        pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) exige foto comprobatória ou parecer técnico.`);
       }
     }
 
@@ -618,16 +618,19 @@ export class ChecklistLimpezaService {
         };
       }
 
-      // Regra de foto obrigatória
+      // Regra de foto comprobatória ou parecer técnico obrigatório para etapas operacionais (3 a 7)
       if (etapaDef.fotoObrigatoria) {
         const fotosExistentes = getFotosEtapa(checklist.etapas[etapaNumero]);
         const fotoNova = dados.foto;
         const temFoto = Boolean((fotoNova && fotoNova.url) || fotosExistentes.length > 0);
+        const temObservacao = Boolean(
+          (dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes?.trim())
+        );
 
-        if (!temFoto) {
+        if (!temFoto && !temObservacao) {
           return {
             success: false,
-            error: `A ${etapaDef.titulo} exige foto comprobatória obrigatória para ser concluída.`
+            error: `A ${etapaDef.titulo} exige foto comprobatória ou o registro de observações técnicas para ser concluída.`
           };
         }
       }
@@ -981,8 +984,10 @@ export class ChecklistLimpezaService {
     const fotosRestantes = fotosAtuais.filter(f => f.id !== fotoId);
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero)!;
 
-    // Se a etapa exigia foto e agora ficou sem fotos, remove a conclusão da etapa
-    const continuaConcluida = etapaDef.fotoObrigatoria ? fotosRestantes.length > 0 : reg.concluida;
+    // Se a etapa exigia foto e agora ficou sem fotos, mantém concluída caso haja parecer técnico registrado
+    const continuaConcluida = etapaDef.fotoObrigatoria
+      ? (fotosRestantes.length > 0 || Boolean(reg.observacoes?.trim()))
+      : reg.concluida;
 
     checklist.etapas[etapaNumero] = {
       ...reg,

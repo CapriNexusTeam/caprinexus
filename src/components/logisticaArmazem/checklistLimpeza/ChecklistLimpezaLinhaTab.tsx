@@ -49,7 +49,10 @@ import {
   Truck,
   Cpu,
   Send,
-  Check
+  Check,
+  RotateCcw,
+  FileText,
+  Upload
 } from 'lucide-react';
 
 export const ChecklistLimpezaLinhaTab: React.FC = () => {
@@ -107,8 +110,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [erroOperacao, setErroOperacao] = useState<string | null>(null);
   const [sucessoOperacao, setSucessoOperacao] = useState<string | null>(null);
 
-  // File input refs por etapa para acionamento direto da Câmera
+  // File input refs por etapa para acionamento direto da Câmera e Galeria/Arquivo
   const cameraInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const arquivoInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+
+  // Observações locais editáveis por etapa
+  const [observacoesEtapas, setObservacoesEtapas] = useState<Record<number, string>>({});
+  const [salvandoObsEtapa, setSalvandoObsEtapa] = useState<number | null>(null);
 
   const carregarDados = () => {
     const lista = ChecklistLimpezaService.getChecklists();
@@ -167,6 +175,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!selectedChecklistId) return null;
     return checklists.find(c => c.id === selectedChecklistId) || null;
   }, [checklists, selectedChecklistId]);
+
+  // Sincroniza observações da etapa com o checklist selecionado
+  useEffect(() => {
+    if (checklistAtivo) {
+      const mapaObs: Record<number, string> = {};
+      for (let i = 1; i <= 8; i++) {
+        mapaObs[i] = checklistAtivo.etapas[i]?.observacoes || '';
+      }
+      setObservacoesEtapas(mapaObs);
+    }
+  }, [checklistAtivo?.id, checklistAtivo?.atualizadoEm]);
 
   const checklistsFinalizados = useMemo(() => {
     return checklists.filter(c => c.status === 'APROVADO');
@@ -252,10 +271,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === numero);
     const novoEstado = !concluidaAtual;
+    const obsDigitada = observacoesEtapas[numero] ?? '';
 
     const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
       concluida: novoEstado,
       responsavel: nomeUsuarioLogado,
+      observacoes: obsDigitada,
       usuarioAtivo: {
         id: idUsuarioLogado,
         username: usernameLogado,
@@ -280,6 +301,99 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       setSucessoOperacao(`Etapa ${numero} reaberta.`);
     }
     setTimeout(() => setSucessoOperacao(null), 4000);
+  };
+
+  const handleConcluirEtapa = (numero: number) => {
+    if (!checklistAtivo) return;
+    setErroOperacao(null);
+
+    const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === numero);
+    const obsDigitada = observacoesEtapas[numero] ?? '';
+
+    const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
+      concluida: true,
+      responsavel: nomeUsuarioLogado,
+      observacoes: obsDigitada,
+      usuarioAtivo: {
+        id: idUsuarioLogado,
+        username: usernameLogado,
+        name: nomeUsuarioLogado,
+        role: user?.role
+      }
+    });
+
+    if (!res.success) {
+      setErroOperacao(res.error || 'Erro ao concluir etapa.');
+      return;
+    }
+
+    carregarDados();
+    if (numero === 7) {
+      setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado.`);
+    } else {
+      setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) concluída com sucesso! Próxima etapa liberada.`);
+    }
+    setTimeout(() => setSucessoOperacao(null), 4000);
+  };
+
+  const handleReabrirEtapa = (numero: number) => {
+    if (!checklistAtivo) return;
+    setErroOperacao(null);
+
+    const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === numero);
+    const obsDigitada = observacoesEtapas[numero] ?? '';
+
+    const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
+      concluida: false,
+      responsavel: nomeUsuarioLogado,
+      observacoes: obsDigitada,
+      usuarioAtivo: {
+        id: idUsuarioLogado,
+        username: usernameLogado,
+        name: nomeUsuarioLogado,
+        role: user?.role
+      }
+    });
+
+    if (!res.success) {
+      setErroOperacao(res.error || 'Erro ao reabrir etapa.');
+      return;
+    }
+
+    carregarDados();
+    setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) reaberta para edição.`);
+    setTimeout(() => setSucessoOperacao(null), 3000);
+  };
+
+  const handleSalvarObservacaoEtapa = (numero: number) => {
+    if (!checklistAtivo) return;
+    setErroOperacao(null);
+    setSalvandoObsEtapa(numero);
+
+    const obsDigitada = observacoesEtapas[numero] ?? '';
+    const regAtual = checklistAtivo.etapas[numero];
+
+    const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
+      concluida: regAtual?.concluida || false,
+      responsavel: nomeUsuarioLogado,
+      observacoes: obsDigitada,
+      usuarioAtivo: {
+        id: idUsuarioLogado,
+        username: usernameLogado,
+        name: nomeUsuarioLogado,
+        role: user?.role
+      }
+    });
+
+    setSalvandoObsEtapa(null);
+    if (!res.success) {
+      setErroOperacao(res.error || 'Erro ao salvar anotação da etapa.');
+      return;
+    }
+
+    carregarDados();
+    setSucessoOperacao(`Observações da Etapa ${numero} salvas com sucesso!`);
+    setTimeout(() => setSucessoOperacao(null), 3000);
   };
 
   
@@ -426,9 +540,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         tamanhoBytes: Math.round((dataUrl.length * 3) / 4)
       };
 
+      const obsAtual = observacoesEtapas[numero] ?? checklistAtivo.etapas[numero]?.observacoes ?? '';
       const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
         concluida: true,
         responsavel: nomeUsuarioLogado,
+        observacoes: obsAtual,
         usuarioAtivo: {
           id: idUsuarioLogado,
           username: usernameLogado,
@@ -995,6 +1111,61 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             <span className="font-mono">{new Date(reg.dataHoraConclusao).toLocaleString('pt-BR')}</span>
                           </div>
                         )}
+
+                        {/* Campo de Observações Técnicas da Etapa */}
+                        {!isBloqueada && (
+                          <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label
+                                htmlFor={`obs-etapa-${etapaDef.numero}`}
+                                className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                              >
+                                <FileText size={13} className="text-teal-600 dark:text-teal-400" />
+                                <span>
+                                  {etapaDef.numero === 7
+                                    ? 'Observações Técnicas da Limpeza dos Ímãs'
+                                    : `Observações da Etapa ${etapaDef.numero}`}
+                                </span>
+                              </label>
+                              {observacoesEtapas[etapaDef.numero]?.trim() !== (reg?.observacoes || '').trim() && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSalvarObservacaoEtapa(etapaDef.numero)}
+                                  disabled={salvandoObsEtapa === etapaDef.numero}
+                                  className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
+                                  title="Salvar apenas o texto digitado"
+                                >
+                                  {salvandoObsEtapa === etapaDef.numero ? (
+                                    <>
+                                      <RefreshCw size={11} className="animate-spin" />
+                                      <span>Salvando...</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Check size={11} />
+                                      <span>Salvar Anotação</span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                            <textarea
+                              id={`obs-etapa-${etapaDef.numero}`}
+                              value={observacoesEtapas[etapaDef.numero] ?? ''}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setObservacoesEtapas(prev => ({ ...prev, [etapaDef.numero]: val }));
+                              }}
+                              placeholder={
+                                etapaDef.numero === 7
+                                  ? 'Descreva as condições dos ímãs de segurança, desimpregnação de partículas ferrosas ou anotações técnicas...'
+                                  : `Anotações e observações da etapa ${etapaDef.numero}...`
+                              }
+                              className="w-full text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 transition"
+                              rows={2}
+                            />
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1011,38 +1182,44 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       {/* ETAPAS 1 e 2: CHECK SIMPLES COM NAVEGAÇÃO */}
                       {!isEtapaFoto && etapaDef.numero !== 8 && !isBloqueada && (
                         <div className="flex items-center gap-2 w-full sm:w-auto">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleEtapaCheck(etapaDef.numero, isConcluida)}
-                            className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 ${
-                              isConcluida
-                                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                : 'bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500'
-                            }`}
-                          >
-                            <CheckCircle2 size={16} className="shrink-0" />
-                            <span>{isConcluida ? 'Concluída (Reabrir)' : 'Confirmar e Concluir'}</span>
-                          </button>
-
-                          {/* Botão Próxima Etapa visível quando concluída */}
-                          {isConcluida && (
+                          {isConcluida ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleReabrirEtapa(etapaDef.numero)}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
+                                title={`Reabrir etapa ${etapaDef.numero}`}
+                              >
+                                <RotateCcw size={14} className="shrink-0" />
+                                <span>Reabrir</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                                title="Avançar para a próxima etapa"
+                              >
+                                <span>Próxima Etapa</span>
+                                <ChevronRight size={17} className="shrink-0" />
+                              </button>
+                            </>
+                          ) : (
                             <button
                               type="button"
-                              onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
-                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
-                              title="Avançar para a próxima etapa"
+                              onClick={() => handleConcluirEtapa(etapaDef.numero)}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95"
                             >
-                              <span>Próxima Etapa</span>
-                              <ChevronRight size={17} className="shrink-0" />
+                              <CheckCircle2 size={16} className="shrink-0" />
+                              <span>Confirmar e Concluir</span>
                             </button>
                           )}
                         </div>
                       )}
 
-                      {/* ETAPAS 3 A 7: UPLOAD DE FOTO OBRIGATÓRIA (CÂMERA DIRETA E BOTÃO PRÓXIMA ETAPA) */}
+                      {/* ETAPAS 3 A 7: FOTOS COMPROBATÓRIAS E CONCLUSÃO DA ETAPA */}
                       {isEtapaFoto && !isBloqueada && (
-                        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 w-full sm:w-auto">
-                          {/* Input de Câmera direta: acessível nativamente via label para máxima compatibilidade mobile (Android/iOS) */}
+                        <div className="flex flex-col gap-3 w-full sm:w-auto">
+                          {/* Inputs de Câmera direta e Galeria / Arquivo */}
                           <input
                             id={`camera-input-etapa-${etapaDef.numero}`}
                             type="file"
@@ -1059,144 +1236,181 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             className="sr-only"
                             aria-label={`Tirar foto da etapa ${etapaDef.numero}`}
                           />
+                          <input
+                            id={`arquivo-input-etapa-${etapaDef.numero}`}
+                            type="file"
+                            accept="image/*"
+                            ref={el => {
+                              arquivoInputRefs.current[etapaDef.numero] = el;
+                            }}
+                            onChange={e => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadFotoEtapa(etapaDef.numero, file);
+                              e.target.value = '';
+                            }}
+                            className="sr-only"
+                            aria-label={`Anexar imagem da etapa ${etapaDef.numero}`}
+                          />
 
-                          {/* Miniaturas das Fotos Anexadas e Ações */}
-                          {getFotosEtapa(reg).length > 0 ? (
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-                              {/* Miniaturas com botão de visualização e remoção */}
-                              <div className="flex flex-wrap items-center gap-2">
-                                {getFotosEtapa(reg).map((f, idx) => (
-                                  <div key={f.id || idx} className="relative group shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setFotoVisualizando({
-                                          url: f.url,
-                                          titulo: `${etapaDef.numero}. ${etapaDef.titulo} (Foto ${idx + 1})`,
-                                          dataHora: f.enviadoEm
-                                        })
-                                      }
-                                      className="w-12 h-12 sm:w-14 sm:h-14 min-w-[48px] min-h-[48px] max-w-[48px] max-h-[48px] sm:min-w-[56px] sm:min-h-[56px] sm:max-w-[56px] sm:max-h-[56px] aspect-square rounded-xl overflow-hidden border-2 border-teal-500/80 dark:border-teal-400/80 bg-slate-100 dark:bg-slate-800 shadow-2xs shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
-                                      title="Clique para abrir e ampliar a foto em tamanho maior"
-                                    >
-                                      <img
-                                        src={f.url}
-                                        alt={`${etapaDef.titulo} - Foto ${idx + 1}`}
-                                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                                      />
-                                      <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                        <Eye size={14} className="text-white" />
-                                      </div>
-                                    </button>
+                          {/* Miniaturas das Fotos Anexadas */}
+                          {getFotosEtapa(reg).length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              {getFotosEtapa(reg).map((f, idx) => (
+                                <div key={f.id || idx} className="relative group shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFotoVisualizando({
+                                        url: f.url,
+                                        titulo: `${etapaDef.numero}. ${etapaDef.titulo} (Foto ${idx + 1})`,
+                                        dataHora: f.enviadoEm
+                                      })
+                                    }
+                                    className="w-12 h-12 sm:w-14 sm:h-14 min-w-[48px] min-h-[48px] max-w-[48px] max-h-[48px] sm:min-w-[56px] sm:min-h-[56px] sm:max-w-[56px] sm:max-h-[56px] aspect-square rounded-xl overflow-hidden border-2 border-teal-500/80 dark:border-teal-400/80 bg-slate-100 dark:bg-slate-800 shadow-2xs shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
+                                    title="Clique para abrir e ampliar a foto em tamanho maior"
+                                  >
+                                    <img
+                                      src={f.url}
+                                      alt={`${etapaDef.titulo} - Foto ${idx + 1}`}
+                                      className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                                    />
+                                    <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                      <Eye size={14} className="text-white" />
+                                    </div>
+                                  </button>
 
-                                    {/* Botão de exclusão da miniatura */}
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleRemoverFoto(etapaDef.numero, f.id);
-                                      }}
-                                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition"
-                                      title="Excluir esta foto"
-                                    >
-                                      <Trash2 size={11} />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoverFoto(etapaDef.numero, f.id);
+                                    }}
+                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition"
+                                    title="Excluir esta foto"
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
 
-                              {/* Ações: Tirar mais fotos com a câmera e Botão Próxima Etapa */}
+                          {/* Botões de Inserção de Foto e Botão de Ação */}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {/* Botão Tirar Foto (Câmera) */}
+                            <label
+                              htmlFor={`camera-input-etapa-${etapaDef.numero}`}
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                if (isProcessandoFotoEtapa === etapaDef.numero) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  cameraInputRefs.current[etapaDef.numero]?.click();
+                                }
+                              }}
+                              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap transition-all ${
+                                isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
+                              }`}
+                              title="Tirar foto diretamente com a câmera"
+                            >
+                              {isProcessandoFotoEtapa === etapaDef.numero ? (
+                                <RefreshCw size={15} className="animate-spin shrink-0" />
+                              ) : (
+                                <Camera size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />
+                              )}
+                              <span>Tirar Foto</span>
+                            </label>
+
+                            {/* Botão Anexar Arquivo */}
+                            <label
+                              htmlFor={`arquivo-input-etapa-${etapaDef.numero}`}
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                if (isProcessandoFotoEtapa === etapaDef.numero) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  arquivoInputRefs.current[etapaDef.numero]?.click();
+                                }
+                              }}
+                              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap transition-all ${
+                                isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
+                              }`}
+                              title="Anexar foto salva no computador ou dispositivo"
+                            >
+                              <Upload size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />
+                              <span>Anexar Arquivo</span>
+                            </label>
+
+                            {/* Ação de Conclusão / Reabertura */}
+                            {isConcluida ? (
                               <div className="flex items-center gap-2 w-full sm:w-auto">
-                                <label
-                                  htmlFor={`camera-input-etapa-${etapaDef.numero}`}
-                                  role="button"
-                                  tabIndex={0}
-                                  onClick={(e) => {
-                                    if (isProcessandoFotoEtapa === etapaDef.numero) {
-                                      e.preventDefault();
-                                    }
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      cameraInputRefs.current[etapaDef.numero]?.click();
-                                    }
-                                  }}
-                                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap transition-all ${
-                                    isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
-                                  }`}
-                                  title="Tirar outra foto com a câmera"
+                                <button
+                                  type="button"
+                                  onClick={() => handleReabrirEtapa(etapaDef.numero)}
+                                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
+                                  title={`Reabrir etapa ${etapaDef.numero} para edição`}
                                 >
-                                  <Camera size={16} className="shrink-0" />
-                                  <span>+ Foto</span>
-                                </label>
-
-                                {/* Botão Próxima Etapa: avança sequencialmente */}
+                                  <RotateCcw size={14} className="shrink-0" />
+                                  <span>Reabrir</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
                                   className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
-                                  title="Salvar e avançar para a próxima etapa"
+                                  title="Avançar para a próxima etapa"
                                 >
                                   <span>Próxima Etapa</span>
                                   <ChevronRight size={17} className="shrink-0" />
                                 </button>
                               </div>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2 w-full sm:w-auto">
-                              {/* Botão de Tirar Foto com indicador de processamento via câmera nativa */}
-                              <label
-                                htmlFor={`camera-input-etapa-${etapaDef.numero}`}
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => {
-                                  if (isProcessandoFotoEtapa === etapaDef.numero) {
-                                    e.preventDefault();
-                                  }
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    cameraInputRefs.current[etapaDef.numero]?.click();
-                                  }
-                                }}
-                                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 select-none whitespace-nowrap ${
-                                  isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
-                                }`}
-                                title="Tirar foto diretamente com a câmera"
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleConcluirEtapa(etapaDef.numero)}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                                title={`Confirmar e concluir a etapa ${etapaDef.numero}`}
                               >
-                                {isProcessandoFotoEtapa === etapaDef.numero ? (
-                                  <>
-                                    <RefreshCw size={16} className="animate-spin shrink-0" />
-                                    <span>Processando Foto...</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Camera size={16} className="shrink-0" />
-                                    <span>Tirar Foto</span>
-                                  </>
-                                )}
-                              </label>
-                            </div>
-                          )}
+                                <CheckCircle2 size={16} className="shrink-0" />
+                                <span>Confirmar e Concluir Etapa {etapaDef.numero}</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
 
                       {/* ETAPA 8: CONFIRMAÇÃO DO RESPONSÁVEL (OPCIONAL) */}
                       {etapaDef.numero === 8 && !isBloqueada && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleEtapaCheck(8, isConcluida)}
-                          className={`inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 ${
-                            isConcluida
-                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
-                          }`}
-                        >
-                          <CheckCircle2 size={16} className="shrink-0" />
-                          <span>{isConcluida ? 'Conferência Registrada' : 'Registrar Conferência (Opcional)'}</span>
-                        </button>
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                          {isConcluida ? (
+                            <button
+                              type="button"
+                              onClick={() => handleReabrirEtapa(8)}
+                              className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 bg-emerald-600 text-white hover:bg-emerald-700"
+                            >
+                              <CheckCircle2 size={16} className="shrink-0" />
+                              <span>Conferência Registrada (Reabrir)</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleConcluirEtapa(8)}
+                              className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700"
+                            >
+                              <CheckCircle2 size={16} className="shrink-0" />
+                              <span>Registrar Conferência (Opcional)</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
