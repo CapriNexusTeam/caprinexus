@@ -36,6 +36,54 @@ export interface HistoricoEventoLimpeza {
   etapaNumero?: number;
 }
 
+export interface ItemLimpezaCompletaEtapa8 {
+  id: string; // 'moega' | 'interna_moega' | 'pe_elevador' | 'caixa_batedores' | 'imas_balanca'
+  numeroItem: number;
+  titulo: string;
+  orientacaoFoto: string;
+  foto?: FotoAnexo;
+  concluido: boolean;
+  dataHora?: string;
+}
+
+export const ITENS_LIMPEZA_COMPLETA_ETAPA8: Array<{
+  id: string;
+  numeroItem: number;
+  titulo: string;
+  orientacaoFoto: string;
+}> = [
+  {
+    id: 'moega',
+    numeroItem: 1,
+    titulo: 'Limpeza da moega — etapa com envio de foto',
+    orientacaoFoto: 'Foto comprovando a limpeza da área da moega'
+  },
+  {
+    id: 'interna_moega',
+    numeroItem: 2,
+    titulo: 'Limpeza interna da moega — envio de foto',
+    orientacaoFoto: 'Foto comprovando o interior da moega limpo'
+  },
+  {
+    id: 'pe_elevador',
+    numeroItem: 3,
+    titulo: 'Limpeza do pé do elevador — envio de foto',
+    orientacaoFoto: 'Foto comprovando a limpeza do pé do elevador de canecas'
+  },
+  {
+    id: 'caixa_batedores',
+    numeroItem: 4,
+    titulo: 'Limpeza da caixa com batedores — envio de foto do resíduo removido',
+    orientacaoFoto: 'Foto nítida do resíduo removido durante a limpeza da caixa com batedores'
+  },
+  {
+    id: 'imas_balanca',
+    numeroItem: 5,
+    titulo: 'Limpeza dos ímãs da balança/embegadeira — envio de foto',
+    orientacaoFoto: 'Foto comprovando a limpeza e desimpregnação dos ímãs'
+  }
+];
+
 export interface RegistroEtapaLimpeza {
   numero: number;
   concluida: boolean;
@@ -49,6 +97,11 @@ export interface RegistroEtapaLimpeza {
   fotos?: FotoAnexo[];
   observacoes?: string;
   motivoReprovacao?: string;
+  // Campos específicos Etapa 2
+  respostaDiaAnterior?: 'SIM' | 'NAO';
+  // Campos específicos Etapa 8
+  tipoLimpeza?: 'SUPERFICIAL' | 'COMPLETA';
+  itensLimpezaCompleta?: Record<string, ItemLimpezaCompletaEtapa8>;
 }
 
 /**
@@ -77,6 +130,15 @@ export interface AprovacaoFinalFilipe {
   etapaReprovadaNumero?: number;
 }
 
+export interface AprovacaoLiberacaoRecebimento {
+  aprovada: boolean;
+  aprovadoPor: string;
+  aprovadorId?: string;
+  aprovadorUsername?: string;
+  dataHora: string; // ISO string
+  parecer?: string;
+}
+
 export interface ChecklistLimpezaLinha {
   id: string;
   dataExecucao: string; // YYYY-MM-DD
@@ -93,6 +155,9 @@ export interface ChecklistLimpezaLinha {
   status: ChecklistLimpezaStatus;
   etapaAtualLiberada: number; // 1 a 8
   etapas: Record<number, RegistroEtapaLimpeza>;
+  // Liberação da Linha para Recebimento (Etapa 7)
+  linhaAptaParaRecebimento?: boolean;
+  liberacaoRecebimento?: AprovacaoLiberacaoRecebimento;
   aprovacaoFinal?: AprovacaoFinalFilipe;
   historicoAprovacoes?: AprovacaoFinalFilipe[];
   cicloAprovacao: number; // Inicia em 1, incrementado a cada solicitação de correção
@@ -112,8 +177,8 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
   },
   {
     numero: 2,
-    titulo: 'Verificação inicial da limpeza da linha',
-    descricao: 'Abrir a moega e inspecionar minuciosamente as condições iniciais de limpeza da linha antes de iniciar as intervenções.',
+    titulo: 'Limpeza após o último recebimento do dia anterior',
+    descricao: 'Verificar se a limpeza foi realizada após o último recebimento do dia anterior com comprovação fotográfica e validação de registros.',
     tipo: 'check',
     fotoObrigatoria: false
   },
@@ -151,16 +216,16 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
   },
   {
     numero: 7,
-    titulo: 'Limpeza dos ímãs da balança/embegadeira',
-    descricao: 'Descontaminar os ímãs de segurança da balança/embegadeira, removendo partículas ferrosas retidas.',
+    titulo: 'Limpeza dos ímãs e Liberação da Linha',
+    descricao: 'Descontaminar os ímãs de segurança da balança/embegadeira e aprovação autorizada para liberação da linha para recebimento.',
     tipo: 'foto',
     fotoObrigatoria: true,
     orientacaoFoto: 'Foto comprovando a limpeza e desimpregnação dos ímãs'
   },
   {
     numero: 8,
-    titulo: 'Conferência Técnica e Aprovação Final',
-    descricao: 'Conferência técnica e parecer de liberação da linha (seção opcional).',
+    titulo: 'Limpeza após o último recebimento',
+    descricao: 'Registro da limpeza realizada após o último recebimento: Superficial ou Completa.',
     tipo: 'check_aprovacao',
     fotoObrigatoria: false
   }

@@ -297,6 +297,32 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
       currentY += 5;
     }
 
+    // Detalhes da Etapa 2 (Limpeza do dia anterior)
+    if (etapaDef.numero === 2 && reg?.respostaDiaAnterior) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(reg.respostaDiaAnterior === 'SIM' ? 16 : 239, reg.respostaDiaAnterior === 'SIM' ? 185 : 68, reg.respostaDiaAnterior === 'SIM' ? 129 : 68);
+      doc.text(
+        `Limpeza após último recebimento do dia anterior: ${reg.respostaDiaAnterior === 'SIM' ? 'SIM (Comprovada com foto)' : 'NÃO REALIZADA'}`,
+        margin + 2,
+        currentY + 2
+      );
+      currentY += 5;
+    }
+
+    // Detalhes da Etapa 8 (Modalidade de Limpeza)
+    if (etapaDef.numero === 8 && reg?.tipoLimpeza) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(
+        `Modalidade de Limpeza Pós-Recebimento: ${reg.tipoLimpeza === 'COMPLETA' ? 'Limpeza Completa (5 atividades com fotos)' : 'Limpeza Superficial'}`,
+        margin + 2,
+        currentY + 2
+      );
+      currentY += 5;
+    }
+
     // Observações ou ressalvas da etapa
     if (reg?.observacoes) {
       doc.setFont('helvetica', 'italic');
@@ -404,6 +430,29 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
     }
 
     currentY += 4;
+
+    // Entre a Etapa 7 e a Etapa 8: Liberação da Linha para Recebimento
+    if (etapaDef.numero === 7 && checklist.linhaAptaParaRecebimento) {
+      checkPageBreak(22);
+      doc.setFillColor(236, 253, 245); // emerald-50
+      doc.setDrawColor(16, 185, 129); // emerald-500
+      doc.roundedRect(margin, currentY, contentWidth, 16, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(6, 95, 70); // emerald-800
+      doc.text('LINHA APTA PARA O RECEBIMENTO', margin + 4, currentY + 6.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(4, 120, 87); // emerald-700
+      const lib = checklist.liberacaoRecebimento;
+      const descLib = lib
+        ? `Aprovada por ${lib.aprovadoPor} em ${formatarDataHoraBR(lib.dataHora)}. Linha oficialmente liberada para operação de recebimento.`
+        : 'Linha oficialmente liberada para recebimento e apta para operação.';
+      doc.text(descLib, margin + 4, currentY + 12);
+      currentY += 20;
+    }
   }
 
   // ==========================================
