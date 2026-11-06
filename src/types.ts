@@ -94,7 +94,7 @@ export type WarehouseActivity =
 export interface ProductionEntry {
   id: string;
   data: string; // YYYY-MM-DD
-  turno?: '1º' | '2º';
+  turno?: '1º' | '2º' | '3º' | string;
   horaEntrada?: string; // "07:30"
   horaIntervalo?: string; // "01:08"
   horaSaida?: string; // "17:30"

@@ -514,6 +514,7 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
 
   // Form Fields - starts clean/zeroed with empty selection
   const [data, setData] = useState(selectedDate);
+  const [turno, setTurno] = useState<string>('1º');
   const [tipoOperacao, setTipoOperacao] = useState<'PROPRIA' | 'TERCEIRO'>('PROPRIA');
   const [clienteTerceiro, setClienteTerceiro] = useState<string>('');
   const [atividade, setAtividade] = useState<WarehouseActivity | ''>('');
@@ -1110,7 +1111,7 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
 
     onAdd({
       data,
-      turno: '1º',
+      turno: turno || '1º',
       horaEntrada,
       horaIntervalo,
       horaSaida,
@@ -1531,8 +1532,27 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
                   )}
                 </div>
 
+                {/* Turno */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-black uppercase block text-slate-700 dark:text-slate-300">
+                      Turno Operacional <span className="text-red-500">*</span>
+                    </label>
+                  </div>
+                  <select
+                    value={turno}
+                    onChange={(e) => setTurno(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 rounded-xl text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  >
+                    <option value="1º">1º Turno</option>
+                    <option value="2º">2º Turno</option>
+                    <option value="3º">3º Turno</option>
+                    <option value="Geral">Turno Geral / Único</option>
+                  </select>
+                </div>
+
                 {/* Atividade (Showing ONLY Activity Name, without sector) */}
-                <div className="md:col-span-2 lg:col-span-3">
+                <div className="md:col-span-2 lg:col-span-2">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className={`text-xs font-black uppercase block ${validationErrors.atividade ? 'text-red-600 dark:text-red-400' : 'text-slate-700 dark:text-slate-300'}`}>
                       Atividade Operacional <span className="text-red-500">*</span>
@@ -2875,6 +2895,7 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
   glpRecords = [],
 }) => {
   const [data, setData] = useState(entry.data);
+  const [turno, setTurno] = useState<string>(entry.turno || '1º');
   const [tipoOperacao, setTipoOperacao] = useState<'PROPRIA' | 'TERCEIRO'>(entry.tipoOperacao || 'PROPRIA');
   const [clienteTerceiro, setClienteTerceiro] = useState(entry.clienteTerceiro || '');
   const [atividade, setAtividade] = useState<WarehouseActivity>(entry.atividade);
@@ -3014,6 +3035,7 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
     onSave({
       ...entry,
       data,
+      turno: turno.trim() || '1º',
       tipoOperacao,
       clienteTerceiro: tipoOperacao === 'TERCEIRO' ? (clienteTerceiro.trim().toUpperCase() || 'TERCEIRO') : undefined,
       atividade,
@@ -3136,7 +3158,7 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {/* Data */}
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
@@ -3149,6 +3171,23 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
                 onChange={(e) => setData(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               />
+            </div>
+
+            {/* Turno */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                Turno <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={turno}
+                onChange={(e) => setTurno(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              >
+                <option value="1º">1º Turno</option>
+                <option value="2º">2º Turno</option>
+                <option value="3º">3º Turno</option>
+                <option value="Geral">Turno Geral / Único</option>
+              </select>
             </div>
 
             {/* Atividade (Showing ONLY Activity name, without sector) */}
@@ -3938,6 +3977,7 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
   };
 
   // Form State - Starts always with empty values so operator enters fresh data
+  const [turno, setTurno] = useState<string>('1º');
   const [atividade, setAtividade] = useState<WarehouseActivity>('RECEBIMENTO');
   const [qtddSacas, setQtddSacas] = useState<string>('');
   const [numGuia, setNumGuia] = useState<string>('');
@@ -4270,7 +4310,7 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
 
     onAddEntry({
       data: selectedDate,
-      turno: '1º',
+      turno: turno || '1º',
       horaEntrada,
       horaIntervalo,
       horaSaida,
@@ -5192,7 +5232,7 @@ export const WarehouseDailyEntryTab: React.FC<WarehouseDailyEntryTabProps> = ({
                         />
                       </td>
                       <td className="py-2.5 px-2 text-center whitespace-nowrap font-mono font-normal text-slate-300 border-r border-slate-100 dark:border-slate-800/80">
-                        {row.data.split('-').reverse().join('/')}
+                        {row.data.split('-').reverse().join('/')}{row.turno && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] text-emerald-600 dark:text-emerald-400 font-bold border border-emerald-500/30 font-sans">{row.turno}</span>}
                       </td>
                       <td className="py-2.5 px-2 text-center whitespace-nowrap border-r border-slate-100 dark:border-slate-800/80 text-xs font-normal">
                         {row.tipoOperacao === 'TERCEIRO' ? (

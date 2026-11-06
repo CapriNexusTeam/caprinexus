@@ -5,6 +5,7 @@ const JsPDFConstructor: any = ((jsPDF as any)?.default) || ((jsPDF as any)?.jsPD
 const autoTableFn: any = ((autoTable as any)?.default) || autoTable;
 import { ProductionEntry } from '../types';
 import { timeToHours, hoursToTime, SectorTargetConfig, loadSectorTargets, loadRebeneficioTarget, getMonthlyRebeneficioFromEntries, getWeeklyMatrixFromEntries, parseDateSafe } from './warehouseData';
+import { getDailyProductionSummary, DailyProductionConsolidated } from './dailyProductionConsolidationService';
 
 /**
  * Formats date string (YYYY-MM-DD) to Brazilian format DD/MM/YYYY
@@ -889,6 +890,7 @@ export interface VolumeResumoGeralPdf {
 }
 
 export interface ExportBoletimDiarioPDFParams {
+  summary?: DailyProductionConsolidated;
   date: string;
   dateMode?: 'dia' | 'periodo';
   startDate?: string;
@@ -1019,6 +1021,12 @@ export function prepareBoletimDiarioData(
     ? entries.filter(e => e.data && e.data >= effectiveStartDate && e.data <= effectiveEndDate)
     : entries.filter(e => e.data === currentDate);
 
+  const summary = getDailyProductionSummary(entries, currentDate, {
+    isPeriod: isPeriodo,
+    startDate: effectiveStartDate,
+    endDate: effectiveEndDate,
+    shiftFilter: 'ALL',
+  });
   const monthEntries = entries.filter(e => e.data && e.data.startsWith(currentMonth));
   const yearEntries = entries.filter(e => e.data && e.data.startsWith(currentYear));
 
@@ -1517,6 +1525,7 @@ export function prepareBoletimDiarioData(
   });
 
   return {
+    summary,
     date: currentDate,
     dateMode,
     startDate: isPeriodo ? effectiveStartDate : currentDate,
@@ -2730,32 +2739,159 @@ function drawChartComparativoTitularidade(
  * paginação inteligente sem cortes, tabelas autoTable com repetição de cabeçalho
  * e rodapé dinâmico "Página X de Y".
  */
-export const exportBoletimDiarioPDF = ({
-  date,
-  dateMode = 'dia',
-  startDate,
-  endDate,
-  periodoStr,
-  selectedTerceiro,
-  sectorCards,
-  sectorCardsCap,
-  sectorTableRows,
-  resumoGerencial,
-  stoppages,
-  podiumDia,
-  podiumSemana,
-  semanaPeriodoStr,
-  rebeneficio,
-  monthlyRebeneficio,
-  terceiros,
-  totalDia,
-  totalMes,
-  totalAno,
-  volumeProprioDia,
-  volumeResumoGeral,
-  podiumSemanaGrafico,
-  comparativoMesesAno,
-}: ExportBoletimDiarioPDFParams) => {
+/**
+ * Desenha a faixa de KPIs de Titularidade (Capricórnio vs Terceiros) com validação de consistência
+ */
+function drawExecutiveKpiBanner(
+  doc: jsPDF,
+  marginLeft: number,
+  contentWidth: number,
+  y: number,
+  totalDia: number,
+  capDia: number,
+  capMes: number,
+  capAno: number,
+  capShareDia: number,
+  tercDia: number,
+  tercMes: number,
+  tercAno: number,
+  tercShareDia: number,
+  isBalanced: boolean
+): number {
+  const bannerH = 17.5;
+  const numCards = 4;
+  const gap = 3.0;
+  const cardW = (contentWidth - (numCards - 1) * gap) / numCards;
+
+  const cards = [
+    {
+      title: 'VOLUME TOTAL DO DIA',
+      val: `${formatNumberBR(totalDia)} sc`,
+      sub: `${formatNumberBR(totalDia * 60)} kg movimentados`,
+      accent: [5, 150, 105],
+      valColor: [15, 23, 42],
+    },
+    {
+      title: 'OPERAÇÃO PRÓPRIA',
+      val: `${formatNumberBR(capDia)} sc`,
+      sub: `Mês: ${formatNumberBR(capMes)} sc | Ano: ${formatNumberBR(capAno)} sc (${capShareDia}%)`,
+      accent: [2, 132, 199],
+      valColor: [3, 105, 161],
+    },
+    {
+      title: 'PRESTAÇÃO A TERCEIROS',
+      val: `${formatNumberBR(tercDia)} sc`,
+      sub: `Mês: ${formatNumberBR(tercMes)} sc | Ano: ${formatNumberBR(tercAno)} sc (${tercShareDia}%)`,
+      accent: [124, 58, 237],
+      valColor: [109, 40, 217],
+    },
+    {
+      title: 'CONSOLIDADO DE TITULARIDADE',
+      val: isBalanced ? 'CONCILIADO 100%' : 'DIVERGÊNCIA',
+      sub: `Própria (${formatNumberBR(capDia)}) + Terceiros (${formatNumberBR(tercDia)}) = Total`,
+      accent: isBalanced ? [16, 185, 129] : [239, 68, 68],
+      valColor: isBalanced ? [4, 120, 87] : [220, 38, 38],
+    },
+  ];
+
+  cards.forEach((c, idx) => {
+    const cx = marginLeft + idx * (cardW + gap);
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(cx, y, cardW, bannerH, 0.8, 0.8, 'FD');
+
+    // Filete superior colorido
+    doc.setFillColor(c.accent[0], c.accent[1], c.accent[2]);
+    doc.roundedRect(cx, y, cardW, 1.2, 0.6, 0.6, 'F');
+
+    doc.setFontSize(4.8);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(100, 116, 139);
+    doc.text(c.title, cx + cardW / 2, y + 4.5, { align: 'center' });
+
+    doc.setFontSize(9.2);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(c.valColor[0], c.valColor[1], c.valColor[2]);
+    doc.text(c.val, cx + cardW / 2, y + 10.2, { align: 'center' });
+
+    doc.setFontSize(4.6);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(148, 163, 184);
+    doc.text(c.sub, cx + cardW / 2, y + 14.8, { align: 'center' });
+  });
+
+  return y + bannerH + 4.0;
+}
+
+/**
+ * Desenha o painel com 3 destaques executivos do dia
+ */
+function drawExecutiveHighlightsBox(
+  doc: jsPDF,
+  marginLeft: number,
+  contentWidth: number,
+  y: number,
+  summary: DailyProductionConsolidated,
+  totalDia: number,
+  capDia: number,
+  tercDia: number,
+  dataFormatada: string
+): number {
+  const boxH = 26.0;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(marginLeft, y, contentWidth, boxH, 1.0, 1.0, 'FD');
+
+  // Filete lateral esquerdo verde
+  doc.setFillColor(5, 150, 105);
+  doc.roundedRect(marginLeft, y, 2.0, boxH, 0.5, 0.5, 'F');
+
+  const reben = summary.rebeneficio;
+  const numShifts = summary.availableShifts?.length || 1;
+  const numTercClients = summary.thirdParties?.clients?.length || 0;
+
+  const h1 = `• Movimentação Operacional Consolidada: ${formatNumberBR(totalDia)} sacas (${formatNumberBR(totalDia * 60)} kg) registradas em ${dataFormatada}, distribuídas em ${numShifts} ${numShifts === 1 ? 'turno' : 'turnos operacionais'}.`;
+  const h2 = reben.producaoLiquida > 0
+    ? `• Rebenefício: ${formatNumberBR(reben.producaoLiquida)} sacas produzidas com meta de ${formatNumberBR(reben.metaDiaria)} sc (${reben.atingimentoPercent}% de atingimento). Taxa de retrabalho/repasse de ${reben.taxaRetrabalhoPercent}%.`
+    : `• Rebenefício: Sem produção de rebenefício registrada na data. Meta diária oficial de ${formatNumberBR(reben.metaDiaria)} sc.`;
+  const h3 = tercDia > 0
+    ? `• Titularidade e Parceiros: Operação própria Capricórnio representou ${formatNumberBR(capDia)} sc (${summary.ownership.capricornio.shareDia}%), e Prestação a Terceiros totalizou ${formatNumberBR(tercDia)} sc (${summary.ownership.terceiros.shareDia}%) atendendo ${numTercClients} parceiros comerciais.`
+    : `• Titularidade: Operação integralmente própria (Capricórnio Coffees) totalizando ${formatNumberBR(capDia)} sacas (100% da movimentação apurada).`;
+
+  doc.setFontSize(6.4);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(30, 41, 59); // slate-800
+  doc.text(h1, marginLeft + 6.0, y + 6.8);
+  doc.text(h2, marginLeft + 6.0, y + 13.6);
+  doc.text(h3, marginLeft + 6.0, y + 20.4);
+
+  return y + boxH + 4.0;
+}
+
+/**
+ * Gera e baixa o PDF oficial do Boletim Diário — Armazém Geral
+ * Layout executivo corporativo em 4 páginas A4 Paisagem, sem repetições,
+ * consolidação total por data e detalhamento completo de turnos e lotes.
+ */
+export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => {
+  const {
+    date,
+    dateMode = 'dia',
+    startDate,
+    endDate,
+    periodoStr,
+    totalDia = 0,
+    totalMes = 0,
+    totalAno = 0,
+    volumeProprioDia = 0,
+    volumeResumoGeral,
+    reportTitle: customReportTitle,
+    badgeLabel: customBadgeLabel,
+    badgeValue: customBadgeValue,
+  } = params;
+
   const doc = new JsPDFConstructor({
     orientation: 'landscape',
     unit: 'mm',
@@ -2768,51 +2904,41 @@ export const exportBoletimDiarioPDF = ({
   const currentYear = (date || new Date().toISOString()).slice(0, 4);
 
   const isPeriodo = dateMode === 'periodo' || Boolean(startDate && endDate && startDate !== endDate);
-  const reportTitle = isPeriodo ? 'BOLETIM DE MOVIMENTAÇÃO POR PERÍODO' : 'BOLETIM DIÁRIO';
-  const badgeLabel = isPeriodo ? 'PERÍODO DE REFERÊNCIA' : 'DATA DE REFERÊNCIA';
-  const badgeValue = isPeriodo
+  const reportTitle = customReportTitle || (isPeriodo ? 'BOLETIM DE MOVIMENTAÇÃO POR PERÍODO' : 'BOLETIM DIÁRIO');
+  const badgeLabel = customBadgeLabel || (isPeriodo ? 'PERÍODO DE REFERÊNCIA' : 'DATA DE REFERÊNCIA');
+  const badgeValue = customBadgeValue || (isPeriodo
     ? (periodoStr || `${formatDateBR(startDate || date)} a ${formatDateBR(endDate || date)}`)
-    : dataFormatada;
+    : dataFormatada);
   const footerRef = isPeriodo
     ? `Período de Referência: ${badgeValue}`
     : `Data de Referência: ${dataFormatada}`;
 
   const marginLeft = 14.0;
   const contentWidth = 269.0;
-  const pageHeight = 210.0;
-  const footerReserved = 18.0;
-  const usableMaxY = pageHeight - footerReserved; // 192.0mm
 
-  // Volumes consolidados com fallback seguro
-  const tercDia = volumeResumoGeral?.terceiros?.dia ?? terceiros?.volumeDia ?? 0;
-  const tercMes = volumeResumoGeral?.terceiros?.mes ?? terceiros?.volumeMes ?? 0;
-  const tercAno = volumeResumoGeral?.terceiros?.ano ?? terceiros?.volumeAno ?? 0;
+  // Resumo oficial do motor central de cálculo
+  const summary: DailyProductionConsolidated = params.summary || getDailyProductionSummary([], date);
 
-  const capDia = volumeResumoGeral?.capricornio?.dia ?? volumeProprioDia ?? Math.max(0, totalDia - tercDia);
-  const capMes = volumeResumoGeral?.capricornio?.mes ?? Math.max(0, totalMes - tercMes);
-  const capAno = volumeResumoGeral?.capricornio?.ano ?? Math.max(0, totalAno - tercAno);
+  // Totais consolidados
+  const capDia = summary.ownership?.capricornio?.dia ?? (volumeResumoGeral?.capricornio?.dia ?? volumeProprioDia);
+  const capMes = summary.ownership?.capricornio?.mes ?? (volumeResumoGeral?.capricornio?.mes ?? totalMes);
+  const capAno = summary.ownership?.capricornio?.ano ?? (volumeResumoGeral?.capricornio?.ano ?? totalAno);
 
-  const prodReben = rebeneficio?.producao ?? 0;
-  const repReben = rebeneficio?.repasse ?? 0;
-  const metaReben = rebeneficio?.metaDiaria || 800;
-  const taxaRetrabalho = rebeneficio?.taxaRetrabalho ?? (prodReben + repReben > 0 ? Math.round((repReben / (prodReben + repReben)) * 100) : 0);
+  const tercDia = summary.ownership?.terceiros?.dia ?? (volumeResumoGeral?.terceiros?.dia ?? 0);
+  const tercMes = summary.ownership?.terceiros?.mes ?? (volumeResumoGeral?.terceiros?.mes ?? 0);
+  const tercAno = summary.ownership?.terceiros?.ano ?? (volumeResumoGeral?.terceiros?.ano ?? 0);
 
-  // Helper de controle de quebra inteligente de página
-  let currentY = 10.0;
+  const totalFinalDia = summary.ownership?.total?.dia ?? (capDia + tercDia);
+  const capShareDia = summary.ownership?.capricornio?.shareDia ?? (totalFinalDia > 0 ? Number(((capDia / totalFinalDia) * 100).toFixed(1)) : 0);
+  const tercShareDia = summary.ownership?.terceiros?.shareDia ?? (totalFinalDia > 0 ? Number(((tercDia / totalFinalDia) * 100).toFixed(1)) : 0);
 
-  function ensureSpace(neededHeight: number, sectionTitle?: string) {
-    if (currentY + neededHeight > usableMaxY) {
-      doc.addPage('a4', 'landscape');
-      drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, sectionTitle);
-      currentY = 18.0;
-    }
-  }
+  const isBalanced = summary.ownership?.isBalanced ?? (capDia + tercDia === totalFinalDia);
 
-  // Estilos compartilhados de alto padrão para todas as tabelas
+  // Estilos padronizados das tabelas corporativas
   const commonTableStyles = {
     theme: 'grid' as const,
     styles: {
-      fontSize: 7.2,
+      fontSize: 7.0,
       textColor: [15, 23, 42] as [number, number, number],
       cellPadding: 2.0,
       lineColor: [226, 232, 240] as [number, number, number],
@@ -2842,8 +2968,9 @@ export const exportBoletimDiarioPDF = ({
   };
 
   // =========================================================================
-  // PÁGINA 1: CABEÇALHO OFICIAL, FAIXA DE KPIS E DESEMPENHO OPERACIONAL
+  // PÁGINA 1: RESUMO EXECUTIVO (CONSOLIDAÇÃO GERAL + RESUMO POR TURNO)
   // =========================================================================
+  let currentY = 10.0;
   currentY = drawTopHeaderBanner(
     doc,
     marginLeft,
@@ -2851,64 +2978,72 @@ export const exportBoletimDiarioPDF = ({
     currentY,
     dataFormatada,
     emissionDate,
-    totalDia,
+    totalFinalDia,
     reportTitle,
     badgeLabel,
     badgeValue
   );
-  currentY = drawKpiRibbon(doc, marginLeft, contentWidth, currentY, totalDia, capDia, tercDia, prodReben, metaReben, totalMes, totalAno, currentYear);
 
-  // =========================================================================
-  // 1. DESEMPENHO OPERACIONAL POR SETOR E ATIVIDADE (TABELA MESTRA)
-  // =========================================================================
+  // Faixa de KPIs de Titularidade (Capricórnio vs Terceiros)
+  currentY = drawExecutiveKpiBanner(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    totalFinalDia,
+    capDia,
+    capMes,
+    capAno,
+    capShareDia,
+    tercDia,
+    tercMes,
+    tercAno,
+    tercShareDia,
+    isBalanced
+  );
+
+  // 1. Tabela Resumo por Turno
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '1',
-    'DESEMPENHO OPERACIONAL POR SETOR E ATIVIDADE',
-    isPeriodo
-      ? `Indicadores consolidados das 8 atividades operacionais no período (${badgeValue})`
-      : 'Indicadores consolidados das 8 atividades operacionais do dia'
+    'RESUMO CONSOLIDADO POR TURNO DE TRABALHO',
+    'Totalização de volume, peso, titularidade e ritmo médio por turno operacional'
   );
 
-  const totalHProdDec = (sectorCards || []).reduce((acc, c) => acc + timeToHours(c.horasComProd || '00:00'), 0);
-  const totalHSemProdDec = (sectorCards || []).reduce((acc, c) => acc + timeToHours(c.horasSemProd || '00:00'), 0);
-  const totalColab = (sectorCards || []).reduce((acc, c) => acc + (c.colaboradores || 0), 0);
-  const ritmoGeral = totalHProdDec > 0 ? Math.round(totalDia / totalHProdDec) : 0;
-  const totalJornadaDec = totalHProdDec + totalHSemProdDec;
-  const eficienciaGeral = totalJornadaDec > 0 ? Math.min(100, Math.round((totalHProdDec / totalJornadaDec) * 100)) : 0;
+  const shiftsList = summary.shifts || [];
+  const shiftTableBody = shiftsList.map(s => [
+    s.shiftName,
+    s.volume > 0 ? `${formatNumberBR(s.volume)} sc` : ' - ',
+    s.weightKg > 0 ? `${formatNumberBR(s.weightKg)} kg` : ' - ',
+    s.volumeCap > 0 ? `${formatNumberBR(s.volumeCap)} sc` : ' - ',
+    s.volumeTerc > 0 ? `${formatNumberBR(s.volumeTerc)} sc` : ' - ',
+    s.horasProdStr && s.horasProdStr !== '00:00' ? s.horasProdStr : '00:00',
+    s.ritmoMedio > 0 ? `${formatNumberBR(s.ritmoMedio)} sc/h` : ' - ',
+    s.colaboradoresCount > 0 ? `${s.colaboradoresCount} colab.` : ' - ',
+    s.apontamentosCount > 0 ? `${s.apontamentosCount} apontamentos` : '0',
+  ]);
 
-  const table1Body = (sectorCards || []).map(c => {
-    let cleanDetalhes = c.detalhes || '';
-    if (cleanDetalhes === 'SEM MOVIMENTAÇÕES NO DIA' || cleanDetalhes === 'Operação Concluída') {
-      cleanDetalhes = '';
-    }
-    const fullStatus = cleanDetalhes ? `${c.statusText} • ${cleanDetalhes}` : c.statusText;
+  const totalHProdTurnosDec = shiftsList.reduce((acc, s) => acc + s.horasProdDec, 0);
+  const totalVolumeTurnos = shiftsList.reduce((acc, s) => acc + s.volume, 0);
+  const totalCapTurnos = shiftsList.reduce((acc, s) => acc + s.volumeCap, 0);
+  const totalTercTurnos = shiftsList.reduce((acc, s) => acc + s.volumeTerc, 0);
+  const ritmoConsolidadoTurnos = totalHProdTurnosDec > 0 ? Math.round(totalVolumeTurnos / totalHProdTurnosDec) : 0;
+  const colabTotalTurnos = summary.totals?.colaboradoresUnicosTotal || shiftsList.reduce((acc, s) => acc + s.colaboradoresCount, 0);
 
-    return [
-      c.title,
-      c.producaoTotal > 0 ? `${formatNumberBR(c.producaoTotal)} sc` : ' - ',
-      c.qtddSacaHora > 0 ? `${formatNumberBR(c.qtddSacaHora)} sc/h` : ' - ',
-      c.horasComProd && c.horasComProd !== '00:00' ? c.horasComProd : '00:00',
-      c.horasSemProd && c.horasSemProd !== '00:00' ? c.horasSemProd : '00:00',
-      c.colaboradores > 0 ? `${c.colaboradores} colab.` : ' - ',
-      c.eficiencia > 0 ? `${c.eficiencia}%` : ' - ',
-      fullStatus || 'Sem apontamentos',
-    ];
-  });
-
-  const table1Foot = [
+  const shiftTableFoot = [
     [
-      'TOTAL CONSOLIDADO DAS ATIVIDADES',
-      `${formatNumberBR(totalDia)} sc`,
-      ritmoGeral > 0 ? `${formatNumberBR(ritmoGeral)} sc/h` : ' - ',
-      hoursToTime(totalHProdDec),
-      hoursToTime(totalHSemProdDec),
-      totalColab > 0 ? `${totalColab} colab.` : ' - ',
-      eficienciaGeral > 0 ? `${eficienciaGeral}%` : ' - ',
-      totalDia > 0 ? `Operação consolidada: ${formatNumberBR(totalDia)} sc (${formatNumberBR(totalDia * 60)} kg)` : 'Sem movimentação operacional registrada',
+      'TOTAL CONSOLIDADO DO DIA',
+      `${formatNumberBR(totalVolumeTurnos)} sc`,
+      `${formatNumberBR(totalVolumeTurnos * 60)} kg`,
+      `${formatNumberBR(totalCapTurnos)} sc`,
+      `${formatNumberBR(totalTercTurnos)} sc`,
+      hoursToTime(totalHProdTurnosDec),
+      ritmoConsolidadoTurnos > 0 ? `${formatNumberBR(ritmoConsolidadoTurnos)} sc/h` : ' - ',
+      colabTotalTurnos > 0 ? `${colabTotalTurnos} colab. únicos` : ' - ',
+      `${summary.totals?.totalApontamentos || 0} apontamentos`,
     ],
   ];
 
@@ -2917,506 +3052,316 @@ export const exportBoletimDiarioPDF = ({
     startY: currentY,
     margin: { left: marginLeft, right: marginLeft },
     head: [[
-      'SETOR / ATIVIDADE OPERACIONAL',
-      'VOLUME (SC)',
-      'RITMO MÉDIO',
+      'TURNO OPERACIONAL',
+      'VOLUME TOTAL (SC)',
+      'PESO TOTAL (KG)',
+      'CAPRICÓRNIO (SC)',
+      'TERCEIROS (SC)',
       'HORAS PROD.',
-      'HORAS PARADA',
-      'EQUIPE',
-      'EFICIÊNCIA / UTILIZ.',
-      'SITUAÇÃO OPERACIONAL E APONTAMENTOS'
+      'RITMO MÉDIO',
+      'EQUIPE DO TURNO',
+      'APONTAMENTOS',
     ]],
-    body: table1Body,
-    foot: table1Foot,
+    body: shiftTableBody.length > 0 ? shiftTableBody : [['1º Turno (Padrão)', `${formatNumberBR(totalFinalDia)} sc`, `${formatNumberBR(totalFinalDia * 60)} kg`, `${formatNumberBR(capDia)} sc`, `${formatNumberBR(tercDia)} sc`, '08:00', ' - ', ' - ', '0']],
+    foot: shiftTableFoot,
     columnStyles: {
-      0: { cellWidth: 52.0, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 26.0, halign: 'right', fontStyle: 'bold' },
-      2: { cellWidth: 23.0, halign: 'right' },
-      3: { cellWidth: 21.0, halign: 'center' },
-      4: { cellWidth: 21.0, halign: 'center' },
-      5: { cellWidth: 20.0, halign: 'center' },
-      6: { cellWidth: 26.0, halign: 'center' },
-      7: { cellWidth: 80.0, halign: 'left' },
+      0: { cellWidth: 38.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 28.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 28.0, halign: 'right' },
+      3: { cellWidth: 28.0, halign: 'right' },
+      4: { cellWidth: 28.0, halign: 'right' },
+      5: { cellWidth: 24.0, halign: 'center' },
+      6: { cellWidth: 28.0, halign: 'right' },
+      7: { cellWidth: 33.0, halign: 'center' },
+      8: { cellWidth: 35.0, halign: 'center' },
     },
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 6.0;
 
-  // =========================================================================
-  // 1.1 MOVIMENTAÇÃO CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA)
-  // =========================================================================
-  const capCards = sectorCardsCap || sectorCards || [];
-  const totalCapHProd = capCards.reduce((acc, c) => acc + timeToHours(c.horasComProd || '00:00'), 0);
-  const totalCapHSemProd = capCards.reduce((acc, c) => acc + timeToHours(c.horasSemProd || '00:00'), 0);
-  const totalCapColab = capCards.reduce((acc, c) => acc + (c.colaboradores || 0), 0);
-  const ritmoCap = totalCapHProd > 0 ? Math.round(capDia / totalCapHProd) : 0;
-  const totalCapJornada = totalCapHProd + totalCapHSemProd;
-  const efCap = totalCapJornada > 0 ? Math.min(100, Math.round((totalCapHProd / totalCapJornada) * 100)) : 0;
-
-  ensureSpace(34.0, 'Movimentação Capricórnio (Operação Própria)');
-  currentY = drawSectionHeader(
-    doc,
-    marginLeft,
-    contentWidth,
-    currentY,
-    '1.1',
-    'MOVIMENTAÇÃO CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA)',
-    'Discriminação das atividades e volumes exclusivos de café da Capricórnio Coffees'
-  );
-
-  const capTableBody = capCards.map(c => {
-    let cleanDetalhes = c.detalhes || '';
-    if (cleanDetalhes === 'SEM MOVIMENTAÇÕES PRÓPRIAS' || cleanDetalhes === 'SEM MOVIMENTAÇÕES NO DIA' || cleanDetalhes === 'Operação Própria Concluída') {
-      cleanDetalhes = '';
-    }
-    const fullStatus = cleanDetalhes ? `${c.statusText} • ${cleanDetalhes}` : c.statusText;
-    const kgVal = c.producaoTotal * 60;
-
-    return [
-      c.title,
-      c.producaoTotal > 0 ? `${formatNumberBR(c.producaoTotal)} sc` : ' - ',
-      c.producaoTotal > 0 ? `${formatNumberBR(kgVal)} kg` : ' - ',
-      c.qtddSacaHora > 0 ? `${formatNumberBR(c.qtddSacaHora)} sc/h` : ' - ',
-      c.horasComProd && c.horasComProd !== '00:00' ? c.horasComProd : '00:00',
-      c.colaboradores > 0 ? `${c.colaboradores} colab.` : ' - ',
-      c.eficiencia > 0 ? `${c.eficiencia}%` : ' - ',
-      fullStatus || 'Sem apontamentos próprios',
-    ];
-  });
-
-  const capTableFoot = [
-    [
-      'TOTAL CAPRICÓRNIO COFFEES (PRÓPRIA)',
-      `${formatNumberBR(capDia)} sc`,
-      `${formatNumberBR(capDia * 60)} kg`,
-      ritmoCap > 0 ? `${formatNumberBR(ritmoCap)} sc/h` : ' - ',
-      hoursToTime(totalCapHProd),
-      totalCapColab > 0 ? `${totalCapColab} colab.` : ' - ',
-      efCap > 0 ? `${efCap}%` : ' - ',
-      capDia > 0 ? 'Volume próprio apurado com sucesso' : 'Sem movimentação própria registrada',
-    ],
-  ];
-
-  autoTableFn(doc, {
-    ...commonTableStyles,
-    startY: currentY,
-    margin: { left: marginLeft, right: marginLeft },
-    head: [[
-      'ATIVIDADE OPERACIONAL (PRÓPRIA)',
-      'VOLUME (SC)',
-      'PESO (KG)',
-      'RITMO MÉDIO',
-      'HORAS PROD.',
-      'EQUIPE',
-      'EFICIÊNCIA',
-      'SITUAÇÃO E APONTAMENTOS'
-    ]],
-    body: capTableBody,
-    foot: capTableFoot,
-    columnStyles: {
-      0: { cellWidth: 54.0, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 26.0, halign: 'right', fontStyle: 'bold' },
-      2: { cellWidth: 28.0, halign: 'right', fontStyle: 'bold' },
-      3: { cellWidth: 22.0, halign: 'right' },
-      4: { cellWidth: 20.0, halign: 'center' },
-      5: { cellWidth: 20.0, halign: 'center' },
-      6: { cellWidth: 22.0, halign: 'center' },
-      7: { cellWidth: 77.0, halign: 'left' },
-    },
-  });
-
-  currentY = (doc as any).lastAutoTable.finalY + 6.0;
-
-  // =========================================================================
-  // 2. RANKINGS OPERACIONAIS (DIA E SEMANA)
-  // =========================================================================
-  ensureSpace(42.0, 'Rankings Operacionais');
+  // 2. Destaques Executivos do Dia
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '2',
-    'RANKINGS OPERACIONAIS (DIA E SEMANA)',
-    'Classificação das atividades operacionais por volume movimentado em sacas'
+    'DESTAQUES EXECUTIVOS DO DIA',
+    'Principais ocorrências e conclusões analíticas do período de apuração'
   );
 
-  const podiumDiaRows = (podiumDia || []).length > 0
-    ? (podiumDia || []).map((p, idx) => [
-        `#${idx + 1}`,
-        p.name,
-        `${formatNumberBR(p.volume)} sc`,
-        totalDia > 0 ? `${((p.volume / totalDia) * 100).toFixed(1)}%` : '-',
-      ])
-    : [['-', 'Nenhuma movimentação operacional registrada no dia de referência.', '0 sc', '-']];
-
-  const totalSemanaVol = (podiumSemana || []).reduce((acc, curr) => acc + curr.volume, 0);
-  const podiumSemanaRows = (podiumSemana || []).length > 0
-    ? (podiumSemana || []).map((p, idx) => [
-        `#${idx + 1}`,
-        p.name,
-        `${formatNumberBR(p.volume)} sc`,
-        totalSemanaVol > 0 ? `${((p.volume / totalSemanaVol) * 100).toFixed(1)}%` : '-',
-      ])
-    : [['-', 'Sem movimentações operacionais no período semanal apurado.', '0 sc', '-']];
-
-  const table2AWidth = 131.0;
-  const table2BWidth = 132.0;
-  const gap2AB = 6.0;
-  const startY2 = currentY;
-
-  // Tabela 2A: Ranking do Dia
-  autoTableFn(doc, {
-    ...commonTableStyles,
-    startY: startY2,
-    margin: { left: marginLeft, right: marginLeft + table2BWidth + gap2AB },
-    head: [[
-      'POS.',
-      'RANKING DE PRODUÇÃO NO DIA',
-      'VOLUME (SC)',
-      'PARTICIPAÇÃO'
-    ]],
-    body: podiumDiaRows,
-    columnStyles: {
-      0: { cellWidth: 15.0, halign: 'center', fontStyle: 'bold' },
-      1: { cellWidth: 56.0, halign: 'left', fontStyle: 'bold' },
-      2: { cellWidth: 32.0, halign: 'right', fontStyle: 'bold' },
-      3: { cellWidth: 28.0, halign: 'center' },
-    },
-  });
-  const finalY2A = (doc as any).lastAutoTable.finalY;
-
-  // Tabela 2B: Ranking da Semana
-  autoTableFn(doc, {
-    ...commonTableStyles,
-    startY: startY2,
-    margin: { left: marginLeft + table2AWidth + gap2AB, right: marginLeft },
-    head: [[
-      'POS.',
-      `RANKING SEMANAL (${semanaPeriodoStr || 'Domingo a Sábado'})`,
-      'VOLUME (SC)',
-      'PARTICIPAÇÃO'
-    ]],
-    body: podiumSemanaRows,
-    columnStyles: {
-      0: { cellWidth: 15.0, halign: 'center', fontStyle: 'bold' },
-      1: { cellWidth: 57.0, halign: 'left', fontStyle: 'bold' },
-      2: { cellWidth: 32.0, halign: 'right', fontStyle: 'bold' },
-      3: { cellWidth: 28.0, halign: 'center' },
-    },
-  });
-  const finalY2B = (doc as any).lastAutoTable.finalY;
-
-  currentY = Math.max(finalY2A, finalY2B) + 6.0;
+  currentY = drawExecutiveHighlightsBox(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    summary,
+    totalFinalDia,
+    capDia,
+    tercDia,
+    dataFormatada
+  );
 
   // =========================================================================
-  // 3. REBENEFÍCIO - PRODUÇÃO, REPASSE E ACOMPANHAMENTO MENSAL
+  // PÁGINA 2: DESEMPENHO OPERACIONAL CONSOLIDADO E GUIAS/LOTES
   // =========================================================================
-  ensureSpace(48.0, 'Rebenefício e Acompanhamento Mensal');
+  doc.addPage('a4', 'landscape');
+  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Desempenho Operacional e Lotes');
+  currentY = 18.0;
+
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '3',
-    'REBENEFÍCIO - PRODUÇÃO, REPASSE E ACOMPANHAMENTO MENSAL',
-    'Indicadores diários, taxa de retrabalho e evolução acumulada no mês'
+    'DESEMPENHO OPERACIONAL POR SETOR E ATIVIDADE — CONSOLIDAÇÃO E TURNOS',
+    'MOVIMENTAÇÃO CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA) E TERCEIROS — Matriz com quebra por turno'
   );
 
-  currentY = drawRebeneficioKpiBox(doc, marginLeft, contentWidth, currentY, prodReben, repReben, metaReben, taxaRetrabalho);
+  // Criação dinâmica das colunas de turnos
+  const shiftsAvail = summary.availableShifts || ['1º Turno'];
+  const tableHeadShifts = ['SETOR / ATIVIDADE OPERACIONAL', ...shiftsAvail.map(s => `${s.toUpperCase()} (SC)`), 'TOTAL (SC)', 'PESO (KG)', 'HORAS PROD.', 'RITMO (SC/H)', 'SITUAÇÃO OPERACIONAL'];
 
-  const validMonthly = (monthlyRebeneficio || []).filter(d => !d.isFuture);
-  const monthlyRows = validMonthly.length > 0
-    ? validMonthly.map(d => {
-        const totDia = d.producao + d.repasse;
-        const pctMeta = d.meta > 0 ? Math.round((d.producao / d.meta) * 100) : 0;
-        let sitLabel = 'Sem Operação';
-        if (d.producao > 0) {
-          sitLabel = d.meta > 0 && d.producao >= d.meta ? 'Meta Atingida' : 'Abaixo da Meta';
-        } else if (d.repasse > 0) {
-          sitLabel = 'Apenas Repasse';
-        }
-        return [
-          d.dia,
-          formatDateBR(d.dataIso),
-          d.producao > 0 ? `${formatNumberBR(d.producao)} sc` : ' - ',
-          d.repasse > 0 ? `${formatNumberBR(d.repasse)} sc` : ' - ',
-          totDia > 0 ? `${formatNumberBR(totDia)} sc` : ' - ',
-          d.meta > 0 ? `${formatNumberBR(d.meta)} sc` : ' - ',
-          d.producao > 0 && d.meta > 0 ? `${pctMeta}%` : ' - ',
-          sitLabel,
-        ];
-      })
-    : [
-        [
-          '-',
-          dataFormatada,
-          prodReben > 0 ? `${formatNumberBR(prodReben)} sc` : ' - ',
-          repReben > 0 ? `${formatNumberBR(repReben)} sc` : ' - ',
-          (prodReben + repReben) > 0 ? `${formatNumberBR(prodReben + repReben)} sc` : ' - ',
-          metaReben > 0 ? `${formatNumberBR(metaReben)} sc` : ' - ',
-          metaReben > 0 && prodReben > 0 ? `${Math.round((prodReben / metaReben) * 100)}%` : ' - ',
-          prodReben >= metaReben && metaReben > 0 ? 'Meta Atingida' : 'Abaixo da Meta',
-        ],
-      ];
+  const activitiesList = summary.activities || [];
+  const tableActBody = activitiesList.map(a => {
+    const shiftCols = shiftsAvail.map(sName => {
+      const sDetail = a.byShift[sName];
+      const vol = sDetail ? sDetail.volume : 0;
+      return vol > 0 ? `${formatNumberBR(vol)} sc` : ' - ';
+    });
 
-  const totProdMes = validMonthly.reduce((acc, curr) => acc + curr.producao, 0);
-  const totRepMes = validMonthly.reduce((acc, curr) => acc + curr.repasse, 0);
-  const totGeralMes = totProdMes + totRepMes;
-  const daysWithProd = validMonthly.filter(d => d.producao > 0).length;
-  const mediaDiariaProd = daysWithProd > 0 ? Math.round(totProdMes / daysWithProd) : 0;
+    let cleanDetalhes = a.detalhes || '';
+    if (cleanDetalhes === 'SEM MOVIMENTAÇÕES NO DIA' || cleanDetalhes === 'Operação Concluída') cleanDetalhes = '';
+    const statusDisplay = cleanDetalhes ? `${a.statusText} • ${cleanDetalhes}` : a.statusText;
 
-  const monthlyFoot = [
+    return [
+      a.title,
+      ...shiftCols,
+      a.totalVolume > 0 ? `${formatNumberBR(a.totalVolume)} sc` : ' - ',
+      a.totalWeightKg > 0 ? `${formatNumberBR(a.totalWeightKg)} kg` : ' - ',
+      a.horasProdStr && a.horasProdStr !== '00:00' ? a.horasProdStr : '00:00',
+      a.ritmoConsolidado > 0 ? `${formatNumberBR(a.ritmoConsolidado)} sc/h` : ' - ',
+      statusDisplay || 'Sem apontamentos',
+    ];
+  });
+
+  const totHProdActDec = activitiesList.reduce((acc, a) => acc + a.horasProdDec, 0);
+  const totVolAct = activitiesList.reduce((acc, a) => acc + a.totalVolume, 0);
+  const ritmoActPonderado = totHProdActDec > 0 ? Math.round(totVolAct / totHProdActDec) : 0;
+
+  const shiftFootCols = shiftsAvail.map(sName => {
+    const totS = activitiesList.reduce((acc, a) => acc + (a.byShift[sName]?.volume || 0), 0);
+    return totS > 0 ? `${formatNumberBR(totS)} sc` : ' - ';
+  });
+
+  const tableActFoot = [
     [
-      'TOTAL ACUMULADO NO MÊS',
-      `${validMonthly.length} dia(s)`,
-      `${formatNumberBR(totProdMes)} sc`,
-      `${formatNumberBR(totRepMes)} sc`,
-      `${formatNumberBR(totGeralMes)} sc`,
-      `Média: ${formatNumberBR(mediaDiariaProd)} sc/d`,
-      metaReben > 0 && mediaDiariaProd > 0 ? `${Math.round((mediaDiariaProd / metaReben) * 100)}% méd.` : ' - ',
-      `Produção líquida acumulada: ${formatNumberBR(totProdMes)} sc`,
+      (params.selectedTerceiro && params.selectedTerceiro !== 'ALL' ? `TOTAL CONSOLIDADO (${params.selectedTerceiro})` : 'TOTAL CONSOLIDADO DAS ATIVIDADES'),
+      ...shiftFootCols,
+      `${formatNumberBR(totVolAct)} sc`,
+      `${formatNumberBR(totVolAct * 60)} kg`,
+      hoursToTime(totHProdActDec),
+      ritmoActPonderado > 0 ? `${formatNumberBR(ritmoActPonderado)} sc/h` : ' - ',
+      totVolAct > 0 ? 'Produção consolidada com sucesso' : 'Sem movimentação no dia',
     ],
   ];
+
+  // Largura dinâmica por coluna
+  const numShiftCols = shiftsAvail.length;
+  const actColW = 50.0;
+  const shiftColW = Math.max(20.0, 48.0 / Math.max(1, numShiftCols));
+  const totColW = 24.0;
+  const kgColW = 24.0;
+  const hColW = 18.0;
+  const ritmoColW = 22.0;
+  const remW = contentWidth - (actColW + numShiftCols * shiftColW + totColW + kgColW + hColW + ritmoColW);
+
+  const colStylesAct: Record<number, any> = {
+    0: { cellWidth: actColW, halign: 'left', fontStyle: 'bold' },
+  };
+  let curColIdx = 1;
+  shiftsAvail.forEach(() => {
+    colStylesAct[curColIdx] = { cellWidth: shiftColW, halign: 'right' };
+    curColIdx++;
+  });
+  colStylesAct[curColIdx++] = { cellWidth: totColW, halign: 'right', fontStyle: 'bold' };
+  colStylesAct[curColIdx++] = { cellWidth: kgColW, halign: 'right' };
+  colStylesAct[curColIdx++] = { cellWidth: hColW, halign: 'center' };
+  colStylesAct[curColIdx++] = { cellWidth: ritmoColW, halign: 'right' };
+  colStylesAct[curColIdx] = { cellWidth: Math.max(30.0, remW), halign: 'left' };
 
   autoTableFn(doc, {
     ...commonTableStyles,
     startY: currentY,
     margin: { left: marginLeft, right: marginLeft },
-    head: [[
-      'DIA',
-      'DATA',
-      'PRODUÇÃO LÍQUIDA (SC)',
-      'REPASSE (SC)',
-      'TOTAL DO DIA (SC)',
-      'META DIÁRIA (SC)',
-      'ATINGIMENTO (%)',
-      'SITUAÇÃO OPERACIONAL'
-    ]],
-    body: monthlyRows,
-    foot: monthlyFoot,
-    columnStyles: {
-      0: { cellWidth: 18.0, halign: 'center', fontStyle: 'bold' },
-      1: { cellWidth: 24.0, halign: 'center' },
-      2: { cellWidth: 36.0, halign: 'right', fontStyle: 'bold' },
-      3: { cellWidth: 32.0, halign: 'right' },
-      4: { cellWidth: 35.0, halign: 'right', fontStyle: 'bold' },
-      5: { cellWidth: 32.0, halign: 'right' },
-      6: { cellWidth: 28.0, halign: 'center', fontStyle: 'bold' },
-      7: { cellWidth: 64.0, halign: 'left' },
-    },
+    head: [tableHeadShifts],
+    body: tableActBody,
+    foot: tableActFoot,
+    columnStyles: colStylesAct,
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 6.0;
 
-  // =========================================================================
-  // 4. CONSOLIDADO DE TITULARIDADE (CAPRICÓRNIO COFFEES E TERCEIROS)
-  // =========================================================================
-  ensureSpace(34.0, 'Consolidado de Titularidade');
+  // 4. Seção Guias e Lotes Movimentados
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '4',
-    'CONSOLIDADO DE TITULARIDADE (CAPRICÓRNIO COFFEES E PRESTAÇÃO A TERCEIROS)',
-    'Segregação dos volumes movimentados entre operação própria e prestação de serviços'
+    'GUIAS E LOTES MOVIMENTADOS NO DIA',
+    'Detalhamento individual dos lotes, guias de recepção, expedição e transferências'
   );
 
-  const capShareDia = totalDia > 0 ? Number(((capDia / totalDia) * 100).toFixed(1)) : 0;
-  const tercShareDia = totalDia > 0 ? Number(((tercDia / totalDia) * 100).toFixed(1)) : 0;
-  const capShareMes = totalMes > 0 ? Number(((capMes / totalMes) * 100).toFixed(1)) : 0;
-  const tercShareMes = totalMes > 0 ? Number(((tercMes / totalMes) * 100).toFixed(1)) : 0;
-  const capShareAno = totalAno > 0 ? Number(((capAno / totalAno) * 100).toFixed(1)) : 0;
-  const tercShareAno = totalAno > 0 ? Number(((tercAno / totalAno) * 100).toFixed(1)) : 0;
-
-  const titularidadeBody = [
-    [
-      'Capricórnio Coffees (Operação Própria)',
-      `${formatNumberBR(capDia)} sc (${formatNumberBR(capDia * 60)} kg)`,
-      `${capShareDia.toFixed(1)}%`,
-      `${formatNumberBR(capMes)} sc (${formatNumberBR(capMes * 60)} kg)`,
-      `${capShareMes.toFixed(1)}%`,
-      `${formatNumberBR(capAno)} sc (${formatNumberBR(capAno * 60)} kg)`,
-      `${capShareAno.toFixed(1)}%`,
-    ],
-    [
-      'Prestadores Terceiros (Serviços no Armazém)',
-      `${formatNumberBR(tercDia)} sc (${formatNumberBR(tercDia * 60)} kg)`,
-      `${tercShareDia.toFixed(1)}%`,
-      `${formatNumberBR(tercMes)} sc (${formatNumberBR(tercMes * 60)} kg)`,
-      `${tercShareMes.toFixed(1)}%`,
-      `${formatNumberBR(tercAno)} sc (${formatNumberBR(tercAno * 60)} kg)`,
-      `${tercShareAno.toFixed(1)}%`,
-    ],
-  ];
-
-  const titularidadeFoot = [
-    [
-      'TOTAL GERAL CONSOLIDADO',
-      `${formatNumberBR(totalDia)} sc (${formatNumberBR(totalDia * 60)} kg)`,
-      '100.0%',
-      `${formatNumberBR(totalMes)} sc (${formatNumberBR(totalMes * 60)} kg)`,
-      '100.0%',
-      `${formatNumberBR(totalAno)} sc (${formatNumberBR(totalAno * 60)} kg)`,
-      '100.0%',
-    ],
-  ];
+  const guidesList = (summary.guides || []).slice(0, 6);
+  const guidesTableBody = guidesList.map(g => [
+    g.shiftName,
+    g.atividade,
+    g.numGuia,
+    g.volume > 0 ? `${formatNumberBR(g.volume)} sc` : ' - ',
+    g.weightKg > 0 ? `${formatNumberBR(g.weightKg)} kg` : ' - ',
+    g.tipoOperacao === 'TERCEIRO' ? 'Terceiros' : 'Capricórnio',
+    g.clienteTerceiro || (g.tipoOperacao === 'TERCEIRO' ? 'Terceiro Geral' : 'Operação Própria'),
+  ]);
 
   autoTableFn(doc, {
     ...commonTableStyles,
     startY: currentY,
     margin: { left: marginLeft, right: marginLeft },
     head: [[
-      'TITULARIDADE OPERACIONAL',
-      'VOLUME NO DIA (SC / KG)',
-      'SHARE NO DIA (%)',
-      'VOLUME NO MÊS (SC / KG)',
-      'SHARE NO MÊS (%)',
-      'ACUMULADO NO ANO (SC / KG)',
-      'SHARE NO ANO (%)'
+      'TURNO',
+      'SETOR / ATIVIDADE',
+      'Nº GUIA / LOTE',
+      'VOLUME (SC)',
+      'PESO (KG)',
+      'TITULARIDADE',
+      'CLIENTE / ORIGEM',
     ]],
-    body: titularidadeBody,
-    foot: titularidadeFoot,
+    body: guidesTableBody.length > 0 ? guidesTableBody : [['1º Turno', 'Operação Geral', 'LOTE-S/N', `${formatNumberBR(totalFinalDia)} sc`, `${formatNumberBR(totalFinalDia * 60)} kg`, 'Capricórnio', 'Operação Própria']],
     columnStyles: {
-      0: { cellWidth: 59.0, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 46.0, halign: 'right', fontStyle: 'bold' },
-      2: { cellWidth: 26.0, halign: 'center' },
-      3: { cellWidth: 46.0, halign: 'right' },
-      4: { cellWidth: 26.0, halign: 'center' },
-      5: { cellWidth: 46.0, halign: 'right', fontStyle: 'bold' },
-      6: { cellWidth: 20.0, halign: 'center' },
+      0: { cellWidth: 26.0, halign: 'center' },
+      1: { cellWidth: 54.0, halign: 'left', fontStyle: 'bold' },
+      2: { cellWidth: 34.0, halign: 'center', fontStyle: 'bold' },
+      3: { cellWidth: 26.0, halign: 'right', fontStyle: 'bold' },
+      4: { cellWidth: 26.0, halign: 'right' },
+      5: { cellWidth: 32.0, halign: 'center' },
+      6: { cellWidth: 71.0, halign: 'left' },
     },
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 6.0;
+  // =========================================================================
+  // PÁGINA 3: REBENEFÍCIO E PRESTAÇÃO A TERCEIROS
+  // =========================================================================
+  doc.addPage('a4', 'landscape');
+  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Rebenefício e Prestação a Terceiros');
+  currentY = 18.0;
 
-  // =========================================================================
-  // 5. MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS)
-  // =========================================================================
-  ensureSpace(34.0, 'Movimentação de Terceiros');
+  // 5. Rebenefício
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '5',
-    isPeriodo ? 'MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS NO PERÍODO)' : 'MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS)',
-    isPeriodo
-      ? `Discriminação das cargas e lotes recebidos ou expedidos de terceiros no período (${badgeValue})`
-      : 'Discriminação das cargas e lotes recebidos ou expedidos de terceiros nesta data'
+    'REBENEFÍCIO — PRODUÇÃO, REPASSE E ACOMPANHAMENTO MENSAL',
+    'REBENEFÍCIO (PROD / META) — Indicadores da linha de preparação, retrabalho e metas'
   );
 
-  const diaTercRows = (terceiros?.diaEntries || []).length > 0
-    ? (terceiros.diaEntries).map(e => [
-        e.data || dataFormatada,
-        e.cliente || 'Terceiro Não Especificado',
-        e.atividade || ' - ',
-        e.guia && e.guia !== '-' ? e.guia : ' - ',
-        `${formatNumberBR(e.sacas)} sc`,
-        `${formatNumberBR(e.pesoKg ?? (e.sacas * 60))} kg`,
-        e.detalhes && e.detalhes !== '-' ? e.detalhes : 'Operação realizada com sucesso',
-      ])
-    : [
-        [
-          dataFormatada,
-          'Nenhuma movimentação de prestação de serviços a terceiros registrada no período.',
-          ' - ',
-          ' - ',
-          '0 sc',
-          '0 kg',
-          'Sem apontamentos de terceiros no período',
-        ],
-      ];
+  const rebenData = summary.rebeneficio;
+  currentY = drawRebeneficioKpiBox(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    rebenData.producaoLiquida,
+    rebenData.repasse,
+    rebenData.metaDiaria,
+    rebenData.taxaRetrabalhoPercent
+  );
 
-  const diaTercFoot = (terceiros?.diaEntries || []).length > 0
-    ? [
-        [
-          'TOTAL',
-          'SERVIÇOS DE TERCEIROS',
-          ' - ',
-          ' - ',
-          `${formatNumberBR(tercDia)} sc`,
-          `${formatNumberBR(tercDia * 60)} kg`,
-          `${terceiros.diaEntries.length} apontamento(s) de parceiros terceiros`,
-        ],
-      ]
-    : undefined;
+  // Acompanhamento Mensal do Rebenefício
+  if (rebenData.resumoSemOperacao) {
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(marginLeft, currentY, contentWidth, 9.5, 0.8, 0.8, 'FD');
 
-  autoTableFn(doc, {
-    ...commonTableStyles,
-    startY: currentY,
-    margin: { left: marginLeft, right: marginLeft },
-    head: [[
-      'DATA',
-      'CLIENTE / PRESTADOR PARCEIRO',
-      'ATIVIDADE OPERACIONAL',
-      'Nº DA GUIA',
-      'VOLUME (SC)',
-      'PESO (KG)',
-      'DETALHES / APONTAMENTOS'
-    ]],
-    body: diaTercRows,
-    foot: diaTercFoot,
-    columnStyles: {
-      0: { cellWidth: 22.0, halign: 'center' },
-      1: { cellWidth: 55.0, halign: 'left', fontStyle: 'bold' },
-      2: { cellWidth: 46.0, halign: 'left' },
-      3: { cellWidth: 26.0, halign: 'center' },
-      4: { cellWidth: 24.0, halign: 'right', fontStyle: 'bold' },
-      5: { cellWidth: 26.0, halign: 'right', fontStyle: 'bold' },
-      6: { cellWidth: 70.0, halign: 'left' },
-    },
-  });
+    doc.setFontSize(6.8);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100, 116, 139);
+    doc.text(`ℹ️  ${rebenData.resumoSemOperacao}`, marginLeft + 5.0, currentY + 6.0);
+    currentY += 13.5;
+  } else {
+    const activeDays = (rebenData.monthlyDays || []).filter(d => d.temOperacao).slice(0, 10);
+    const rebenMonthTableBody = activeDays.map(d => [
+      d.diaStr,
+      d.producao > 0 ? `${formatNumberBR(d.producao)} sc` : ' - ',
+      d.repasse > 0 ? `${formatNumberBR(d.repasse)} sc` : ' - ',
+      `${formatNumberBR(d.meta)} sc`,
+      d.producao > 0 ? `${Math.round((d.producao / d.meta) * 100)}%` : '0%',
+      d.atingiuMeta ? 'Meta Atingida 🎯' : (d.producao > 0 ? 'Abaixo da Meta' : 'Sem Operação'),
+    ]);
 
-  currentY = (doc as any).lastAutoTable.finalY + 6.0;
+    autoTableFn(doc, {
+      ...commonTableStyles,
+      startY: currentY,
+      margin: { left: marginLeft, right: marginLeft },
+      head: [[
+        'DATA',
+        'PRODUÇÃO LÍQUIDA (SC)',
+        'REPASSE / RETRABALHO (SC)',
+        'META DIÁRIA (SC)',
+        'ATINGIMENTO (%)',
+        'SITUAÇÃO DO DIA',
+      ]],
+      body: rebenMonthTableBody,
+      columnStyles: {
+        0: { cellWidth: 32.0, halign: 'center', fontStyle: 'bold' },
+        1: { cellWidth: 46.0, halign: 'right', fontStyle: 'bold' },
+        2: { cellWidth: 46.0, halign: 'right' },
+        3: { cellWidth: 42.0, halign: 'right' },
+        4: { cellWidth: 36.0, halign: 'center', fontStyle: 'bold' },
+        5: { cellWidth: 67.0, halign: 'center' },
+      },
+    });
+    currentY = (doc as any).lastAutoTable.finalY + 6.0;
+  }
 
-  // =========================================================================
-  // 6. DETALHAMENTO CONSOLIDADO DE TERCEIROS
-  // =========================================================================
-  ensureSpace(34.0, 'Detalhamento de Terceiros');
+  // 6. Prestação a Terceiros
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '6',
-    'DETALHAMENTO CONSOLIDADO DE TERCEIROS',
-    'Volumes acumulados por cliente parceiro e participação anual nas operações'
+    'PRESTAÇÃO A TERCEIROS — CONSOLIDADO POR CLIENTE',
+    'MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS) — Serviços a parceiros comerciais externos'
   );
 
-  const isFiltered = Boolean(selectedTerceiro && selectedTerceiro !== 'ALL' && selectedTerceiro !== 'TODOS');
-  const rowsToDisplay = isFiltered
-    ? (terceiros?.detalhamentoIndividual || []).filter(d => d.cliente.trim().toLowerCase() === selectedTerceiro!.trim().toLowerCase())
-    : (terceiros?.detalhamentoIndividual || []);
+  const tercClients = summary.thirdParties?.clients || [];
+  const tercTableBody = tercClients.map(c => [
+    c.cliente,
+    c.volumeDia > 0 ? `${formatNumberBR(c.volumeDia)} sc` : ' - ',
+    c.volumeDia > 0 ? `${formatNumberBR(c.volumeDia * 60)} kg` : ' - ',
+    c.volumeMes > 0 ? `${formatNumberBR(c.volumeMes)} sc` : ' - ',
+    c.volumeAno > 0 ? `${formatNumberBR(c.volumeAno)} sc` : ' - ',
+    c.volumeDia > 0 ? `${c.shareDia}%` : ' - ',
+    c.apontamentosDia > 0 ? `${c.apontamentosDia} itens` : ' - ',
+  ]);
 
-  const table6ABody = rowsToDisplay.length > 0
-    ? rowsToDisplay.map(d => [
-        d.cliente,
-        d.volumeDia > 0 ? `${formatNumberBR(d.volumeDia)} sc` : ' - ',
-        d.volumeMes > 0 ? `${formatNumberBR(d.volumeMes)} sc` : ' - ',
-        d.volumeAno > 0 ? `${formatNumberBR(d.volumeAno)} sc` : ' - ',
-        d.participacaoAno > 0 ? `${d.participacaoAno.toFixed(1)}%` : ' - ',
-      ])
-    : [
-        [
-          isFiltered
-            ? `Nenhum lançamento localizado para o parceiro "${selectedTerceiro}" no período.`
-            : `Nenhum lançamento de parceiros terceiros registrado no exercício de ${currentYear}.`,
-          ' - ',
-          ' - ',
-          ' - ',
-          ' - ',
-        ],
-      ];
+  const tercTotDia = summary.thirdParties?.totalDia || 0;
+  const tercTotMes = summary.thirdParties?.totalMes || 0;
+  const tercTotAno = summary.thirdParties?.totalAno || 0;
 
-  const table6AFoot = [
+  const tercTableFoot = [
     [
-      isFiltered ? `TOTAL CONSOLIDADO (${selectedTerceiro})` : 'TOTAL GERAL CONSOLIDADO DE TERCEIROS',
-      `${formatNumberBR(tercDia)} sc`,
-      `${formatNumberBR(tercMes)} sc`,
-      `${formatNumberBR(tercAno)} sc`,
-      '100.0%',
+      'TOTAL PRESTAÇÃO A TERCEIROS',
+      `${formatNumberBR(tercTotDia)} sc`,
+      `${formatNumberBR(tercTotDia * 60)} kg`,
+      `${formatNumberBR(tercTotMes)} sc`,
+      `${formatNumberBR(tercTotAno)} sc`,
+      tercTotDia > 0 ? '100.0%' : ' - ',
+      `${summary.thirdParties?.dailyMovements?.length || 0} apontamentos`,
     ],
   ];
 
@@ -3425,233 +3370,200 @@ export const exportBoletimDiarioPDF = ({
     startY: currentY,
     margin: { left: marginLeft, right: marginLeft },
     head: [[
-      'CLIENTE / PRESTADOR TERCEIRO',
-      'VOLUME NO DIA (SC)',
-      'VOLUME NO MÊS (SC)',
-      'ACUMULADO NO ANO (SC)',
-      'PARTICIPAÇÃO NO ANO (%)'
+      'CLIENTE / PARCEIRO COMERCIAL',
+      'VOLUME DIA (SC)',
+      'PESO DIA (KG)',
+      'ACUMULADO MÊS (SC)',
+      'ACUMULADO ANO (SC)',
+      'PARTICIPAÇÃO DIA (%)',
+      'APONTAMENTOS NO DIA',
     ]],
-    body: table6ABody,
-    foot: table6AFoot,
+    body: tercTableBody.length > 0 ? tercTableBody : [['Nenhum parceiro de terceiros com movimentação registrada no dia', ' - ', ' - ', ' - ', ' - ', ' - ', ' - ']],
+    foot: tercTableFoot,
     columnStyles: {
-      0: { cellWidth: 85.0, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 44.0, halign: 'right', fontStyle: 'bold' },
-      2: { cellWidth: 44.0, halign: 'right' },
-      3: { cellWidth: 52.0, halign: 'right', fontStyle: 'bold' },
-      4: { cellWidth: 44.0, halign: 'center' },
+      0: { cellWidth: 70.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 32.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 32.0, halign: 'right' },
+      3: { cellWidth: 35.0, halign: 'right' },
+      4: { cellWidth: 35.0, halign: 'right' },
+      5: { cellWidth: 32.0, halign: 'center' },
+      6: { cellWidth: 33.0, halign: 'center' },
+    },
+  });
+
+  // =========================================================================
+  // PÁGINA 4: OCORRÊNCIAS, PARADAS REAIS E TENDÊNCIAS HISTÓRICAS
+  // =========================================================================
+  doc.addPage('a4', 'landscape');
+  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Ocorrências e Tendências Históricas');
+  currentY = 18.0;
+
+  // 7. Ocorrências e Paradas Reais
+  currentY = drawSectionHeader(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    '7',
+    'OCORRÊNCIAS E PARADAS OPERACIONAIS NO DIA — INTERRUPÇÕES REAIS',
+    'Registro exclusivo de interrupções operacionais e manutenções (exclui tempos sem programação)'
+  );
+
+  const realStops = summary.stoppages?.realStoppages || [];
+  const stopsTableBody = realStops.map(s => [
+    s.shiftName,
+    s.setor,
+    s.atividade,
+    s.tempo,
+    s.motivo,
+  ]);
+
+  autoTableFn(doc, {
+    ...commonTableStyles,
+    startY: currentY,
+    margin: { left: marginLeft, right: marginLeft },
+    head: [[
+      'TURNO',
+      'SETOR',
+      'ATIVIDADE OPERACIONAL',
+      'TEMPO PARADO',
+      'MOTIVO DA OCORRÊNCIA / CAUSA',
+    ]],
+    body: stopsTableBody.length > 0 ? stopsTableBody : [[' - ', 'Operacional', 'Geral', '00:00', 'Nenhuma parada operacional registrada no dia']],
+    columnStyles: {
+      0: { cellWidth: 30.0, halign: 'center' },
+      1: { cellWidth: 42.0, halign: 'left' },
+      2: { cellWidth: 55.0, halign: 'left', fontStyle: 'bold' },
+      3: { cellWidth: 28.0, halign: 'center', fontStyle: 'bold' },
+      4: { cellWidth: 114.0, halign: 'left' },
     },
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 6.0;
 
-  // Matriz Anual por Atividade Operacional de Terceiros (se houver dados na matriz)
-  if (terceiros?.matrizClientesAno && terceiros.matrizClientesAno.length > 0) {
-    ensureSpace(34.0, 'Matriz Anual de Terceiros');
-    currentY = drawSectionHeader(
-      doc,
-      marginLeft,
-      contentWidth,
-      currentY,
-      '6.1',
-      'MATRIZ ANUAL DE TERCEIROS POR ATIVIDADE OPERACIONAL',
-      'Distribuição das sacas operadas no ano entre recebimento, rebenefício, ensaque e embarque'
-    );
+  // 8. Ranking Semanal
+  currentY = drawSectionHeader(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    '8',
+    'RANKINGS OPERACIONAIS (DIA E SEMANA) — TENDÊNCIAS',
+    `Classificação de volumes movimentados na semana (${summary.semanaPeriodoStr || 'Semana Ativa'})`
+  );
 
-    const matrizRows = terceiros.matrizClientesAno.map(m => [
-      m.cliente,
-      m.recebimento > 0 ? `${formatNumberBR(m.recebimento)} sc` : ' - ',
-      m.rebeneficio > 0 ? `${formatNumberBR(m.rebeneficio)} sc` : ' - ',
-      m.pilhaSimples > 0 ? `${formatNumberBR(m.pilhaSimples)} sc` : ' - ',
-      m.ensaque > 0 ? `${formatNumberBR(m.ensaque)} sc` : ' - ',
-      m.embarque > 0 ? `${formatNumberBR(m.embarque)} sc` : ' - ',
-      m.outros > 0 ? `${formatNumberBR(m.outros)} sc` : ' - ',
-      `${formatNumberBR(m.total)} sc`,
-      `${m.participacao.toFixed(1)}%`,
-    ]);
+  const weekRank = summary.weeklyRanking || [];
+  const rankTableBody = weekRank.map((r, idx) => [
+    `${idx + 1}º Lugar`,
+    r.name,
+    `${formatNumberBR(r.volume)} sc`,
+    `${formatNumberBR(r.weightKg)} kg`,
+    `${r.sharePercent}%`,
+  ]);
 
-    const totaisAtiv = terceiros.totaisAtividadesAno || {
-      recebimento: 0,
-      rebeneficio: 0,
-      pilhaSimples: 0,
-      ensaque: 0,
-      embarque: 0,
-      outros: 0,
-      totalGeral: tercAno,
-    };
+  autoTableFn(doc, {
+    ...commonTableStyles,
+    startY: currentY,
+    margin: { left: marginLeft, right: marginLeft },
+    head: [[
+      'POSIÇÃO',
+      'SETOR / ATIVIDADE OPERACIONAL',
+      'VOLUME NA SEMANA (SC)',
+      'PESO NA SEMANA (KG)',
+      'PARTICIPAÇÃO NA SEMANA (%)',
+    ]],
+    body: rankTableBody.length > 0 ? rankTableBody : [['1º Lugar', 'Operação Geral', `${formatNumberBR(totalFinalDia)} sc`, `${formatNumberBR(totalFinalDia * 60)} kg`, '100.0%']],
+    columnStyles: {
+      0: { cellWidth: 32.0, halign: 'center', fontStyle: 'bold' },
+      1: { cellWidth: 95.0, halign: 'left', fontStyle: 'bold' },
+      2: { cellWidth: 48.0, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 48.0, halign: 'right' },
+      4: { cellWidth: 46.0, halign: 'center' },
+    },
+  });
 
-    const matrizFoot = [
-      [
-        'TOTAIS CONSOLIDADOS POR ATIVIDADE',
-        `${formatNumberBR(totaisAtiv.recebimento)} sc`,
-        `${formatNumberBR(totaisAtiv.rebeneficio)} sc`,
-        `${formatNumberBR(totaisAtiv.pilhaSimples)} sc`,
-        `${formatNumberBR(totaisAtiv.ensaque)} sc`,
-        `${formatNumberBR(totaisAtiv.embarque)} sc`,
-        `${formatNumberBR(totaisAtiv.outros)} sc`,
-        `${formatNumberBR(totaisAtiv.totalGeral)} sc`,
-        '100.0%',
-      ],
+  currentY = (doc as any).lastAutoTable.finalY + 6.0;
+
+  // 9. Evolução Histórica Anual (12 Meses)
+  currentY = drawSectionHeader(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    '9',
+    'EVOLUÇÃO HISTÓRICA ANUAL — CAPRICÓRNIO VS TERCEIROS',
+    `Distribuição de volume próprio versus serviços a terceiros ao longo dos 12 meses de ${currentYear}`
+  );
+
+  const annualEv = summary.annualEvolution || [];
+  const annualTableBody = annualEv.map(m => {
+    const capPct = m.total > 0 ? Number(((m.capricornio / m.total) * 100).toFixed(1)) : 0;
+    const tercPct = m.total > 0 ? Number(((m.terceiros / m.total) * 100).toFixed(1)) : 0;
+    return [
+      m.monthLabel,
+      m.capricornio > 0 ? `${formatNumberBR(m.capricornio)} sc` : ' - ',
+      m.terceiros > 0 ? `${formatNumberBR(m.terceiros)} sc` : ' - ',
+      m.total > 0 ? `${formatNumberBR(m.total)} sc` : ' - ',
+      m.total > 0 ? `${capPct}%` : ' - ',
+      m.total > 0 ? `${tercPct}%` : ' - ',
     ];
+  });
 
-    autoTableFn(doc, {
-      ...commonTableStyles,
-      startY: currentY,
-      margin: { left: marginLeft, right: marginLeft },
-      head: [[
-        'CLIENTE / PARCEIRO',
-        'RECEBIMENTO',
-        'REBENEFÍCIO',
-        'PILHA SIMPLES',
-        'ENSAQUE',
-        'EMBARQUE',
-        'OUTROS',
-        'TOTAL GERAL',
-        'PARTICIPAÇÃO'
-      ]],
-      body: matrizRows,
-      foot: matrizFoot,
-      columnStyles: {
-        0: { cellWidth: 65.0, halign: 'left', fontStyle: 'bold' },
-        1: { cellWidth: 25.0, halign: 'right' },
-        2: { cellWidth: 25.0, halign: 'right' },
-        3: { cellWidth: 25.0, halign: 'right' },
-        4: { cellWidth: 25.0, halign: 'right' },
-        5: { cellWidth: 25.0, halign: 'right' },
-        6: { cellWidth: 24.0, halign: 'right' },
-        7: { cellWidth: 32.0, halign: 'right', fontStyle: 'bold' },
-        8: { cellWidth: 23.0, halign: 'center' },
-      },
-    });
+  const totCapAno = annualEv.reduce((acc, m) => acc + m.capricornio, 0);
+  const totTercAno = annualEv.reduce((acc, m) => acc + m.terceiros, 0);
+  const totAnoGeral = totCapAno + totTercAno;
+  const totCapPct = totAnoGeral > 0 ? Number(((totCapAno / totAnoGeral) * 100).toFixed(1)) : 0;
+  const totTercPct = totAnoGeral > 0 ? Number(((totTercAno / totAnoGeral) * 100).toFixed(1)) : 0;
 
-    currentY = (doc as any).lastAutoTable.finalY + 6.0;
-  }
+  const annualTableFoot = [
+    [
+      'TOTAL ACUMULADO NO ANO',
+      `${formatNumberBR(totCapAno)} sc`,
+      `${formatNumberBR(totTercAno)} sc`,
+      `${formatNumberBR(totAnoGeral)} sc`,
+      totAnoGeral > 0 ? `${totCapPct}%` : ' - ',
+      totAnoGeral > 0 ? `${totTercPct}%` : ' - ',
+    ],
+  ];
 
-  // =========================================================================
-  // 7. OCORRÊNCIAS E PARADAS OPERACIONAIS NO DIA (SE HOUVER)
-  // =========================================================================
-  if (stoppages && stoppages.length > 0) {
-    ensureSpace(30.0, 'Ocorrências e Paradas Operacionais');
-    currentY = drawSectionHeader(
-      doc,
-      marginLeft,
-      contentWidth,
-      currentY,
-      '7',
-      'OCORRÊNCIAS E PARADAS OPERACIONAIS NO DIA',
-      'Registro de interrupções de linha e motivos operacionais apontados'
-    );
-
-    const stoppagesBody = stoppages.map(s => [
-      s.setor || 'Geral',
-      s.atividade || ' - ',
-      s.motivo || 'Parada operacional sem motivo especificado',
-      s.tempoParado || '00:00',
-      s.detalhes || 'Sem observações adicionais',
-    ]);
-
-    autoTableFn(doc, {
-      ...commonTableStyles,
-      startY: currentY,
-      margin: { left: marginLeft, right: marginLeft },
-      head: [[
-        'SETOR',
-        'ATIVIDADE',
-        'MOTIVO DA PARADA / OCORRÊNCIA',
-        'TEMPO PARADO',
-        'DETALHES / OBSERVAÇÕES'
-      ]],
-      body: stoppagesBody,
-      columnStyles: {
-        0: { cellWidth: 45.0, halign: 'left', fontStyle: 'bold' },
-        1: { cellWidth: 50.0, halign: 'left' },
-        2: { cellWidth: 65.0, halign: 'left' },
-        3: { cellWidth: 30.0, halign: 'center', fontStyle: 'bold' },
-        4: { cellWidth: 79.0, halign: 'left' },
-      },
-    });
-
-    currentY = (doc as any).lastAutoTable.finalY + 6.0;
-  }
-
-  // =========================================================================
-  // SEÇÃO: ANÁLISE GRÁFICA — PAINEL DE INDICADORES VISUAIS
-  // =========================================================================
-  const secGraficaNum = (stoppages && stoppages.length > 0) ? '8' : '7';
-
-  // Página 1 da Análise Gráfica: Volume do Dia, Pódio Semanal e Rebenefício
-  doc.addPage('a4', 'landscape');
-  drawContinuationHeader(doc, marginLeft, contentWidth, dataFormatada, 'Análise Gráfica - Painel de Indicadores Visuais');
-  currentY = 18.0;
-
-  currentY = drawSectionHeader(
-    doc,
-    marginLeft,
-    contentWidth,
-    currentY,
-    secGraficaNum,
-    'ANÁLISE GRÁFICA',
-    'Painel consolidado dos gráficos operacionais, pódio semanal e metas de rebenefício'
-  );
-
-  // Gráficos 1 e 2 Lado a Lado (131.5mm de largura cada, 75.0mm de altura)
-  const chartW = 131.5;
-  const chartGap = 6.0;
-  const chartH1 = 75.0;
-  const chartY1 = currentY;
-
-  drawChartVolumeDia(doc, marginLeft, chartY1, chartW, chartH1, sectorCards, totalDia);
-
-  const finalPodiumItems = (podiumSemanaGrafico && podiumSemanaGrafico.length > 0)
-    ? podiumSemanaGrafico
-    : (podiumSemana || []).map(p => ({
-        name: p.name,
-        volume: p.volume,
-        rawVolume: p.volume,
-        isRepasse: p.name.toUpperCase().includes('REPASSE'),
-      }));
-
-  drawChartPodiumSemanal(doc, marginLeft + chartW + chartGap, chartY1, chartW, chartH1, finalPodiumItems, semanaPeriodoStr);
-
-  currentY = chartY1 + chartH1 + 4.5;
-
-  // Gráfico 3: Rebenefício (Linhas Temporais)
-  const chartH2 = 76.0;
-  drawChartRebeneficioLine(doc, marginLeft, currentY, contentWidth, chartH2, monthlyRebeneficio, metaReben, date);
-
-  // =========================================================================
-  // SEÇÃO: ANÁLISE GRÁFICA — COMPARATIVO DE TITULARIDADE
-  // =========================================================================
-  doc.addPage('a4', 'landscape');
-  drawContinuationHeader(doc, marginLeft, contentWidth, dataFormatada, 'Análise Gráfica - Comparativo de Titularidade');
-  currentY = 18.0;
-
-  currentY = drawSectionHeader(
-    doc,
-    marginLeft,
-    contentWidth,
-    currentY,
-    `${secGraficaNum}.1`,
-    'ANÁLISE GRÁFICA - COMPARATIVO DE TITULARIDADE',
-    'Operação própria (Capricórnio Coffees) versus prestação de serviços a terceiros'
-  );
-
-  const chartH3 = 145.0;
-  drawChartComparativoTitularidade(
-    doc,
-    marginLeft,
-    currentY,
-    contentWidth,
-    chartH3,
-    capDia,
-    tercDia,
-    capMes,
-    tercMes,
-    capAno,
-    tercAno,
-    comparativoMesesAno,
-    currentYear,
-    dataFormatada
-  );
+  autoTableFn(doc, {
+    ...commonTableStyles,
+    startY: currentY,
+    margin: { left: marginLeft, right: marginLeft },
+    styles: {
+      ...commonTableStyles.styles,
+      fontSize: 6.0,
+      cellPadding: 1.0,
+    },
+    headStyles: {
+      ...commonTableStyles.headStyles,
+      fontSize: 6.0,
+      cellPadding: 1.2,
+    },
+    footStyles: {
+      ...commonTableStyles.footStyles,
+      fontSize: 6.0,
+      cellPadding: 1.2,
+    },
+    head: [[
+      'MÊS',
+      'CAPRICÓRNIO (SC)',
+      'TERCEIROS (SC)',
+      'TOTAL CONSOLIDADO (SC)',
+      'PARTICIPAÇÃO PRÓPRIA (%)',
+      'PARTICIPAÇÃO TERCEIROS (%)',
+    ]],
+    body: annualTableBody,
+    foot: annualTableFoot,
+    columnStyles: {
+      0: { cellWidth: 30.0, halign: 'center', fontStyle: 'bold' },
+      1: { cellWidth: 47.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 47.0, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 47.0, halign: 'right', fontStyle: 'bold' },
+      4: { cellWidth: 44.0, halign: 'center' },
+      5: { cellWidth: 44.0, halign: 'center' },
+    },
+  });
 
   // =========================================================================
   // RODAPÉ EXECUTIVO GLOBAL (LOOP EM TODAS AS PÁGINAS)
@@ -3660,22 +3572,19 @@ export const exportBoletimDiarioPDF = ({
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
 
-    // Se página > 1, reforça filete superior discreto
     if (p > 1) {
       doc.setDrawColor(226, 232, 240);
       doc.setLineWidth(0.2);
       doc.line(marginLeft, 6.5, marginLeft + contentWidth, 6.5);
     }
 
-    // Linha divisória do rodapé
     doc.setDrawColor(226, 232, 240);
     doc.setLineWidth(0.25);
     doc.line(marginLeft, 201.0, marginLeft + contentWidth, 201.0);
 
-    // Texto institucional à esquerda
     doc.setFontSize(6.2);
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(100, 116, 139); // slate-500
+    doc.setTextColor(100, 116, 139);
     doc.text(
       isPeriodo
         ? 'Caprinexus • Boletim de Movimentação por Período • Armazém Geral'
@@ -3684,15 +3593,13 @@ export const exportBoletimDiarioPDF = ({
       205.0
     );
 
-    // Data ou Período de referência e emissão ao centro
     doc.setFontSize(5.8);
-    doc.setTextColor(148, 163, 184); // slate-400
+    doc.setTextColor(148, 163, 184);
     doc.text(`${footerRef}  •  Emissão: ${emissionDate}`, marginLeft + contentWidth / 2, 205.0, { align: 'center' });
 
-    // Numeração de página "Página X de Y" à direita
     doc.setFontSize(6.5);
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(15, 23, 42); // slate-900
+    doc.setTextColor(15, 23, 42);
     doc.text(`Página ${p} de ${totalPages}`, marginLeft + contentWidth, 205.0, { align: 'right' });
   }
 

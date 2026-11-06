@@ -297,7 +297,7 @@ describe('Reformulação do PDF — Caprinexus | Boletim Diário Oficial', () =>
     assert.strictEqual(pdfText.toLowerCase().includes('beneficiamento'), false, 'Proibido termo "beneficiamento"');
   });
 
-  it('6. Deve incluir todos os 4 gráficos da tela na seção oficial ANÁLISE GRÁFICA', () => {
+  it('6. Deve gerar o formato executivo compacto em 4 páginas oficiais sem repetições visuais', () => {
     const selectedDate = '2026-11-06';
     const entries: ProductionEntry[] = [
       { id: '1', data: '2026-11-06', setor: 'RECEBIMENTO', atividade: 'RECEBIMENTO', tipoOperacao: 'PROPRIO', qtddSacas: 1200, horasProducao: '06:00' },
@@ -311,55 +311,41 @@ describe('Reformulação do PDF — Caprinexus | Boletim Diário Oficial', () =>
     const doc = exportBoletimDiarioPDF(data);
     const pdfText = extractPdfStreamText(doc);
 
-    // 1. Seção oficial ANÁLISE GRÁFICA presente
-    assert.ok(pdfText.includes('ANÁLISE GRÁFICA'), 'Deve conter a seção oficial ANÁLISE GRÁFICA');
+    // 1. Resumo Executivo na Página 1
+    assert.ok(pdfText.includes('RESUMO CONSOLIDADO POR TURNO DE TRABALHO'), 'Página 1 deve conter o Resumo Consolidado por Turno');
+    assert.ok(pdfText.includes('DESTAQUES EXECUTIVOS DO DIA'), 'Página 1 deve conter destaques executivos');
 
-    // 2. Gráfico 1: Volume de Movimentação do Dia
-    assert.ok(pdfText.includes('VOLUME DE MOVIMENTAÇÃO DO DIA'), 'Deve conter o Gráfico 1 de Volume do Dia');
-    assert.ok(pdfText.includes('Referente à Seção 1'), 'Gráfico 1 deve referenciar a Seção 1');
-    assert.ok(pdfText.includes('Total: 3.080 sc'), 'Gráfico 1 deve exibir o total correto do dia (1200+850+80+950 = 3080 sc)');
+    // 2. Desempenho Operacional na Página 2
+    assert.ok(pdfText.includes('DESEMPENHO OPERACIONAL POR SETOR E ATIVIDADE'), 'Página 2 deve conter desempenho operacional');
+    assert.ok(pdfText.includes('GUIAS E LOTES MOVIMENTADOS NO DIA'), 'Página 2 deve conter guias e lotes');
 
-    // 3. Gráfico 2: Pódio da Semana: Volume por Setor
-    assert.ok(pdfText.includes('PÓDIO DA SEMANA: VOLUME POR SETOR (SC)'), 'Deve conter o Gráfico 2 do Pódio Semanal');
-    assert.ok(pdfText.includes('Referente à Seção 2'), 'Gráfico 2 deve referenciar a Seção 2');
-    assert.ok(pdfText.includes('Repasse (< 0)'), 'Gráfico 2 deve conter a legenda de Repasse negativo');
+    // 3. Rebenefício e Terceiros na Página 3
+    assert.ok(pdfText.includes('REBENEFÍCIO') && pdfText.includes('PRODUÇÃO, REPASSE E ACOMPANHAMENTO MENSAL'), 'Página 3 deve conter Rebenefício');
+    assert.ok(pdfText.includes('PRESTAÇÃO A TERCEIROS'), 'Página 3 deve conter prestação a terceiros');
 
-    // 4. Gráfico 3: Rebenefício: Produção vs Repasse vs Meta Diária
-    assert.ok(pdfText.includes('REBENEFÍCIO: PRODUÇÃO VS REPASSE VS META DIÁRIA'), 'Deve conter o Gráfico 3 de Rebenefício');
-    assert.ok(pdfText.includes('Referente à Seção 3'), 'Gráfico 3 deve referenciar a Seção 3');
-    assert.ok(pdfText.includes('Produção Líquida'), 'Gráfico 3 deve ter legenda de Produção Líquida');
-    assert.ok(pdfText.includes('Repasse / Retrabalho'), 'Gráfico 3 deve ter legenda de Repasse / Retrabalho');
-    assert.ok(pdfText.includes('Meta Diária'), 'Gráfico 3 deve ter legenda de Meta Diária');
+    // 4. Ocorrências e Tendências na Página 4
+    assert.ok(pdfText.includes('OCORRÊNCIAS E PARADAS OPERACIONAIS NO DIA'), 'Página 4 deve conter paradas reais');
+    assert.ok(pdfText.includes('RANKINGS OPERACIONAIS (DIA E SEMANA)'), 'Página 4 deve conter ranking semanal');
+    assert.ok(pdfText.includes('EVOLUÇÃO HISTÓRICA ANUAL'), 'Página 4 deve conter evolução histórica anual');
 
-    // 5. Gráfico 4: Comparativo Operacional: Capricórnio vs Terceiros
-    assert.ok(pdfText.includes('COMPARATIVO OPERACIONAL: CAPRICÓRNIO VS TERCEIROS (SACAS)'), 'Deve conter o Gráfico 4 de Comparativo de Titularidade');
-    assert.ok(pdfText.includes('Referente à Seção 4'), 'Gráfico 4 deve referenciar a Seção 4');
-    assert.ok(pdfText.includes('CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA)'), 'Gráfico 4 deve ter painel analítico de Capricórnio');
-    assert.ok(pdfText.includes('PRESTAÇÃO A TERCEIROS'), 'Gráfico 4 deve ter painel analítico de Terceiros');
-    assert.ok(pdfText.includes('Jan') && pdfText.includes('Dez'), 'Gráfico 4 deve apresentar os meses de Janeiro a Dezembro');
-
-    // Paginação e rodapé em todas as páginas incluindo gráficos
+    // Total de páginas no formato executivo deve ser exatamente 4
     const totalPages = doc.internal.getNumberOfPages();
-    assert.ok(totalPages >= 4, `Documento com gráficos deve ter no mínimo 4 páginas (teve ${totalPages})`);
-    assert.ok(pdfText.includes(`Página ${totalPages} de ${totalPages}`), `Última página (${totalPages}) deve possuir rodapé numerado`);
+    assert.strictEqual(totalPages, 4, `Relatório executivo deve ter exatamente 4 páginas (obteve ${totalPages})`);
+    assert.ok(pdfText.includes('Página 4 de 4'), 'Última página deve possuir rodapé numerado Página 4 de 4');
   });
 
-  it('7. Deve gerar gráficos consistentes e sem erro em dias com volume zero (sem apontamentos)', () => {
+  it('7. Deve gerar o formato executivo consistente e sem erro em dias com volume zero (sem apontamentos)', () => {
     const selectedDate = '2026-11-06';
     const data = prepareBoletimDiarioData([], selectedDate);
     const doc = exportBoletimDiarioPDF(data);
     const pdfText = extractPdfStreamText(doc);
 
-    // Validação de presença de todos os gráficos mesmo com 0 sacas
-    assert.ok(pdfText.includes('ANÁLISE GRÁFICA'), 'Deve conter ANÁLISE GRÁFICA em dia vazio');
-    assert.ok(pdfText.includes('VOLUME DE MOVIMENTAÇÃO DO DIA'), 'Deve conter Gráfico 1');
-    assert.ok(pdfText.includes('PÓDIO DA SEMANA: VOLUME POR SETOR (SC)'), 'Deve conter Gráfico 2');
-    assert.ok(pdfText.includes('REBENEFÍCIO: PRODUÇÃO VS REPASSE VS META DIÁRIA'), 'Deve conter Gráfico 3');
-    assert.ok(pdfText.includes('COMPARATIVO OPERACIONAL: CAPRICÓRNIO VS TERCEIROS (SACAS)'), 'Deve conter Gráfico 4');
-    assert.ok(pdfText.includes('Total: 0 sc'), 'Deve indicar Total: 0 sc no gráfico');
+    assert.ok(pdfText.includes('BOLETIM DIÁRIO'), 'Deve conter cabeçalho oficial');
+    assert.ok(pdfText.includes('RESUMO CONSOLIDADO POR TURNO DE TRABALHO'), 'Deve conter Resumo Consolidado');
+    assert.ok(pdfText.includes('SEM APONTAMENTOS'), 'Deve indicar SEM APONTAMENTOS no dia sem dados');
 
     const totalPages = doc.internal.getNumberOfPages();
-    assert.ok(totalPages >= 3, `Documento deve ter páginas completas para tabelas e gráficos (teve ${totalPages})`);
+    assert.ok(totalPages >= 1 && totalPages <= 4, `Documento deve ser conciso (teve ${totalPages} páginas)`);
   });
 
   it('8. Modalidade A — Deve gerar o PDF diário com título BOLETIM DIÁRIO e referência individual', () => {

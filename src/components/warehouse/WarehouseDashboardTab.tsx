@@ -15,6 +15,7 @@ import {
   parseDateSafe
 } from '../../services/warehouseData';
 import { exportBoletimDiarioPDF, prepareBoletimDiarioData } from '../../services/pdfExportService';
+import { getDailyProductionSummary, DailyProductionConsolidated, normalizeShiftName } from '../../services/dailyProductionConsolidationService';
 import { Card } from '../ui';
 import { 
   ResponsiveContainer, 
@@ -239,6 +240,24 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   const [isAddMetaModalOpen, setIsAddMetaModalOpen] = useState(false);
   const [metaDraft, setMetaDraft] = useState<RebeneficioTargetConfig>({ ...rebeneficioTarget });
 
+  // Modo de seleção temporal: 'dia' (Relatório Diário) ou 'periodo' (Relatório por Período)
+  const [dateMode, setDateMode] = useState<'dia' | 'periodo'>('dia');
+  const [selectedShift, setSelectedShift] = useState<string>('ALL');
+
+  // Motor Central de Consolidação Diária (Source of Truth: Registros Diários com todos os turnos)
+  const dailyConsolidated = useMemo(() => {
+    return getDailyProductionSummary(entries, selectedDate, {
+      metaDiaria: rebeneficioTarget.metaDiaria || 800,
+    });
+  }, [entries, selectedDate, rebeneficioTarget]);
+
+  // Sincroniza o turno selecionado caso mude a data
+  useEffect(() => {
+    if (selectedShift !== 'ALL' && !dailyConsolidated.availableShifts.includes(selectedShift)) {
+      setSelectedShift('ALL');
+    }
+  }, [selectedDate, dailyConsolidated.availableShifts, selectedShift]);
+
   // Helper local para obter string de data YYYY-MM-DD sem distorção por fuso horário
   const getSafeLocalDateStr = (d: Date = new Date()): string => {
     const yr = d.getFullYear();
@@ -246,9 +265,6 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     const da = String(d.getDate()).padStart(2, '0');
     return `${yr}-${mo}-${da}`;
   };
-
-  // Modo de seleção temporal: 'dia' (Relatório Diário) ou 'periodo' (Relatório por Período)
-  const [dateMode, setDateMode] = useState<'dia' | 'periodo'>('dia');
   const [startDate, setStartDate] = useState<string>(() => {
     const d = parseDateSafe(selectedDate);
     const dStart = new Date(d);
@@ -287,11 +303,12 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     const data = prepareBoletimDiarioData(
       entries,
       selectedDate,
-      'ALL',
+      selectedShift,
       dateMode,
       dateMode === 'periodo' ? sortedDates.sStart : selectedDate,
       dateMode === 'periodo' ? sortedDates.sEnd : selectedDate
     );
+    data.summary = dailyConsolidated;
     exportBoletimDiarioPDF(data);
   };
 
@@ -879,6 +896,13 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     };
   };
 
+  
+  // Apontamentos do turno operacional selecionado (ou todos os turnos do dia se 'ALL')
+  const activeShiftEntries = useMemo(() => {
+    if (selectedShift === 'ALL') return dayEntries;
+    return dayEntries.filter(e => normalizeShiftName(e.turno) === selectedShift);
+  }, [dayEntries, selectedShift]);
+
   // Exactly 8 Activity Result Cards in requested order:
   // 1. Recebimento
   // 2. Rebenefício (PRODUÇÃO)
@@ -889,19 +913,19 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   // 7. Expedição (EMBARQUE)
   // 8. Embalagem (COLETA/VÁCUO)
   const sectorCards: SectorCardData[] = useMemo(() => [
-    getAggregatedData(['RECEBIMENTO'], 'RECEBIMENTO', 'Recebimento', 'RECEBIMENTO', 'emerald'),
-    getAggregatedData(['REBENEFÍCIO (PRODUÇÃO)'], 'REBENEFÍCIO (PRODUÇÃO)', 'Rebenefício (PRODUÇÃO)', 'REBENEFÍCIO', 'amber'),
-    getAggregatedData(['REBENEFÍCIO (REPASSE)'], 'REBENEFÍCIO (REPASSE)', 'Rebenefício (REPASSE)', 'REBENEFÍCIO', 'rose'),
-    getAggregatedData(['EMBALAGEM (STICKERS / VDP)', 'APLICAÇÃO DE STICKERS', 'APLICAÇÃO DE VDP', 'STICKERS', 'VDP', 'TICKER BPP'], 'EMBALAGEM (STICKERS / VDP)', 'Embalagem (STICKERS/VDP)', 'EMBALAGEM', 'purple'),
-    getAggregatedData(['EXPEDIÇÃO (PILHA SIMPLES)', 'PILHA SIMPLES', 'PILHA SIMPLES (LIGA)'], 'EXPEDIÇÃO (PILHA SIMPLES)', 'Expedição (PILHA SIMPLES)', 'EXPEDIÇÃO', 'teal'),
-    getAggregatedData(['EXPEDIÇÃO (ENSAQUE)', 'ENSAQUE', 'EXPEDIÇÃO DO PACKING', 'PACKING'], 'EXPEDIÇÃO (ENSAQUE)', 'Expedição (ENSAQUE)', 'EXPEDIÇÃO', 'teal'),
-    getAggregatedData(['EXPEDIÇÃO (EMBARQUE)', 'EMBARQUE', 'EXPEDIÇÃO DO BOX', 'BOX'], 'EXPEDIÇÃO (EMBARQUE)', 'Expedição (EMBARQUE)', 'EXPEDIÇÃO', 'teal'),
-    getAggregatedData(['EMBALAGEM (COLETA / VÁCUO)', 'COLETA', 'VÁCUO'], 'EMBALAGEM (COLETA / VÁCUO)', 'Embalagem (COLETA/VÁCUO)', 'EMBALAGEM', 'purple'),
-  ], [dayEntries, sectorTargets, rebeneficioTarget]);
+    getAggregatedData(['RECEBIMENTO'], 'RECEBIMENTO', 'Recebimento', 'RECEBIMENTO', 'emerald', activeShiftEntries),
+    getAggregatedData(['REBENEFÍCIO (PRODUÇÃO)'], 'REBENEFÍCIO (PRODUÇÃO)', 'Rebenefício (PRODUÇÃO)', 'REBENEFÍCIO', 'amber', activeShiftEntries),
+    getAggregatedData(['REBENEFÍCIO (REPASSE)'], 'REBENEFÍCIO (REPASSE)', 'Rebenefício (REPASSE)', 'REBENEFÍCIO', 'rose', activeShiftEntries),
+    getAggregatedData(['EMBALAGEM (STICKERS / VDP)', 'APLICAÇÃO DE STICKERS', 'APLICAÇÃO DE VDP', 'STICKERS', 'VDP', 'TICKER BPP'], 'EMBALAGEM (STICKERS / VDP)', 'Embalagem (STICKERS/VDP)', 'EMBALAGEM', 'purple', activeShiftEntries),
+    getAggregatedData(['EXPEDIÇÃO (PILHA SIMPLES)', 'PILHA SIMPLES', 'PILHA SIMPLES (LIGA)'], 'EXPEDIÇÃO (PILHA SIMPLES)', 'Expedição (PILHA SIMPLES)', 'EXPEDIÇÃO', 'teal', activeShiftEntries),
+    getAggregatedData(['EXPEDIÇÃO (ENSAQUE)', 'ENSAQUE', 'EXPEDIÇÃO DO PACKING', 'PACKING'], 'EXPEDIÇÃO (ENSAQUE)', 'Expedição (ENSAQUE)', 'EXPEDIÇÃO', 'teal', activeShiftEntries),
+    getAggregatedData(['EXPEDIÇÃO (EMBARQUE)', 'EMBARQUE', 'EXPEDIÇÃO DO BOX', 'BOX'], 'EXPEDIÇÃO (EMBARQUE)', 'Expedição (EMBARQUE)', 'EXPEDIÇÃO', 'teal', activeShiftEntries),
+    getAggregatedData(['EMBALAGEM (COLETA / VÁCUO)', 'COLETA', 'VÁCUO'], 'EMBALAGEM (COLETA / VÁCUO)', 'Embalagem (COLETA/VÁCUO)', 'EMBALAGEM', 'purple', activeShiftEntries),
+  ], [activeShiftEntries, sectorTargets, rebeneficioTarget]);
 
   // Activity cards exclusivamente para a Capricórnio (Operação Própria)
   const sectorCardsCap: SectorCardData[] = useMemo(() => {
-    const capDayEntries = dayEntries.filter(e => e.tipoOperacao !== 'TERCEIRO');
+    const capDayEntries = activeShiftEntries.filter(e => e.tipoOperacao !== 'TERCEIRO');
     return [
       getAggregatedData(['RECEBIMENTO'], 'RECEBIMENTO', 'Recebimento', 'RECEBIMENTO', 'emerald', capDayEntries),
       getAggregatedData(['REBENEFÍCIO (PRODUÇÃO)'], 'REBENEFÍCIO (PRODUÇÃO)', 'Rebenefício (PRODUÇÃO)', 'REBENEFÍCIO', 'amber', capDayEntries),
@@ -912,7 +936,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       getAggregatedData(['EXPEDIÇÃO (EMBARQUE)', 'EMBARQUE', 'EXPEDIÇÃO DO BOX', 'BOX'], 'EXPEDIÇÃO (EMBARQUE)', 'Expedição (EMBARQUE)', 'EXPEDIÇÃO', 'teal', capDayEntries),
       getAggregatedData(['EMBALAGEM (COLETA / VÁCUO)', 'COLETA', 'VÁCUO'], 'EMBALAGEM (COLETA / VÁCUO)', 'Embalagem (COLETA/VÁCUO)', 'EMBALAGEM', 'purple', capDayEntries),
     ];
-  }, [dayEntries, sectorTargets, rebeneficioTarget]);
+  }, [activeShiftEntries, sectorTargets, rebeneficioTarget]);
 
   // Total daily volume
   const volumeDiaTotal = useMemo(() => {
@@ -1758,6 +1782,53 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
             </button>
           </div>
         </div>
+
+        
+        {/* Seletor Operacional de Turno (Source of Truth: Registros Diários da Data) */}
+        {dateMode === 'dia' && (
+          <div className="flex flex-wrap items-center gap-1.5 pl-2 border-l border-slate-700/60">
+            <span className="text-xs font-black uppercase text-slate-300 flex items-center gap-1.5 pl-1 tracking-wide">
+              <Clock size={14} className="text-emerald-400" />
+              Turno:
+            </span>
+            <div className="flex flex-wrap items-center bg-slate-950/90 p-1 rounded-lg border border-slate-800 gap-1 shadow-inner">
+              <button
+                type="button"
+                onClick={() => setSelectedShift('ALL')}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  selectedShift === 'ALL'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                }`}
+                title="Consolidar todos os turnos da data selecionada (Total Consolidado do Dia)"
+              >
+                <span>Todos os Turnos</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-slate-900 text-[10px] text-emerald-300 font-mono">
+                  {dailyConsolidated.shifts.length > 0 ? dailyConsolidated.shifts.length : 1}
+                </span>
+              </button>
+
+              {dailyConsolidated.shifts.map(s => (
+                <button
+                  key={s.shiftName}
+                  type="button"
+                  onClick={() => setSelectedShift(s.shiftName)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    selectedShift === s.shiftName
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                  title={`Filtrar apontamentos do ${s.shiftName}`}
+                >
+                  <span>{s.shiftName}</span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    ({s.volume.toLocaleString('pt-BR')} sc)
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="text-[11px] font-mono text-slate-400 pr-1 hidden lg:block">
           {dashboardOperacaoFilter === 'ALL' && 'Visualizando total consolidado de todas as operações'}
