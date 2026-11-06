@@ -362,7 +362,11 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
               )}
             </div>
 
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate mt-1">
+            <h2 className={`text-sm sm:text-base font-extrabold truncate mt-1 ${
+              activeRecord.tipo === 'OM'
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-amber-500 dark:text-amber-400'
+            }`}>
               {activeRecord.titulo || activeRecord.descricaoDesvio}
             </h2>
           </div>

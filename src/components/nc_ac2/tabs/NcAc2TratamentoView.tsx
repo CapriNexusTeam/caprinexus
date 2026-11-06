@@ -1677,94 +1677,115 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       )}
 
       {/* HEADER DE NAVEGAÇÃO E IDENTIFICAÇÃO DA NC */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start md:items-center space-x-3">
+      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Lado Esquerdo + Meio: Botão Voltar + Título com Ênfase (Laranja para NC, Verde para OPM) + Cards Menores ao Lado no Meio */}
+          <div className="flex items-center flex-wrap gap-2.5 min-w-0 flex-1">
             <button
+              type="button"
               onClick={onBack}
-              className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors"
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors shrink-0 cursor-pointer"
               title="Voltar para a lista de Registros"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                  {record.numRegistro}
-                </span>
 
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
-                    statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
-                      statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
-                        statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
-                          statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
-                            'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
-                  }`}>
-                  {statusAtual}
+            {/* Título com Ênfase Visual: Laranja para NC e Verde para OPM */}
+            <h2
+              className={`text-base sm:text-lg lg:text-xl font-extrabold tracking-tight truncate max-w-xl ${
+                isOM
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-amber-500 dark:text-amber-400'
+              }`}
+              title={record.titulo || record.descricaoDesvio}
+            >
+              {record.titulo || record.descricaoDesvio.slice(0, 70)}
+            </h2>
+
+            {/* Cards / Badges Menores e Posicionados ao Lado no Meio */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shrink-0">
+                {record.numRegistro}
+              </span>
+
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
+                statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
+                statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
+                statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
+                statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
+                'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
+              }`}>
+                {statusAtual}
+              </span>
+
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
+                nivelAtual === 'INTERMEDIÁRIA' ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300' :
+                'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
+              }`}>
+                Nível: {nivelAtual}
+              </span>
+
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
+                record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
+                record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
+                'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
+              }`}>
+                Gravidade: {record.gravidade}
+              </span>
+
+              {semelhantes.length > 0 && (
+                <span
+                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shrink-0"
+                  title={`Critério: similaridade textual, mesmo setor (${record.departamento}) ou equipamento`}
+                >
+                  <AlertTriangle className="w-3 h-3" />
+                  {isOM ? `Proposta relacionada (${semelhantes.length})` : `Ocorrência semelhante (${semelhantes.length})`}
                 </span>
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
-                    nivelAtual === 'INTERMEDIÁRIA' ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300' :
-                      'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
-                  }`}>
-                  Nível: {nivelAtual}
-                </span>
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800' :
-                    record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800' :
-                      record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800' :
-                        'bg-emerald-100 text-emerald-800'
-                  }`}>
-                  Gravidade: {record.gravidade}
-                </span>
-                {semelhantes.length > 0 && (
-                  <span
-                    className="text-xs font-semibold px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1"
-                    title={`Critério: similaridade textual, mesmo setor (${record.departamento}) ou equipamento`}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    {isOM ? `Proposta relacionada (${semelhantes.length} similar(es))` : `Possível ocorrência semelhante (${semelhantes.length} similar(es))`}
-                  </span>
-                )}
-              </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-1">
-                {record.titulo || record.descricaoDesvio.slice(0, 70)}
-              </h2>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-
+          {/* Lado Direito: Botões de Ação Menores e Compactos */}
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
             <button
               type="button"
               onClick={handleCopyShareLink}
-              className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 transition-colors flex items-center space-x-1.5 cursor-pointer shadow-xs"
+              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 transition-colors flex items-center space-x-1 cursor-pointer shadow-2xs"
               title="Copiar link direto para passar a bola para o próximo responsável"
             >
-              {linkCopiado ? <Check className="w-4 h-4 text-emerald-500" /> : <Link2 className="w-4 h-4 text-sky-500" />}
-              <span>{linkCopiado ? 'Link Copiado!' : 'Compartilhar Link'}</span>
+              {linkCopiado ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Link2 className="w-3.5 h-3.5 text-sky-500" />}
+              <span>{linkCopiado ? 'Copiado!' : 'Compartilhar Link'}</span>
             </button>
+
             {onOpenDossieModal && (
               <button
+                type="button"
                 onClick={() => onOpenDossieModal(record)}
-                className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors flex items-center space-x-1.5"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors flex items-center space-x-1 cursor-pointer"
               >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Ver Dossiê</span>
               </button>
             )}
 
             {statusAtual === 'ENCERRADA' ? (
               <button
+                type="button"
                 onClick={handleReabrirNc}
-                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs transition-colors cursor-pointer"
               >
                 Reabrir {isOM ? 'Melhoria' : 'NC'}
               </button>
             ) : (
               <button
+                type="button"
                 onClick={handleContinuarTratamento}
-                className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md hover:shadow-lg transition-all flex items-center space-x-2"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow-sm transition-all flex items-center space-x-1.5 cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-3.5 h-3.5" />
                 <span>CONTINUAR TRATAMENTO</span>
               </button>
             )}

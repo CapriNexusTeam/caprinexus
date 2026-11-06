@@ -146,4 +146,33 @@ test('Novo Fluxo de Abertura de NC e Oportunidade de Melhoria — Regras e Sequ�
     assert.ok(typesContent.includes('prazoInicio?: string;'), 'Tipo NcAc2Record deve suportar prazoInicio');
     assert.ok(typesContent.includes('tipoFalha?: string;'), 'Tipo NcAc2Record deve suportar tipoFalha');
   });
+
+  await t.test('11. Header de Tratamento: título com ênfase laranja/verde, cards menores ao meio e botões compactos', () => {
+    const tratamentoViewPath = path.resolve('src/components/nc_ac2/tabs/NcAc2TratamentoView.tsx');
+    const tratamentoContent = fs.readFileSync(tratamentoViewPath, 'utf-8');
+
+    // Título com ênfase laranja para NC e verde para OM
+    assert.ok(
+      tratamentoContent.includes("isOM") &&
+      tratamentoContent.includes("text-amber-500") &&
+      tratamentoContent.includes("text-emerald-600"),
+      'Título deve ter cor laranja para NC e verde para OM'
+    );
+
+    // Cards / Badges menores com text-[10px]
+    assert.ok(
+      tratamentoContent.includes("text-[10px] font-mono font-bold px-2 py-0.5 rounded"),
+      'Badges devem ser compactos e menores com text-[10px]'
+    );
+
+    // Botões compactos (px-2.5 py-1.5 rounded-lg text-xs)
+    assert.ok(
+      tratamentoContent.includes("px-2.5 py-1.5 rounded-lg text-xs font-semibold"),
+      'Botão de Compartilhar Link deve ser mais compacto'
+    );
+    assert.ok(
+      tratamentoContent.includes("px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600"),
+      'Botão CONTINUAR TRATAMENTO deve ser compacto'
+    );
+  });
 });
