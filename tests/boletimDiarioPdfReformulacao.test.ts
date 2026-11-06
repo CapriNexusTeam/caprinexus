@@ -297,4 +297,69 @@ describe('Reformulação do PDF — Caprinexus | Boletim Diário Oficial', () =>
     assert.strictEqual(pdfText.toLowerCase().includes('beneficiamento'), false, 'Proibido termo "beneficiamento"');
   });
 
+  it('6. Deve incluir todos os 4 gráficos da tela na seção oficial ANÁLISE GRÁFICA', () => {
+    const selectedDate = '2026-11-06';
+    const entries: ProductionEntry[] = [
+      { id: '1', data: '2026-11-06', setor: 'RECEBIMENTO', atividade: 'RECEBIMENTO', tipoOperacao: 'PROPRIO', qtddSacas: 1200, horasProducao: '06:00' },
+      { id: '2', data: '2026-11-06', setor: 'REBENEFÍCIO', atividade: 'REBENEFÍCIO (PRODUÇÃO)', tipoOperacao: 'PROPRIO', qtddSacas: 850, horasProducao: '07:30' },
+      { id: '3', data: '2026-11-06', setor: 'REBENEFÍCIO', atividade: 'REBENEFÍCIO (REPASSE)', tipoOperacao: 'PROPRIO', qtddSacas: 80, horasProducao: '01:00' },
+      { id: '4', data: '2026-11-06', setor: 'EXPEDIÇÃO', atividade: 'EXPEDIÇÃO (EMBARQUE)', tipoOperacao: 'TERCEIRO', clienteTerceiro: 'Exportadora Atlântica', qtddSacas: 950, horasProducao: '05:00' },
+      { id: '5', data: '2026-11-05', setor: 'RECEBIMENTO', atividade: 'RECEBIMENTO', tipoOperacao: 'TERCEIRO', clienteTerceiro: 'Fazenda Bela Vista', qtddSacas: 1400, horasProducao: '07:00' },
+    ];
+
+    const data = prepareBoletimDiarioData(entries, selectedDate);
+    const doc = exportBoletimDiarioPDF(data);
+    const pdfText = extractPdfStreamText(doc);
+
+    // 1. Seção oficial ANÁLISE GRÁFICA presente
+    assert.ok(pdfText.includes('ANÁLISE GRÁFICA'), 'Deve conter a seção oficial ANÁLISE GRÁFICA');
+
+    // 2. Gráfico 1: Volume de Movimentação do Dia
+    assert.ok(pdfText.includes('VOLUME DE MOVIMENTAÇÃO DO DIA'), 'Deve conter o Gráfico 1 de Volume do Dia');
+    assert.ok(pdfText.includes('Referente à Seção 1'), 'Gráfico 1 deve referenciar a Seção 1');
+    assert.ok(pdfText.includes('Total: 3.080 sc'), 'Gráfico 1 deve exibir o total correto do dia (1200+850+80+950 = 3080 sc)');
+
+    // 3. Gráfico 2: Pódio da Semana: Volume por Setor
+    assert.ok(pdfText.includes('PÓDIO DA SEMANA: VOLUME POR SETOR (SC)'), 'Deve conter o Gráfico 2 do Pódio Semanal');
+    assert.ok(pdfText.includes('Referente à Seção 2'), 'Gráfico 2 deve referenciar a Seção 2');
+    assert.ok(pdfText.includes('Repasse (< 0)'), 'Gráfico 2 deve conter a legenda de Repasse negativo');
+
+    // 4. Gráfico 3: Rebenefício: Produção vs Repasse vs Meta Diária
+    assert.ok(pdfText.includes('REBENEFÍCIO: PRODUÇÃO VS REPASSE VS META DIÁRIA'), 'Deve conter o Gráfico 3 de Rebenefício');
+    assert.ok(pdfText.includes('Referente à Seção 3'), 'Gráfico 3 deve referenciar a Seção 3');
+    assert.ok(pdfText.includes('Produção Líquida'), 'Gráfico 3 deve ter legenda de Produção Líquida');
+    assert.ok(pdfText.includes('Repasse / Retrabalho'), 'Gráfico 3 deve ter legenda de Repasse / Retrabalho');
+    assert.ok(pdfText.includes('Meta Diária'), 'Gráfico 3 deve ter legenda de Meta Diária');
+
+    // 5. Gráfico 4: Comparativo Operacional: Capricórnio vs Terceiros
+    assert.ok(pdfText.includes('COMPARATIVO OPERACIONAL: CAPRICÓRNIO VS TERCEIROS (SACAS)'), 'Deve conter o Gráfico 4 de Comparativo de Titularidade');
+    assert.ok(pdfText.includes('Referente à Seção 4'), 'Gráfico 4 deve referenciar a Seção 4');
+    assert.ok(pdfText.includes('CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA)'), 'Gráfico 4 deve ter painel analítico de Capricórnio');
+    assert.ok(pdfText.includes('PRESTAÇÃO A TERCEIROS'), 'Gráfico 4 deve ter painel analítico de Terceiros');
+    assert.ok(pdfText.includes('Jan') && pdfText.includes('Dez'), 'Gráfico 4 deve apresentar os meses de Janeiro a Dezembro');
+
+    // Paginação e rodapé em todas as páginas incluindo gráficos
+    const totalPages = doc.internal.getNumberOfPages();
+    assert.ok(totalPages >= 4, `Documento com gráficos deve ter no mínimo 4 páginas (teve ${totalPages})`);
+    assert.ok(pdfText.includes(`Página ${totalPages} de ${totalPages}`), `Última página (${totalPages}) deve possuir rodapé numerado`);
+  });
+
+  it('7. Deve gerar gráficos consistentes e sem erro em dias com volume zero (sem apontamentos)', () => {
+    const selectedDate = '2026-11-06';
+    const data = prepareBoletimDiarioData([], selectedDate);
+    const doc = exportBoletimDiarioPDF(data);
+    const pdfText = extractPdfStreamText(doc);
+
+    // Validação de presença de todos os gráficos mesmo com 0 sacas
+    assert.ok(pdfText.includes('ANÁLISE GRÁFICA'), 'Deve conter ANÁLISE GRÁFICA em dia vazio');
+    assert.ok(pdfText.includes('VOLUME DE MOVIMENTAÇÃO DO DIA'), 'Deve conter Gráfico 1');
+    assert.ok(pdfText.includes('PÓDIO DA SEMANA: VOLUME POR SETOR (SC)'), 'Deve conter Gráfico 2');
+    assert.ok(pdfText.includes('REBENEFÍCIO: PRODUÇÃO VS REPASSE VS META DIÁRIA'), 'Deve conter Gráfico 3');
+    assert.ok(pdfText.includes('COMPARATIVO OPERACIONAL: CAPRICÓRNIO VS TERCEIROS (SACAS)'), 'Deve conter Gráfico 4');
+    assert.ok(pdfText.includes('Total: 0 sc'), 'Deve indicar Total: 0 sc no gráfico');
+
+    const totalPages = doc.internal.getNumberOfPages();
+    assert.ok(totalPages >= 3, `Documento deve ter páginas completas para tabelas e gráficos (teve ${totalPages})`);
+  });
+
 });
