@@ -9,6 +9,7 @@ import {
   NON_OPERATIONAL_MODULE_IDS, 
   effectiveAccess,
   extractAllowedModulesFromUser,
+  hasPermission,
   AppUser
 } from '../src/rbac';
 
@@ -203,5 +204,58 @@ test('Regressão: Contagem de Módulos e Solicitações de Módulos F6 na Gestã
     assert.equal(countTable, 6, 'Tabela deve indicar 6 módulos');
     assert.equal(countDropdown, 6, 'Dropdown deve indicar 6 módulos');
     assert.equal(countTable, countDropdown, 'Contagens da tabela e do dropdown devem ser 100% idênticas');
+  });
+
+  await t.test('9. Desmarcar módulo de usuário impede que permissions legado ressuscite o módulo desmarcado', () => {
+    // Simula o caso de luis.henrique onde o administrador desmarcou absenteismo e colaboradores,
+    // deixando apenas nuvem_ideias em allowedModules, mas o objeto permissions no banco ainda continha as chaves legadas.
+    const userLuisHenrique: AppUser = {
+      id: 'user_luis_henrique',
+      name: 'luis.henrique',
+      username: 'luis.henrique',
+      role: 'requester',
+      useCustomPermissions: true,
+      allowedModules: ['nuvem_ideias'],
+      permissions: {
+        nuvem_ideias: ['view'],
+        absenteismo: ['view'],
+        cadastro_colaboradores: ['view'],
+        horas_extras: ['view']
+      } as any
+    } as AppUser;
+
+    const extracted = extractAllowedModulesFromUser(userLuisHenrique);
+    const access = effectiveAccess(userLuisHenrique);
+
+    // Deve conter estritamente o módulo mantido 'nuvem_ideias'
+    assert.deepEqual(extracted.allowedModules, ['nuvem_ideias'], 'extractAllowedModulesFromUser não deve ressuscitar módulos desmarcados do mapa permissions');
+    assert.deepEqual(access.allowedModules, ['nuvem_ideias'], 'effectiveAccess deve conter apenas o módulo explicitamente liberado');
+
+    // Checagem de permissão direta
+    assert.equal(hasPermission(userLuisHenrique, 'nuvem_ideias'), true, 'Usuário deve ter acesso a nuvem_ideias');
+    assert.equal(hasPermission(userLuisHenrique, 'absenteismo'), false, 'Usuário NÃO deve ter acesso ao módulo absenteismo desmarcado');
+    assert.equal(hasPermission(userLuisHenrique, 'cadastro_colaboradores'), false, 'Usuário NÃO deve ter acesso ao módulo cadastro_colaboradores desmarcado');
+    assert.equal(hasPermission(userLuisHenrique, 'horas_extras'), false, 'Usuário NÃO deve ter acesso ao módulo horas_extras desmarcado');
+  });
+
+  await t.test('10. Desmarcar todos os módulos (allowedModules = []) resulta em 0 módulos liberados', () => {
+    const userSemModulos: AppUser = {
+      id: 'user_bloqueado',
+      name: 'usuario.sem.modulos',
+      username: 'sem.modulos',
+      role: 'requester',
+      useCustomPermissions: true,
+      allowedModules: [],
+      permissions: {
+        absenteismo: ['view']
+      } as any
+    } as AppUser;
+
+    const extracted = extractAllowedModulesFromUser(userSemModulos);
+    const access = effectiveAccess(userSemModulos);
+
+    assert.equal(extracted.allowedModules.length, 0, 'extractAllowedModulesFromUser deve retornar 0 módulos');
+    assert.equal(access.allowedModules.length, 0, 'effectiveAccess deve retornar 0 módulos');
+    assert.equal(hasPermission(userSemModulos, 'absenteismo'), false, 'hasPermission deve retornar false');
   });
 });

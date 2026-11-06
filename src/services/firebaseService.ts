@@ -914,16 +914,19 @@ export const getUsersSubscription = (callback: (users: AppUser[]) => void, limit
                 const isMirrorNewer = mUpdated && (!pUpdated || mUpdated > pUpdated);
 
                 if (isMirrorNewer) {
-                    if (m.permissions && Object.keys(m.permissions).length > 0) {
-                        primary.permissions = { ...primary.permissions, ...m.permissions };
+                    if (m.permissions && typeof m.permissions === 'object') {
+                        primary.permissions = m.permissions;
                     }
                     if (m.role) primary.role = m.role;
                     if (m.status) primary.status = m.status;
-                    if (Array.isArray((m as any).allowedModules) && (m as any).allowedModules.length > 0) {
+                    if (Array.isArray((m as any).allowedModules)) {
                         (primary as any).allowedModules = (m as any).allowedModules;
                     }
-                    if (Array.isArray((m as any).specialCapabilities) && (m as any).specialCapabilities.length > 0) {
+                    if (Array.isArray((m as any).specialCapabilities)) {
                         (primary as any).specialCapabilities = (m as any).specialCapabilities;
+                    }
+                    if ((m as any).useCustomPermissions !== undefined) {
+                        primary.useCustomPermissions = (m as any).useCustomPermissions;
                     }
                 }
 
@@ -1023,6 +1026,8 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>) => {
                 if (cleanUpdates.email !== undefined) mirrorPayload.email = cleanUpdates.email;
                 if (cleanUpdates.role !== undefined) mirrorPayload.role = cleanUpdates.role;
                 if (cleanUpdates.permissions !== undefined) mirrorPayload.permissions = cleanUpdates.permissions;
+                if (cleanUpdates.allowedModules !== undefined) mirrorPayload.allowedModules = cleanUpdates.allowedModules;
+                if (cleanUpdates.specialCapabilities !== undefined) mirrorPayload.specialCapabilities = cleanUpdates.specialCapabilities;
                 if (cleanUpdates.status !== undefined) mirrorPayload.status = cleanUpdates.status;
                 if (cleanUpdates.useCustomPermissions !== undefined) mirrorPayload.useCustomPermissions = cleanUpdates.useCustomPermissions;
                 if (cleanUpdates.forcePasswordChange !== undefined) mirrorPayload.forcePasswordChange = cleanUpdates.forcePasswordChange;

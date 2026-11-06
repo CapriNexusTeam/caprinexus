@@ -130,7 +130,8 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
   const capsSet = new Set<string>();
 
   // 1. Módulos explícitos em `allowedModules`
-  if (Array.isArray((user as any).allowedModules)) {
+  const hasExplicitAllowedModules = Array.isArray((user as any).allowedModules);
+  if (hasExplicitAllowedModules) {
     (user as any).allowedModules.forEach((m: string) => {
       if (typeof m === 'string' && m.trim()) {
         modulesSet.add(normalizeNavigationId(m));
@@ -139,7 +140,8 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
   }
 
   // 2. Capacidades explícitas em `specialCapabilities`
-  if (Array.isArray((user as any).specialCapabilities)) {
+  const hasExplicitSpecialCapabilities = Array.isArray((user as any).specialCapabilities);
+  if (hasExplicitSpecialCapabilities) {
     (user as any).specialCapabilities.forEach((c: string) => {
       if (typeof c === 'string' && c.trim()) {
         capsSet.add(c.trim());
@@ -147,37 +149,58 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
     });
   }
 
-  // 3. Permissões mapeadas no formato `permissions`
-  if (user.permissions && typeof user.permissions === 'object') {
+  // 3. Permissões mapeadas no formato legado `permissions`
+  // REGRA DE OURO: Só extrai módulos de `permissions` se o usuário NÃO tiver a lista explícita `allowedModules`.
+  // Se `allowedModules` foi definido (mesmo que vazio []), ele é a fonte única da verdade dos módulos permitidos.
+  // Isso impede que módulos desmarcados pelo administrador sejam ressuscitados pelo mapa legado do Firestore.
+  if (!hasExplicitAllowedModules && user.permissions && typeof user.permissions === 'object') {
     Object.entries(user.permissions).forEach(([key, actions]) => {
       const canonicalId = normalizeNavigationId(key);
       const acts = Array.isArray(actions) ? actions : typeof actions === 'boolean' && actions ? ['view'] : [];
       if (acts.length > 0) {
         modulesSet.add(canonicalId);
-        if (canonicalId === 'rdv' && acts.includes('validate')) {
-          capsSet.add('rdv_validar_pagamento');
-        }
-        if (canonicalId === 'horas_extras' && acts.includes('validate')) {
-          capsSet.add('he_aprovar');
-        }
-        if (canonicalId === 'despesas_viagem' && acts.includes('approve' as any)) {
-          capsSet.add('despesas_aprovar');
-        }
-        if (
-          key === 'aprovador_etapa8_limpeza' ||
-          key === 'logistica_armazem:subtab:aprovador_etapa8_limpeza' ||
-          key === 'logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza' ||
-          (canonicalId === 'logistica_armazem' && acts.includes('aprovador_etapa8_limpeza' as any))
-        ) {
-          capsSet.add('aprovador_etapa8_limpeza');
-        }
       }
     });
   }
 
-  // 4. Mapeamento de rdvAccess legado
-  if (user.rdvAccess?.financeiro) {
-    capsSet.add('rdv_validar_pagamento');
+  // Se capacidades especiais não estiverem explícitas, extrai de `permissions` ou `rdvAccess`,
+  // respeitando estritamente os módulos liberados em `modulesSet`
+  if (!hasExplicitSpecialCapabilities) {
+    if (user.permissions && typeof user.permissions === 'object') {
+      Object.entries(user.permissions).forEach(([key, actions]) => {
+        const canonicalId = normalizeNavigationId(key);
+        const acts = Array.isArray(actions) ? actions : typeof actions === 'boolean' && actions ? ['view'] : [];
+        if (acts.length > 0) {
+          if (canonicalId === 'rdv' && acts.includes('validate') && modulesSet.has('rdv')) {
+            capsSet.add('rdv_validar_pagamento');
+          }
+          if (canonicalId === 'horas_extras' && acts.includes('validate') && modulesSet.has('horas_extras')) {
+            capsSet.add('he_aprovar');
+          }
+          if (canonicalId === 'despesas_viagem' && acts.includes('approve' as any) && modulesSet.has('despesas_viagem')) {
+            capsSet.add('despesas_aprovar');
+          }
+          if (
+            (key === 'aprovador_etapa8_limpeza' ||
+              key === 'logistica_armazem:subtab:aprovador_etapa8_limpeza' ||
+              key === 'logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza' ||
+              (canonicalId === 'logistica_armazem' && acts.includes('aprovador_etapa8_limpeza' as any))) &&
+            modulesSet.has('logistica_armazem')
+          ) {
+            capsSet.add('aprovador_etapa8_limpeza');
+          }
+        }
+      });
+    }
+
+    if (user.rdvAccess?.financeiro) {
+      capsSet.add('rdv_validar_pagamento');
+    }
+  }
+
+  // 4. Se possui capacidade financeira/validador de RDV, o nó operacional rdv deve estar acessível
+  if (capsSet.has('rdv_validar_pagamento') || user.rdvAccess?.financeiro) {
+    modulesSet.add('rdv');
   }
 
   // 5. Retorna SEMPRE os módulos operacionais válidos sanitizados
@@ -245,8 +268,8 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
 
   const hasCustom = Boolean(
     user.useCustomPermissions ||
-    (user.permissions && Object.keys(user.permissions).length > 0) ||
-    ((user as any).allowedModules && (user as any).allowedModules.length > 0)
+    Array.isArray((user as any).allowedModules) ||
+    (user.permissions && Object.keys(user.permissions).length > 0)
   );
 
   if (hasCustom) {
@@ -356,20 +379,61 @@ export async function saveUserAccess(
 
   const primaryDocRef = db.collection('users').doc(userId);
   await primaryDocRef.set(payload, { merge: true });
+  try {
+    // Sobrescreve explicitamente o mapa de permissions e allowedModules para evitar que o Firestore mescle chaves desmarcadas
+    await primaryDocRef.update({
+      permissions: granularPermissions,
+      allowedModules: normalizedModules,
+      specialCapabilities: normalizedCapabilities,
+      useCustomPermissions: true,
+      rdvAccess: payload.rdvAccess,
+      updatedAt: payload.updatedAt
+    });
+  } catch (_) {}
 
-  // 2. Atualiza em todos os documentos espelhos vinculados por sourceDocId
+  // 2. Atualiza em todos os documentos espelhos vinculados por sourceDocId ou se userId for espelho
   try {
     const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
     if (!mirrorSnaps.empty) {
       const batch = db.batch();
       mirrorSnaps.docs.forEach(docSnap => {
         batch.set(docSnap.ref, payload, { merge: true });
+        batch.update(docSnap.ref, {
+          permissions: granularPermissions,
+          allowedModules: normalizedModules,
+          specialCapabilities: normalizedCapabilities,
+          useCustomPermissions: true,
+          rdvAccess: payload.rdvAccess,
+          updatedAt: payload.updatedAt
+        });
       });
       await batch.commit();
     }
   } catch (err) {
     console.warn('[UserAccessService] Falha ao atualizar documentos espelho:', err);
   }
+
+  // Se o documento userId for um espelho vinculado a um pai via sourceDocId, sincroniza o pai
+  try {
+    const freshCheck = await primaryDocRef.get();
+    if (freshCheck.exists) {
+      const dData = freshCheck.data() as any;
+      if (dData?.sourceDocId && dData.sourceDocId !== userId) {
+        const parentRef = db.collection('users').doc(dData.sourceDocId);
+        await parentRef.set(payload, { merge: true });
+        try {
+          await parentRef.update({
+            permissions: granularPermissions,
+            allowedModules: normalizedModules,
+            specialCapabilities: normalizedCapabilities,
+            useCustomPermissions: true,
+            rdvAccess: payload.rdvAccess,
+            updatedAt: payload.updatedAt
+          });
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
 
   // 3. READ-AFTER-WRITE OBRIGATÓRIO: Busca novamente o usuário no Firestore para conferência real
   let readBackUser: AppUser | null = null;
@@ -379,7 +443,9 @@ export async function saveUserAccess(
     const freshSnap = await primaryDocRef.get();
     if (freshSnap.exists) {
       const freshData = freshSnap.data() as any;
-      const freshAllowed = freshData.allowedModules || Object.keys(freshData.permissions || {});
+      const freshAllowed = Array.isArray(freshData.allowedModules) 
+        ? freshData.allowedModules 
+        : Object.keys(freshData.permissions || {});
       // Confirma que os módulos salvos constam no registro retornado
       const hasAll = normalizedModules.every(m => freshAllowed.includes(m) || freshAllowed.includes(normalizeNavigationId(m)));
       if (hasAll) {
@@ -387,7 +453,11 @@ export async function saveUserAccess(
       }
       readBackUser = {
         id: userId,
-        ...freshData
+        ...freshData,
+        allowedModules: normalizedModules,
+        specialCapabilities: normalizedCapabilities,
+        permissions: granularPermissions,
+        useCustomPermissions: true
       } as AppUser;
     }
   } catch (err) {

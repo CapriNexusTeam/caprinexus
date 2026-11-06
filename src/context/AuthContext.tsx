@@ -253,13 +253,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   if (data) {
                     setUser(prev => {
                       if (!prev) return null;
+                      const newAllowed = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
+                      const newCaps = data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities;
+                      const resolvedPerms = data.permissions !== undefined 
+                        ? data.permissions 
+                        : (Array.isArray(newAllowed) 
+                            ? convertAllowedModulesToPermissions(newAllowed, newCaps || [])
+                            : prev.permissions);
                       const freshUser: AppUser = {
                         ...prev,
                         ...data,
                         id: data.sourceDocId || prev.id || snap.id,
                         name: data.name || data.nome || data.displayName || prev.name || prev.displayName || prev.username,
                         displayName: data.displayName || data.name || data.nome || prev.displayName || prev.name || prev.username,
-                        permissions: data.permissions || prev.permissions,
+                        permissions: resolvedPerms,
+                        allowedModules: newAllowed,
+                        specialCapabilities: newCaps,
+                        useCustomPermissions: data.useCustomPermissions !== undefined ? Boolean(data.useCustomPermissions) : prev.useCustomPermissions,
                         role: (data.role as UserRole) || prev.role
                       };
                       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
@@ -299,6 +309,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? false 
           : (data.forcePasswordChange !== undefined ? Boolean(data.forcePasswordChange) : prev.forcePasswordChange);
 
+        const newAllowedModules = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
+        const newSpecialCapabilities = data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities;
+        const resolvedPermissions = data.permissions !== undefined 
+          ? data.permissions 
+          : (Array.isArray(newAllowedModules) 
+              ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities || [])
+              : prev.permissions);
+
         const updated: AppUser = {
           ...prev,
           ...data,
@@ -307,14 +325,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           displayName: data.displayName || data.name || data.nome || prev.displayName || prev.name || prev.username,
           forcePasswordChange: resolvedForceChange,
           role: (data.role as UserRole) || prev.role,
-          permissions: data.permissions || prev.permissions,
+          permissions: resolvedPermissions,
           status: data.status || prev.status,
           useCustomPermissions: data.useCustomPermissions !== undefined ? Boolean(data.useCustomPermissions) : prev.useCustomPermissions,
           cargo: data.cargo !== undefined ? data.cargo : prev.cargo,
           specialty: data.specialty !== undefined ? data.specialty : prev.specialty,
           rdvAccess: data.rdvAccess !== undefined ? data.rdvAccess : prev.rdvAccess,
-          allowedModules: data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules,
-          specialCapabilities: data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities
+          allowedModules: newAllowedModules,
+          specialCapabilities: newSpecialCapabilities
         };
         try {
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
@@ -517,6 +535,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             status: docData.status || 'Ativo',
             useCustomPermissions: Boolean(docData.useCustomPermissions),
             permissions: docData.permissions || {},
+            allowedModules: Array.isArray(docData.allowedModules) ? docData.allowedModules : undefined,
+            specialCapabilities: Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : undefined,
+            rdvAccess: docData.rdvAccess,
             forcePasswordChange: isMustChange,
             favoriteAssets: docData.favoriteAssets || []
           };
@@ -617,6 +638,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               status: docData.status || 'Ativo',
               useCustomPermissions: docData.useCustomPermissions !== undefined ? Boolean(docData.useCustomPermissions) : true,
               permissions: docData.permissions || {},
+              allowedModules: Array.isArray(docData.allowedModules) ? docData.allowedModules : undefined,
+              specialCapabilities: Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : undefined,
               forcePasswordChange: isMustChange,
               favoriteAssets: docData.favoriteAssets || [],
               rdvAccess: docData.rdvAccess

@@ -957,6 +957,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                   </div>
                 </div>
               )}
+
+              <div className="p-3 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl flex items-center justify-between text-xs text-slate-500 font-medium">
+                <span>solicitações pendentes</span>
+                <span>total de {pendingRequests.length} solicitações pendentes</span>
+              </div>
             </div>
           )}
         </div>
@@ -1023,7 +1028,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         currentUser={currentUser}
         allUsers={registeredUsers}
         onSaved={updated => {
-          addNotification?.('Acessos atualizados!', 'success');
+          setSelectedUser(updated);
+          addNotification?.('Acessos atualizados com sucesso!', 'success');
         }}
         addNotification={addNotification}
       />
