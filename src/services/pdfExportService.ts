@@ -890,8 +890,13 @@ export interface VolumeResumoGeralPdf {
 
 export interface ExportBoletimDiarioPDFParams {
   date: string;
+  dateMode?: 'dia' | 'periodo';
+  startDate?: string;
+  endDate?: string;
+  periodoStr?: string;
   selectedTerceiro?: string;
   sectorCards: BoletimDiarioSectorItem[];
+  sectorCardsCap?: BoletimDiarioSectorItem[];
   sectorTableRows?: SectorTableRowItem[];
   resumoGerencial?: ResumoGerencialKpis;
   stoppages?: StoppageReportItem[];
@@ -917,13 +922,16 @@ export interface ExportBoletimDiarioPDFParams {
   }[];
   terceiros: {
     diaEntries: {
+      data?: string;
       cliente: string;
       atividade: string;
       sacas: number;
+      pesoKg?: number;
       guia: string;
       detalhes: string;
     }[];
     volumeDia: number;
+    volumeDiaKg?: number;
     volumeMes: number;
     volumeAno: number;
     detalhamentoIndividual: TerceiroIndividualItem[];
@@ -936,9 +944,11 @@ export interface ExportBoletimDiarioPDFParams {
     totaisAtividadesAno?: TotaisAtividadesTerceiros;
   };
   totalDia: number;
+  totalDiaKg?: number;
   totalMes: number;
   totalAno: number;
   volumeProprioDia: number;
+  volumeProprioDiaKg?: number;
   volumeResumoGeral?: VolumeResumoGeralPdf;
   podiumSemanaGrafico?: {
     name: string;
@@ -953,6 +963,12 @@ export interface ExportBoletimDiarioPDFParams {
     terceiros: number;
     total: number;
   }[];
+  volumeTerceiroDia?: number;
+  volumeTerceiroDiaKg?: number;
+  reportTitle?: string;
+  badgeLabel?: string;
+  badgeValue?: string;
+  fileName?: string;
 }
 
 /**
@@ -975,15 +991,40 @@ export const getCleanSacas = (c: ProductionEntry): number => {
 export function prepareBoletimDiarioData(
   entries: ProductionEntry[],
   selectedDate: string,
-  selectedTerceiro: string = 'ALL'
+  selectedTerceiro: string = 'ALL',
+  dateMode: 'dia' | 'periodo' = 'dia',
+  startDate?: string,
+  endDate?: string
 ): ExportBoletimDiarioPDFParams {
-  const currentDate = selectedDate || new Date().toISOString().slice(0, 10);
+  const isPeriodo = dateMode === 'periodo' && Boolean(startDate && endDate);
+  
+  let effectiveStartDate = selectedDate || new Date().toISOString().slice(0, 10);
+  let effectiveEndDate = selectedDate || new Date().toISOString().slice(0, 10);
+
+  if (isPeriodo && startDate && endDate) {
+    if (startDate <= endDate) {
+      effectiveStartDate = startDate;
+      effectiveEndDate = endDate;
+    } else {
+      effectiveStartDate = endDate;
+      effectiveEndDate = startDate;
+    }
+  }
+
+  const currentDate = isPeriodo ? effectiveEndDate : (selectedDate || new Date().toISOString().slice(0, 10));
   const currentMonth = currentDate.slice(0, 7);
   const currentYear = currentDate.slice(0, 4);
 
-  const dayEntries = entries.filter(e => e.data === currentDate);
+  const dayEntries = isPeriodo
+    ? entries.filter(e => e.data && e.data >= effectiveStartDate && e.data <= effectiveEndDate)
+    : entries.filter(e => e.data === currentDate);
+
   const monthEntries = entries.filter(e => e.data && e.data.startsWith(currentMonth));
   const yearEntries = entries.filter(e => e.data && e.data.startsWith(currentYear));
+
+  const periodoStr = isPeriodo
+    ? `${formatDateBR(effectiveStartDate)} a ${formatDateBR(effectiveEndDate)}`
+    : formatDateBR(currentDate);
 
   // Semana de Domingo a Sábado
   const [y, m, d] = currentDate.split('-').map(Number);
@@ -1175,20 +1216,96 @@ export function prepareBoletimDiarioData(
   };
 
   // Terceiros: Dia, Mês e Ano
-  const diaTercEntries = dayEntries.filter(e => e.tipoOperacao === 'TERCEIRO').map(e => ({
-    cliente: (e.clienteTerceiro || '').trim() || 'Terceiro Não Especificado',
-    atividade: e.atividade || '-',
-    sacas: getCleanSacas(e),
-    guia: e.numGuia || '-',
-    detalhes: e.detalhes || '-',
-  }));
+  const diaTercEntries = dayEntries.filter(e => e.tipoOperacao === 'TERCEIRO').map(e => {
+    const sc = getCleanSacas(e);
+    return {
+      data: e.data ? formatDateBR(e.data) : '-',
+      cliente: (e.clienteTerceiro || '').trim() || 'Terceiro Não Especificado',
+      atividade: e.atividade || '-',
+      sacas: sc,
+      pesoKg: sc * 60,
+      guia: e.numGuia || '-',
+      detalhes: e.detalhes || '-',
+    };
+  });
 
   const tercVolumeDia = diaTercEntries.reduce((acc, curr) => acc + curr.sacas, 0);
+  const tercVolumeDiaKg = tercVolumeDia * 60;
   const mesTercEntries = monthEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
   const tercVolumeMes = mesTercEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
 
   const anoTercEntries = yearEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
   const tercVolumeAno = anoTercEntries.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+  // Sector Cards exclusivos da Capricórnio (Operação Própria)
+  const capEntries = dayEntries.filter(e => e.tipoOperacao !== 'TERCEIRO');
+  const sectorCardsCap: BoletimDiarioSectorItem[] = activityConfigs.map(cfg => {
+    const matched = capEntries.filter(e => {
+      const actUpper = (e.atividade || '').toUpperCase();
+      return cfg.match.some(m => actUpper.includes(m.toUpperCase()));
+    });
+
+    const isRebeneficioProd = cfg.title === 'REBENEFÍCIO (PRODUÇÃO)';
+    const isRepasse = cfg.title === 'REBENEFÍCIO (REPASSE)';
+    const isRecebimento = cfg.title === 'RECEBIMENTO';
+    const isEmbalagem = cfg.category === 'EMBALAGEM';
+
+    const producaoTotal = matched.reduce((acc, curr) => acc + getCleanSacas(curr), 0);
+
+    let horasProdDec = 0;
+    let horasSemProdDec = 0;
+    let colaboradores = 0;
+
+    if (isEmbalagem) {
+      const rawHorasProd = matched.reduce((acc, curr) => acc + timeToHours(curr.horasProducao || '00:00'), 0);
+      const entryWithJornada = matched.find(m => m.jornadaTotal && m.jornadaTotal !== '00:00') ||
+        capEntries.find(m => m.jornadaTotal && m.jornadaTotal !== '00:00');
+      const jornadaD8 = entryWithJornada ? timeToHours(entryWithJornada.jornadaTotal!) : 8.8;
+      horasProdDec = Math.min(jornadaD8, rawHorasProd);
+      horasSemProdDec = Math.max(0, jornadaD8 - horasProdDec);
+      colaboradores = matched.length > 0 ? Math.max(...matched.map(m => m.numColab || 0), 1) : 0;
+    } else {
+      horasProdDec = matched.reduce((acc, curr) => acc + timeToHours(curr.horasProducao || '00:00'), 0);
+      horasSemProdDec = matched.reduce((acc, curr) => acc + timeToHours(curr.horasSemProducao || '00:00'), 0);
+      colaboradores = matched.reduce((acc, curr) => acc + (curr.numColab || 0), 0);
+    }
+
+    const qtddSacaHora = horasProdDec > 0 ? Math.round(producaoTotal / horasProdDec) : 0;
+    const totalJornada = horasProdDec + horasSemProdDec;
+    const eficiencia = totalJornada > 0 ? Math.min(100, Math.round((horasProdDec / totalJornada) * 100)) : 0;
+
+    const rawDetalhes = Array.from(new Set(
+      matched.map(m => {
+        const parts: string[] = [];
+        if (m.numGuia) parts.push(`Guia: ${m.numGuia}`);
+        if (m.detalhes) parts.push(m.detalhes);
+        if (m.motivoParada) parts.push(`[Parada: ${m.motivoParada}]`);
+        return parts.join(' | ');
+      }).filter(Boolean)
+    )).join('; ');
+
+    const detalhes = rawDetalhes.trim() || (producaoTotal > 0 ? 'Operação Própria Concluída' : 'SEM MOVIMENTAÇÕES PRÓPRIAS');
+    let statusText = 'Sem Movimentação';
+    if (producaoTotal > 0) {
+      if (isRecebimento) statusText = `Recebido: ${formatNumberBR(producaoTotal)} sc`;
+      else if (isRepasse) statusText = `Retrabalho: ${formatNumberBR(producaoTotal)} sc`;
+      else if (isRebeneficioProd) statusText = `Produzido: ${formatNumberBR(producaoTotal)} sc`;
+      else statusText = `Atendido: ${formatNumberBR(producaoTotal)} sc`;
+    }
+
+    return {
+      title: cfg.title,
+      category: cfg.category,
+      producaoTotal,
+      qtddSacaHora,
+      horasComProd: hoursToTime(horasProdDec),
+      horasSemProd: hoursToTime(horasSemProdDec),
+      colaboradores,
+      eficiencia,
+      statusText,
+      detalhes,
+    };
+  });
 
   // Detalhamento Individual por Terceiro (Dia, Mês e Ano)
   const clientNamesSet = new Set<string>();
@@ -1395,8 +1512,13 @@ export function prepareBoletimDiarioData(
 
   return {
     date: currentDate,
+    dateMode,
+    startDate: isPeriodo ? effectiveStartDate : currentDate,
+    endDate: isPeriodo ? effectiveEndDate : currentDate,
+    periodoStr,
     selectedTerceiro,
     sectorCards,
+    sectorCardsCap,
     stoppages,
     podiumDia,
     podiumSemana,
@@ -1406,6 +1528,7 @@ export function prepareBoletimDiarioData(
     terceiros: {
       diaEntries: diaTercEntries,
       volumeDia: tercVolumeDia,
+      volumeDiaKg: tercVolumeDiaKg,
       volumeMes: tercVolumeMes,
       volumeAno: tercVolumeAno,
       detalhamentoIndividual,
@@ -1414,12 +1537,22 @@ export function prepareBoletimDiarioData(
       totaisAtividadesAno,
     },
     totalDia,
+    totalDiaKg: totalDia * 60,
     totalMes,
     totalAno,
     volumeProprioDia,
+    volumeProprioDiaKg: volumeProprioDia * 60,
+    volumeTerceiroDia: tercVolumeDia,
+    volumeTerceiroDiaKg: tercVolumeDiaKg,
     volumeResumoGeral,
     podiumSemanaGrafico,
     comparativoMesesAno,
+    reportTitle: isPeriodo ? 'BOLETIM DE MOVIMENTAÇÃO POR PERÍODO' : 'BOLETIM DIÁRIO',
+    badgeLabel: isPeriodo ? 'PERÍODO DE REFERÊNCIA' : 'DATA DE REFERÊNCIA',
+    badgeValue: isPeriodo ? periodoStr : formatDateBR(currentDate),
+    fileName: isPeriodo
+      ? `Boletim_Movimentacao_Periodo_${effectiveStartDate}_a_${effectiveEndDate}.pdf`
+      : `Relatorio_Diario_Armazem_${currentDate}.pdf`,
   };
 }
 
@@ -1433,7 +1566,10 @@ function drawTopHeaderBanner(
   bannerY: number,
   dataFormatada: string,
   emissionDate: string,
-  totalDia: number
+  totalDia: number,
+  reportTitle: string = 'BOLETIM DIÁRIO',
+  dateBadgeLabel: string = 'DATA DE REFERÊNCIA',
+  badgeValue: string = dataFormatada
 ): number {
   const bannerH = 17.5;
 
@@ -1452,10 +1588,11 @@ function drawTopHeaderBanner(
   doc.text('CAPRINEXUS  •  ARMAZÉM GERAL', marginLeft + 5.0, bannerY + 5.2);
 
   // Título oficial do relatório
-  doc.setFontSize(13.0);
+  const dynamicTitleSize = reportTitle.length > 28 ? 10.5 : reportTitle.length > 20 ? 11.5 : 13.0;
+  doc.setFontSize(dynamicTitleSize);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(255, 255, 255);
-  doc.text('BOLETIM DIÁRIO', marginLeft + 5.0, bannerY + 10.8);
+  doc.text(reportTitle, marginLeft + 5.0, bannerY + 10.8);
 
   // Subtítulo
   doc.setFontSize(6.8);
@@ -1463,8 +1600,8 @@ function drawTopHeaderBanner(
   doc.setTextColor(203, 213, 225); // slate-300
   doc.text('Relatório Oficial de Desempenho Operacional, Produtividade e Movimentação Geral', marginLeft + 5.0, bannerY + 15.0);
 
-  // Card lateral de Data de Referência e Status
-  const cardW = 60.0;
+  // Card lateral de Data / Período de Referência e Status
+  const cardW = 68.0;
   const cardH = 14.0;
   const cardX = marginLeft + contentWidth - cardW - 2.0;
   const cardY = bannerY + 1.8;
@@ -1475,12 +1612,13 @@ function drawTopHeaderBanner(
   doc.setFontSize(5.0);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(100, 116, 139); // slate-500
-  doc.text('DATA DE REFERÊNCIA', cardX + 3.5, cardY + 4.0);
+  doc.text(dateBadgeLabel, cardX + 3.5, cardY + 4.0);
 
-  doc.setFontSize(9.0);
+  const dynamicBadgeSize = badgeValue.length > 22 ? 6.5 : badgeValue.length > 15 ? 7.5 : 9.0;
+  doc.setFontSize(dynamicBadgeSize);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42); // slate-900
-  doc.text(dataFormatada, cardX + 3.5, cardY + 8.2);
+  doc.text(badgeValue, cardX + 3.5, cardY + 8.2);
 
   // Badge pill de status operacional
   const isConcluido = totalDia > 0;
@@ -2588,8 +2726,13 @@ function drawChartComparativoTitularidade(
  */
 export const exportBoletimDiarioPDF = ({
   date,
+  dateMode = 'dia',
+  startDate,
+  endDate,
+  periodoStr,
   selectedTerceiro,
   sectorCards,
+  sectorCardsCap,
   sectorTableRows,
   resumoGerencial,
   stoppages,
@@ -2618,6 +2761,16 @@ export const exportBoletimDiarioPDF = ({
   const dataFormatada = formatDateBR(date || new Date().toISOString().slice(0, 10));
   const currentYear = (date || new Date().toISOString()).slice(0, 4);
 
+  const isPeriodo = dateMode === 'periodo' || Boolean(startDate && endDate && startDate !== endDate);
+  const reportTitle = isPeriodo ? 'BOLETIM DE MOVIMENTAÇÃO POR PERÍODO' : 'BOLETIM DIÁRIO';
+  const badgeLabel = isPeriodo ? 'PERÍODO DE REFERÊNCIA' : 'DATA DE REFERÊNCIA';
+  const badgeValue = isPeriodo
+    ? (periodoStr || `${formatDateBR(startDate || date)} a ${formatDateBR(endDate || date)}`)
+    : dataFormatada;
+  const footerRef = isPeriodo
+    ? `Período de Referência: ${badgeValue}`
+    : `Data de Referência: ${dataFormatada}`;
+
   const marginLeft = 14.0;
   const contentWidth = 269.0;
   const pageHeight = 210.0;
@@ -2644,7 +2797,7 @@ export const exportBoletimDiarioPDF = ({
   function ensureSpace(neededHeight: number, sectionTitle?: string) {
     if (currentY + neededHeight > usableMaxY) {
       doc.addPage('a4', 'landscape');
-      drawContinuationHeader(doc, marginLeft, contentWidth, dataFormatada, sectionTitle);
+      drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, sectionTitle);
       currentY = 18.0;
     }
   }
@@ -2685,7 +2838,18 @@ export const exportBoletimDiarioPDF = ({
   // =========================================================================
   // PÁGINA 1: CABEÇALHO OFICIAL, FAIXA DE KPIS E DESEMPENHO OPERACIONAL
   // =========================================================================
-  currentY = drawTopHeaderBanner(doc, marginLeft, contentWidth, currentY, dataFormatada, emissionDate, totalDia);
+  currentY = drawTopHeaderBanner(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    dataFormatada,
+    emissionDate,
+    totalDia,
+    reportTitle,
+    badgeLabel,
+    badgeValue
+  );
   currentY = drawKpiRibbon(doc, marginLeft, contentWidth, currentY, totalDia, capDia, tercDia, prodReben, metaReben, totalMes, totalAno, currentYear);
 
   // =========================================================================
@@ -2698,7 +2862,9 @@ export const exportBoletimDiarioPDF = ({
     currentY,
     '1',
     'DESEMPENHO OPERACIONAL POR SETOR E ATIVIDADE',
-    'Indicadores consolidados das 8 atividades operacionais do dia'
+    isPeriodo
+      ? `Indicadores consolidados das 8 atividades operacionais no período (${badgeValue})`
+      : 'Indicadores consolidados das 8 atividades operacionais do dia'
   );
 
   const totalHProdDec = (sectorCards || []).reduce((acc, c) => acc + timeToHours(c.horasComProd || '00:00'), 0);
@@ -2736,7 +2902,7 @@ export const exportBoletimDiarioPDF = ({
       hoursToTime(totalHSemProdDec),
       totalColab > 0 ? `${totalColab} colab.` : ' - ',
       eficienciaGeral > 0 ? `${eficienciaGeral}%` : ' - ',
-      totalDia > 0 ? 'Operação consolidada com sucesso' : 'Sem movimentação operacional registrada',
+      totalDia > 0 ? `Operação consolidada: ${formatNumberBR(totalDia)} sc (${formatNumberBR(totalDia * 60)} kg)` : 'Sem movimentação operacional registrada',
     ],
   ];
 
@@ -2765,6 +2931,91 @@ export const exportBoletimDiarioPDF = ({
       5: { cellWidth: 20.0, halign: 'center' },
       6: { cellWidth: 26.0, halign: 'center' },
       7: { cellWidth: 80.0, halign: 'left' },
+    },
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 6.0;
+
+  // =========================================================================
+  // 1.1 MOVIMENTAÇÃO CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA)
+  // =========================================================================
+  const capCards = sectorCardsCap || sectorCards || [];
+  const totalCapHProd = capCards.reduce((acc, c) => acc + timeToHours(c.horasComProd || '00:00'), 0);
+  const totalCapHSemProd = capCards.reduce((acc, c) => acc + timeToHours(c.horasSemProd || '00:00'), 0);
+  const totalCapColab = capCards.reduce((acc, c) => acc + (c.colaboradores || 0), 0);
+  const ritmoCap = totalCapHProd > 0 ? Math.round(capDia / totalCapHProd) : 0;
+  const totalCapJornada = totalCapHProd + totalCapHSemProd;
+  const efCap = totalCapJornada > 0 ? Math.min(100, Math.round((totalCapHProd / totalCapJornada) * 100)) : 0;
+
+  ensureSpace(34.0, 'Movimentação Capricórnio (Operação Própria)');
+  currentY = drawSectionHeader(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    '1.1',
+    'MOVIMENTAÇÃO CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA)',
+    'Discriminação das atividades e volumes exclusivos de café da Capricórnio Coffees'
+  );
+
+  const capTableBody = capCards.map(c => {
+    let cleanDetalhes = c.detalhes || '';
+    if (cleanDetalhes === 'SEM MOVIMENTAÇÕES PRÓPRIAS' || cleanDetalhes === 'SEM MOVIMENTAÇÕES NO DIA' || cleanDetalhes === 'Operação Própria Concluída') {
+      cleanDetalhes = '';
+    }
+    const fullStatus = cleanDetalhes ? `${c.statusText} • ${cleanDetalhes}` : c.statusText;
+    const kgVal = c.producaoTotal * 60;
+
+    return [
+      c.title,
+      c.producaoTotal > 0 ? `${formatNumberBR(c.producaoTotal)} sc` : ' - ',
+      c.producaoTotal > 0 ? `${formatNumberBR(kgVal)} kg` : ' - ',
+      c.qtddSacaHora > 0 ? `${formatNumberBR(c.qtddSacaHora)} sc/h` : ' - ',
+      c.horasComProd && c.horasComProd !== '00:00' ? c.horasComProd : '00:00',
+      c.colaboradores > 0 ? `${c.colaboradores} colab.` : ' - ',
+      c.eficiencia > 0 ? `${c.eficiencia}%` : ' - ',
+      fullStatus || 'Sem apontamentos próprios',
+    ];
+  });
+
+  const capTableFoot = [
+    [
+      'TOTAL CAPRICÓRNIO COFFEES (PRÓPRIA)',
+      `${formatNumberBR(capDia)} sc`,
+      `${formatNumberBR(capDia * 60)} kg`,
+      ritmoCap > 0 ? `${formatNumberBR(ritmoCap)} sc/h` : ' - ',
+      hoursToTime(totalCapHProd),
+      totalCapColab > 0 ? `${totalCapColab} colab.` : ' - ',
+      efCap > 0 ? `${efCap}%` : ' - ',
+      capDia > 0 ? 'Volume próprio apurado com sucesso' : 'Sem movimentação própria registrada',
+    ],
+  ];
+
+  autoTableFn(doc, {
+    ...commonTableStyles,
+    startY: currentY,
+    margin: { left: marginLeft, right: marginLeft },
+    head: [[
+      'ATIVIDADE OPERACIONAL (PRÓPRIA)',
+      'VOLUME (SC)',
+      'PESO (KG)',
+      'RITMO MÉDIO',
+      'HORAS PROD.',
+      'EQUIPE',
+      'EFICIÊNCIA',
+      'SITUAÇÃO E APONTAMENTOS'
+    ]],
+    body: capTableBody,
+    foot: capTableFoot,
+    columnStyles: {
+      0: { cellWidth: 54.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 26.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 28.0, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 22.0, halign: 'right' },
+      4: { cellWidth: 20.0, halign: 'center' },
+      5: { cellWidth: 20.0, halign: 'center' },
+      6: { cellWidth: 22.0, halign: 'center' },
+      7: { cellWidth: 77.0, halign: 'left' },
     },
   });
 
@@ -2976,20 +3227,20 @@ export const exportBoletimDiarioPDF = ({
   const titularidadeBody = [
     [
       'Capricórnio Coffees (Operação Própria)',
-      `${formatNumberBR(capDia)} sc`,
+      `${formatNumberBR(capDia)} sc (${formatNumberBR(capDia * 60)} kg)`,
       `${capShareDia.toFixed(1)}%`,
-      `${formatNumberBR(capMes)} sc`,
+      `${formatNumberBR(capMes)} sc (${formatNumberBR(capMes * 60)} kg)`,
       `${capShareMes.toFixed(1)}%`,
-      `${formatNumberBR(capAno)} sc`,
+      `${formatNumberBR(capAno)} sc (${formatNumberBR(capAno * 60)} kg)`,
       `${capShareAno.toFixed(1)}%`,
     ],
     [
       'Prestadores Terceiros (Serviços no Armazém)',
-      `${formatNumberBR(tercDia)} sc`,
+      `${formatNumberBR(tercDia)} sc (${formatNumberBR(tercDia * 60)} kg)`,
       `${tercShareDia.toFixed(1)}%`,
-      `${formatNumberBR(tercMes)} sc`,
+      `${formatNumberBR(tercMes)} sc (${formatNumberBR(tercMes * 60)} kg)`,
       `${tercShareMes.toFixed(1)}%`,
-      `${formatNumberBR(tercAno)} sc`,
+      `${formatNumberBR(tercAno)} sc (${formatNumberBR(tercAno * 60)} kg)`,
       `${tercShareAno.toFixed(1)}%`,
     ],
   ];
@@ -2997,11 +3248,11 @@ export const exportBoletimDiarioPDF = ({
   const titularidadeFoot = [
     [
       'TOTAL GERAL CONSOLIDADO',
-      `${formatNumberBR(totalDia)} sc`,
+      `${formatNumberBR(totalDia)} sc (${formatNumberBR(totalDia * 60)} kg)`,
       '100.0%',
-      `${formatNumberBR(totalMes)} sc`,
+      `${formatNumberBR(totalMes)} sc (${formatNumberBR(totalMes * 60)} kg)`,
       '100.0%',
-      `${formatNumberBR(totalAno)} sc`,
+      `${formatNumberBR(totalAno)} sc (${formatNumberBR(totalAno * 60)} kg)`,
       '100.0%',
     ],
   ];
@@ -3012,22 +3263,22 @@ export const exportBoletimDiarioPDF = ({
     margin: { left: marginLeft, right: marginLeft },
     head: [[
       'TITULARIDADE OPERACIONAL',
-      'VOLUME NO DIA (SC)',
+      'VOLUME NO DIA (SC / KG)',
       'SHARE NO DIA (%)',
-      'VOLUME NO MÊS (SC)',
+      'VOLUME NO MÊS (SC / KG)',
       'SHARE NO MÊS (%)',
-      'ACUMULADO NO ANO (SC)',
+      'ACUMULADO NO ANO (SC / KG)',
       'SHARE NO ANO (%)'
     ]],
     body: titularidadeBody,
     foot: titularidadeFoot,
     columnStyles: {
-      0: { cellWidth: 69.0, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 40.0, halign: 'right', fontStyle: 'bold' },
-      2: { cellWidth: 30.0, halign: 'center' },
-      3: { cellWidth: 40.0, halign: 'right' },
-      4: { cellWidth: 30.0, halign: 'center' },
-      5: { cellWidth: 40.0, halign: 'right', fontStyle: 'bold' },
+      0: { cellWidth: 59.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 46.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 26.0, halign: 'center' },
+      3: { cellWidth: 46.0, halign: 'right' },
+      4: { cellWidth: 26.0, halign: 'center' },
+      5: { cellWidth: 46.0, halign: 'right', fontStyle: 'bold' },
       6: { cellWidth: 20.0, halign: 'center' },
     },
   });
@@ -3035,44 +3286,52 @@ export const exportBoletimDiarioPDF = ({
   currentY = (doc as any).lastAutoTable.finalY + 6.0;
 
   // =========================================================================
-  // 5. PRESTAÇÃO DE SERVIÇOS A TERCEIROS NO DIA
+  // 5. MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS)
   // =========================================================================
-  ensureSpace(34.0, 'Prestação a Terceiros no Dia');
+  ensureSpace(34.0, 'Movimentação de Terceiros');
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '5',
-    'PRESTAÇÃO DE SERVIÇOS A TERCEIROS NO DIA',
-    'Discriminação das cargas e lotes recebidos ou expedidos de terceiros nesta data'
+    isPeriodo ? 'MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS NO PERÍODO)' : 'MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS)',
+    isPeriodo
+      ? `Discriminação das cargas e lotes recebidos ou expedidos de terceiros no período (${badgeValue})`
+      : 'Discriminação das cargas e lotes recebidos ou expedidos de terceiros nesta data'
   );
 
   const diaTercRows = (terceiros?.diaEntries || []).length > 0
     ? (terceiros.diaEntries).map(e => [
+        e.data || dataFormatada,
         e.cliente || 'Terceiro Não Especificado',
         e.atividade || ' - ',
         e.guia && e.guia !== '-' ? e.guia : ' - ',
         `${formatNumberBR(e.sacas)} sc`,
+        `${formatNumberBR(e.pesoKg ?? (e.sacas * 60))} kg`,
         e.detalhes && e.detalhes !== '-' ? e.detalhes : 'Operação realizada com sucesso',
       ])
     : [
         [
-          'Nenhuma movimentação de prestação de serviços a terceiros registrada na data de referência.',
+          dataFormatada,
+          'Nenhuma movimentação de prestação de serviços a terceiros registrada no período.',
           ' - ',
           ' - ',
           '0 sc',
-          'Sem apontamentos de terceiros no dia',
+          '0 kg',
+          'Sem apontamentos de terceiros no período',
         ],
       ];
 
   const diaTercFoot = (terceiros?.diaEntries || []).length > 0
     ? [
         [
-          'TOTAL DE PRESTAÇÃO A TERCEIROS NO DIA',
+          'TOTAL',
+          'SERVIÇOS DE TERCEIROS',
           ' - ',
           ' - ',
           `${formatNumberBR(tercDia)} sc`,
+          `${formatNumberBR(tercDia * 60)} kg`,
           `${terceiros.diaEntries.length} apontamento(s) de parceiros terceiros`,
         ],
       ]
@@ -3083,20 +3342,24 @@ export const exportBoletimDiarioPDF = ({
     startY: currentY,
     margin: { left: marginLeft, right: marginLeft },
     head: [[
+      'DATA',
       'CLIENTE / PRESTADOR PARCEIRO',
       'ATIVIDADE OPERACIONAL',
       'Nº DA GUIA',
       'VOLUME (SC)',
+      'PESO (KG)',
       'DETALHES / APONTAMENTOS'
     ]],
     body: diaTercRows,
     foot: diaTercFoot,
     columnStyles: {
-      0: { cellWidth: 65.0, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 48.0, halign: 'left' },
-      2: { cellWidth: 30.0, halign: 'center' },
-      3: { cellWidth: 36.0, halign: 'right', fontStyle: 'bold' },
-      4: { cellWidth: 90.0, halign: 'left' },
+      0: { cellWidth: 22.0, halign: 'center' },
+      1: { cellWidth: 55.0, halign: 'left', fontStyle: 'bold' },
+      2: { cellWidth: 46.0, halign: 'left' },
+      3: { cellWidth: 26.0, halign: 'center' },
+      4: { cellWidth: 24.0, halign: 'right', fontStyle: 'bold' },
+      5: { cellWidth: 26.0, halign: 'right', fontStyle: 'bold' },
+      6: { cellWidth: 70.0, halign: 'left' },
     },
   });
 
@@ -3407,12 +3670,18 @@ export const exportBoletimDiarioPDF = ({
     doc.setFontSize(6.2);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(100, 116, 139); // slate-500
-    doc.text('Caprinexus • Boletim Diário Oficial • Armazém Geral', marginLeft, 205.0);
+    doc.text(
+      isPeriodo
+        ? 'Caprinexus • Boletim de Movimentação por Período • Armazém Geral'
+        : 'Caprinexus • Boletim Diário Oficial • Armazém Geral',
+      marginLeft,
+      205.0
+    );
 
-    // Data de referência e emissão ao centro
+    // Data ou Período de referência e emissão ao centro
     doc.setFontSize(5.8);
     doc.setTextColor(148, 163, 184); // slate-400
-    doc.text(`Data de Referência: ${dataFormatada}  •  Emissão: ${emissionDate}`, marginLeft + contentWidth / 2, 205.0, { align: 'center' });
+    doc.text(`${footerRef}  •  Emissão: ${emissionDate}`, marginLeft + contentWidth / 2, 205.0, { align: 'center' });
 
     // Numeração de página "Página X de Y" à direita
     doc.setFontSize(6.5);
@@ -3421,7 +3690,9 @@ export const exportBoletimDiarioPDF = ({
     doc.text(`Página ${p} de ${totalPages}`, marginLeft + contentWidth, 205.0, { align: 'right' });
   }
 
-  const fileName = 'Relatorio_Diario_Armazem_' + date + '.pdf';
+  const fileName = isPeriodo
+    ? `Boletim_Movimentacao_Periodo_${startDate || date}_a_${endDate || date}.pdf`
+    : 'Relatorio_Diario_Armazem_' + date + '.pdf';
   if (typeof window !== 'undefined' && doc && typeof doc.save === 'function') {
     try {
       doc.save(fileName);

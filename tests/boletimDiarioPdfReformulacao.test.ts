@@ -362,4 +362,231 @@ describe('Reformulação do PDF — Caprinexus | Boletim Diário Oficial', () =>
     assert.ok(totalPages >= 3, `Documento deve ter páginas completas para tabelas e gráficos (teve ${totalPages})`);
   });
 
+  it('8. Modalidade A — Deve gerar o PDF diário com título BOLETIM DIÁRIO e referência individual', () => {
+    const selectedDate = '2026-11-06';
+    const entries: ProductionEntry[] = [
+      {
+        id: '1',
+        data: '2026-11-06',
+        setor: 'REBENEFÍCIO',
+        atividade: 'REBENEFÍCIO (PRODUÇÃO)',
+        tipoOperacao: 'PROPRIO',
+        qtddSacas: 400,
+        horasProducao: '04:00',
+        horasSemProducao: '01:00',
+        numColab: 3
+      }
+    ];
+
+    const data = prepareBoletimDiarioData(entries, selectedDate, undefined, 'dia');
+    assert.strictEqual(data.reportTitle, 'BOLETIM DIÁRIO');
+    assert.strictEqual(data.badgeLabel, 'DATA DE REFERÊNCIA');
+    assert.strictEqual(data.badgeValue, '06/11/2026');
+    assert.strictEqual(data.fileName, 'Relatorio_Diario_Armazem_2026-11-06.pdf');
+
+    const doc = exportBoletimDiarioPDF(data);
+    const pdfText = extractPdfStreamText(doc);
+    assert.ok(pdfText.includes('BOLETIM DIÁRIO'), 'PDF diário deve ter o título BOLETIM DIÁRIO');
+    assert.ok(pdfText.includes('DATA DE REFERÊNCIA'), 'PDF diário deve indicar DATA DE REFERÊNCIA');
+    assert.ok(pdfText.includes('06/11/2026'), 'PDF diário deve ter a data formatada 06/11/2026');
+  });
+
+  it('9. Modalidade B — Deve gerar o PDF por período com título BOLETIM DE MOVIMENTAÇÃO POR PERÍODO e cabeçalho dinâmico', () => {
+    const startDate = '2026-11-01';
+    const endDate = '2026-11-07';
+    const entries: ProductionEntry[] = [
+      {
+        id: 'p1',
+        data: '2026-11-02',
+        setor: 'RECEBIMENTO',
+        atividade: 'RECEBIMENTO',
+        tipoOperacao: 'PROPRIO',
+        qtddSacas: 500,
+        horasProducao: '05:00',
+        horasSemProducao: '00:00',
+        numColab: 2
+      },
+      {
+        id: 'p2',
+        data: '2026-11-05',
+        setor: 'EXPEDIÇÃO',
+        atividade: 'EXPEDIÇÃO (EMBARQUE)',
+        tipoOperacao: 'TERCEIRO',
+        clienteTerceiro: 'Fazenda Santa Maria',
+        numGuia: 'GUIA-8801',
+        qtddSacas: 300,
+        horasProducao: '03:00',
+        horasSemProducao: '00:00',
+        numColab: 2
+      }
+    ];
+
+    const data = prepareBoletimDiarioData(entries, startDate, undefined, 'periodo', startDate, endDate);
+    assert.strictEqual(data.reportTitle, 'BOLETIM DE MOVIMENTAÇÃO POR PERÍODO');
+    assert.strictEqual(data.badgeLabel, 'PERÍODO DE REFERÊNCIA');
+    assert.strictEqual(data.badgeValue, '01/11/2026 a 07/11/2026');
+    assert.strictEqual(data.fileName, 'Boletim_Movimentacao_Periodo_2026-11-01_a_2026-11-07.pdf');
+    assert.strictEqual(data.totalDia, 800, 'Total do período deve ser 800 sacas');
+    assert.strictEqual(data.totalDiaKg, 48000, 'Total em kg deve ser 48.000 kg (800 * 60)');
+    assert.strictEqual(data.volumeProprioDia, 500, 'Volume próprio deve ser 500 sacas');
+    assert.strictEqual(data.volumeProprioDiaKg, 30000, 'Volume próprio kg deve ser 30.000 kg');
+    assert.strictEqual(data.volumeTerceiroDia, 300, 'Volume terceiros deve ser 300 sacas');
+    assert.strictEqual(data.volumeTerceiroDiaKg, 18000, 'Volume terceiros kg deve ser 18.000 kg');
+
+    const doc = exportBoletimDiarioPDF(data);
+    const pdfText = extractPdfStreamText(doc);
+    assert.ok(pdfText.includes('BOLETIM DE MOVIMENTAÇÃO POR PERÍODO'), 'PDF deve ter o título de período');
+    assert.ok(pdfText.includes('PERÍODO DE REFERÊNCIA'), 'PDF deve ter o badge de PERÍODO DE REFERÊNCIA');
+    assert.ok(pdfText.includes('01/11/2026 a 07/11/2026'), 'PDF deve conter o intervalo formatado no cabeçalho');
+    assert.ok(pdfText.includes('MOVIMENTAÇÃO CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA)'), 'Deve conter a subseção 1.1 própria');
+    assert.ok(pdfText.includes('MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS'), 'Deve conter a seção 5 de terceiros');
+    assert.ok(pdfText.includes('Fazenda Santa Maria'), 'Deve discriminar o parceiro Fazenda Santa Maria');
+  });
+
+  it('10. Deve suportar período entre meses distintos (ex: 25/10/2026 a 10/11/2026) acumulando entradas de ambos os meses', () => {
+    const startDate = '2026-10-25';
+    const endDate = '2026-11-10';
+    const entries: ProductionEntry[] = [
+      {
+        id: 'out-1',
+        data: '2026-10-27',
+        setor: 'REBENEFÍCIO',
+        atividade: 'REBENEFÍCIO (PRODUÇÃO)',
+        tipoOperacao: 'PROPRIO',
+        qtddSacas: 350,
+        horasProducao: '03:30',
+        horasSemProducao: '00:30',
+        numColab: 3
+      },
+      {
+        id: 'nov-1',
+        data: '2026-11-03',
+        setor: 'REBENEFÍCIO',
+        atividade: 'REBENEFÍCIO (PRODUÇÃO)',
+        tipoOperacao: 'PROPRIO',
+        qtddSacas: 450,
+        horasProducao: '04:30',
+        horasSemProducao: '00:30',
+        numColab: 3
+      },
+      {
+        id: 'fora-periodo',
+        data: '2026-10-15',
+        setor: 'REBENEFÍCIO',
+        atividade: 'REBENEFÍCIO (PRODUÇÃO)',
+        tipoOperacao: 'PROPRIO',
+        qtddSacas: 999,
+        horasProducao: '08:00',
+        horasSemProducao: '00:00',
+        numColab: 3
+      }
+    ];
+
+    const data = prepareBoletimDiarioData(entries, startDate, undefined, 'periodo', startDate, endDate);
+    assert.strictEqual(data.totalDia, 800, 'Deve somar exatamente as 350 de out e 450 de nov (800 sc), ignorando entradas fora do período');
+    assert.strictEqual(data.totalDiaKg, 48000, 'Total em kg deve ser 48.000 kg');
+    assert.strictEqual(data.badgeValue, '25/10/2026 a 10/11/2026');
+
+    const doc = exportBoletimDiarioPDF(data);
+    const pdfText = extractPdfStreamText(doc);
+    assert.ok(pdfText.includes('25/10/2026 a 10/11/2026'), 'PDF deve exibir o período entre meses distintos');
+    assert.ok(!pdfText.includes('999'), 'Não deve conter o volume da data fora do período');
+  });
+
+  it('11. Deve gerar relatório por período com volume zero sem erros de formatação', () => {
+    const startDate = '2026-12-01';
+    const endDate = '2026-12-15';
+    const entries: ProductionEntry[] = [];
+
+    const data = prepareBoletimDiarioData(entries, startDate, undefined, 'periodo', startDate, endDate);
+    assert.strictEqual(data.totalDia, 0);
+    assert.strictEqual(data.totalDiaKg, 0);
+    assert.strictEqual(data.volumeProprioDia, 0);
+    assert.strictEqual(data.volumeTerceiroDia, 0);
+
+    const doc = exportBoletimDiarioPDF(data);
+    const pdfText = extractPdfStreamText(doc);
+    assert.ok(pdfText.includes('BOLETIM DE MOVIMENTAÇÃO POR PERÍODO'));
+    assert.ok(pdfText.includes('01/12/2026 a 15/12/2026'));
+    assert.ok(pdfText.includes('SEM APONTAMENTOS'));
+  });
+
+  it('12. Consistência matemática estrita: Total Consolidado === Capricórnio + Terceiros em sacas e kg', () => {
+    const startDate = '2026-11-01';
+    const endDate = '2026-11-05';
+    const entries: ProductionEntry[] = [
+      {
+        id: 'c1',
+        data: '2026-11-01',
+        setor: 'RECEBIMENTO',
+        atividade: 'RECEBIMENTO',
+        tipoOperacao: 'PROPRIO',
+        qtddSacas: 1250,
+        horasProducao: '07:00',
+        horasSemProducao: '01:00',
+        numColab: 4
+      },
+      {
+        id: 'c2',
+        data: '2026-11-02',
+        setor: 'REBENEFÍCIO',
+        atividade: 'REBENEFÍCIO (PRODUÇÃO)',
+        tipoOperacao: 'PROPRIO',
+        qtddSacas: 750,
+        horasProducao: '06:00',
+        horasSemProducao: '01:00',
+        numColab: 3
+      },
+      {
+        id: 't1',
+        data: '2026-11-03',
+        setor: 'EMBALAGEM',
+        atividade: 'EMBALAGEM (STICKERS / VDP)',
+        tipoOperacao: 'TERCEIRO',
+        clienteTerceiro: 'Cooperativa dos Cafeicultores',
+        numGuia: 'G-101',
+        qtddSacas: 420,
+        horasProducao: '04:00',
+        horasSemProducao: '00:30',
+        numColab: 2
+      },
+      {
+        id: 't2',
+        data: '2026-11-04',
+        setor: 'EXPEDIÇÃO',
+        atividade: 'EXPEDIÇÃO (EMBARQUE)',
+        tipoOperacao: 'TERCEIRO',
+        clienteTerceiro: 'Cafés Especiais do Cerrado',
+        numGuia: 'G-102',
+        qtddSacas: 580,
+        horasProducao: '05:00',
+        horasSemProducao: '01:00',
+        numColab: 3
+      }
+    ];
+
+    const data = prepareBoletimDiarioData(entries, startDate, undefined, 'periodo', startDate, endDate);
+
+    // Consistência estrita em sacas
+    assert.strictEqual(data.volumeProprioDia, 2000, 'Volume Capricórnio deve ser 1250 + 750 = 2000 sc');
+    assert.strictEqual(data.volumeTerceiroDia, 1000, 'Volume Terceiros deve ser 420 + 580 = 1000 sc');
+    assert.strictEqual(data.totalDia, 3000, 'Total consolidado deve ser 2000 + 1000 = 3000 sc');
+    assert.strictEqual(data.totalDia, data.volumeProprioDia + data.volumeTerceiroDia, 'Total Consolidado === Capricórnio + Terceiros (sc)');
+
+    // Consistência estrita em kg (1 saca = 60 kg)
+    assert.strictEqual(data.volumeProprioDiaKg, 120000, 'Volume Capricórnio em kg deve ser 120.000 kg');
+    assert.strictEqual(data.volumeTerceiroDiaKg, 60000, 'Volume Terceiros em kg deve ser 60.000 kg');
+    assert.strictEqual(data.totalDiaKg, 180000, 'Total consolidado em kg deve ser 180.000 kg');
+    assert.strictEqual(data.totalDiaKg, data.volumeProprioDiaKg + data.volumeTerceiroDiaKg, 'Total Consolidado === Capricórnio + Terceiros (kg)');
+
+    const doc = exportBoletimDiarioPDF(data);
+    const pdfText = extractPdfStreamText(doc);
+
+    // Validar presença de sacas e kg em ambas as seções
+    assert.ok(pdfText.includes('VOLUME (SC)'), 'Deve conter cabeçalho VOLUME (SC)');
+    assert.ok(pdfText.includes('PESO (KG)'), 'Deve conter cabeçalho PESO (KG)');
+    assert.ok(pdfText.includes('Cooperativa dos Cafeicultores'), 'Deve listar parceiro Cooperativa');
+    assert.ok(pdfText.includes('Cafés Especiais do Cerrado'), 'Deve listar parceiro Cerrado');
+  });
+
 });

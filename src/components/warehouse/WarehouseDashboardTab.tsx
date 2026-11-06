@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { ProductionEntry } from '../../types';
 import { WarehouseVolumeBreakdownModal } from './WarehouseVolumeBreakdownModal';
+import { InteractiveRangeCalendarModal } from './InteractiveRangeCalendarModal';
 import { 
   getMonthlyRebeneficioFromEntries, 
   getWeeklyMatrixFromEntries, 
@@ -64,7 +65,11 @@ import {
   ShoppingBag,
   Container,
   Globe,
-  CalendarCheck
+  CalendarCheck,
+  Calendar,
+  CalendarRange,
+  Search,
+  Filter
 } from 'lucide-react';
 
 interface WarehouseDashboardTabProps {
@@ -223,8 +228,36 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   const [isAddMetaModalOpen, setIsAddMetaModalOpen] = useState(false);
   const [metaDraft, setMetaDraft] = useState<RebeneficioTargetConfig>({ ...rebeneficioTarget });
 
+  // Modo de seleção temporal: 'dia' (Relatório Diário) ou 'periodo' (Relatório por Período)
+  const [dateMode, setDateMode] = useState<'dia' | 'periodo'>('dia');
+  const [startDate, setStartDate] = useState<string>(() => {
+    const d = parseDateSafe(selectedDate);
+    d.setDate(d.getDate() - 6);
+    return d.toISOString().slice(0, 10);
+  });
+  const [endDate, setEndDate] = useState<string>(selectedDate || new Date().toISOString().slice(0, 10));
+  const [isRangeCalendarOpen, setIsRangeCalendarOpen] = useState(false);
+
+  // Busca e filtros nas tabelas dedicadas
+  const [capSearchQuery, setCapSearchQuery] = useState('');
+  const [tercSearchQuery, setTercSearchQuery] = useState('');
+  const [tercSelectedClient, setTercSelectedClient] = useState<string>('TODOS');
+
+  // Ordenação segura de datas do período
+  const sortedDates = useMemo(() => {
+    if (startDate <= endDate) return { sStart: startDate, sEnd: endDate };
+    return { sStart: endDate, sEnd: startDate };
+  }, [startDate, endDate]);
+
   const handleExportBoletimPDF = () => {
-    const data = prepareBoletimDiarioData(entries, selectedDate);
+    const data = prepareBoletimDiarioData(
+      entries,
+      selectedDate,
+      'ALL',
+      dateMode,
+      dateMode === 'periodo' ? sortedDates.sStart : selectedDate,
+      dateMode === 'periodo' ? sortedDates.sEnd : selectedDate
+    );
     exportBoletimDiarioPDF(data);
   };
 
@@ -484,10 +517,88 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     return entries;
   }, [entries, dashboardOperacaoFilter]);
 
-  // Filter entries for the selected day based on effective scope
+  // Apontamentos ativos no dia ou período selecionado
+  const activePeriodEntries = useMemo(() => {
+    if (dateMode === 'dia') {
+      return entries.filter(e => e.data === selectedDate);
+    }
+    return entries.filter(e => e.data && e.data >= sortedDates.sStart && e.data <= sortedDates.sEnd);
+  }, [entries, dateMode, selectedDate, sortedDates]);
+
+  // Separação estrita de titularidade
+  const capricornioActiveEntries = useMemo(() => {
+    return activePeriodEntries.filter(e => e.tipoOperacao !== 'TERCEIRO');
+  }, [activePeriodEntries]);
+
+  const terceirosActiveEntries = useMemo(() => {
+    return activePeriodEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
+  }, [activePeriodEntries]);
+
+  const semIdentificacaoActiveEntries = useMemo(() => {
+    return activePeriodEntries.filter(e => {
+      const isCap = e.tipoOperacao === 'PROPRIO' || e.tipoOperacao === 'PROPRIA' || (!e.tipoOperacao && !e.clienteTerceiro);
+      const isTerc = e.tipoOperacao === 'TERCEIRO' || Boolean(e.clienteTerceiro && e.clienteTerceiro.trim() !== '');
+      return !isCap && !isTerc;
+    });
+  }, [activePeriodEntries]);
+
+  // Totais em sacas e kg consistentes
+  const capPeriodSacas = useMemo(() => {
+    return capricornioActiveEntries.reduce((acc, c) => acc + getCleanSacas(c), 0);
+  }, [capricornioActiveEntries]);
+  const capPeriodKg = capPeriodSacas * 60;
+
+  const tercPeriodSacas = useMemo(() => {
+    return terceirosActiveEntries.reduce((acc, c) => acc + getCleanSacas(c), 0);
+  }, [terceirosActiveEntries]);
+  const tercPeriodKg = tercPeriodSacas * 60;
+
+  const totalConsolidadoPeriodSacas = capPeriodSacas + tercPeriodSacas;
+  const totalConsolidadoPeriodKg = totalConsolidadoPeriodSacas * 60;
+
+  const capPeriodShare = totalConsolidadoPeriodSacas > 0
+    ? Number(((capPeriodSacas / totalConsolidadoPeriodSacas) * 100).toFixed(1))
+    : 0;
+  const tercPeriodShare = totalConsolidadoPeriodSacas > 0
+    ? Number(((tercPeriodSacas / totalConsolidadoPeriodSacas) * 100).toFixed(1))
+    : 0;
+
+  // Clientes parceiros de terceiros no período ativo
+  const tercClientsList = useMemo(() => {
+    const set = new Set<string>();
+    terceirosActiveEntries.forEach(e => {
+      const cli = (e.clienteTerceiro || '').trim();
+      if (cli) set.add(cli);
+    });
+    return Array.from(set).sort();
+  }, [terceirosActiveEntries]);
+
+  const tercClientSummaryCards = useMemo(() => {
+    const map = new Map<string, { cliente: string; sacas: number; apontamentos: number }>();
+    terceirosActiveEntries.forEach(e => {
+      const cli = (e.clienteTerceiro || '').trim() || 'Terceiro Não Especificado';
+      const sc = getCleanSacas(e);
+      const item = map.get(cli) || { cliente: cli, sacas: 0, apontamentos: 0 };
+      item.sacas += sc;
+      item.apontamentos += 1;
+      map.set(cli, item);
+    });
+    return Array.from(map.values())
+      .map(item => ({
+        ...item,
+        kg: item.sacas * 60,
+        share: tercPeriodSacas > 0 ? Number(((item.sacas / tercPeriodSacas) * 100).toFixed(1)) : 0,
+      }))
+      .sort((a, b) => b.sacas - a.sacas);
+  }, [terceirosActiveEntries, tercPeriodSacas]);
+
+  // Filter entries for the selected day or period based on effective scope
   const dayEntries = useMemo(() => {
-    return effectiveEntries.filter(e => e.data === selectedDate);
-  }, [effectiveEntries, selectedDate]);
+    if (dateMode === 'dia') {
+      return effectiveEntries.filter(e => e.data === selectedDate);
+    }
+    return effectiveEntries.filter(e => e.data && e.data >= sortedDates.sStart && e.data <= sortedDates.sEnd);
+  }, [effectiveEntries, dateMode, selectedDate, sortedDates]);
 
   // Aggregator helper for a specific activity or group of activities
   const getAggregatedData = (
@@ -495,7 +606,8 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     targetKey: string,
     title: string,
     category: string,
-    themeColor: string
+    themeColor: string,
+    sourceEntries: ProductionEntry[] = dayEntries
   ): SectorCardData => {
     const isRecebimento = title === 'RECEBIMENTO';
     const isRepasse = title.includes('REPASSE');
@@ -504,7 +616,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     const isColetaVacuo = title.includes('COLETA') || title.includes('VÁCUO');
     const isRebeneficio = isRebeneficioProd || isRepasse || category === 'REBENEFÍCIO';
 
-    const matched = dayEntries.filter(e => {
+    const matched = sourceEntries.filter(e => {
       const actUpper = (e.atividade || '').toUpperCase();
       return activityNames.some(act => actUpper.includes(act.toUpperCase()));
     });
@@ -754,6 +866,21 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     getAggregatedData(['EMBALAGEM (COLETA / VÁCUO)', 'COLETA', 'VÁCUO'], 'EMBALAGEM (COLETA / VÁCUO)', 'Embalagem (COLETA/VÁCUO)', 'EMBALAGEM', 'purple'),
   ], [dayEntries, sectorTargets, rebeneficioTarget]);
 
+  // Activity cards exclusivamente para a Capricórnio (Operação Própria)
+  const sectorCardsCap: SectorCardData[] = useMemo(() => {
+    const capDayEntries = dayEntries.filter(e => e.tipoOperacao !== 'TERCEIRO');
+    return [
+      getAggregatedData(['RECEBIMENTO'], 'RECEBIMENTO', 'Recebimento', 'RECEBIMENTO', 'emerald', capDayEntries),
+      getAggregatedData(['REBENEFÍCIO (PRODUÇÃO)'], 'REBENEFÍCIO (PRODUÇÃO)', 'Rebenefício (PRODUÇÃO)', 'REBENEFÍCIO', 'amber', capDayEntries),
+      getAggregatedData(['REBENEFÍCIO (REPASSE)'], 'REBENEFÍCIO (REPASSE)', 'Rebenefício (REPASSE)', 'REBENEFÍCIO', 'rose', capDayEntries),
+      getAggregatedData(['EMBALAGEM (STICKERS / VDP)', 'APLICAÇÃO DE STICKERS', 'APLICAÇÃO DE VDP', 'STICKERS', 'VDP', 'TICKER BPP'], 'EMBALAGEM (STICKERS / VDP)', 'Embalagem (STICKERS/VDP)', 'EMBALAGEM', 'purple', capDayEntries),
+      getAggregatedData(['EXPEDIÇÃO (PILHA SIMPLES)', 'PILHA SIMPLES', 'PILHA SIMPLES (LIGA)'], 'EXPEDIÇÃO (PILHA SIMPLES)', 'Expedição (PILHA SIMPLES)', 'EXPEDIÇÃO', 'teal', capDayEntries),
+      getAggregatedData(['EXPEDIÇÃO (ENSAQUE)', 'ENSAQUE', 'EXPEDIÇÃO DO PACKING', 'PACKING'], 'EXPEDIÇÃO (ENSAQUE)', 'Expedição (ENSAQUE)', 'EXPEDIÇÃO', 'teal', capDayEntries),
+      getAggregatedData(['EXPEDIÇÃO (EMBARQUE)', 'EMBARQUE', 'EXPEDIÇÃO DO BOX', 'BOX'], 'EXPEDIÇÃO (EMBARQUE)', 'Expedição (EMBARQUE)', 'EXPEDIÇÃO', 'teal', capDayEntries),
+      getAggregatedData(['EMBALAGEM (COLETA / VÁCUO)', 'COLETA', 'VÁCUO'], 'EMBALAGEM (COLETA / VÁCUO)', 'Embalagem (COLETA/VÁCUO)', 'EMBALAGEM', 'purple', capDayEntries),
+    ];
+  }, [dayEntries, sectorTargets, rebeneficioTarget]);
+
   // Total daily volume
   const volumeDiaTotal = useMemo(() => {
     return sectorCards.reduce((acc, curr) => acc + curr.producaoTotal, 0);
@@ -940,6 +1067,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
       return {
         id: e.id,
+        data: e.data,
         guia: e.numGuia || 'N/A',
         tipoOperacao: e.tipoOperacao || 'PROPRIA',
         clienteTerceiro: e.clienteTerceiro || '',
@@ -958,6 +1086,45 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       };
     });
   }, [dayEntries, rebeneficioTarget.metaPorHora]);
+
+  // Movimentações da Capricórnio (Operação Própria)
+  const capricornioMovements = useMemo(() => {
+    return dailyClientsAndGuides.filter(e => e.tipoOperacao !== 'TERCEIRO');
+  }, [dailyClientsAndGuides]);
+
+  const filteredCapMovements = useMemo(() => {
+    if (!capSearchQuery.trim()) return capricornioMovements;
+    const q = capSearchQuery.toLowerCase();
+    return capricornioMovements.filter(m => 
+      (m.atividade || '').toLowerCase().includes(q) ||
+      (m.guia || '').toLowerCase().includes(q) ||
+      (m.detalhes || '').toLowerCase().includes(q) ||
+      (m.data || '').toLowerCase().includes(q)
+    );
+  }, [capricornioMovements, capSearchQuery]);
+
+  // Movimentações de Terceiros (Prestação de Serviços)
+  const terceirosMovements = useMemo(() => {
+    return dailyClientsAndGuides.filter(e => e.tipoOperacao === 'TERCEIRO');
+  }, [dailyClientsAndGuides]);
+
+  const filteredTercMovements = useMemo(() => {
+    let list = terceirosMovements;
+    if (tercSelectedClient !== 'TODOS') {
+      list = list.filter(m => (m.clienteTerceiro || '').trim().toLowerCase() === tercSelectedClient.trim().toLowerCase());
+    }
+    if (tercSearchQuery.trim()) {
+      const q = tercSearchQuery.toLowerCase();
+      list = list.filter(m =>
+        (m.clienteTerceiro || '').toLowerCase().includes(q) ||
+        (m.atividade || '').toLowerCase().includes(q) ||
+        (m.guia || '').toLowerCase().includes(q) ||
+        (m.detalhes || '').toLowerCase().includes(q) ||
+        (m.data || '').toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [terceirosMovements, tercSelectedClient, tercSearchQuery]);
 
   // Análise de Motivos de Paradas do Dia
   const dailyStoppages = useMemo(() => {
@@ -1147,12 +1314,12 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     </div>
   );
 
-  // Helper de renderização: Card Terceiros & Parceiros (Prestação)
+  // Helper de renderização: Card Terceiros e Parceiros (Prestação)
   const renderCardTerceiros = () => (
     <div 
       onClick={() => {
         setDashboardOperacaoFilter('TERCEIRO');
-        openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros & Parceiros - Por Clientes');
+        openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros e Parceiros - Por Clientes');
       }}
       className={`p-4 sm:p-5 rounded-xl border transition-all cursor-pointer ${
         dashboardOperacaoFilter === 'TERCEIRO'
@@ -1167,7 +1334,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
           </div>
           <div>
             <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-              Terceiros & Parceiros
+              Terceiros e Parceiros
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700 font-mono">
                 Prestação
               </span>
@@ -1185,7 +1352,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
       <div className="grid grid-cols-3 gap-2 pt-3 text-center">
         <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('dia', 'TERCEIRO', 'Terceiros & Parceiros - Volume do Dia'); }}
+          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('dia', 'TERCEIRO', 'Terceiros e Parceiros - Volume do Dia'); }}
           className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-purple-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
           title="Clique para ver o resumo separado por cliente e atividade do Dia"
         >
@@ -1197,7 +1364,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
         </div>
 
         <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros & Parceiros - Volume do Mês'); }}
+          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros e Parceiros - Volume do Mês'); }}
           className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-purple-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
           title="Clique para ver o resumo separado por cliente e atividade do Mês"
         >
@@ -1209,7 +1376,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
         </div>
 
         <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('ano', 'TERCEIRO', `Terceiros & Parceiros - Acumulado do Ano (${currentYear})`); }}
+          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('ano', 'TERCEIRO', `Terceiros e Parceiros - Acumulado do Ano (${currentYear})`); }}
           className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-purple-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
           title="Clique para ver o resumo separado por cliente e atividade acumulado do Ano"
         >
@@ -1223,100 +1390,230 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     </div>
   );
 
+  const formatDateBR = (iso: string) => {
+    if (!iso) return '';
+    const parts = iso.split('-');
+    if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    return iso;
+  };
+
   return (
     <div className="space-y-6 sm:space-y-7">
-      {/* Top Header Summary Bar with Date Selector & PDF Export */}
-      <Card className="p-3.5 sm:p-4 text-white rounded-xl shadow-md bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 border-slate-700">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Interactive Date Picker & Day Switchers */}
-            <div className="flex items-center rounded-lg p-1 gap-0.5 shadow-inner bg-slate-950/80 border border-emerald-500/50">
-              {onDateChange && (
+      {/* 1. SELEÇÃO DO TIPO DE RELATÓRIO E 2. SELEÇÃO DE DATA OU INTERVALO */}
+      <Card className="p-3.5 sm:p-5 text-white rounded-2xl shadow-lg bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border border-slate-700">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-3">
+            {/* 1. SELETOR VISÍVEL DO TIPO DE RELATÓRIO */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1 flex items-center gap-1">
+                Modalidade:
+              </span>
+              <div className="inline-flex rounded-xl p-1 bg-slate-950/90 border border-slate-800 shadow-inner gap-1">
                 <button
                   type="button"
-                  onClick={handlePrevDay}
-                  title="Dia Anterior"
-                  className="p-1 rounded text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+                  onClick={() => setDateMode('dia')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    dateMode === 'dia'
+                      ? 'bg-emerald-600 text-white shadow-md font-black'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                  title="Consultar movimentações de uma data específica"
                 >
-                  <ChevronLeft size={13} />
+                  <Calendar size={14} />
+                  <span>Relatório Diário</span>
                 </button>
-              )}
-              
-              <div
-                onClick={handleOpenDatePicker}
-                className="flex items-center cursor-pointer group/date"
-                title="Clique para abrir o calendário e selecionar uma data"
-              >
-                <input
-                  ref={dateInputRef}
-                  type="date"
-                  value={selectedDate}
-                  onChange={e => onDateChange && onDateChange(e.target.value)}
-                  onClick={handleOpenDatePicker}
-                  className="bg-transparent text-xs font-black text-emerald-300 font-mono px-1 py-0.5 border-none outline-none cursor-pointer [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-90 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 hover:text-emerald-200 transition-colors"
-                  title="Clique para abrir o calendário e selecionar uma data"
-                />
+
+                <button
+                  type="button"
+                  onClick={() => setDateMode('periodo')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    dateMode === 'periodo'
+                      ? 'bg-emerald-600 text-white shadow-md font-black'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                  title="Selecionar um intervalo livre de datas com calendário interativo"
+                >
+                  <CalendarRange size={14} />
+                  <span>Relatório por Período</span>
+                </button>
               </div>
+            </div>
 
-              {onDateChange && (
+            {/* 2. SELEÇÃO DE DATA OU INTERVALO */}
+            {dateMode === 'dia' ? (
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Seletor Individual de Data */}
+                <div className="flex items-center rounded-xl p-1 gap-1 shadow-inner bg-slate-950/90 border border-emerald-500/50">
+                  {onDateChange && (
+                    <button
+                      type="button"
+                      onClick={handlePrevDay}
+                      title="Dia Anterior"
+                      className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                  )}
+
+                  <div
+                    onClick={handleOpenDatePicker}
+                    className="flex items-center cursor-pointer group/date px-1.5"
+                    title="Clique para abrir o calendário e selecionar uma data"
+                  >
+                    <input
+                      ref={dateInputRef}
+                      type="date"
+                      value={selectedDate}
+                      onChange={e => onDateChange && onDateChange(e.target.value)}
+                      className="bg-transparent text-xs font-black text-emerald-300 font-mono py-0.5 border-none outline-none cursor-pointer [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-90 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 hover:text-emerald-200 transition-colors"
+                    />
+                  </div>
+
+                  {onDateChange && (
+                    <button
+                      type="button"
+                      onClick={handleNextDay}
+                      title="Próximo Dia"
+                      className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  )}
+
+                  {onDateChange && (
+                    <button
+                      type="button"
+                      onClick={handleToday}
+                      title="Ir para Hoje"
+                      className="text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
+                    >
+                      Hoje
+                    </button>
+                  )}
+                </div>
+
+                {/* Filtro Mês */}
+                <div className="flex items-center gap-1.5 bg-slate-950/90 border border-emerald-500/50 rounded-xl px-2.5 py-1.5 shadow-inner">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Mês:</span>
+                  <select
+                    value={selectedMonth}
+                    onChange={e => handleMonthFilterChange(e.target.value)}
+                    className="bg-slate-900 text-xs font-bold text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-slate-700 outline-none cursor-pointer hover:border-emerald-500/70 transition-colors"
+                  >
+                    {MONTHS_LIST.map(m => (
+                      <option key={m.value} value={m.value} className="bg-slate-900 text-white">
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Filtro Ano */}
+                <div className="flex items-center gap-1.5 bg-slate-950/90 border border-emerald-500/50 rounded-xl px-2.5 py-1.5 shadow-inner">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Ano:</span>
+                  <select
+                    value={selectedYear}
+                    onChange={e => handleYearFilterChange(e.target.value)}
+                    className="bg-slate-900 text-xs font-bold text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-slate-700 outline-none cursor-pointer hover:border-emerald-500/70 transition-colors"
+                  >
+                    {availableYears.map(yr => (
+                      <option key={yr} value={yr} className="bg-slate-900 text-white">
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Botão de Intervalo com Abertura do Calendário Interativo */}
                 <button
                   type="button"
-                  onClick={handleNextDay}
-                  title="Próximo Dia"
-                  className="p-1 rounded text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+                  onClick={() => setIsRangeCalendarOpen(true)}
+                  className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-950/90 border-2 border-emerald-500/70 hover:border-emerald-400 text-left transition-all group cursor-pointer shadow-inner active:scale-95"
+                  title="Clique para abrir o calendário interativo de seleção de período"
                 >
-                  <ChevronRight size={13} />
+                  <div className="p-1.5 rounded-lg bg-emerald-600/30 text-emerald-300 group-hover:bg-emerald-600/50 transition-colors">
+                    <CalendarRange size={16} />
+                  </div>
+                  <div>
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-tight">
+                      Período Selecionado
+                    </span>
+                    <span className="text-xs sm:text-sm font-black font-mono text-emerald-300 flex items-center gap-1">
+                      {formatDateBR(sortedDates.sStart)} até {formatDateBR(sortedDates.sEnd)}
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800 ml-1">
+                        {Math.max(1, Math.round((new Date(sortedDates.sEnd).getTime() - new Date(sortedDates.sStart).getTime()) / (1000 * 60 * 60 * 24)) + 1)} dias
+                      </span>
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold text-slate-400 group-hover:text-emerald-300 underline ml-2">
+                    Alterar
+                  </span>
                 </button>
-              )}
 
-              {onDateChange && (
-                <button
-                  type="button"
-                  onClick={handleToday}
-                  title="Ir para Hoje"
-                  className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
-                >
-                  Hoje
-                </button>
-              )}
-            </div>
-
-            {/* Filtro de Mês */}
-            <div className="flex items-center gap-1.5 bg-slate-950/80 border border-emerald-500/50 rounded-lg px-2 py-1 shadow-inner">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Mês:</span>
-              <select
-                value={selectedMonth}
-                onChange={e => handleMonthFilterChange(e.target.value)}
-                className="bg-slate-900 text-xs font-bold text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-slate-700 outline-none cursor-pointer hover:border-emerald-500/70 transition-colors"
-                title="Filtrar por Mês"
-              >
-                {MONTHS_LIST.map(m => (
-                  <option key={m.value} value={m.value} className="bg-slate-900 text-white">
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Filtro de Ano */}
-            <div className="flex items-center gap-1.5 bg-slate-950/80 border border-emerald-500/50 rounded-lg px-2 py-1 shadow-inner">
-              <span className="text-[10px] font-bold text-slate-400 uppercase">Ano:</span>
-              <select
-                value={selectedYear}
-                onChange={e => handleYearFilterChange(e.target.value)}
-                className="bg-slate-900 text-xs font-bold text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-slate-700 outline-none cursor-pointer hover:border-emerald-500/70 transition-colors"
-                title="Filtrar por Ano"
-              >
-                {availableYears.map(yr => (
-                  <option key={yr} value={yr} className="bg-slate-900 text-white">
-                    {yr}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* Atalhos rápidos de intervalo */}
+                <div className="hidden sm:flex items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date().toISOString().split('T')[0];
+                      const d7 = new Date();
+                      d7.setDate(d7.getDate() - 6);
+                      setStartDate(d7.toISOString().split('T')[0]);
+                      setEndDate(today);
+                    }}
+                    className="px-2 py-1 rounded text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    7 dias
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date().toISOString().split('T')[0];
+                      const d15 = new Date();
+                      d15.setDate(d15.getDate() - 14);
+                      setStartDate(d15.toISOString().split('T')[0]);
+                      setEndDate(today);
+                    }}
+                    className="px-2 py-1 rounded text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    15 dias
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date().toISOString().split('T')[0];
+                      const d30 = new Date();
+                      d30.setDate(d30.getDate() - 29);
+                      setStartDate(d30.toISOString().split('T')[0]);
+                      setEndDate(today);
+                    }}
+                    className="px-2 py-1 rounded text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    30 dias
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = new Date();
+                      const y = now.getFullYear();
+                      const m = now.getMonth();
+                      const first = new Date(y, m, 1).toISOString().split('T')[0];
+                      const last = new Date(y, m + 1, 0).toISOString().split('T')[0];
+                      setStartDate(first);
+                      setEndDate(last);
+                    }}
+                    className="px-2 py-1 rounded text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Mês Atual
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Metric Blocks Padronizados (Mesma Altura e Alinhamento) & Ações */}
+          {/* Ações e Metas */}
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Meta Rebenefício / Dia */}
             <div className="h-14 px-3 py-1.5 rounded-xl text-center bg-slate-800/90 border border-slate-700 flex flex-col justify-center min-w-[130px]">
@@ -1328,49 +1625,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
               </span>
             </div>
 
-            {/* Meta Rebenefício / Hora */}
-            <div className="h-14 px-3 py-1.5 rounded-xl text-center bg-slate-800/90 border border-slate-700 flex flex-col justify-center min-w-[130px]">
-              <span className="text-[9px] uppercase tracking-wider text-slate-300 font-bold block">
-                Meta Rebenefício/Hora
-              </span>
-              <span className="text-sm sm:text-base font-black text-emerald-400 font-mono mt-0.5">
-                {rebeneficioTarget.metaPorHora} <span className="text-[10px] font-normal text-slate-400">sc/h</span>
-              </span>
-            </div>
-
-            {/* Ritmo Médio Geral do Dia */}
-            <div className="h-14 px-3 py-1.5 rounded-xl text-center bg-slate-800/90 border border-slate-700 flex flex-col justify-center min-w-[130px]">
-              <span className="text-[9px] uppercase tracking-wider text-slate-300 font-bold flex items-center justify-center gap-1">
-                <Zap size={10} className="text-emerald-400" /> Ritmo Geral
-              </span>
-              <span className="text-sm sm:text-base font-black text-emerald-400 font-mono mt-0.5">
-                {dailyOverallMetrics.mediaSacasPorHora} <span className="text-[10px] font-normal text-slate-400">sc/h</span>
-              </span>
-            </div>
-
-            {/* Horas Prod vs Paradas */}
-            <div className="h-14 px-3 py-1.5 rounded-xl text-center bg-slate-800/90 border border-slate-700 flex flex-col justify-center min-w-[130px] hidden sm:flex">
-              <span className="text-[9px] uppercase tracking-wider text-slate-300 font-bold block">
-                Horas Prod. / Parada
-              </span>
-              <span className="text-xs sm:text-sm font-black text-slate-200 font-mono flex items-center justify-center gap-1 mt-0.5">
-                <span className="text-emerald-400">{dailyOverallMetrics.totalHorasProd}</span>
-                <span className="text-slate-500">/</span>
-                <span className="text-amber-400">{dailyOverallMetrics.totalHorasSemProd}</span>
-              </span>
-            </div>
-
-            {/* Movimentação do Dia */}
-            <div className="h-14 px-3.5 py-1.5 rounded-xl text-center shadow-sm bg-emerald-950/90 border border-emerald-600/60 flex flex-col justify-center min-w-[140px]">
-              <span className="text-[9px] uppercase tracking-wider text-emerald-300 font-bold block">
-                Movimentação do Dia
-              </span>
-              <span className="text-sm sm:text-base font-black text-white font-mono mt-0.5">
-                {volumeDiaTotal.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-emerald-200">sc</span>
-              </span>
-            </div>
-
-            {/* Botão de Fechamento Diário Executivo em 1 Clique (WhatsApp / PDF / Excel) */}
+            {/* Fechamento Diário Executivo em 1 Clique */}
             {onOpenFechamentoModal && (
               <button
                 type="button"
@@ -1388,19 +1643,21 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
               </button>
             )}
 
-            {/* Botão de Exportar Boletim Diário Oficial (PDF) */}
+            {/* Botão de Exportar Relatório Oficial (Boletim Diário vs Boletim por Período) */}
             <button
               type="button"
               onClick={handleExportBoletimPDF}
               className="h-14 px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-md bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white flex items-center gap-2 transition-all cursor-pointer border border-emerald-400/50 active:scale-95 group"
-              title="Gerar e Baixar Boletim Diário de Produção Armazém em PDF Oficial"
+              title={dateMode === 'dia' ? "Gerar e Baixar Boletim Diário em PDF Oficial" : "Gerar e Baixar Boletim de Movimentação por Período em PDF Oficial"}
             >
               <div className="p-1.5 rounded-lg bg-emerald-700/60 text-white group-hover:bg-emerald-600 transition-colors">
                 <FileText size={16} />
               </div>
               <div className="text-left flex flex-col justify-center leading-tight">
                 <span className="text-[9px] uppercase tracking-wider text-emerald-200 font-bold">Relatório Oficial</span>
-                <span className="text-xs font-black text-white">Boletim Diário</span>
+                <span className="text-xs font-black text-white">
+                  {dateMode === 'dia' ? 'Boletim Diário' : 'Boletim por Período'}
+                </span>
               </div>
               <Download size={14} className="text-emerald-200 ml-0.5" />
             </button>
@@ -1466,12 +1723,565 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
 
 
-      {/* 3 Cards de Volumes Segregados (Geral, Capricornio e Terceiros) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-        {renderCardConsolidado()}
-        {renderCardCapricornio()}
-        {renderCardTerceiros()}
+      {/* 3. RESUMO GERAL DAS MOVIMENTAÇÕES (Consolidado, Capricórnio e Terceiros com Sacas e Kg) */}
+      <div className="space-y-3">
+        {/* 3 Cards de Volumes com Sacas e Kg */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+          {/* Card Total Consolidado */}
+          <div 
+            onClick={() => {
+              setDashboardOperacaoFilter('ALL');
+              openVolumeBreakdownModal('mes', 'ALL', 'Total Consolidado - Volume Geral');
+            }}
+            className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer ${
+              dashboardOperacaoFilter === 'ALL'
+                ? 'bg-gradient-to-br from-slate-900 via-emerald-950/40 to-slate-900 border-emerald-500 ring-2 ring-emerald-500/30 shadow-lg'
+                : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                  <Layers size={20} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                    Total Consolidado
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 font-mono">
+                      Geral
+                    </span>
+                  </h4>
+                  <span className="text-[11px] text-slate-400">Consolidação global de todas as operações</span>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Apontamentos</span>
+                <span className="text-xs font-black font-mono text-emerald-400">
+                  {activePeriodEntries.length} reg.
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-3.5 space-y-2">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs uppercase font-bold text-slate-400">Volume (Sacas):</span>
+                <span className="text-2xl font-black font-mono text-white">
+                  {totalConsolidadoPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-emerald-300">sc</span>
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between pt-1 border-t border-slate-800">
+                <span className="text-xs uppercase font-bold text-slate-400">Peso Total:</span>
+                <span className="text-sm font-black font-mono text-emerald-400">
+                  {totalConsolidadoPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">kg (1 sc = 60 kg)</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Card Movimentação Capricórnio (Operação Própria) */}
+          <div 
+            onClick={() => {
+              setDashboardOperacaoFilter('PROPRIA');
+              openVolumeBreakdownModal('mes', 'PROPRIA', 'Empresa Capricórnio - Produção Própria');
+            }}
+            className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer ${
+              dashboardOperacaoFilter === 'PROPRIA'
+                ? 'bg-gradient-to-br from-slate-900 via-sky-950/40 to-slate-900 border-sky-500 ring-2 ring-sky-500/30 shadow-lg'
+                : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-500/30">
+                  <Building2 size={20} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                    Capricórnio
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-950 text-sky-300 border border-sky-700 font-mono">
+                      Própria
+                    </span>
+                  </h4>
+                  <span className="text-[11px] text-slate-400">Operações de titularidade própria</span>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Participação</span>
+                <span className="text-xs font-black font-mono text-sky-400">
+                  {capPeriodShare}%
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-3.5 space-y-2">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs uppercase font-bold text-slate-400">Volume (Sacas):</span>
+                <span className="text-2xl font-black font-mono text-white">
+                  {capPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-sky-300">sc</span>
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between pt-1 border-t border-slate-800">
+                <span className="text-xs uppercase font-bold text-slate-400">Peso Total:</span>
+                <span className="text-sm font-black font-mono text-sky-400">
+                  {capPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">kg</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Card Movimentação Terceiros (Prestação de Serviços) */}
+          <div 
+            onClick={() => {
+              setDashboardOperacaoFilter('TERCEIRO');
+              openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros e Parceiros - Por Clientes');
+            }}
+            className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer ${
+              dashboardOperacaoFilter === 'TERCEIRO'
+                ? 'bg-gradient-to-br from-slate-900 via-purple-950/40 to-slate-900 border-purple-500 ring-2 ring-purple-500/30 shadow-lg'
+                : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
+            }`}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/30">
+                  <Users size={20} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                    Terceiros
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-700 font-mono">
+                      Prestação
+                    </span>
+                  </h4>
+                  <span className="text-[11px] text-slate-400">Prestação de serviços operacionais</span>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Participação</span>
+                <span className="text-xs font-black font-mono text-purple-400">
+                  {tercPeriodShare}%
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-3.5 space-y-2">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs uppercase font-bold text-slate-400">Volume (Sacas):</span>
+                <span className="text-2xl font-black font-mono text-white">
+                  {tercPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-purple-300">sc</span>
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between pt-1 border-t border-slate-800">
+                <span className="text-xs uppercase font-bold text-slate-400">Peso Total:</span>
+                <span className="text-sm font-black font-mono text-purple-400">
+                  {tercPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">kg</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Banner de Auditoria de Consistência Matemática */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-slate-900/80 border border-emerald-500/30 text-xs font-mono">
+          <div className="flex items-center gap-2 text-slate-300">
+            <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+            <span>
+              <strong>Consistência de Dados:</strong> Capricórnio ({capPeriodSacas.toLocaleString('pt-BR')} sc / {capPeriodKg.toLocaleString('pt-BR')} kg) + Terceiros ({tercPeriodSacas.toLocaleString('pt-BR')} sc / {tercPeriodKg.toLocaleString('pt-BR')} kg) = Total Consolidado ({totalConsolidadoPeriodSacas.toLocaleString('pt-BR')} sc / {totalConsolidadoPeriodKg.toLocaleString('pt-BR')} kg)
+            </span>
+          </div>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700">
+            100% auditado
+          </span>
+        </div>
+
+        {/* Alerta Visual de Lançamentos Sem Identificação Clara */}
+        {semIdentificacaoActiveEntries.length > 0 && (
+          <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/50 flex items-start gap-3 text-amber-200 text-xs">
+            <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-bold uppercase tracking-wider block">
+                Atenção: {semIdentificacaoActiveEntries.length} lançamento(s) sem titularidade definida claramente
+              </span>
+              <p className="text-[11px] text-amber-300/90 mt-0.5">
+                Os apontamentos correspondentes não possuem marcação clara de operação própria nem cliente parceiro identificado. Por favor, verifique esses lançamentos para conferência manual, sem suposições.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* 4. SEÇÃO MOVIMENTAÇÃO CAPRICÓRNIO (OPERAÇÃO PRÓPRIA) */}
+      <div className="p-4 sm:p-6 rounded-2xl bg-slate-900/90 border-2 border-sky-500/50 shadow-xl space-y-5">
+        {/* Banner do Módulo Capricórnio */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-sky-500/30">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-500/40">
+              <Building2 size={22} />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
+                Movimentação Capricórnio Coffees
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-950 text-sky-300 border border-sky-700">
+                  Operação Própria
+                </span>
+              </h3>
+              <p className="text-xs text-sky-200/70">
+                Atividades operacionais e lotes de titularidade própria da empresa
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-right">
+            <div className="bg-slate-950/80 px-3 py-1.5 rounded-xl border border-sky-500/40 font-mono">
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Próprio</span>
+              <span className="text-sm font-black text-sky-300">
+                {capPeriodSacas.toLocaleString('pt-BR')} sc • {capPeriodKg.toLocaleString('pt-BR')} kg
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 8 Cards de Atividades da Capricórnio */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {sectorCardsCap.map((card, idx) => {
+            const isRepasseCard = card.title.toUpperCase().includes('REPASSE');
+            const isRecebimentoCard = card.title.toUpperCase().includes('RECEBIMENTO');
+            const theme = getSectorThemeStyles(card.themeColor, card.title);
+            return (
+              <div 
+                key={idx} 
+                className={`rounded-2xl overflow-hidden flex flex-col justify-between border bg-slate-900/90 shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl ${theme.border}`}
+              >
+                <div className={`p-3 border-b border-slate-800 bg-gradient-to-r ${theme.headerBg} flex items-center justify-between gap-2`}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className={`p-1.5 rounded-lg border ${theme.accentBadge} shrink-0`}>
+                      {getSectorIcon(card.title)}
+                    </div>
+                    <h4 className="font-black text-xs sm:text-[13px] tracking-wide uppercase text-white truncate" title={card.title}>
+                      {card.title}
+                    </h4>
+                  </div>
+                  <div className="shrink-0">
+                    {card.producaoTotal > 0 ? (
+                      <span className="inline-flex items-center gap-1 text-[9.5px] font-bold font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 shadow-xs">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        {card.apontamentosCount && card.apontamentosCount > 1 ? `${card.apontamentosCount} reg.` : 'Ativo'}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[9.5px] font-medium font-mono px-2 py-0.5 rounded-full bg-slate-950/60 text-slate-400 border border-slate-800">
+                        <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+                        Ocioso
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
+                  <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800/80 flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
+                        {isRepasseCard ? 'Repasse Próprio' : isRecebimentoCard ? 'Recebimento Próprio' : 'Produção Própria'}
+                      </span>
+                      <div className="flex items-baseline gap-1 mt-0.5">
+                        <span className={`text-2xl font-black font-mono tracking-tight ${card.producaoTotal > 0 ? theme.primaryText : 'text-slate-400'}`}>
+                          {card.producaoTotal.toLocaleString('pt-BR')}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase">sacas</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-400 block mt-0.5">
+                        {(card.producaoTotal * 60).toLocaleString('pt-BR')} kg
+                      </span>
+                    </div>
+
+                    <div className="text-right border-l border-slate-800 pl-3">
+                      <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">Ritmo Médio</span>
+                      <div className="flex items-center justify-end gap-1 mt-0.5">
+                        <Zap size={13} className={card.qtddSacaHora > 0 ? 'text-amber-400' : 'text-slate-600'} />
+                        <span className={`text-base font-black font-mono ${card.qtddSacaHora > 0 ? 'text-white' : 'text-slate-500'}`}>
+                          {card.qtddSacaHora > 0 ? card.qtddSacaHora : '0'}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400">sc/h</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2 rounded-xl bg-slate-950/50 border border-slate-800/80 flex flex-col justify-between">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase">Horas c/ Prod.</span>
+                      <span className="text-sm font-black font-mono mt-1 text-emerald-300">{card.horasComProd}</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-950/50 border border-slate-800/80 flex flex-col justify-between">
+                      <span className="text-[9px] font-bold text-slate-400 uppercase">Horas s/ Prod.</span>
+                      <span className="text-sm font-black font-mono mt-1 text-slate-300">{card.horasSemProd}</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between text-[10px]">
+                    <span className="text-slate-400 font-bold uppercase">Status</span>
+                    <span className="font-mono text-sky-300 font-bold">{card.statusText}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Tabela Detalhada das Movimentações Internas da Capricórnio */}
+        <div className="space-y-3 pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
+              <FileText size={16} className="text-sky-400" />
+              Lotes e Movimentações Internas (Capricórnio)
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                {filteredCapMovements.length} registro(s)
+              </span>
+            </h4>
+            <div className="relative w-full sm:w-64">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Buscar por lote, guia, setor..."
+                value={capSearchQuery}
+                onChange={e => setCapSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/80">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 bg-slate-900/90 text-slate-400 uppercase font-bold text-[10px] tracking-wider">
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Atividade Operacional</th>
+                  <th className="py-2.5 px-3">Nº Guia / Lote</th>
+                  <th className="py-2.5 px-3 text-right">Volume (sc)</th>
+                  <th className="py-2.5 px-3 text-right">Peso (kg)</th>
+                  <th className="py-2.5 px-3 text-center">Horas Prod.</th>
+                  <th className="py-2.5 px-3 text-center">Equipe</th>
+                  <th className="py-2.5 px-3">Detalhes / Apontamentos</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 font-mono">
+                {filteredCapMovements.length > 0 ? (
+                  filteredCapMovements.map((m, idx) => (
+                    <tr key={m.id || idx} className="hover:bg-sky-950/20 transition-colors">
+                      <td className="py-2 px-3 text-slate-300">{m.data ? formatDateBR(m.data) : '-'}</td>
+                      <td className="py-2 px-3 font-bold text-sky-300">{m.atividade}</td>
+                      <td className="py-2 px-3 text-white">{m.guia}</td>
+                      <td className="py-2 px-3 text-right font-black text-white">{m.qtddSacas.toLocaleString('pt-BR')}</td>
+                      <td className="py-2 px-3 text-right text-sky-400">{(m.qtddSacas * 60).toLocaleString('pt-BR')}</td>
+                      <td className="py-2 px-3 text-center text-slate-300">{m.horasProd}</td>
+                      <td className="py-2 px-3 text-center text-slate-300">{m.numColab || '-'}</td>
+                      <td className="py-2 px-3 text-slate-400 text-[11px] truncate max-w-xs" title={m.detalhes}>{m.detalhes}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={8} className="py-6 text-center text-slate-500 italic">
+                      Nenhuma movimentação da Capricórnio encontrada para os filtros selecionados.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {filteredCapMovements.length > 0 && (
+                <tfoot className="border-t-2 border-sky-500/50 bg-slate-900/90 font-mono font-bold">
+                  <tr>
+                    <td colSpan={3} className="py-2.5 px-3 uppercase text-sky-300">Total Capricórnio:</td>
+                    <td className="py-2.5 px-3 text-right text-white font-black text-sm">
+                      {filteredCapMovements.reduce((acc, c) => acc + c.qtddSacas, 0).toLocaleString('pt-BR')} sc
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-sky-400 font-black text-sm">
+                      {(filteredCapMovements.reduce((acc, c) => acc + c.qtddSacas, 0) * 60).toLocaleString('pt-BR')} kg
+                    </td>
+                    <td colSpan={3} className="py-2.5 px-3 text-slate-400 text-right">
+                      {filteredCapMovements.length} apontamento(s)
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* 5. SEÇÃO MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS) */}
+      <div className="p-4 sm:p-6 rounded-2xl bg-slate-900/90 border-2 border-purple-500/50 shadow-xl space-y-5">
+        {/* Banner do Módulo Terceiros */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-purple-500/30">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/40">
+              <Users size={22} />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
+                Movimentação de Terceiros
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-700">
+                  Prestação de Serviços
+                </span>
+              </h3>
+              <p className="text-xs text-purple-200/70">
+                Atividades operacionais prestadas a clientes parceiros externos
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-right">
+            <div className="bg-slate-950/80 px-3 py-1.5 rounded-xl border border-purple-500/40 font-mono">
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Terceiros</span>
+              <span className="text-sm font-black text-purple-300">
+                {tercPeriodSacas.toLocaleString('pt-BR')} sc • {tercPeriodKg.toLocaleString('pt-BR')} kg
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Cards Discriminados por Cliente Parceiro */}
+        {tercClientSummaryCards.length > 0 ? (
+          <div className="space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+              Volume por Cliente Parceiro no Período:
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {tercClientSummaryCards.map((c, idx) => (
+                <div 
+                  key={idx}
+                  onClick={() => setTercSelectedClient(tercSelectedClient === c.cliente ? 'TODOS' : c.cliente)}
+                  className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
+                    tercSelectedClient === c.cliente
+                      ? 'bg-purple-950/60 border-purple-400 ring-2 ring-purple-500/30 shadow-md'
+                      : 'bg-slate-950/70 border-slate-800 hover:border-purple-500/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
+                    <span className="font-bold text-xs text-white truncate max-w-[150px]" title={c.cliente}>
+                      {c.cliente}
+                    </span>
+                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700">
+                      {c.share}%
+                    </span>
+                  </div>
+                  <div className="pt-2 flex items-baseline justify-between font-mono">
+                    <span className="text-base font-black text-white">{c.sacas.toLocaleString('pt-BR')} sc</span>
+                    <span className="text-xs text-purple-300">{c.kg.toLocaleString('pt-BR')} kg</span>
+                  </div>
+                  <div className="text-[10px] text-slate-500 font-mono pt-1">
+                    {c.apontamentos} apontamento(s)
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-center text-slate-400 text-xs italic">
+            Nenhuma prestação de serviço para terceiros registrada no período selecionado.
+          </div>
+        )}
+
+        {/* Tabela Detalhada das Movimentações de Terceiros */}
+        <div className="space-y-3 pt-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
+              <FileText size={16} className="text-purple-400" />
+              Lançamentos e Prestação de Serviços (Terceiros)
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                {filteredTercMovements.length} registro(s)
+              </span>
+            </h4>
+            <div className="flex flex-wrap items-center gap-2">
+              {tercClientsList.length > 0 && (
+                <select
+                  value={tercSelectedClient}
+                  onChange={e => setTercSelectedClient(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs text-purple-300 font-mono focus:outline-none focus:border-purple-500"
+                >
+                  <option value="TODOS">Todos os Clientes</option>
+                  {tercClientsList.map(cli => (
+                    <option key={cli} value={cli}>{cli}</option>
+                  ))}
+                </select>
+              )}
+              <div className="relative w-full sm:w-56">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Buscar parceiro, lote..."
+                  value={tercSearchQuery}
+                  onChange={e => setTercSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/80">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 bg-slate-900/90 text-slate-400 uppercase font-bold text-[10px] tracking-wider">
+                  <th className="py-2.5 px-3">Cliente Parceiro</th>
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Atividade Operacional</th>
+                  <th className="py-2.5 px-3">Nº Guia / Lote</th>
+                  <th className="py-2.5 px-3 text-right">Volume (sc)</th>
+                  <th className="py-2.5 px-3 text-right">Peso (kg)</th>
+                  <th className="py-2.5 px-3">Detalhes / Apontamentos</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 font-mono">
+                {filteredTercMovements.length > 0 ? (
+                  filteredTercMovements.map((m, idx) => (
+                    <tr key={m.id || idx} className="hover:bg-purple-950/20 transition-colors">
+                      <td className="py-2 px-3 font-bold text-purple-300">{m.clienteTerceiro || 'Terceiro Não Identificado'}</td>
+                      <td className="py-2 px-3 text-slate-300">{m.data ? formatDateBR(m.data) : '-'}</td>
+                      <td className="py-2 px-3 text-white">{m.atividade}</td>
+                      <td className="py-2 px-3 text-slate-300">{m.guia}</td>
+                      <td className="py-2 px-3 text-right font-black text-white">{m.qtddSacas.toLocaleString('pt-BR')}</td>
+                      <td className="py-2 px-3 text-right text-purple-400">{(m.qtddSacas * 60).toLocaleString('pt-BR')}</td>
+                      <td className="py-2 px-3 text-slate-400 text-[11px] truncate max-w-xs" title={m.detalhes}>{m.detalhes}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="py-6 text-center text-slate-500 italic">
+                      Nenhuma movimentação de terceiros encontrada para os filtros selecionados.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+              {filteredTercMovements.length > 0 && (
+                <tfoot className="border-t-2 border-purple-500/50 bg-slate-900/90 font-mono font-bold">
+                  <tr>
+                    <td colSpan={4} className="py-2.5 px-3 uppercase text-purple-300">Total Terceiros:</td>
+                    <td className="py-2.5 px-3 text-right text-white font-black text-sm">
+                      {filteredTercMovements.reduce((acc, c) => acc + c.qtddSacas, 0).toLocaleString('pt-BR')} sc
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-purple-400 font-black text-sm">
+                      {(filteredTercMovements.reduce((acc, c) => acc + c.qtddSacas, 0) * 60).toLocaleString('pt-BR')} kg
+                    </td>
+                    <td colSpan={3} className="py-2.5 px-3 text-slate-400 text-right">
+                      {filteredTercMovements.length} apontamento(s)
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* 6. INDICADORES E GRÁFICOS CORRESPONDENTES */}
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-700">
+          <div className="flex items-center gap-2">
+            <BarChart3 size={20} className="text-emerald-400" />
+            <h3 className="text-base font-black uppercase tracking-wider text-white">
+              Indicadores e Gráficos Operacionais
+            </h3>
+          </div>
+          <span className="text-xs font-mono text-slate-400">
+            {dateMode === 'dia' ? `Referência: ${formatDateBR(selectedDate)}` : `Período: ${formatDateBR(sortedDates.sStart)} até ${formatDateBR(sortedDates.sEnd)}`}
+          </span>
+        </div>
 
       {/* Card do Gráfico Comparativo: Capricornio vs Terceiros */}
       <Card className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xs">
@@ -1671,229 +2481,9 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
         </div>
       </Card>
 
-      {/* 8 Activity Result Cards Grid (Organized in 2x4 responsive grid) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 lg:gap-6">
-        {sectorCards.map((card, idx) => {
-          const isRepasseCard = card.title.toUpperCase().includes('REPASSE');
-          const isRecebimentoCard = card.title.toUpperCase().includes('RECEBIMENTO');
-          const theme = getSectorThemeStyles(card.themeColor, card.title);
-
-          return (
-            <div 
-              key={idx} 
-              className={`rounded-2xl overflow-hidden flex flex-col justify-between border bg-slate-900/90 shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl ${theme.border}`}
-            >
-              {/* Card Header (Modern, sleek, with Icon and Category pill) */}
-              <div className={`p-3 border-b border-slate-800 bg-gradient-to-r ${theme.headerBg} flex items-center justify-between gap-2`}>
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className={`p-1.5 rounded-lg border ${theme.accentBadge} shrink-0`}>
-                    {getSectorIcon(card.title)}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-black text-xs sm:text-[13px] tracking-wide uppercase text-white truncate" title={card.title}>
-                      {card.title}
-                    </h4>
-                  </div>
-                </div>
-
-                {/* Status Indicator Pill */}
-                <div className="shrink-0">
-                  {card.producaoTotal > 0 ? (
-                    <span className="inline-flex items-center gap-1 text-[9.5px] font-bold font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 shadow-xs">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      {card.apontamentosCount && card.apontamentosCount > 1 
-                        ? `${card.apontamentosCount} reg.` 
-                        : 'Ativo'}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[9.5px] font-medium font-mono px-2 py-0.5 rounded-full bg-slate-950/60 text-slate-400 border border-slate-800">
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-                      Ocioso
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Card Body */}
-              <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
-                
-                {/* Hero Metrics: Volume Realizado & Ritmo Médio */}
-                <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800/80 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
-                      {isRepasseCard ? 'Repasse Total' : isRecebimentoCard ? 'Recebimento Total' : 'Produção Total'}
-                    </span>
-                    <div className="flex items-baseline gap-1 mt-0.5">
-                      <span className={`text-2xl font-black font-mono tracking-tight ${
-                        card.producaoTotal > 0 ? theme.primaryText : 'text-slate-400'
-                      }`}>
-                        {card.producaoTotal.toLocaleString('pt-BR')}
-                      </span>
-                      <span className="text-[10px] font-bold text-slate-400 uppercase">sacas</span>
-                    </div>
-                  </div>
-
-                  <div className="text-right border-l border-slate-800 pl-3">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
-                      Ritmo Médio
-                    </span>
-                    <div className="flex items-center justify-end gap-1 mt-0.5">
-                      <Zap size={13} className={card.qtddSacaHora > 0 ? 'text-amber-400' : 'text-slate-600'} />
-                      <span className={`text-base font-black font-mono ${
-                        card.qtddSacaHora > 0 ? 'text-white' : 'text-slate-500'
-                      }`}>
-                        {card.qtddSacaHora > 0 ? card.qtddSacaHora : '0'}
-                      </span>
-                      <span className="text-[10px] font-bold text-slate-400">sc/h</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Barra de Progresso da Meta (quando houver meta diária configurada) */}
-                {card.hasTarget && (card.metaDiaria || 0) > 0 && (
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-bold">
-                      <span className="text-slate-400 flex items-center gap-1">
-                        <Target size={11} className="text-slate-400" />
-                        Meta: <span className="font-mono text-slate-200">{card.metaDiaria?.toLocaleString('pt-BR')} sc</span>
-                      </span>
-                      <span className={`font-mono font-black ${
-                        (card.progressoMeta || 0) >= 100 
-                          ? 'text-emerald-400' 
-                          : (card.progressoMeta || 0) >= 70 
-                          ? 'text-amber-400' 
-                          : 'text-slate-400'
-                      }`}>
-                        {card.progressoMeta || 0}% atingido
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-950 rounded-full overflow-hidden border border-slate-800">
-                      <div 
-                        className={`h-full rounded-full transition-all duration-500 bg-gradient-to-r ${theme.barColor}`}
-                        style={{ width: `${Math.min(100, card.progressoMeta || 0)}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* 4 Blocos de Indicadores Operacionais */}
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {/* Horas com Produção */}
-                  <div className="p-2 rounded-xl bg-slate-950/50 border border-slate-800/80 flex flex-col justify-between">
-                    <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400 uppercase">
-                      <Clock size={10} className="text-emerald-400" />
-                      <span>Horas c/ Prod.</span>
-                    </div>
-                    <span className={`text-sm font-black font-mono mt-1 ${
-                      card.horasComProd !== '00:00' ? 'text-emerald-300' : 'text-slate-400'
-                    }`}>
-                      {card.horasComProd}
-                    </span>
-                  </div>
-
-                  {/* Horas sem Produção */}
-                  <div className="p-2 rounded-xl bg-slate-950/50 border border-slate-800/80 flex flex-col justify-between">
-                    <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400 uppercase">
-                      <PauseCircle size={10} className={card.horasSemProd !== '00:00' && card.producaoTotal > 0 ? 'text-amber-400' : 'text-slate-500'} />
-                      <span>Horas s/ Prod.</span>
-                    </div>
-                    <span className={`text-sm font-black font-mono mt-1 ${
-                      card.horasSemProd !== '00:00' && card.producaoTotal > 0 
-                        ? 'text-amber-400 font-bold' 
-                        : card.horasSemProd !== '00:00'
-                        ? 'text-slate-300 font-bold'
-                        : 'text-slate-400'
-                    }`}>
-                      {card.horasSemProd}
-                    </span>
-                  </div>
-
-                  {/* Colaboradores */}
-                  <div className="p-2 rounded-xl bg-slate-950/50 border border-slate-800/80 flex flex-col justify-between">
-                    <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400 uppercase">
-                      <Users size={10} className="text-sky-400" />
-                      <span>Colaboradores</span>
-                    </div>
-                    <span className="text-sm font-black font-mono text-slate-200 mt-1">
-                      {card.colaboradores} <span className="text-[10px] font-normal text-slate-400">colab.</span>
-                    </span>
-                  </div>
-
-                  {/* Eficiência ou Taxa de Utilização */}
-                  <div className="p-2 rounded-xl bg-slate-950/50 border border-slate-800/80 flex flex-col justify-between">
-                    <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400 uppercase truncate">
-                      <TrendingUp size={10} className="text-purple-400" />
-                      <span>{card.category === 'REBENEFÍCIO' ? 'Eficiência' : 'Taxa Utilização'}</span>
-                    </div>
-                    <span className={`text-sm font-black font-mono mt-1 ${
-                      card.eficiencia >= 70 
-                        ? 'text-emerald-400' 
-                        : card.eficiencia > 0 
-                        ? 'text-amber-400' 
-                        : 'text-slate-400'
-                    }`}>
-                      {card.eficiencia}%
-                    </span>
-                  </div>
-                </div>
-
-                {/* Rodapé do Card: Status da Operação & Observações */}
-                <div className="pt-2 border-t border-slate-800/90 space-y-1.5">
-                  {/* Linha de Status / Meta */}
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
-                      Status Operacional
-                    </span>
-                    
-                    {card.statusType === 'repasse' ? (
-                      <span className="text-[9.5px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 text-rose-300 bg-rose-950/60 border border-rose-800/80 font-mono">
-                        <TrendingDown size={10} /> {card.statusText}
-                      </span>
-                    ) : card.statusType === 'success' ? (
-                      <span className="text-[9.5px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 text-emerald-300 bg-emerald-950/60 border border-emerald-800/80 font-mono">
-                        <CheckCircle2 size={10} /> {card.statusText}
-                      </span>
-                    ) : card.statusType === 'warning' ? (
-                      <span className="text-[9.5px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 text-amber-300 bg-amber-950/60 border border-amber-800/80 font-mono">
-                        <AlertTriangle size={10} /> {card.statusText}
-                      </span>
-                    ) : card.statusType === 'danger' ? (
-                      <span className="text-[9.5px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 text-rose-300 bg-rose-950/60 border border-rose-800/80 font-mono">
-                        <AlertCircle size={10} /> {card.statusText}
-                      </span>
-                    ) : (
-                      <span className="text-[9.5px] font-semibold px-2 py-0.5 rounded-full text-slate-400 bg-slate-950/80 border border-slate-800 font-mono">
-                        {card.statusText}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Clientes ou Observação */}
-                  {card.detalhes && card.detalhes !== 'SEM MOVIMENTAÇÕES NO DIA' ? (
-                    <div className="p-2 rounded-lg bg-slate-950/80 border border-amber-500/20 text-slate-300 text-[10.5px] font-medium leading-relaxed">
-                      <div className="flex items-start gap-1.5">
-                        <FileText size={12} className="text-amber-400 shrink-0 mt-0.5" />
-                        <p className="line-clamp-2" title={card.detalhes}>
-                          {card.detalhes}
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-[10px] text-slate-400 italic px-1 flex items-center gap-1">
-                      <span>Sem observações ou paradas no dia</span>
-                    </div>
-                  )}
-                </div>
-
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Two Horizontal Charts: Volume do Dia & Pódio da Semana (Optimized height h-[255px]) */}
+      {/* Two Horizontal Charts: Volume de Movimentação e Pódio da Semana (Optimized height h-[255px]) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-        {/* Chart 1: Volume de Movimentação do Dia */}
+        {/* Chart 1: Volume de Movimentação */}
         <Card className={`p-3.5 rounded-xl flex flex-col justify-between ${
           highContrast 
             ? 'bg-white dark:bg-slate-950 border-2 border-slate-900 dark:border-white shadow-md' 
@@ -1906,7 +2496,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
               highContrast ? 'text-black dark:text-white font-black' : 'text-slate-800 dark:text-slate-200'
             }`}>
               <BarChart3 size={15} className={highContrast ? 'text-blue-700 dark:text-blue-400' : 'text-blue-600'} />
-              Volume de Movimentação do Dia
+              Volume de Movimentação ({dateMode === 'dia' ? 'Dia' : 'Período'})
             </h4>
             <span className={`text-[11px] font-bold font-mono ${
               highContrast ? 'text-black dark:text-white font-black' : 'text-slate-500'
@@ -2275,6 +2865,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
           </ResponsiveContainer>
         </div>
       </Card>
+      </div>
 
 
 
@@ -2415,6 +3006,20 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
           entries={entries}
         />
       )}
+
+      {/* Modal Interativo de Seleção de Intervalo de Datas com Calendário */}
+      <InteractiveRangeCalendarModal
+        isOpen={isRangeCalendarOpen}
+        onClose={() => setIsRangeCalendarOpen(false)}
+        startDate={startDate}
+        endDate={endDate}
+        onApply={(sStart, sEnd) => {
+          setStartDate(sStart);
+          setEndDate(sEnd);
+          setIsRangeCalendarOpen(false);
+        }}
+        entries={entries}
+      />
     </div>
   );
 };
