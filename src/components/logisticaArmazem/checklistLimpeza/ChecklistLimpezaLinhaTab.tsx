@@ -1510,6 +1510,225 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           </div>
                         )}
 
+                        {/* ETAPA 2: FORMULÁRIO OBRIGATÓRIO DE LIMPEZA DO DIA ANTERIOR */}
+                        {etapaDef.numero === 2 && (
+                          <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                            {/* Inputs ocultos de câmera e arquivo exclusivos para a Etapa 2 */}
+                            <input
+                              id="camera-input-etapa-2"
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              ref={el => {
+                                cameraInputRefs.current[2] = el;
+                              }}
+                              onChange={e => {
+                                const file = e.target.files?.[0];
+                                if (file) handleUploadFotoEtapa(2, file);
+                                e.target.value = '';
+                              }}
+                              className="sr-only"
+                              aria-label="Tirar foto da limpeza do dia anterior"
+                            />
+                            <input
+                              id="arquivo-input-etapa-2"
+                              type="file"
+                              accept="image/*"
+                              ref={el => {
+                                arquivoInputRefs.current[2] = el;
+                              }}
+                              onChange={e => {
+                                const file = e.target.files?.[0];
+                                if (file) handleUploadFotoEtapa(2, file);
+                                e.target.value = '';
+                              }}
+                              className="sr-only"
+                              aria-label="Anexar arquivo de foto da limpeza do dia anterior"
+                            />
+
+                            <div className="p-4 rounded-2xl border-2 border-teal-500/50 bg-teal-50/50 dark:bg-teal-950/30 space-y-3.5 shadow-xs">
+                              <div className="flex items-start gap-3">
+                                <div className="p-2 rounded-xl bg-teal-600 text-white shrink-0 mt-0.5 shadow-xs">
+                                  <Clock size={18} />
+                                </div>
+                                <div>
+                                  <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+                                    A limpeza foi realizada após o último recebimento do dia anterior?
+                                  </h4>
+                                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                                    Selecione SIM ou NÃO. A opção SIM exige envio de foto comprobatória e verificação das condições da última limpeza.
+                                  </p>
+                                </div>
+                              </div>
+
+                              {/* Checkboxes interativos táteis com visual de destaque */}
+                              <div className="flex flex-wrap items-center gap-3 pt-1">
+                                <button
+                                  type="button"
+                                  disabled={isBloqueada}
+                                  onClick={handleIniciarEtapa2Sim}
+                                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-xl border-2 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-xs active:scale-95 ${
+                                    reg?.respostaDiaAnterior === 'SIM'
+                                      ? 'border-emerald-600 bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 ring-2 ring-emerald-500/40'
+                                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-700 dark:text-slate-200 hover:border-teal-500'
+                                  }`}
+                                >
+                                  <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${
+                                    reg?.respostaDiaAnterior === 'SIM' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-400'
+                                  }`}>
+                                    {reg?.respostaDiaAnterior === 'SIM' && <Check size={14} />}
+                                  </span>
+                                  <span>SIM</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isBloqueada}
+                                  onClick={() => setModalConfirmarNaoEtapa2(true)}
+                                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-xl border-2 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-xs active:scale-95 ${
+                                    reg?.respostaDiaAnterior === 'NAO'
+                                      ? 'border-amber-600 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 ring-2 ring-amber-500/40'
+                                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-700 dark:text-slate-200 hover:border-amber-400'
+                                  }`}
+                                >
+                                  <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${
+                                    reg?.respostaDiaAnterior === 'NAO' ? 'border-amber-600 bg-amber-600 text-white' : 'border-slate-400'
+                                  }`}>
+                                    {reg?.respostaDiaAnterior === 'NAO' && <Check size={14} />}
+                                  </span>
+                                  <span>NÃO</span>
+                                </button>
+                              </div>
+
+                              {/* Se SIM selecionado: área de foto obrigatória */}
+                              {reg?.respostaDiaAnterior === 'SIM' && (
+                                <div className="pt-3 border-t border-teal-200/80 dark:border-teal-900 space-y-3 animate-in fade-in">
+                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                                      <Camera size={15} className="text-teal-600 dark:text-teal-400" />
+                                      <span>Foto Comprobatória da Limpeza do Dia Anterior (Obrigatória)</span>
+                                    </span>
+                                    {getFotosEtapa(reg).length > 0 && (
+                                      <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                                        ✓ Comprovação fotográfica registrada
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* Miniatura da foto anexada com clique para ampliação */}
+                                  {getFotosEtapa(reg).length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                                      {getFotosEtapa(reg).map((f, idx) => (
+                                        <div key={f.id || idx} className="relative group shrink-0">
+                                          <button
+                                            type="button"
+                                            onClick={() => setFotoVisualizando({
+                                              url: f.url,
+                                              titulo: `Etapa 2 — Limpeza do Dia Anterior (Foto ${idx + 1})`,
+                                              dataHora: f.enviadoEm
+                                            })}
+                                            className="w-16 h-16 rounded-xl overflow-hidden border-2 border-emerald-500 bg-slate-100 dark:bg-slate-800 shrink-0 cursor-pointer hover:ring-2 hover:ring-teal-400 transition"
+                                            title="Clique para ampliar a foto"
+                                          >
+                                            <img src={f.url} alt="Comprovante Etapa 2" className="w-full h-full object-cover" />
+                                          </button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {/* Botões para Tirar Foto com Câmera ou Anexar Arquivo */}
+                                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <label
+                                      htmlFor="camera-input-etapa-2"
+                                      role="button"
+                                      tabIndex={0}
+                                      className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 transition-all"
+                                    >
+                                      <Camera size={16} className="text-teal-600 dark:text-teal-400" />
+                                      <span>Tirar Foto</span>
+                                    </label>
+                                    <label
+                                      htmlFor="arquivo-input-etapa-2"
+                                      role="button"
+                                      tabIndex={0}
+                                      className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 transition-all"
+                                    >
+                                      <Upload size={16} className="text-teal-600 dark:text-teal-400" />
+                                      <span>Anexar Arquivo</span>
+                                    </label>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Alerta se respondeu NÃO */}
+                              {reg?.respostaDiaAnterior === 'NAO' && (
+                                <div className="p-3 rounded-xl bg-amber-100/90 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-900 text-amber-900 dark:text-amber-200 text-xs space-y-1">
+                                  <strong className="block font-bold">Restrição Operacional Ativa</strong>
+                                  <span>A limpeza após o último recebimento do dia anterior não foi realizada. As etapas seguintes continuam bloqueadas.</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* ETAPA 7: LIBERAÇÃO DA LINHA PARA RECEBIMENTO */}
+                        {etapaDef.numero === 7 && (
+                          <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                            <div className="p-4 rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-3">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                  <div className="p-2.5 rounded-xl bg-emerald-600 text-white shrink-0 shadow-xs">
+                                    <ShieldCheck size={22} />
+                                  </div>
+                                  <div>
+                                    <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
+                                      Aprovação e Liberação da Linha para Recebimento
+                                    </h4>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                                      A Etapa 7 é responsável pela aprovação e liberação oficial da linha para o recebimento de grãos. Não depende da Etapa 8.
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {checklistAtivo.linhaAptaParaRecebimento ? (
+                                  <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 border-2 border-emerald-400 shadow-xs">
+                                    <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400" />
+                                    <span>LINHA APROVADA E LIBERADA</span>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={!submissaoStatus.pode}
+                                    onClick={handleAbrirAprovacaoLinhaEtapa7}
+                                    className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/30 cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                                    title={submissaoStatus.pode ? "Aprovar liberação da linha para recebimento" : "Conclua as etapas de 1 a 6 e anexe a foto da etapa 7 para aprovar a liberação"}
+                                  >
+                                    <ShieldCheck size={18} className="shrink-0" />
+                                    <span>Aprovar Liberação da Linha</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {checklistAtivo.liberacaoRecebimento?.aprovada && (
+                                <div className="p-3 rounded-xl bg-white dark:bg-slate-850 border border-emerald-300 dark:border-emerald-800 text-xs text-slate-700 dark:text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                                  <div>
+                                    <span>Liberada por: <strong>{checklistAtivo.liberacaoRecebimento.aprovadoPor}</strong></span>
+                                    {checklistAtivo.liberacaoRecebimento.parecer && (
+                                      <span className="block text-[11px] text-slate-500 italic mt-0.5">
+                                        &ldquo;{checklistAtivo.liberacaoRecebimento.parecer}&rdquo;
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[11px] font-mono text-slate-400">
+                                    {new Date(checklistAtivo.liberacaoRecebimento.dataHora).toLocaleString('pt-BR')}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Campo de Observações Técnicas da Etapa (Etapas 1 a 7) */}
                         {!isBloqueada && etapaDef.numero !== 8 && (
                           <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
@@ -1866,23 +2085,23 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                       )}
 
-                      {/* ETAPAS 1 e 2: CHECK SIMPLES COM NAVEGAÇÃO */}
-                      {!isEtapaFoto && etapaDef.numero !== 8 && !isBloqueada && (
+                      {/* ETAPA 1: CHECK SIMPLES COM NAVEGAÇÃO */}
+                      {etapaDef.numero === 1 && !isBloqueada && (
                         <div className="flex items-center gap-2 w-full sm:w-auto">
                           {isConcluida ? (
                             <>
                               <button
                                 type="button"
-                                onClick={() => handleReabrirEtapa(etapaDef.numero)}
+                                onClick={() => handleReabrirEtapa(1)}
                                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
-                                title={`Reabrir etapa ${etapaDef.numero}`}
+                                title="Reabrir etapa 1"
                               >
                                 <RotateCcw size={14} className="shrink-0" />
                                 <span>Reabrir</span>
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
+                                onClick={() => handleAvancarProximaEtapa(1)}
                                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
                                 title="Avançar para a próxima etapa"
                               >
@@ -1893,12 +2112,44 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => handleConcluirEtapa(etapaDef.numero)}
+                              onClick={() => handleConcluirEtapa(1)}
                               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95"
                             >
                               <CheckCircle2 size={16} className="shrink-0" />
                               <span>Confirmar e Concluir</span>
                             </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* ETAPA 2: NAVEGAÇÃO CONDICIONAL (VALIDAÇÃO AUTOMÁTICA VIA FOTO) */}
+                      {etapaDef.numero === 2 && !isBloqueada && (
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                          {isConcluida ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleReabrirEtapa(2)}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
+                                title="Reabrir etapa 2"
+                              >
+                                <RotateCcw size={14} className="shrink-0" />
+                                <span>Reabrir</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAvancarProximaEtapa(2)}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                                title="Avançar para a próxima etapa"
+                              >
+                                <span>Próxima Etapa</span>
+                                <ChevronRight size={17} className="shrink-0" />
+                              </button>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700">
+                              <Clock size={14} /> Aguardando SIM e foto
+                            </span>
                           )}
                         </div>
                       )}
