@@ -2,11 +2,11 @@
 // Página Única de Tratamento da Não Conformidade (5 Etapas Integradas e Conduzidas)
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  NcAc2Record, 
-  NcAc2Status, 
-  NcAc2Nivel, 
-  NcAc2Severity, 
+import {
+  NcAc2Record,
+  NcAc2Status,
+  NcAc2Nivel,
+  NcAc2Severity,
   NcAc2Disposicao,
   NcAc2Plano5W2HItem,
   Plano5W2HPriority,
@@ -21,7 +21,7 @@ import {
   NcAc2HistoricoAlteracaoItem
 } from '../../../types/ncAc2Types';
 import { isWilianUser } from '../../../context/UIContext';
-import { 
+import {
   ArrowLeft,
   CheckCircle2,
   Clock,
@@ -60,13 +60,14 @@ import {
   FileSignature,
   Camera,
   Image as ImageIcon,
-  Loader2
+  Loader2,
+  ArrowRightLeft
 } from 'lucide-react';
-import { 
-  addNcAc2Log, 
-  getLocalDateStr, 
-  formatLocalDateBr, 
-  isValidEvidenceUrl, 
+import {
+  addNcAc2Log,
+  getLocalDateStr,
+  formatLocalDateBr,
+  isValidEvidenceUrl,
   formatEvidenceUrl,
   recomendarNivelNc,
   encontrarOcorrenciasSemelhantes,
@@ -153,7 +154,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       setLinkCopiado(true);
       showMsg('Link copiado! Envie este link para o próximo responsável continuar a tratativa.');
       setTimeout(() => setLinkCopiado(false), 3000);
-    } catch (_) {}
+    } catch (_) { }
   };
 
   // Histórico auditado de alterações da ocorrência
@@ -252,6 +253,78 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const nivelAtual: NcAc2Nivel = record.nivel || recomendarNivelNc(record.gravidade, semelhantes.length > 0, record.envolveMaquina);
   const exigencias = useMemo(() => getExigenciasCriticidade(record.gravidade || 'Média'), [record.gravidade]);
 
+  // Estados de controle das opções expansíveis da Etapa 3 (Investigação)
+  const [is6mOpen, setIs6mOpen] = useState<boolean>(true);
+  const [isPorquesOpen, setIsPorquesOpen] = useState<boolean>(true);
+  const [isFmeaOpen, setIsFmeaOpen] = useState<boolean>(false);
+  const [filtroHistorico, setFiltroHistorico] = useState<'TODOS' | 'EDICOES' | 'PASSAGENS'>('TODOS');
+
+  const handleAlterarNivel = (novoNivel: NcAc2Nivel) => {
+    const updated: NcAc2Record = {
+      ...record,
+      nivel: novoNivel,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+    onSaveRecord(updated);
+    addNcAc2Log(
+      'Nível de Tratamento',
+      `Nível da ocorrência ${record.numRegistro} ajustado para ${novoNivel}`,
+      `Alterado por ${currentUserName} na Etapa 3 (Investigação)`,
+      currentUserName,
+      record.id
+    );
+    showMsg(`Nível de tratamento definido como ${novoNivel}.`);
+  };
+
+  // Histórico unificado (Edições de campos e Passagens de condução)
+  const timelineEntries = useMemo(() => {
+    type TimelineItem = {
+      tipo: 'EDICAO' | 'PASSAGEM';
+      id: string;
+      dataHora: string;
+      titulo: string;
+      subtitulo: string;
+      badge: string;
+    };
+
+    const items: TimelineItem[] = [];
+
+    (record.historicoAlteracoes || []).forEach((alt, idx) => {
+      items.push({
+        tipo: 'EDICAO',
+        id: alt.id || `alt-${idx}`,
+        dataHora: alt.dataHora,
+        titulo: alt.usuario,
+        subtitulo: alt.detalhes,
+        badge: alt.campoOuEtapa
+      });
+    });
+
+    (record.historicoPassagens || []).forEach((p, idx) => {
+      items.push({
+        tipo: 'PASSAGEM',
+        id: `pass-${idx}`,
+        dataHora: p.dataHora,
+        titulo: `${p.de} → ${p.para}`,
+        subtitulo: p.motivo ? `Área: ${p.area} • Motivo: ${p.motivo}` : `Área de condução: ${p.area}`,
+        badge: 'Distribuição de Condução'
+      });
+    });
+
+    return items.sort((a, b) => new Date(b.dataHora).getTime() - new Date(a.dataHora).getTime());
+  }, [record.historicoAlteracoes, record.historicoPassagens]);
+
+  const timelineFiltrada = useMemo(() => {
+    if (filtroHistorico === 'EDICOES') {
+      return timelineEntries.filter(i => i.tipo === 'EDICAO');
+    }
+    if (filtroHistorico === 'PASSAGENS') {
+      return timelineEntries.filter(i => i.tipo === 'PASSAGEM');
+    }
+    return timelineEntries;
+  }, [timelineEntries, filtroHistorico]);
+
 
   // Causas 6M cadastradas
   const ishikawa = record.ishikawa || {
@@ -282,32 +355,32 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     record.dispensaInvestigacao
   );
 
-  const causaRaizPrincipal = isCausaConfirmada 
+  const causaRaizPrincipal = isCausaConfirmada
     ? (record.causaRaizFinal || ishikawa.causaRaizConclusiva || cincoPorques.causaRaizFinal || '')
     : '';
 
   // Determinar Etapa Ativa e Próximo Passo (6 Etapas Oficiais em Fluxo Sequencial Estrito — sem pular etapas anteriores)
   const determinacaoEtapa = useMemo(() => {
     if (statusAtual === 'ENCERRADA') {
-      return { 
-        etapa: 6, 
-        passo: isOM ? 'Melhoria Concluída e Encerrada' : 'NC Concluída e Encerrada', 
-        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
+      return {
+        etapa: 6,
+        passo: isOM ? 'Melhoria Concluída e Encerrada' : 'NC Concluída e Encerrada',
+        labelEtapa: isOM ? 'Conclusão' : 'Encerramento'
       };
     }
 
     if (nivelAtual === 'SIMPLES') {
       if (!record.acaoImediataContencao) {
-        return { 
-          etapa: 1, 
-          passo: isOM ? 'Registrar Ação Inicial da Proposta' : 'Registrar Ação Imediata / Contenção', 
-          labelEtapa: isOM ? 'Identificação' : 'Abertura e Contenção' 
+        return {
+          etapa: 1,
+          passo: isOM ? 'Registrar Ação Inicial da Proposta' : 'Registrar Ação Imediata / Contenção',
+          labelEtapa: isOM ? 'Identificação' : 'Abertura e Contenção'
         };
       }
-      return { 
-        etapa: 6, 
-        passo: isOM ? 'Concluir Melhoria Simples (Ação Executada)' : 'Encerrar NC Simples (Contenção Executada)', 
-        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
+      return {
+        etapa: 6,
+        passo: isOM ? 'Concluir Melhoria Simples (Ação Executada)' : 'Encerrar NC Simples (Contenção Executada)',
+        labelEtapa: isOM ? 'Conclusão' : 'Encerramento'
       };
     }
 
@@ -323,7 +396,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     // 2. TRATAMENTO E ATRIBUIÇÃO (Etapa 2) — Pré-requisito obrigatório para avançar no fluxo
     const temAtribuicaoDefinida = Boolean(
       record.atribuicaoConfirmada ||
-      record.responsavelTratamento || 
+      record.responsavelTratamento ||
       (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
     );
     if (!temAtribuicaoDefinida) {
@@ -332,10 +405,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     // 3. INVESTIGAÇÃO (Etapa 3) — Pré-requisito obrigatório para o Plano de Ação
     if (!isCausaConfirmada && !record.dispensaInvestigacao) {
-      return { 
-        etapa: 3, 
-        passo: isOM ? 'Analisar Oportunidade e Definir Melhoria Fundamental' : 'Investigar Possíveis Causas e Definir Causa Raiz', 
-        labelEtapa: isOM ? 'Análise da Oportunidade' : 'Investigação' 
+      return {
+        etapa: 3,
+        passo: isOM ? 'Analisar Oportunidade e Definir Melhoria Fundamental' : 'Investigar Possíveis Causas e Definir Causa Raiz',
+        labelEtapa: isOM ? 'Análise da Oportunidade' : 'Investigação'
       };
     }
 
@@ -344,10 +417,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     const acoesConcluidas = record.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
 
     if (totalAcoes === 0) {
-      return { 
-        etapa: 4, 
-        passo: isOM ? 'Criar Plano de Ação 5W2H para a Melhoria' : 'Criar Plano de Ação 5W2H para a Causa Raiz', 
-        labelEtapa: 'Plano de Ação' 
+      return {
+        etapa: 4,
+        passo: isOM ? 'Criar Plano de Ação 5W2H para a Melhoria' : 'Criar Plano de Ação 5W2H para a Causa Raiz',
+        labelEtapa: 'Plano de Ação'
       };
     }
 
@@ -362,10 +435,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     // 5. EFICÁCIA (Etapa 5)
     // F04: Ineficácia comprovada prevalece e conduz à revisão/re-investigação do tratamento
     if (record.eficacia?.status === 'Ineficaz') {
-      return { 
-        etapa: 3, 
-        passo: isOM ? 'Revisar Análise e Definir Novas Ações (Melhoria Ineficaz)' : 'Revisar Investigação e Definir Novas Ações (Tratamento Ineficaz)', 
-        labelEtapa: isOM ? 'Revisão da Análise' : 'Revisão da Investigação' 
+      return {
+        etapa: 3,
+        passo: isOM ? 'Revisar Análise e Definir Novas Ações (Melhoria Ineficaz)' : 'Revisar Investigação e Definir Novas Ações (Tratamento Ineficaz)',
+        labelEtapa: isOM ? 'Revisão da Análise' : 'Revisão da Investigação'
       };
     }
 
@@ -375,10 +448,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
 
     if (record.eficacia?.status === 'Eficaz' || record.dispensaEficacia) {
-      return { 
-        etapa: 6, 
-        passo: isOM ? 'Concluir e Homologar Melhoria' : 'Concluir e Homologar Encerramento', 
-        labelEtapa: isOM ? 'Conclusão' : 'Encerramento' 
+      return {
+        etapa: 6,
+        passo: isOM ? 'Concluir e Homologar Melhoria' : 'Concluir e Homologar Encerramento',
+        labelEtapa: isOM ? 'Conclusão' : 'Encerramento'
       };
     }
 
@@ -487,8 +560,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [p5, setP5] = useState(cincoPorques.p5 || 'Por que o processo permitiu a ocorrência?');
   const [r5, setR5] = useState(cincoPorques.r5 || '');
   const [hipoteseCausaTemp, setHipoteseCausaTemp] = useState(
-    cincoPorques.hipoteseRascunho || 
-    ishikawa.hipoteseRascunho || 
+    cincoPorques.hipoteseRascunho ||
+    ishikawa.hipoteseRascunho ||
     (!isCausaConfirmada ? (record.causaRaizFinal || cincoPorques.causaRaizFinal || ishikawa.causaRaizConclusiva || '') : '')
   );
   const [causaRaizDefinida, setCausaRaizDefinida] = useState(causaRaizPrincipal);
@@ -543,7 +616,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Manipulação de fotos locais antes do envio
   const handleAdicionarFotosLocais = (
-    e: React.ChangeEvent<HTMLInputElement>, 
+    e: React.ChangeEvent<HTMLInputElement>,
     destino: 'acao' | 'eficacia'
   ) => {
     const files = e.target.files;
@@ -765,8 +838,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       return;
     }
     const lider = responsavelConducaoTemp.trim() || currentUserName;
-    const transferiu = (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== lider) || 
-                       (record.setorDestino && record.setorDestino !== setorDestinoTemp);
+    const transferiu = (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== lider) ||
+      (record.setorDestino && record.setorDestino !== setorDestinoTemp);
 
     let historico = record.historicoPassagens || [];
     if (transferiu) {
@@ -964,7 +1037,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     // Regra SGQ: Transição sequencial estrita — Tratamento e Atribuição deve estar concluída antes de confirmar a Causa Raiz
     const temAtribuicaoDefinida = Boolean(
       record.atribuicaoConfirmada ||
-      record.responsavelTratamento || 
+      record.responsavelTratamento ||
       (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
     );
     if (!temAtribuicaoDefinida && nivelAtual !== 'SIMPLES') {
@@ -1062,8 +1135,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       currentUserName,
       record.id
     );
-    showMsg(causaMudou 
-      ? 'Causa Raiz revisada! O parecer de eficácia anterior foi arquivado e uma nova avaliação é requerida.' 
+    showMsg(causaMudou
+      ? 'Causa Raiz revisada! O parecer de eficácia anterior foi arquivado e uma nova avaliação é requerida.'
       : 'Causa Raiz confirmada com sucesso! Ela foi integrada ao Plano de Ação.');
     setEtapaVisualizacao(4);
   };
@@ -1416,12 +1489,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       setProgressoFotoEficacia('');
     }
 
-    const statusEficacia: NcAc2EficaciaStatus = 
-      eficaciaRespSimNao === 'Sim' && problemaVoltou === 'Não' 
-        ? 'Eficaz' 
+    const statusEficacia: NcAc2EficaciaStatus =
+      eficaciaRespSimNao === 'Sim' && problemaVoltou === 'Não'
+        ? 'Eficaz'
         : eficaciaRespSimNao === 'Parcialmente'
-        ? 'Parcialmente Eficaz'
-        : 'Ineficaz';
+          ? 'Parcialmente Eficaz'
+          : 'Ineficaz';
 
     const evidenciasAtualizadas = [...(record.evidencias || []), ...novasEvidencias];
     const textoEvidenciaEficaciaFinal = `${eficaciaEvidencia.trim()}${novasEvidencias.length > 0 ? ` [${novasEvidencias.length} foto(s) anexada(s)]` : ''}`;
@@ -1581,12 +1654,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     <div className="space-y-6 pb-12 animate-fade-in">
       {/* MENSAGEM FLUTUANTE DE FEEDBACK */}
       {feedbackMsg && (
-        <div 
-          className={`p-4 rounded-xl shadow-lg border flex items-center justify-between transition-all ${
-            feedbackMsg.tipo === 'ok' 
-              ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200' 
+        <div
+          className={`p-4 rounded-xl shadow-lg border flex items-center justify-between transition-all ${feedbackMsg.tipo === 'ok'
+              ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
               : 'bg-rose-50 dark:bg-rose-950/80 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200'
-          }`}
+            }`}
         >
           <div className="flex items-center space-x-3">
             {feedbackMsg.tipo === 'ok' ? <CheckCircle2 className="w-5 h-5 text-emerald-600" /> : <AlertTriangle className="w-5 h-5 text-rose-600" />}
@@ -1614,34 +1686,31 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                   {record.numRegistro}
                 </span>
-                
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${
-                  statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
-                  statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
-                  statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
-                  statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
-                  statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
-                  'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
-                }`}>
+
+                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
+                    statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
+                      statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
+                        statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
+                          statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
+                            'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
+                  }`}>
                   {statusAtual}
                 </span>
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${
-                  nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
-                  nivelAtual === 'INTERMEDIÁRIA' ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300' :
-                  'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
-                }`}>
+                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
+                    nivelAtual === 'INTERMEDIÁRIA' ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300' :
+                      'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
+                  }`}>
                   Nível: {nivelAtual}
                 </span>
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${
-                  record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800' :
-                  record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800' :
-                  record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800' :
-                  'bg-emerald-100 text-emerald-800'
-                }`}>
+                <span className={`text-xs font-semibold px-2.5 py-1 rounded-md ${record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800' :
+                    record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800' :
+                      record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800' :
+                        'bg-emerald-100 text-emerald-800'
+                  }`}>
                   Gravidade: {record.gravidade}
                 </span>
                 {semelhantes.length > 0 && (
-                  <span 
+                  <span
                     className="text-xs font-semibold px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1"
                     title={`Critério: similaridade textual, mesmo setor (${record.departamento}) ou equipamento`}
                   >
@@ -1768,10 +1837,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     <span className="font-bold text-slate-900 dark:text-white truncate">
                       {m.titulo}
                     </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                      m.status === 'Realizada' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
-                      m.status === 'Cancelada' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                    }`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${m.status === 'Realizada' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                        m.status === 'Cancelada' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}>
                       {m.status}
                     </span>
                   </div>
@@ -1892,7 +1960,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
         {/* Barra estática de progresso (Item 18) */}
         <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
-          <div 
+          <div
             className="bg-emerald-600 h-full rounded-full transition-all duration-300"
             style={{ width: `${etapasCalculadas.percentual}%` }}
           />
@@ -1901,9 +1969,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         <div className="flex items-center justify-between overflow-x-auto pb-1 gap-2 text-xs sm:text-sm">
           {[
             { num: 1, label: isOM ? '1. Identificação' : '1. Abertura', statusEtapa: etapasCalculadas.e1 ? 'concluida' : 'pendente' },
-            { 
-              num: 2, 
-              label: '2. Tratamento e atribuição', 
+            {
+              num: 2,
+              label: '2. Tratamento e atribuição',
               statusEtapa: etapasCalculadas.e2 ? 'concluida' : (determinacaoEtapa.etapa === 2 ? 'em_andamento' : 'pendente')
             },
             { num: 3, label: isOM ? '3. Análise' : '3. Investigação', statusEtapa: etapasCalculadas.e3 ? 'concluida' : (determinacaoEtapa.etapa === 3 ? 'em_andamento' : 'pendente') },
@@ -1925,26 +1993,24 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   }
                 }}
                 title={!isDesbloqueada ? 'Etapa bloqueada. Conclua a etapa anterior para desbloquear.' : undefined}
-                className={`relative flex items-center space-x-2 px-3 py-2 rounded-xl font-medium shrink-0 transition-all ${
-                  !isDesbloqueada
+                className={`relative flex items-center space-x-2 px-3 py-2 rounded-xl font-medium shrink-0 transition-all ${!isDesbloqueada
                     ? 'bg-slate-100/50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-600 opacity-60 cursor-not-allowed border border-dashed border-slate-300 dark:border-slate-800'
-                    : isEmVisualizacao 
-                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/50 cursor-pointer' 
-                    : et.statusEtapa === 'concluida'
-                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 cursor-pointer'
-                    : isOperacionalAtual
-                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 cursor-pointer'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer'
-                }`}
+                    : isEmVisualizacao
+                      ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/50 cursor-pointer'
+                      : et.statusEtapa === 'concluida'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 cursor-pointer'
+                        : isOperacionalAtual
+                          ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 cursor-pointer'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer'
+                  }`}
               >
                 <span>
                   {!isDesbloqueada ? <Lock size={12} className="inline text-slate-400 dark:text-slate-500" /> : (et.statusEtapa === 'concluida' ? '✓' : isOperacionalAtual ? '●' : '○')}
                 </span>
                 <span>{et.label}</span>
                 {isOperacionalAtual && (
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${
-                    isEmVisualizacao ? 'bg-white/20 text-white' : 'bg-emerald-600 text-white'
-                  }`}>
+                  <span className={`text-[9px] px-1.5 py-0.2 rounded font-bold uppercase ${isEmVisualizacao ? 'bg-white/20 text-white' : 'bg-emerald-600 text-white'
+                    }`}>
                     Atual
                   </span>
                 )}
@@ -2031,17 +2097,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center space-x-2">
-                <span className="text-xs text-slate-500">Nível do Tratamento:</span>
-                <select
-                  defaultValue={nivelAtual}
-                  id="nivel_input"
-                  className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
-                >
-                  <option value="SIMPLES">NC SIMPLES (Baixa Criticidade)</option>
-                  <option value="INTERMEDIÁRIA">NC INTERMEDIÁRIA (Padrão 3 Porquês)</option>
-                  <option value="CRÍTICA">NC CRÍTICA (6M + FMEA + 5 Porquês)</option>
-                </select>
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Aberto por:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">{record.emitente || 'Colaborador'}</span>
+                {record.dataAbertura && (
+                  <span className="text-[11px] font-mono text-slate-400 font-medium">
+                    em {formatLocalDateBr(record.dataAbertura)}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -2053,8 +2117,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       return;
                     }
                     const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
-                    const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
-                    handleSalvarContencao(cont, niv);
+                    handleSalvarContencao(cont);
                   }}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center space-x-1.5 cursor-pointer"
                 >
@@ -2066,8 +2129,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   disabled={statusAtual === 'ENCERRADA'}
                   onClick={() => {
                     const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
-                    const niv = (document.getElementById('nivel_input') as HTMLSelectElement)?.value as NcAc2Nivel;
-                    handleSalvarContencao(cont, niv);
+                    handleSalvarContencao(cont);
                     setEtapaVisualizacao(2);
                   }}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
@@ -2214,31 +2276,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
           </div>
 
-          {/* Histórico de Passagens */}
-          {record.historicoPassagens && record.historicoPassagens.length > 0 && (
-            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-              <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                <History className="w-4 h-4 text-slate-400" />
-                Histórico de Passagens e Distribuição
-              </h4>
-              <div className="space-y-2">
-                {record.historicoPassagens.map((p, idx) => (
-                  <div key={idx} className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {p.de} → <strong className="text-emerald-700 dark:text-emerald-300">{p.para}</strong> ({p.area})
-                      </span>
-                      {p.motivo && <p className="text-slate-500 italic mt-0.5">{p.motivo}</p>}
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                      {formatLocalDateBr(p.dataHora)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-3">
             <button
               type="button"
@@ -2267,15 +2304,56 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
          ========================================================================= */}
       {etapaVisualizacao === 3 && (
         <div className="bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <GitFork className="w-5 h-5 text-emerald-600" />
                 ETAPA 3 — INVESTIGAÇÃO DA CAUSA
               </h3>
               <p className="text-xs sm:text-sm text-slate-500">
-                Por que aconteceu? Registre possíveis causas no 6M (somente as que fizerem sentido) e aprofunde nos Porquês.
+                Por que aconteceu? Registre possíveis causas no 6M, aprofunde nos Porquês e avalie riscos via FMEA.
               </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nível do Tratamento:</span>
+                <select
+                  value={record.nivel || nivelAtual}
+                  disabled={statusAtual === 'ENCERRADA'}
+                  onChange={(e) => handleAlterarNivel(e.target.value as NcAc2Nivel)}
+                  className="p-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold text-emerald-600 dark:text-emerald-400 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
+                >
+                  <option value="SIMPLES">NC SIMPLES (Baixa Criticidade)</option>
+                  <option value="INTERMEDIÁRIA">NC INTERMEDIÁRIA (Padrão 3 Porquês)</option>
+                  <option value="CRÍTICA">NC CRÍTICA (6M + FMEA + 5 Porquês)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIs6mOpen(true);
+                    setIsPorquesOpen(true);
+                    setDesejaFmea(true);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
+                >
+                  Expandir Todos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIs6mOpen(false);
+                    setIsPorquesOpen(false);
+                    setDesejaFmea(false);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
+                >
+                  Recolher Todos
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2306,344 +2384,456 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
           )}
 
-          {/* 1. POSSÍVEIS CAUSAS (6M ISHIKAWA SIMPLIFICADO) */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                1. O que pode ter provocado esta ocorrência? (6M Ishikawa)
-              </h4>
-              <span className="text-xs text-slate-400">Preencha apenas as que fizerem sentido</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {[
-                { key: 'metodo', label: 'Método', desc: 'Processos e rotinas' },
-                { key: 'maquina', label: 'Máquina', desc: 'Equipamentos e sensores' },
-                { key: 'maoDeObra', label: 'Mão de Obra', desc: 'Capacitação e atenção' },
-                { key: 'material', label: 'Material', desc: 'Insumos e embalagens' },
-                { key: 'medicao', label: 'Medição', desc: 'Instrumentos e leituras' },
-                { key: 'meioAmbiente', label: 'Meio Ambiente', desc: 'Temperatura, umidade, poeira' }
-              ].map(cat => {
-                const k = cat.key as 'metodo' | 'maquina' | 'maoDeObra' | 'material' | 'medicao' | 'meioAmbiente';
-                const causas = ishikawa[k] || [];
-                return (
-                  <div key={k} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{cat.label}</span>
-                      <span className="text-[10px] text-slate-400">{cat.desc}</span>
-                    </div>
-
-                    {/* Lista de causas desta categoria */}
-                    {causas.map((c, idx) => {
-                      const confirmada = (ishikawa.causasConfirmadas || []).find(
-                        cc => cc.descricaoCausa.toLowerCase() === c.toLowerCase() && cc.categoria === cat.label
-                      );
-
-                      return (
-                        <div key={idx} className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs flex flex-col gap-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-slate-800 dark:text-slate-200 font-medium">{c}</span>
-                            {statusAtual !== 'ENCERRADA' && (
-                              <button
-                                onClick={() => handleRemoveCausa6M(k, idx)}
-                                className="text-slate-400 hover:text-rose-500 p-0.5"
-                                title="Remover hipótese"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {confirmada ? (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold border border-emerald-300">
-                                ✓ Causa Confirmada
-                              </span>
-                            ) : (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 font-medium">
-                                Hipótese
-                              </span>
-                            )}
-
-                            {!confirmada && statusAtual !== 'ENCERRADA' && (
-                              <button
-                                type="button"
-                                onClick={() => handleConfirmarCausa6M(c, cat.label)}
-                                className="text-[11px] text-teal-600 dark:text-teal-400 hover:underline font-bold"
-                              >
-                                + Confirmar Causa
-                              </button>
-                            )}
-                          </div>
-
-                          {confirmada && confirmada.evidenciaComprobatoria && (
-                            <p className="text-[10px] text-slate-600 dark:text-slate-300 italic bg-slate-50 dark:bg-slate-900/60 p-1.5 rounded border border-slate-200 dark:border-slate-800">
-                              Evidência: "{confirmada.evidenciaComprobatoria}"
-                            </p>
-                          )}
-
-                          {statusAtual !== 'ENCERRADA' && (
-                            <button
-                              onClick={() => handleInvestigarCausaDo6M(c, cat.label)}
-                              className="self-start text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-                            >
-                              <Target className="w-3 h-3" />
-                              Investigar nos Porquês
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-
-                    {/* Adicionar nova causa rápida */}
-                    {statusAtual !== 'ENCERRADA' ? (
-                      <div className="flex items-center space-x-1.5 pt-1">
-                        <input
-                          id={`input_${k}`}
-                          type="text"
-                          placeholder={`+ Causa em ${cat.label}`}
-                          className="w-full p-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              const val = (e.target as HTMLInputElement).value;
-                              if (val) {
-                                handleAddCausa6M(k, val);
-                                (e.target as HTMLInputElement).value = '';
-                              }
-                            }
-                          }}
-                        />
-                        <button
-                          onClick={() => {
-                            const el = document.getElementById(`input_${k}`) as HTMLInputElement;
-                            if (el && el.value) {
-                              handleAddCausa6M(k, el.value);
-                              el.value = '';
-                            }
-                          }}
-                          className="p-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-emerald-600 hover:text-white transition-colors"
-                          title="Adicionar hipótese"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="pt-1 text-[11px] text-slate-400 italic">
-                        Edição bloqueada (Ocorrência encerrada)
-                      </div>
-                    )}
+          {/* =========================================================================
+              OPÇÃO 1: 6M ISHIKAWA (OBRIGATÓRIO) - CARD EXPANSÍVEL
+             ========================================================================= */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/60 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setIs6mOpen(prev => !prev)}
+              className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors select-none cursor-pointer"
+            >
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black text-sm shrink-0">
+                  1
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      1. O que pode ter provocado esta ocorrência? (6M Ishikawa)
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                      OBRIGATÓRIO
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. OS PORQUÊS (PADRÃO 3 COM EXPANSÃO PARA 5) */}
-          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Target className="w-4 h-4 text-emerald-600" />
-                  2. Encontrar a Causa Raiz através dos Porquês
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Pergunte sucessivamente "Por quê?" até atingir a origem fundamental do desvio.
-                </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Preencha apenas os fatores relevantes (Método, Máquina, Mão de Obra, Material, Medição, Meio Ambiente).
+                  </p>
+                </div>
               </div>
 
-              {/* Seletor de profundidade 3 ou 5 */}
-              <div className="flex items-center space-x-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setProfundidadePorques(3)}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${profundidadePorques === 3 ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-600' : 'text-slate-500'}`}
-                >
-                  3 Porquês (Padrão)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setProfundidadePorques(5)}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${profundidadePorques === 5 ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-600' : 'text-slate-500'}`}
-                >
-                  5 Porquês (Aprofundado)
-                </button>
+              <div className="flex items-center space-x-3 shrink-0">
+                <span className="text-xs font-mono px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                  {(
+                    (ishikawa.metodo?.length || 0) +
+                    (ishikawa.maquina?.length || 0) +
+                    (ishikawa.maoDeObra?.length || 0) +
+                    (ishikawa.material?.length || 0) +
+                    (ishikawa.medicao?.length || 0) +
+                    (ishikawa.meioAmbiente?.length || 0)
+                  )} hipótese(s)
+                </span>
+                <ChevronDown className={`w-5 h-5 text-slate-400 transform transition-transform ${is6mOpen ? 'rotate-180' : ''}`} />
               </div>
-            </div>
+            </button>
 
-            {causaInvestigadaTemp && (
-              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
-                <span>Causa sob investigação: <strong>{causaInvestigadaTemp}</strong> ({categoriaInvestigadaTemp})</span>
-                <button onClick={() => setCausaInvestigadaTemp('')} className="text-xs text-slate-400 hover:underline">Limpar vínculo</button>
+            {is6mOpen && (
+              <div className="p-4 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-4 animate-fade-in">
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {[
+                    { key: 'metodo', label: 'Método', desc: 'Processos e rotinas' },
+                    { key: 'maquina', label: 'Máquina', desc: 'Equipamentos e sensores' },
+                    { key: 'maoDeObra', label: 'Mão de Obra', desc: 'Capacitação e atenção' },
+                    { key: 'material', label: 'Material', desc: 'Insumos e embalagens' },
+                    { key: 'medicao', label: 'Medição', desc: 'Instrumentos e leituras' },
+                    { key: 'meioAmbiente', label: 'Meio Ambiente', desc: 'Temperatura, umidade, poeira' }
+                  ].map(cat => {
+                    const k = cat.key as 'metodo' | 'maquina' | 'maoDeObra' | 'material' | 'medicao' | 'meioAmbiente';
+                    const causas = ishikawa[k] || [];
+                    return (
+                      <div key={k} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{cat.label}</span>
+                          <span className="text-[10px] text-slate-400">{cat.desc}</span>
+                        </div>
+
+                        {/* Lista de causas desta categoria */}
+                        {causas.map((c, idx) => {
+                          const confirmada = (ishikawa.causasConfirmadas || []).find(
+                            cc => cc.descricaoCausa.toLowerCase() === c.toLowerCase() && cc.categoria === cat.label
+                          );
+
+                          return (
+                            <div key={idx} className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs flex flex-col gap-1.5">
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-800 dark:text-slate-200 font-medium">{c}</span>
+                                {statusAtual !== 'ENCERRADA' && (
+                                  <button
+                                    onClick={() => handleRemoveCausa6M(k, idx)}
+                                    className="text-slate-400 hover:text-rose-500 p-0.5"
+                                    title="Remover hipótese"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {confirmada ? (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold border border-emerald-300">
+                                    ✓ Causa Confirmada
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 font-medium">
+                                    Hipótese
+                                  </span>
+                                )}
+
+                                {!confirmada && statusAtual !== 'ENCERRADA' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConfirmarCausa6M(c, cat.label)}
+                                    className="text-[11px] text-teal-600 dark:text-teal-400 hover:underline font-bold"
+                                  >
+                                    + Confirmar Causa
+                                  </button>
+                                )}
+                              </div>
+
+                              {confirmada && confirmada.evidenciaComprobatoria && (
+                                <p className="text-[10px] text-slate-600 dark:text-slate-300 italic bg-slate-50 dark:bg-slate-900/60 p-1.5 rounded border border-slate-200 dark:border-slate-800">
+                                  Evidência: "{confirmada.evidenciaComprobatoria}"
+                                </p>
+                              )}
+
+                              {statusAtual !== 'ENCERRADA' && (
+                                <button
+                                  onClick={() => handleInvestigarCausaDo6M(c, cat.label)}
+                                  className="self-start text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                                >
+                                  <Target className="w-3 h-3" />
+                                  Investigar nos Porquês
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        {/* Adicionar nova causa rápida */}
+                        {statusAtual !== 'ENCERRADA' ? (
+                          <div className="flex items-center space-x-1.5 pt-1">
+                            <input
+                              id={`input_${k}`}
+                              type="text"
+                              placeholder={`+ Causa em ${cat.label}`}
+                              className="w-full p-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const val = (e.target as HTMLInputElement).value;
+                                  if (val) {
+                                    handleAddCausa6M(k, val);
+                                    (e.target as HTMLInputElement).value = '';
+                                  }
+                                }
+                              }}
+                            />
+                            <button
+                              onClick={() => {
+                                const el = document.getElementById(`input_${k}`) as HTMLInputElement;
+                                if (el && el.value) {
+                                  handleAddCausa6M(k, el.value);
+                                  el.value = '';
+                                }
+                              }}
+                              className="p-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-emerald-600 hover:text-white transition-colors"
+                              title="Adicionar hipótese"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="pt-1 text-[11px] text-slate-400 italic">
+                            Edição bloqueada (Ocorrência encerrada)
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
-
-            <div className="space-y-3">
-              {/* Por quê 1 */}
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">1º Por quê? (Causa direta)</label>
-                <input
-                  type="text"
-                  value={r1}
-                  onChange={(e) => setR1(e.target.value)}
-                  placeholder="Ex: A esteira parou repentinamente durante o ensaque..."
-                  className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              {/* Por quê 2 */}
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">2º Por quê? (Condição causadora)</label>
-                <input
-                  type="text"
-                  value={r2}
-                  onChange={(e) => setR2(e.target.value)}
-                  placeholder="Ex: O sensor óptico de leitura acumulou pó e travou o relé..."
-                  className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              {/* Por quê 3 */}
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">3º Por quê? (Origem do processo / padrão)</label>
-                <input
-                  type="text"
-                  value={r3}
-                  onChange={(e) => setR3(e.target.value)}
-                  placeholder="Ex: Não constava frequência de limpeza do sensor no plano preventivo..."
-                  className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              {/* Expansão para 4 e 5 */}
-              {profundidadePorques === 5 && (
-                <>
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5 animate-fade-in">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">4º Por quê? (Falha sistêmica)</label>
-                    <input
-                      type="text"
-                      value={r4}
-                      onChange={(e) => setR4(e.target.value)}
-                      placeholder="Ex: O checklist de preventiva foi elaborado sem a revisão do fabricante..."
-                      className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5 animate-fade-in">
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">5º Por quê? (Causa raiz de gestão/sistema)</label>
-                    <input
-                      type="text"
-                      value={r5}
-                      onChange={(e) => setR5(e.target.value)}
-                      placeholder="Ex: Ausência de procedimento de validação técnica após instalação de novos sensores..."
-                      className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
-                    />
-                  </div>
-                </>
-              )}
-
-              {profundidadePorques === 3 && (
-                <button
-                  type="button"
-                  onClick={() => setProfundidadePorques(5)}
-                  className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  + Continuar até 5 Porquês (sem apagar o que já foi preenchido)
-                </button>
-              )}
-            </div>
-
-            {/* CONFIRMAÇÃO DA CAUSA RAIZ */}
-            <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 rounded-xl space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-200">
-                  {isOM ? 'Hipótese ou Causa Fundamental da Melhoria' : 'Esta é a Causa Raiz identificada?'}
-                </label>
-                {isCausaConfirmada ? (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
-                    <Check className="w-3 h-3" /> Causa Raiz Homologada
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-                    Em Investigação (Rascunho não homologado)
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  disabled={statusAtual === 'ENCERRADA'}
-                  value={causaRaizDefinida ? causaRaizDefinida : hipoteseCausaTemp}
-                  onChange={(e) => {
-                    if (causaRaizDefinida) {
-                      setCausaRaizDefinida(e.target.value);
-                    }
-                    setHipoteseCausaTemp(e.target.value);
-                  }}
-                  id="input_causa_raiz_confirmar"
-                  placeholder="Digite a hipótese ou confirme a Causa Raiz definitiva desta ocorrência..."
-                  className="w-full p-2.5 text-xs sm:text-sm rounded-lg border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
-                />
-                <button
-                  type="button"
-                  disabled={statusAtual === 'ENCERRADA'}
-                  onClick={handleSalvarProgressoInvestigacao}
-                  className="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 shrink-0 shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer"
-                >
-                  <Save className="w-4 h-4 text-emerald-600" />
-                  <span>Salvar progresso</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={statusAtual === 'ENCERRADA'}
-                  onClick={() => {
-                    const el = document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement;
-                    const valorAConfirmar = el?.value?.trim() || causaRaizDefinida || hipoteseCausaTemp || '';
-                    handleConfirmarCausaRaiz(valorAConfirmar);
-                  }}
-                  className="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shrink-0 shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Confirmar Causa Raiz</span>
-                </button>
-              </div>
-            </div>
           </div>
 
-          {/* 3. FMEA CONTEXTUAL (OBRIGATÓRIO PARA CRÍTICA OU OPCIONAL) */}
-          <div className="pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-purple-600" />
-                  <span>3. Matriz de Risco FMEA</span>
-                  {exigencias.requerFmea ? (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
-                      Obrigatório (NC Crítica)
+          {/* =========================================================================
+              OPÇÃO 2: OS PORQUÊS (OBRIGATÓRIO COM 2 OPÇÕES CLARAS) - CARD EXPANSÍVEL
+             ========================================================================= */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/60 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setIsPorquesOpen(prev => !prev)}
+              className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors select-none cursor-pointer"
+            >
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black text-sm shrink-0">
+                  2
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Target className="w-4 h-4 text-emerald-600" />
+                      2. Encontrar a Causa Raiz através dos Porquês
+                    </h4>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                      OBRIGATÓRIO
                     </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                      Opcional
-                    </span>
-                  )}
-                </h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {exigencias.requerFmea 
-                    ? 'Obrigatório para NC de gravidade Crítica: requer ao menos um modo de falha documentado com cálculo de NPR antes do encerramento.' 
-                    : 'Recomendado para casos de média/alta criticidade, riscos operacionais e processos com histórico de reincidência.'}
-                </p>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Pergunte sucessivamente "Por quê?" até atingir a origem fundamental do desvio.
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setDesejaFmea(!desejaFmea)}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
-              >
-                {desejaFmea ? 'Recolher FMEA' : 'Expandir FMEA'}
-              </button>
-            </div>
+
+              <div className="flex items-center space-x-3 shrink-0">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  {profundidadePorques === 3 ? 'Opção 3 Porquês' : 'Opção 5 Porquês'}
+                </span>
+                <ChevronDown className={`w-5 h-5 text-slate-400 transform transition-transform ${isPorquesOpen ? 'rotate-180' : ''}`} />
+              </div>
+            </button>
+
+            {isPorquesOpen && (
+              <div className="p-4 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-4 animate-fade-in">
+                {/* 2 opções de porquês bem destacadas e claras */}
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Escolha a metodologia dos Porquês (2 opções disponíveis):
+                    </span>
+                    <span className="text-[11px] text-slate-500">Selecione para alternar</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setProfundidadePorques(3)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${profundidadePorques === 3
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs sm:text-sm">1ª Opção: 3 Porquês</span>
+                        <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${profundidadePorques === 3 ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}>
+                          Padrão Intermediário
+                        </span>
+                      </div>
+                      <p className={`text-[11px] mt-1 ${profundidadePorques === 3 ? 'text-emerald-50' : 'text-slate-500'}`}>
+                        Direto e objetivo: causa direta, condição causadora e falha de padrão/processo.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setProfundidadePorques(5)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${profundidadePorques === 5
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
+                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-xs sm:text-sm">2ª Opção: 5 Porquês</span>
+                        <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${profundidadePorques === 5 ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}>
+                          Aprofundado / Crítico
+                        </span>
+                      </div>
+                      <p className={`text-[11px] mt-1 ${profundidadePorques === 5 ? 'text-emerald-50' : 'text-slate-500'}`}>
+                        Investigação aprofundada: identifica causas sistêmicas, gestão e prevenção global.
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {causaInvestigadaTemp && (
+                  <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+                    <span>Causa sob investigação: <strong>{causaInvestigadaTemp}</strong> ({categoriaInvestigadaTemp})</span>
+                    <button onClick={() => setCausaInvestigadaTemp('')} className="text-xs text-slate-400 hover:underline">Limpar vínculo</button>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  {/* Por quê 1 */}
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">1º Por quê? (Causa direta)</label>
+                    <input
+                      type="text"
+                      value={r1}
+                      onChange={(e) => setR1(e.target.value)}
+                      placeholder="Ex: A esteira parou repentinamente durante o ensaque..."
+                      className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    />
+                  </div>
+
+                  {/* Por quê 2 */}
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">2º Por quê? (Condição causadora)</label>
+                    <input
+                      type="text"
+                      value={r2}
+                      onChange={(e) => setR2(e.target.value)}
+                      placeholder="Ex: O sensor óptico de leitura acumulou pó e travou o relé..."
+                      className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    />
+                  </div>
+
+                  {/* Por quê 3 */}
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">3º Por quê? (Origem do processo / padrão)</label>
+                    <input
+                      type="text"
+                      value={r3}
+                      onChange={(e) => setR3(e.target.value)}
+                      placeholder="Ex: Não constava frequência de limpeza do sensor no plano preventivo..."
+                      className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    />
+                  </div>
+
+                  {/* Expansão para 4 e 5 */}
+                  {profundidadePorques === 5 && (
+                    <>
+                      <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5 animate-fade-in">
+                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">4º Por quê? (Falha sistêmica)</label>
+                        <input
+                          type="text"
+                          value={r4}
+                          onChange={(e) => setR4(e.target.value)}
+                          placeholder="Ex: O checklist de preventiva foi elaborado sem a revisão do fabricante..."
+                          className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5 animate-fade-in">
+                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">5º Por quê? (Causa raiz de gestão/sistema)</label>
+                        <input
+                          type="text"
+                          value={r5}
+                          onChange={(e) => setR5(e.target.value)}
+                          placeholder="Ex: Ausência de procedimento de validação técnica após instalação de novos sensores..."
+                          className="w-full p-2 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {profundidadePorques === 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setProfundidadePorques(5)}
+                      className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      + Continuar até 5 Porquês (sem apagar o que já foi preenchido)
+                    </button>
+                  )}
+                </div>
+
+                {/* CONFIRMAÇÃO DA CAUSA RAIZ */}
+                <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 rounded-xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-200">
+                      {isOM ? 'Hipótese ou Causa Fundamental da Melhoria' : 'Esta é a Causa Raiz identificada?'}
+                    </label>
+                    {isCausaConfirmada ? (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
+                        <Check className="w-3 h-3" /> Causa Raiz Homologada
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                        Em Investigação (Rascunho não homologado)
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      disabled={statusAtual === 'ENCERRADA'}
+                      value={causaRaizDefinida ? causaRaizDefinida : hipoteseCausaTemp}
+                      onChange={(e) => {
+                        if (causaRaizDefinida) {
+                          setCausaRaizDefinida(e.target.value);
+                        }
+                        setHipoteseCausaTemp(e.target.value);
+                      }}
+                      id="input_causa_raiz_confirmar"
+                      placeholder="Digite a hipótese ou confirme a Causa Raiz definitiva desta ocorrência..."
+                      className="w-full p-2.5 text-xs sm:text-sm rounded-lg border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
+                    />
+                    <button
+                      type="button"
+                      disabled={statusAtual === 'ENCERRADA'}
+                      onClick={handleSalvarProgressoInvestigacao}
+                      className="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 shrink-0 shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer"
+                    >
+                      <Save className="w-4 h-4 text-emerald-600" />
+                      <span>Salvar progresso</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={statusAtual === 'ENCERRADA'}
+                      onClick={() => {
+                        const el = document.getElementById('input_causa_raiz_confirmar') as HTMLInputElement;
+                        const valorAConfirmar = el?.value?.trim() || causaRaizDefinida || hipoteseCausaTemp || '';
+                        handleConfirmarCausaRaiz(valorAConfirmar);
+                      }}
+                      className="px-5 py-2.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shrink-0 shadow-sm flex items-center justify-center space-x-1.5 cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>Confirmar Causa Raiz</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* =========================================================================
+              OPÇÃO 3: MATRIZ DE RISCO FMEA (OPCIONAL / CRÍTICA) - CARD EXPANSÍVEL
+             ========================================================================= */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/60 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setDesejaFmea(prev => !prev)}
+              className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors select-none cursor-pointer"
+            >
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center font-black text-sm shrink-0">
+                  3
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-purple-600" />
+                      3. Matriz de Risco FMEA
+                    </h4>
+                    {exigencias.requerFmea ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+                        OBRIGATÓRIO (NC Crítica)
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                        OPCIONAL
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {exigencias.requerFmea
+                      ? 'Obrigatório para NC de gravidade Crítica: requer ao menos um modo de falha documentado com cálculo de NPR antes do encerramento.'
+                      : 'Mapeie modos de falha potenciais, severidade, ocorrência e detecção para calcular o RPN/NPR.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-3 shrink-0">
+                <span className="text-xs font-mono px-2 py-0.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                  {record.fmea?.length || 0} modo(s) de falha
+                </span>
+                <ChevronDown className={`w-5 h-5 text-slate-400 transform transition-transform ${desejaFmea ? 'rotate-180' : ''}`} />
+              </div>
+            </button>
 
             {desejaFmea && (
-              <div className="space-y-4 p-4 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 animate-fade-in">
+              <div className="p-4 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-4 animate-fade-in">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div>
                     <label className="font-semibold text-slate-700 dark:text-slate-300">O que pode falhar? (Modo de falha)</label>
@@ -2814,25 +3004,23 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 const isAtrasada = !isConcluida && acao.whenDeadline && acao.whenDeadline < hojeStr;
 
                 return (
-                  <div 
+                  <div
                     key={acao.id}
-                    className={`p-4 rounded-xl border transition-all ${
-                      isConcluida 
-                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800' 
+                    className={`p-4 rounded-xl border transition-all ${isConcluida
+                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800'
                         : isAtrasada
-                        ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800'
-                        : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
-                    }`}
+                          ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800'
+                          : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                      }`}
                   >
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center space-x-2">
                           <span className="text-xs font-bold text-slate-500">#{index + 1}</span>
-                          <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${
-                            isConcluida ? 'bg-emerald-100 text-emerald-800' :
-                            isAtrasada ? 'bg-rose-100 text-rose-800' :
-                            'bg-indigo-100 text-indigo-800'
-                          }`}>
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${isConcluida ? 'bg-emerald-100 text-emerald-800' :
+                              isAtrasada ? 'bg-rose-100 text-rose-800' :
+                                'bg-indigo-100 text-indigo-800'
+                            }`}>
                             {isAtrasada ? 'ATRASADA' : acao.status}
                           </span>
                           <span className="text-xs text-slate-400">Prioridade: {acao.priority}</span>
@@ -2905,10 +3093,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                 className="relative group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:ring-2 hover:ring-emerald-500 transition-all cursor-pointer"
                                 title={ev.descricao || ev.nomeArquivo}
                               >
-                                <img 
-                                  src={ev.miniaturaBase64 || ev.url} 
+                                <img
+                                  src={ev.miniaturaBase64 || ev.url}
                                   alt={ev.nomeArquivo}
-                                  className="w-12 h-12 object-cover" 
+                                  className="w-12 h-12 object-cover"
                                 />
                                 <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                                   <Eye className="w-4 h-4 text-white" />
@@ -2973,10 +3161,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                             <div className="space-y-2">
                               {fotosAcaoArquivos.map((foto, fIdx) => (
                                 <div key={fIdx} className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
-                                  <img 
-                                    src={foto.previewUrl} 
-                                    alt="Prévia" 
-                                    className="w-12 h-12 object-cover rounded-md border border-slate-300 dark:border-slate-600 shrink-0" 
+                                  <img
+                                    src={foto.previewUrl}
+                                    alt="Prévia"
+                                    className="w-12 h-12 object-cover rounded-md border border-slate-300 dark:border-slate-600 shrink-0"
                                   />
                                   <div className="flex-1 space-y-1">
                                     <div className="font-semibold text-slate-700 dark:text-slate-300 truncate">
@@ -3104,11 +3292,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     key={opcao}
                     type="button"
                     onClick={() => setEficaciaRespSimNao(opcao)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                      eficaciaRespSimNao === opcao
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${eficaciaRespSimNao === opcao
                         ? opcao === 'Sim' ? 'bg-emerald-600 text-white shadow-sm' : opcao === 'Parcialmente' ? 'bg-amber-600 text-white shadow-sm' : 'bg-rose-600 text-white shadow-sm'
                         : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                    }`}
+                      }`}
                   >
                     {opcao}
                   </button>
@@ -3127,11 +3314,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     key={opcao}
                     type="button"
                     onClick={() => setProblemaVoltou(opcao)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-                      problemaVoltou === opcao
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${problemaVoltou === opcao
                         ? opcao === 'Não' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-rose-600 text-white shadow-sm'
                         : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                    }`}
+                      }`}
                   >
                     {opcao}
                   </button>
@@ -3191,10 +3377,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <div className="space-y-2 pt-2">
                   {fotosEficaciaArquivos.map((foto, fIdx) => (
                     <div key={fIdx} className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
-                      <img 
-                        src={foto.previewUrl} 
-                        alt="Prévia" 
-                        className="w-12 h-12 object-cover rounded-md border border-slate-300 dark:border-slate-600 shrink-0" 
+                      <img
+                        src={foto.previewUrl}
+                        alt="Prévia"
+                        className="w-12 h-12 object-cover rounded-md border border-slate-300 dark:border-slate-600 shrink-0"
                       />
                       <div className="flex-1 space-y-1">
                         <div className="font-semibold text-slate-700 dark:text-slate-300 truncate">
@@ -3244,10 +3430,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                           className="relative group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:ring-2 hover:ring-emerald-500 transition-all cursor-pointer"
                           title={ev.descricao || ev.nomeArquivo}
                         >
-                          <img 
-                            src={ev.miniaturaBase64 || ev.url} 
+                          <img
+                            src={ev.miniaturaBase64 || ev.url}
                             alt={ev.nomeArquivo}
-                            className="w-14 h-14 object-cover" 
+                            className="w-14 h-14 object-cover"
                           />
                           <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                             <Eye className="w-4 h-4 text-white" />
@@ -3345,7 +3531,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               {isOM ? 'ETAPA 6 — CONCLUSÃO DA OPORTUNIDADE DE MELHORIA' : 'ETAPA 6 — ENCERRAMENTO DA NÃO CONFORMIDADE'}
             </h3>
             <p className="text-xs sm:text-sm text-slate-500">
-              {isOM 
+              {isOM
                 ? 'Podemos concluir a melhoria? Revise o resumo de todo o fluxo realizado e oficialize a conclusão.'
                 : 'Podemos concluir a NC? Revise o resumo de todo o tratamento realizado e oficialize o encerramento.'}
             </p>
@@ -3416,13 +3602,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   </p>
                 </div>
                 <div>
-                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                    record.aprovacao?.status === 'Aprovado' 
-                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300' 
+                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${record.aprovacao?.status === 'Aprovado'
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300'
                       : record.aprovacao?.status === 'Rejeitado'
-                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300'
-                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300'
-                  }`}>
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300'
+                    }`}>
                     {record.aprovacao?.status === 'Aprovado' ? '✓ Aprovado Formalmente' : record.aprovacao?.status === 'Rejeitado' ? '✕ Rejeitado' : '⏳ Aprovação Pendente'}
                   </span>
                 </div>
@@ -3495,8 +3680,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           ) : (
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="text-xs text-slate-500">
-                {isOM 
-                  ? `A conclusão registrará automaticamente o usuário (${currentUserName}), data e hora no histórico de auditoria.` 
+                {isOM
+                  ? `A conclusão registrará automaticamente o usuário (${currentUserName}), data e hora no histórico de auditoria.`
                   : `O encerramento registrará automaticamente o usuário (${currentUserName}), data e hora no histórico de auditoria.`}
               </div>
               <button
@@ -3514,7 +3699,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
       {/* HISTÓRICO DE ALTERAÇÕES E RASTREABILIDADE (REQUISITO OFICIAL) */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
-        <div 
+        <div
           onClick={() => setIsHistoricoExpanded(prev => !prev)}
           className="flex items-center justify-between cursor-pointer select-none"
         >
@@ -3526,42 +3711,83 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <div className="text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
                 <span>Histórico de Alterações e Responsabilidade</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono text-slate-600 dark:text-slate-400">
-                  {record.historicoAlteracoes?.length || 0} registro(s)
+                  {timelineEntries.length} registro(s)
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                Rastreabilidade de quem editou cada parte do processo e quando foi realizado.
+                Rastreabilidade de quem editou cada parte do processo, transferências de condução e quando foi realizado.
               </p>
             </div>
           </div>
           <button
             type="button"
-            className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+            className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <ChevronDown size={18} className={`transform transition-transform ${isHistoricoExpanded ? 'rotate-180' : ''}`} />
           </button>
         </div>
 
         {isHistoricoExpanded && (
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 animate-fadeIn space-y-2">
-            {record.historicoAlteracoes && record.historicoAlteracoes.length > 0 ? (
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 animate-fadeIn space-y-3">
+            {/* Filtros do histórico */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setFiltroHistorico('TODOS')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${filtroHistorico === 'TODOS'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+              >
+                Todos ({timelineEntries.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroHistorico('EDICOES')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${filtroHistorico === 'EDICOES'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+              >
+                Edições de Campos ({record.historicoAlteracoes?.length || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFiltroHistorico('PASSAGENS')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${filtroHistorico === 'PASSAGENS'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+              >
+                Passagens de Condução ({record.historicoPassagens?.length || 0})
+              </button>
+            </div>
+
+            {timelineFiltrada.length > 0 ? (
               <div className="space-y-2 max-h-72 overflow-y-auto overscroll-contain pr-1">
-                {record.historicoAlteracoes.map((item, idx) => (
-                  <div 
-                    key={item.id || idx}
+                {timelineFiltrada.map((item) => (
+                  <div
+                    key={item.id}
                     className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
                   >
                     <div className="flex items-start gap-2">
-                      <User size={14} className="text-emerald-600 mt-0.5 shrink-0" />
+                      {item.tipo === 'PASSAGEM' ? (
+                        <ArrowRightLeft size={14} className="text-blue-500 mt-0.5 shrink-0" />
+                      ) : (
+                        <User size={14} className="text-emerald-600 mt-0.5 shrink-0" />
+                      )}
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-slate-800 dark:text-slate-200">{item.usuario}</span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-semibold">
-                            {item.campoOuEtapa}
+                          <span className="font-bold text-slate-800 dark:text-slate-200">{item.titulo}</span>
+                          <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${item.tipo === 'PASSAGEM'
+                              ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
+                              : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                            }`}>
+                            {item.badge}
                           </span>
                         </div>
                         <p className="text-slate-600 dark:text-slate-400 text-[11px] mt-0.5">
-                          {item.detalhes}
+                          {item.subtitulo}
                         </p>
                       </div>
                     </div>
@@ -3574,7 +3800,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </div>
             ) : (
               <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400 space-y-1">
-                <p>Nenhuma alteração registrada após a abertura oficial.</p>
+                <p>Nenhum registro encontrado para o filtro selecionado.</p>
                 <p className="text-[11px] text-slate-400">
                   Emitente original: <strong>{record.emitente}</strong> em {formatLocalDateBr(record.dataAbertura)}.
                 </p>
@@ -3700,11 +3926,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       )}
       {/* MODAL HOMOLOGADO: EXCLUSÃO DE AÇÃO 5W2H */}
       {modalDeleteAcaoConfirm.isOpen && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in"
           onClick={() => setModalDeleteAcaoConfirm({ isOpen: false, acaoId: '', acaoWhat: '' })}
         >
-          <div 
+          <div
             className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-md w-full shadow-2xl space-y-4"
             onClick={e => e.stopPropagation()}
           >
@@ -3773,11 +3999,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
       {/* Modal de Ampliação de Foto de Evidência (Item 16) */}
       {fotoZoom && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in"
           onClick={() => setFotoZoom(null)}
         >
-          <div 
+          <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -3793,9 +4019,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </button>
             </div>
             <div className="max-h-[65vh] flex items-center justify-center overflow-hidden rounded-xl bg-slate-950">
-              <img 
-                src={fotoZoom.url || fotoZoom.miniaturaBase64} 
-                alt={fotoZoom.nomeArquivo} 
+              <img
+                src={fotoZoom.url || fotoZoom.miniaturaBase64}
+                alt={fotoZoom.nomeArquivo}
                 className="max-h-[65vh] w-auto max-w-full object-contain"
               />
             </div>
@@ -3811,7 +4037,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
         </div>
       )}
-    
+
       {/* MODAL RÁPIDO DE AGENDAMENTO DE REUNIÃO VINCULADA */}
       {showQuickMeetingModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">

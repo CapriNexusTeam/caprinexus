@@ -199,3 +199,4 @@ test('Relatório Anual: Distribuição por tipo de serviço e normalização', (
   assert.equal(porServico.fogArmazem.total, 1);
   assert.equal(porServico.fogArmazem.realizados, 1);
 });
+

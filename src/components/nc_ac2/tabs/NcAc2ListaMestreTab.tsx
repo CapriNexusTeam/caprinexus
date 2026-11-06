@@ -213,6 +213,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [periodoFilter, setPeriodoFilter] = useState<string>(() => filtrosAtivos?.periodoFilter || 'TODOS');
 
   const [planoFilter, setPlanoFilter] = useState<'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null>(() => filtrosAtivos?.planoFilter || null);
+  const [dataOrder, setDataOrder] = useState<'desc' | 'asc'>('desc');
 
   // Consumir atalho disparado por KPI da Visão Geral (execução one-shot)
   React.useEffect(() => {
@@ -389,8 +390,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       }
 
       return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano;
+    }).sort((a, b) => {
+      const dateA = a.dataAbertura || a.dataOcorrido || a.criadoEm || '';
+      const dateB = b.dataAbertura || b.dataOcorrido || b.criadoEm || '';
+      if (dataOrder === 'desc') {
+        return dateB.localeCompare(dateA);
+      } else {
+        return dateA.localeCompare(dateB);
+      }
     });
-  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, planoFilter]);
+  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, planoFilter, dataOrder]);
 
   // Mover Estágio no Kanban
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
@@ -825,8 +834,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-10 bg-slate-950 text-white shadow-xs">
                 <tr className="border-b border-slate-800 text-slate-200 font-bold uppercase text-[10px] tracking-wider divide-x divide-slate-800">
+                  <th 
+                    className="py-3 px-3 text-center min-w-[110px] w-28 cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    onClick={() => setDataOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                    title={`Clique para ordenar por data: atualmente ${dataOrder === 'desc' ? 'mais recente primeiro' : 'mais antiga primeiro'}`}
+                  >
+                    <div className="inline-flex items-center gap-1.5 justify-center">
+                      <span>Data</span>
+                      <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs">
+                        {dataOrder === 'desc' ? '▼' : '▲'}
+                      </span>
+                    </div>
+                  </th>
                   <th className="py-3 px-3 min-w-[280px] max-w-[480px]">Registro / Título</th>
-                  <th className="py-3 px-3 text-center min-w-[95px] w-24">Data</th>
                   <th className="py-3 px-3 min-w-[160px]">Setor</th>
                   <th className="py-3 px-3 min-w-[160px]">Origem</th>
                   <th className="py-3 px-3 text-center min-w-[95px] w-24">Gravidade</th>
@@ -880,6 +900,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           isSelected ? 'bg-emerald-50/30 dark:bg-emerald-950/20' : ''
                         }`}
                       >
+                        <td className="py-3 px-3 text-center min-w-[110px] w-28 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]">
+                          {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
+                        </td>
+
                         <td className="py-3 px-3 min-w-[280px] max-w-[480px]">
                           <div className="flex flex-col space-y-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -979,10 +1003,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               )}
                             </div>
                           </div>
-                        </td>
-
-                        <td className="py-3 px-3 text-center min-w-[95px] w-24 text-slate-600 dark:text-slate-400 whitespace-nowrap font-mono text-[11px]">
-                          {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </td>
 
                         <td className="py-3 px-3 min-w-[160px] text-slate-700 dark:text-slate-300 font-medium">

@@ -38,6 +38,7 @@ import {
   Search,
   Plus
 } from 'lucide-react';
+import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { 
   NcAc2Record, 
   NcAc2Type, 
@@ -369,10 +370,37 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     return (merged.length > 0 ? merged : INITIAL_NCAC2_SETORES).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
   }, [liveSetores, hojeStr]);
 
-  // 2. Máquinas cadastradas no Registro Patrimonial (sem duplicar cadastros)
+  // 2. Máquinas cadastradas no Registro Patrimonial sincronizadas em tempo real
+  const { data: assetsPatrimonioData } = useFirestoreCollection<any>('inventario_patrimonial', { initialData: [] });
+
   const equipamentosPatrimonio = useMemo(() => {
-    return loadPatrimonioEquipamentos();
-  }, []);
+    const map = new Map<string, any>();
+    
+    // Base local e padrão do sistema
+    const baseLocal = loadPatrimonioEquipamentos();
+    baseLocal.forEach(eq => {
+      if (eq.tag) map.set(eq.tag, eq);
+    });
+
+    // Registros ao vivo do Registro Patrimonial no Firestore
+    if (assetsPatrimonioData && assetsPatrimonioData.length > 0) {
+      assetsPatrimonioData.forEach(a => {
+        const tag = a.tag || a.id;
+        if (tag) {
+          map.set(tag, {
+            id: a.id,
+            tag,
+            description: a.description || a.name || 'Equipamento',
+            room: a.room,
+            macroArea: a.macroArea,
+            status: a.status
+          });
+        }
+      });
+    }
+
+    return Array.from(map.values()).sort((a, b) => (a.tag || '').localeCompare(b.tag || '', 'pt-BR', { numeric: true }));
+  }, [assetsPatrimonioData, isOpen]);
 
   // 3. Cadastros Oficiais como fonte exclusiva dos formulários (Item 12)
   const locaisDisponiveis = useMemo(() => {
@@ -387,9 +415,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [titulo, setTitulo] = useState('');
   const [descricaoDesvio, setDescricaoDesvio] = useState('');
   const [dataOcorrido, setDataOcorrido] = useState(hojeStr);
-  const [setorEmitente, setSetorEmitente] = useState<string>(() => setoresDisponiveis.find(s => s.nome === 'Produção')?.nome || setoresDisponiveis[0]?.nome || 'Produção');
-  const [setorDestino, setSetorDestino] = useState<string>(() => setoresDisponiveis.find(s => s.nome === 'Produção')?.nome || setoresDisponiveis[0]?.nome || 'Produção');
-  const [departamento, setDepartamento] = useState<string>(() => setoresDisponiveis.find(s => s.nome === 'Produção')?.nome || setoresDisponiveis[0]?.nome || 'Produção');
+  // Setor emitente e destino iniciam sempre vazios conforme solicitação
+  const [setorEmitente, setSetorEmitente] = useState<string>('');
+  const [setorDestino, setSetorDestino] = useState<string>('');
+  const [departamento, setDepartamento] = useState<string>('');
   const [localEspecifico, setLocalEspecifico] = useState<string>('');
   const [localOcorrido, setLocalOcorrido] = useState<string>('');
   const [atividade, setAtividade] = useState<string>('');
@@ -708,9 +737,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setLocalHighlightIndex(-1);
     setDescricaoDesvio('');
     setDataOcorrido(hojeStr);
-    setSetorEmitente(setoresDisponiveis[0]?.nome || 'Produção');
-    setSetorDestino(setoresDisponiveis[0]?.nome || 'Produção');
-    setDepartamento(setoresDisponiveis[0]?.nome || 'Produção');
+    setSetorEmitente('');
+    setSetorDestino('');
+    setDepartamento('');
     setLocalEspecifico('');
     setLocalOcorrido('');
     setAtividade('');
@@ -866,7 +895,17 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setErro(null);
 
     if (!titulo.trim() && !descricaoDesvio.trim()) {
-      setErro('Por favor, informe "O que você encontrou de errado?" ou o título resumido da ocorrência.');
+      setErro('Por favor, informe o título da ocorrência ou a descrição detalhada do que ocorreu.');
+      return;
+    }
+
+    if (!setorEmitente.trim()) {
+      setErro('Por favor, selecione o Setor Emitente.');
+      return;
+    }
+
+    if (!setorDestino.trim()) {
+      setErro('Por favor, selecione o Setor Destino (Tratamento).');
       return;
     }
 
@@ -1368,36 +1407,18 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
               )}
 
-              {/* 1. Pergunta Operacional Direta */}
+              {/* 1. Título da Ocorrência (Posicionado em primeiro lugar conforme homologação) */}
               <div>
                 <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                  {isOM ? 'O que pode ser melhorado? *' : 'O que você encontrou de errado? *'}
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder={isOM 
-                    ? 'Ex: Sugiro automatizar a pesagem para reduzir o tempo de fila e evitar retrabalho...' 
-                    : 'Ex: Durante o recebimento, encontrei três sacos rasgados no palete.'}
-                  value={descricaoDesvio}
-                  onChange={(e) => setDescricaoDesvio(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${
-                    isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
-                  }`}
-                />
-              </div>
-
-              {/* Título Resumido da Ocorrência */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Título Resumido da Ocorrência (Opcional - gerado automaticamente se vazio)
+                  {isOM ? 'Título da Oportunidade de Melhoria *' : 'Título da Ocorrência *'}
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: Sacos rasgados identificados no recebimento"
+                  required
+                  placeholder={isOM ? 'Ex: Melhoria no fluxo de pesagem de sacarias...' : 'Ex: Sacos rasgados identificados no recebimento...'}
                   value={titulo}
                   onChange={(e) => setTitulo(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
                 />
                 {ocorrenciasSemelhantes.length > 0 && (
                   <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] space-y-2 animate-fade-in">
@@ -1427,7 +1448,26 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 )}
               </div>
 
-              {/* 2. Pergunta Operacional Direta: Ação Imediata ou Proposta Inicial */}
+              {/* 2. O que você encontrou de errado? / O que pode ser melhorado? */}
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {isOM ? 'O que pode ser melhorado? *' : 'O que você encontrou de errado? *'}
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder={isOM 
+                    ? 'Ex: Sugiro automatizar a pesagem para reduzir o tempo de fila e evitar retrabalho...' 
+                    : 'Ex: Durante o recebimento, encontrei três sacos rasgados no palete.'}
+                  value={descricaoDesvio}
+                  onChange={(e) => setDescricaoDesvio(e.target.value)}
+                  className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${
+                    isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                  }`}
+                />
+              </div>
+
+              {/* 3. Pergunta Operacional Direta: Ação Imediata ou Proposta Inicial */}
               <div>
                 <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
                   {isOM 
@@ -1447,7 +1487,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 />
               </div>
 
-              {/* 3. Datas, Setores e Localização */}
+              {/* 4. Datas, Setores e Localização */}
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
@@ -1467,7 +1507,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   <SearchableSelectBox
                     label="Setor Emitente"
                     icon={<Building2 size={13} className="text-emerald-600" />}
-                    infoCount={`${setoresDisponiveis.length} cadastrados`}
                     value={setorEmitente}
                     onChange={setSetorEmitente}
                     options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
@@ -1478,7 +1517,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   <SearchableSelectBox
                     label="Setor Destino (Tratamento)"
                     icon={<Building2 size={13} className="text-emerald-600" />}
-                    infoCount={`${setoresDisponiveis.length} cadastrados`}
                     value={setorDestino}
                     onChange={(val) => {
                       setSetorDestino(val);
@@ -1488,63 +1526,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     placeholder="Selecione o setor destino..."
                     required
                   />
-
-                  {/* Campo de Direcionamento do Tratamento Inicial (Sugestão Homologada) */}
-                  <div className="md:col-span-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
-                          Direcionamento do Tratamento Inicial
-                        </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Defina se quem abriu a ocorrência conduzirá as etapas ou se será atribuído à liderança.
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setResponsavelInicial(currentUserName)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                            responsavelInicial === currentUserName
-                              ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          <UserCheck size={13} />
-                          <span>Quem abriu ({currentUserName})</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setResponsavelInicial(`Liderança - ${setorDestino || departamento || 'Setor Destino'}`)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                            responsavelInicial.startsWith('Liderança')
-                              ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          <Building2 size={13} />
-                          <span>Liderança do Setor</span>
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 pt-1">
-                      <span className="text-[11px] font-semibold text-slate-500">Condutor responsável:</span>
-                      <input
-                        type="text"
-                        value={responsavelInicial}
-                        onChange={(e) => setResponsavelInicial(e.target.value)}
-                        placeholder="Nome do responsável pela condução..."
-                        className="flex-1 px-2.5 py-1 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-medium"
-                      />
-                    </div>
-                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <SearchableSelectBox
                     label="Local do Ocorrido"
                     icon={<MapPin size={13} className="text-emerald-600" />}
-                    infoCount={`${cadastrosLocais.length} locais na aba Cadastros`}
                     value={localOcorrido || localEspecifico}
                     onChange={(val) => {
                       setLocalOcorrido(val);
@@ -1569,13 +1556,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
               </div>
 
-              {/* 4. Origem do Desvio com Campos Condicionais Reais */}
+              {/* 5. Origem do Desvio com Campos Condicionais Reais */}
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <SearchableSelectBox
                     label="Origem do Desvio"
                     icon={<Compass size={13} className="text-emerald-600" />}
-                    infoCount={`${cadastrosOrigens.length} cadastradas`}
                     value={origem}
                     onChange={(val) => setOrigem(val as NcAc2Origin)}
                     options={cadastrosOrigens.map(o => ({ id: o.id, nome: o.nome, descricao: o.descricao, badge: o.tipo }))}

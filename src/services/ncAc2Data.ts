@@ -712,12 +712,27 @@ export function loadPatrimonioEquipamentos(): Array<{
 }> {
   try {
     const raw = typeof window !== 'undefined' ? localStorage.getItem('capricornio_inventario_patrimonial_assets_v2') : null;
+    const rawCache = typeof window !== 'undefined' ? localStorage.getItem('talos_cache_inventario_patrimonial') : null;
     let list: AssetRecord[] = [];
+    if (rawCache) {
+      try {
+        const parsedCache = JSON.parse(rawCache);
+        if (Array.isArray(parsedCache) && parsedCache.length > 0) {
+          list = parsedCache;
+        }
+      } catch (_) {}
+    }
     if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        list = parsed;
-      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Merge sem duplicar
+          const map = new Map<string, AssetRecord>();
+          list.forEach(a => { if (a.tag || a.id) map.set(a.tag || a.id, a); });
+          parsed.forEach(a => { if (a.tag || a.id) map.set(a.tag || a.id, a); });
+          list = Array.from(map.values());
+        }
+      } catch (_) {}
     }
     if (list.length === 0) {
       list = DEFAULT_ASSET_RECORDS;

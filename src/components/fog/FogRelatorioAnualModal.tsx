@@ -4,17 +4,17 @@
 
 import React, { useState, useMemo } from 'react';
 import { FogApplication, FogServiceType, FOG_DOCUMENT_CODE, FOG_DOCUMENT_REV } from './types';
-import { 
-  X, 
-  Printer, 
-  Calendar, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  Ban, 
-  Bug, 
-  Building2, 
-  Flame, 
+import {
+  X,
+  Printer,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Ban,
+  Bug,
+  Building2,
+  Flame,
   FileText,
   Filter,
   Layers,
@@ -68,7 +68,7 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
       const m = parseInt(parts[1], 10) - 1;
       const d = parseInt(parts[2], 10);
       const dateObj = new Date(y, m, d);
-      
+
       const diasAbrev = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
       const diaSemana = diasAbrev[dateObj.getDay()] || '';
       const pad = (n: number) => n.toString().padStart(2, '0');
@@ -153,7 +153,7 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
   const mesesDetalhados = useMemo(() => {
     return MESES_NOMES.map((nomeMes, index) => {
       const mesNum = index + 1;
-      
+
       // Filtra aplicações deste mês
       let appsDoMes = appsDoAno.filter(app => {
         if (app.mes === mesNum) return true;
@@ -214,14 +214,14 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
   };
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto print:p-0 print:m-0 print:bg-white print:overflow-visible print:static"
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden animate-reveal-down print:border-none print:shadow-none print:max-h-none print:rounded-none print:overflow-visible print:w-full print:max-w-none print:bg-white print:text-black">
-        
+
         {/* BARRA SUPERIOR DE CONTROLES E AÇÕES (OCULTA NA IMPRESSÃO) */}
         <div className="p-3.5 sm:p-4 bg-slate-100/90 dark:bg-slate-950/90 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shrink-0 print:hidden select-none">
           <div className="flex items-center gap-2.5">
@@ -299,11 +299,11 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
 
         {/* ÁREA ROLÁVEL COM O RELATÓRIO OFICIAL (IMPRESSÃO A4 PURA) */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 print:p-0 print:m-0 print:overflow-visible print:space-y-4">
-          
+
           {/* CABEÇALHO DO DOCUMENTO CONTROLADO */}
           <div className="border-2 border-slate-800 dark:border-slate-700 rounded-xl overflow-hidden print:border-slate-800 print:rounded-none">
             <div className="grid grid-cols-12 divide-y-2 sm:divide-y-0 sm:divide-x-2 divide-slate-800 dark:divide-slate-700 print:divide-slate-800 text-xs bg-white dark:bg-slate-950 print:bg-white">
-              
+
               {/* Identificação Institucional */}
               <div className="col-span-12 sm:col-span-3 p-3.5 flex flex-col items-center justify-center text-center bg-slate-50 dark:bg-slate-900/60 print:bg-slate-50">
                 <span className="font-black text-base tracking-wider uppercase text-slate-900 dark:text-white print:text-black">
@@ -452,7 +452,7 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
                 const temAplicacoes = mes.aplicacoes.length > 0;
 
                 return (
-                  <div 
+                  <div
                     key={mes.mesNum}
                     className="rounded-xl border border-slate-200 dark:border-slate-800 print:border-slate-400 overflow-hidden bg-white dark:bg-slate-900/60 print:bg-white print:break-inside-avoid shadow-xs"
                   >
@@ -524,11 +524,10 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
                               const isCancelado = app.status === 'CANCELADO';
 
                               return (
-                                <tr 
-                                  key={app.id} 
-                                  className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 print:hover:bg-white transition-colors ${
-                                    isCancelado ? 'opacity-60 bg-rose-500/5' : ''
-                                  }`}
+                                <tr
+                                  key={app.id}
+                                  className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 print:hover:bg-white transition-colors ${isCancelado ? 'opacity-60 bg-rose-500/5' : ''
+                                    }`}
                                 >
                                   {/* 1. DATA E HORÁRIO */}
                                   <td className="py-2.5 px-3 align-top font-mono">
