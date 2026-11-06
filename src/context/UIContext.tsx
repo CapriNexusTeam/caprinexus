@@ -115,7 +115,7 @@ interface UIContextType {
   effectiveViewportMode: 'mobile' | 'desktop';
   isEffectiveMobile: boolean;
   isEffectiveDesktop: boolean;
-  addNotification: (message: string, type?: 'success' | 'info' | 'warning' | 'error', title?: string) => void;
+  addNotification: (message: string, type?: 'success' | 'info' | 'warning' | 'error', title?: string, eventId?: string) => void;
   removeNotification: (id: number | string) => void;
   toggleNotificationPanel: () => void;
   openNotificationPanel: () => void;
@@ -266,8 +266,8 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     // Listener do Firestore é em tempo real; mantido para compatibilidade de interface
   }, []);
 
-  const addNotification = useCallback((message: string, type: 'success' | 'info' | 'warning' | 'error' = 'info', title?: string) => {
-    notificationService.emit(type, message, title);
+  const addNotification = useCallback((message: string, type: 'success' | 'info' | 'warning' | 'error' = 'info', title?: string, eventId?: string) => {
+    notificationService.emit(type, { message, title, eventId });
   }, []);
 
   const removeNotification = useCallback((id: number | string) => {

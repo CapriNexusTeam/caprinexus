@@ -1,6 +1,6 @@
 // src/components/admin/components/UserAccessModal.tsx
 // Modal oficial de liberação de acessos — Fonte da verdade unificada (Desktop e Mobile idênticos)
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   X, 
   Save, 
@@ -36,7 +36,7 @@ interface UserAccessModalProps {
   currentUser?: AppUser | null;
   allUsers?: AppUser[];
   onSaved?: (updatedUser: AppUser) => void;
-  addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
+  addNotification?: (message: string, type: 'success' | 'info' | 'error', title?: string, eventId?: string) => void;
 }
 
 export const UserAccessModal: React.FC<UserAccessModalProps> = ({
@@ -65,7 +65,29 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [selectedSourceUserId, setSelectedSourceUserId] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
   const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Detecta se houve alguma alteração em relação aos dados originais
+  const hasChanges = useMemo(() => {
+    const currentMods = getOperationalModules(Array.from(selectedModules));
+    const initialMods = getOperationalModules(initialData.allowedModules);
+    if (currentMods.length !== initialMods.length) return true;
+    const currentModSet = new Set(currentMods);
+    for (const m of initialMods) {
+      if (!currentModSet.has(m)) return true;
+    }
+
+    const currentCaps = Array.from(selectedCaps);
+    const initialCaps = initialData.specialCapabilities || [];
+    if (currentCaps.length !== initialCaps.length) return true;
+    const currentCapSet = new Set(currentCaps);
+    for (const c of initialCaps) {
+      if (!currentCapSet.has(c)) return true;
+    }
+
+    return false;
+  }, [selectedModules, selectedCaps, initialData]);
 
   // Colaboradores disponíveis para clonar/copiar acessos (exclui o próprio usuário sendo editado)
   const copyableUsers = useMemo(() => {
@@ -81,6 +103,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     setExpandedGroups({});
     setSelectedSourceUserId('');
     setSaveStatus(null);
+    isSavingRef.current = false;
   }, [user]);
 
   // Alterna grupo expandido/recolhido
@@ -209,6 +232,15 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
   // Salvar permissões diretamente com Read-After-Write
   const handleSave = async () => {
+    if (isSavingRef.current || isSaving) return;
+
+    if (!hasChanges) {
+      addNotification?.('Nenhuma alteração foi realizada nos acessos.', 'info');
+      onClose();
+      return;
+    }
+
+    isSavingRef.current = true;
     setIsSaving(true);
     setSaveStatus(null);
 
@@ -224,7 +256,12 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
       );
 
       setSaveStatus({ type: 'success', message: result.message });
-      addNotification?.(`Acessos de ${user.username || user.name || 'usuário'} salvos com sucesso!`, 'success');
+      addNotification?.(
+        `Acessos de ${user.username || user.name || 'usuário'} atualizados com sucesso.`,
+        'success',
+        undefined,
+        `user-access-update:${user.id}`
+      );
 
       if (onSaved) {
         onSaved(result.user);
@@ -240,6 +277,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
       addNotification?.(msg, 'error');
     } finally {
       setIsSaving(false);
+      isSavingRef.current = false;
     }
   };
 

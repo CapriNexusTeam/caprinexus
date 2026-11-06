@@ -67,7 +67,7 @@ export interface UserManagementTabProps {
   users: AppUser[];
   isLoading: boolean;
   logAction?: (action: string, details?: Record<string, any>) => void;
-  addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
+  addNotification?: (message: string, type?: 'success' | 'info' | 'error' | 'warning', title?: string, eventId?: string) => void;
   loadMore?: () => void;
   hasMore?: boolean;
 }
@@ -286,7 +286,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       onConfirm: async () => {
         try {
           const result = await resetUserPasswordToDefault(u.id, currentUser?.name || 'Administrador');
-          addNotification?.(result.message, 'success');
+          addNotification?.(result.message, 'success', undefined, `user-pwd-reset:${u.id}`);
           logAction?.('USER_PASSWORD_RESET', { targetUserId: u.id, username: u.username });
         } catch (err: any) {
           addNotification?.(err?.message || 'Falha ao redefinir senha.', 'error');
@@ -310,7 +310,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       onConfirm: async () => {
         try {
           await toggleUserStatus(u.id, u.status);
-          addNotification?.(`Usuário ${u.username} agora está ${nextStatus}.`, 'success');
+          addNotification?.(`Usuário ${u.username} agora está ${nextStatus}.`, 'success', undefined, `user-status:${u.id}`);
           logAction?.('USER_STATUS_TOGGLED', { targetUserId: u.id, newStatus: nextStatus });
         } catch (err: any) {
           addNotification?.(err?.message || 'Falha ao alterar status.', 'error');
@@ -331,7 +331,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       onConfirm: async () => {
         try {
           const result = await permanentlyDeleteUserAccount(u.id, currentUser);
-          addNotification?.(result.message, 'success');
+          addNotification?.(result.message, 'success', undefined, `user-delete:${u.id}`);
           logAction?.('USER_DELETED_PERMANENTLY', { targetUserId: u.id, username: u.username });
         } catch (err: any) {
           addNotification?.(err?.message || 'Falha ao excluir usuário.', 'error');
@@ -347,7 +347,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     try {
       await approveModuleAccessRequest(u.id, moduleKey);
       const label = moduleLabel || getModuleLabel(moduleKey);
-      addNotification?.(`Acesso ao módulo "${label}" liberado com sucesso para ${u.username}!`, 'success');
+      addNotification?.(`Acesso ao módulo "${label}" liberado com sucesso para ${u.username}!`, 'success', undefined, `user-module-approve:${u.id}:${moduleKey}`);
       logAction?.('USER_MODULE_ACCESS_APPROVED', { targetUserId: u.id, username: u.username, module: moduleKey });
     } catch (err: any) {
       addNotification?.(err?.message || 'Falha ao aprovar módulo.', 'error');
@@ -366,7 +366,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       onConfirm: async () => {
         try {
           await rejectModuleAccessRequest(u.id, moduleKey);
-          addNotification?.(`Solicitação para o módulo "${label}" de @${u.username} foi recusada.`, 'success');
+          addNotification?.(`Solicitação para o módulo "${label}" de @${u.username} foi recusada.`, 'success', undefined, `user-module-reject:${u.id}:${moduleKey}`);
           logAction?.('USER_MODULE_ACCESS_REJECTED', { targetUserId: u.id, username: u.username, module: moduleKey });
         } catch (err: any) {
           addNotification?.(err?.message || 'Falha ao recusar solicitação.', 'error');
@@ -383,7 +383,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       const pendingModules = (u.requestedModules || []).filter(r => r.status === 'PENDENTE');
       const moduleKeysToGrant = pendingModules.map(m => m.moduleKey);
       await approvePendingUser(u.id, moduleKeysToGrant);
-      addNotification?.(`Usuário ${u.username} aprovado com sucesso!`, 'success');
+      addNotification?.(`Usuário ${u.username} aprovado com sucesso!`, 'success', undefined, `user-approve:${u.id}`);
       logAction?.('USER_PENDING_APPROVED', { targetUserId: u.id, username: u.username });
       // Abre imediatamente o modal de acessos para o admin configurar
       setSelectedUser({ ...u, status: 'Ativo' });
@@ -1029,7 +1029,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         allUsers={registeredUsers}
         onSaved={updated => {
           setSelectedUser(updated);
-          addNotification?.('Acessos atualizados com sucesso!', 'success');
         }}
         addNotification={addNotification}
       />
@@ -1040,7 +1039,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         onClose={() => setIsCreateModalOpen(false)}
         onCreated={newUser => {
           setActiveSubTab('solicitacoes');
-          addNotification?.(`Usuário ${newUser.username} criado com sucesso! Liberado na aba Pendentes.`, 'success');
         }}
         addNotification={addNotification}
       />
@@ -1051,7 +1049,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         onClose={() => setIsEditDataModalOpen(false)}
         user={selectedUser}
         onUpdated={updated => {
-          addNotification?.('Cadastro atualizado!', 'success');
+          setSelectedUser(updated);
         }}
         addNotification={addNotification}
       />

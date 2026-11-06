@@ -7,7 +7,7 @@ interface NotificationContextType {
   dismiss: (id: string) => void;
   clear: () => void;
   // Compatibilidade reversa para chamadas legadas
-  addNotification: (message: string, type?: NotificationType, title?: string) => void;
+  addNotification: (message: string, type?: NotificationType, title?: string, eventId?: string) => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -38,6 +38,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   useEffect(() => {
     const unsubNotify = notificationService.onNotification((newNotif) => {
       setNotifications(prev => {
+        // Bloqueia empilhamento caso já exista notificação equivalente visível na tela
+        const isDuplicateVisible = prev.some(n => 
+          (n.eventId && newNotif.eventId && n.eventId.toLowerCase() === newNotif.eventId.toLowerCase()) ||
+          (n.type === newNotif.type && n.message.trim().replace(/[!.]+$/, '').toLowerCase() === newNotif.message.trim().replace(/[!.]+$/, '').toLowerCase())
+        );
+        if (isDuplicateVisible) {
+          return prev;
+        }
+
         // Se já atingiu o limite máximo de empilhamento, descarta a mais antiga
         const nextQueue = prev.length >= MAX_SIMULTANEOUS_NOTIFICATIONS 
           ? [...prev.slice(1), newNotif] 
@@ -71,8 +80,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
   }, [dismiss, clear]);
 
-  const addNotification = useCallback((message: string, type: NotificationType = 'info', title?: string) => {
-    notificationService.emit(type, message, title);
+  const addNotification = useCallback((message: string, type: NotificationType = 'info', title?: string, eventId?: string) => {
+    notificationService.emit(type, { message, title, eventId });
   }, []);
 
   return (

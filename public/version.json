@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1793999280000",
-  "buildTime": "2026-11-06T21:08:00.000Z",
-  "description": "Refatoração técnica: sincronização de acessos, fechamento em massa de goteiras e remoção de módulos obsoletos."
+  "buildId": "BUILD-1794001180000",
+  "buildTime": "2026-11-06T21:39:40.000Z",
+  "description": "Correção técnica: eliminação de notificações duplicadas na Gestão de Usuários e padronização 1 ação = 1 feedback."
 }

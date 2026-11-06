@@ -11,7 +11,7 @@ export interface UserManagementViewProps {
   goBack: () => void;
   canGoBack: boolean;
   logAction: (action: string, details?: Record<string, any>) => void;
-  addNotification: (message: string, type: 'success' | 'info' | 'error') => void;
+  addNotification: (message: string, type?: 'success' | 'info' | 'error' | 'warning', title?: string, eventId?: string) => void;
   loadMore: () => void;
   hasMore: boolean;
 }

@@ -589,10 +589,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       'Alteração de Status (Kanban)',
       `Status da ${record.numRegistro} alterado de "${statusAnterior}" para "${targetStatus}"`,
       `Movimentação de coluna via painel Kanban da Lista Mestre.`,
-      currentUser,
-  syncState = 'idle',
-  syncErrorMessage,
-  onRetrySyncName,
+      currentUserName,
       record.id
     );
   };
@@ -707,10 +704,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         'Revisão Concluída',
         `Condição de revisão removida da ${record.numRegistro}`,
         `Revisão finalizada pelo usuário ${currentUserName}. Ocorrência permanece em seu status real.`,
-        currentUser,
-  syncState = 'idle',
-  syncErrorMessage,
-  onRetrySyncName,
+        currentUserName,
         record.id
       );
     } else {
@@ -729,10 +723,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         'Envio para Revisão',
         `Ocorrência ${record.numRegistro} marcada como Em Revisão`,
         `Responsável: ${respFinal}. Motivo: ${motivo.trim() || 'Nenhum'}. Preservado status original (${record.status || 'ABERTA'}).`,
-        currentUser,
-  syncState = 'idle',
-  syncErrorMessage,
-  onRetrySyncName,
+        currentUserName,
         record.id
       );
     }
@@ -753,10 +744,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       'Exclusão de NC',
       `Ocorrência ${rec.numRegistro} excluída definitivamente do sistema`,
       `Título: "${rec.titulo}". Setor: ${rec.departamento}. Exclusão confirmada pelo operador.`,
-      currentUser,
-  syncState = 'idle',
-  syncErrorMessage,
-  onRetrySyncName,
+      currentUserName,
       rec.id
     );
 

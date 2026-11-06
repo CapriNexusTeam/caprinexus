@@ -1,6 +1,6 @@
 // src/components/admin/components/UserEditDataModal.tsx
 // Edição simplificada dos dados cadastrais do usuário (Nome e Login)
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Edit3, User, KeyRound, AlertCircle, Save } from 'lucide-react';
 import { saveUserAccess, extractAllowedModulesFromUser, isMasterAdmin } from '../../../rbac';
 import { AppUser } from '../../../types';
@@ -10,7 +10,7 @@ interface UserEditDataModalProps {
   onClose: () => void;
   user: AppUser | null;
   onUpdated: (updatedUser: AppUser) => void;
-  addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
+  addNotification?: (message: string, type: 'success' | 'info' | 'error', title?: string, eventId?: string) => void;
 }
 
 export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
@@ -26,6 +26,7 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
   const [nome, setNome] = useState(user.name || user.username || '');
   const [login, setLogin] = useState(user.username || '');
   const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -33,12 +34,15 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
       setNome(user.name || user.username || '');
       setLogin(user.username || '');
       setError(null);
+      isSavingRef.current = false;
     }
   }, [user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isSavingRef.current || isSaving) return;
 
     const cleanNome = nome.trim();
     const cleanLogin = login.trim().replace(/\s+/g, '.');
@@ -52,6 +56,7 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
       return;
     }
 
+    isSavingRef.current = true;
     setIsSaving(true);
     try {
       const { allowedModules, specialCapabilities } = extractAllowedModulesFromUser(user);
@@ -65,7 +70,12 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
         }
       );
 
-      addNotification?.('Dados do usuário atualizados com sucesso!', 'success');
+      addNotification?.(
+        `Dados de ${cleanLogin} atualizados com sucesso.`,
+        'success',
+        undefined,
+        `user-edit:${user.id}`
+      );
       onUpdated(result.user);
       onClose();
     } catch (err: any) {
@@ -74,6 +84,7 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
       addNotification?.(msg, 'error');
     } finally {
       setIsSaving(false);
+      isSavingRef.current = false;
     }
   };
 

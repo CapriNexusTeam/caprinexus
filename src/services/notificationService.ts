@@ -41,8 +41,8 @@ class NotificationService {
 
   // Cache de deduplicação por chave com timestamp da última emissão
   private deduplicationCache: Map<string, number> = new Map();
-  // Janela padrão de deduplicação: 2000 milissegundos
-  private readonly DEDUPLICATION_WINDOW_MS = 2000;
+  // Janela padrão de deduplicação: 2500 milissegundos
+  private readonly DEDUPLICATION_WINDOW_MS = 2500;
 
   // Duração padrão recomendada por tipo
   private readonly DEFAULT_DURATIONS: Record<NotificationType, number> = {
@@ -66,7 +66,7 @@ class NotificationService {
     if (eventId) {
       return `${type}:${eventId.trim().toLowerCase()}`;
     }
-    const cleanMsg = message.trim().toLowerCase();
+    const cleanMsg = message.trim().replace(/[!.]+$/, '').toLowerCase();
     const cleanTitle = (title || '').trim().toLowerCase();
     return `${type}:${cleanTitle}:${cleanMsg}`;
   }

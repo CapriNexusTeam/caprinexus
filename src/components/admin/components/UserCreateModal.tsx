@@ -1,6 +1,6 @@
 // src/components/admin/components/UserCreateModal.tsx
 // Criação simplificada de novo usuário contendo apenas NOME COMPLETO e LOGIN
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, UserPlus, User, KeyRound, AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { createNewUserAccount } from '../../../rbac';
 import { AppUser } from '../../../types';
@@ -9,7 +9,7 @@ interface UserCreateModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreated: (newUser: AppUser) => void;
-  addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
+  addNotification?: (message: string, type: 'success' | 'info' | 'error', title?: string, eventId?: string) => void;
 }
 
 export const UserCreateModal: React.FC<UserCreateModalProps> = ({
@@ -23,11 +23,14 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
   const [nome, setNome] = useState('');
   const [login, setLogin] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isSavingRef.current || isSaving) return;
 
     const cleanNome = nome.trim();
     const cleanLogin = login.trim().replace(/\s+/g, '.');
@@ -41,10 +44,16 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
       return;
     }
 
+    isSavingRef.current = true;
     setIsSaving(true);
     try {
       const result = await createNewUserAccount(cleanNome, cleanLogin);
-      addNotification?.(result.message, 'success');
+      addNotification?.(
+        `Usuário ${cleanLogin} criado com sucesso.`,
+        'success',
+        undefined,
+        `user-create:${cleanLogin}`
+      );
       onCreated(result.user);
       onClose();
     } catch (err: any) {
@@ -53,6 +62,7 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
       addNotification?.(msg, 'error');
     } finally {
       setIsSaving(false);
+      isSavingRef.current = false;
     }
   };
 
