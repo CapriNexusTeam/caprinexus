@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 const JsPDFConstructor = (jsPDF && jsPDF.default) || (jsPDF && jsPDF.jsPDF) || jsPDF;
 const autoTableFn = (autoTable && autoTable.default) || autoTable;
 import { ProductionEntry } from '../types';
-import { timeToHours, hoursToTime, SectorTargetConfig, loadSectorTargets, loadRebeneficioTarget, getMonthlyRebeneficioFromEntries, getWeeklyMatrixFromEntries } from './warehouseData';
+import { timeToHours, hoursToTime, SectorTargetConfig, loadSectorTargets, loadRebeneficioTarget, getMonthlyRebeneficioFromEntries, getWeeklyMatrixFromEntries, parseDateSafe } from './warehouseData';
 
 /**
  * Formats date string (YYYY-MM-DD) to Brazilian format DD/MM/YYYY
@@ -1027,16 +1027,22 @@ export function prepareBoletimDiarioData(
     : formatDateBR(currentDate);
 
   // Semana de Domingo a Sábado
-  const [y, m, d] = currentDate.split('-').map(Number);
-  const dateObj = new Date(y, m - 1, d, 12, 0, 0);
+  const dateObj = parseDateSafe(currentDate);
   const dayOfWeek = dateObj.getDay();
   const sunday = new Date(dateObj);
   sunday.setDate(dateObj.getDate() - dayOfWeek);
   const saturday = new Date(sunday);
   saturday.setDate(sunday.getDate() + 6);
 
-  const sSun = sunday.toISOString().slice(0, 10);
-  const sSat = saturday.toISOString().slice(0, 10);
+  const formatIsoSafe = (dt: Date) => {
+    const yr = dt.getFullYear();
+    const mo = String(dt.getMonth() + 1).padStart(2, '0');
+    const da = String(dt.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${da}`;
+  };
+
+  const sSun = formatIsoSafe(sunday);
+  const sSat = formatIsoSafe(saturday);
   const formatShort = (dt: Date) => `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
   const semanaPeriodoStr = `${formatShort(sunday)} (Dom) a ${formatShort(saturday)} (Sáb)`;
   const weekEntries = entries.filter(e => e.data && e.data >= sSun && e.data <= sSat);

@@ -685,7 +685,7 @@ export interface RebeneficioDaily {
   metaDiaria: number;
 }
 
-// Helper to parse dates safely from YYYY-MM-DD or DD/MM/YYYY or any string
+// Helper to parse dates safely from YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY or any string
 export function parseDateSafe(dateStr?: string): Date {
   if (!dateStr || typeof dateStr !== 'string') {
     return new Date();
@@ -694,21 +694,43 @@ export function parseDateSafe(dateStr?: string): Date {
   if (clean.includes('-')) {
     const parts = clean.split('-');
     if (parts.length >= 3) {
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10) - 1;
-      const d = parseInt(parts[2], 10);
-      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-        return new Date(y, m, d, 12, 0, 0);
+      if (parts[0].length === 4) {
+        // YYYY-MM-DD
+        const y = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10) - 1;
+        const d = parseInt(parts[2], 10);
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+          return new Date(y, m, d, 12, 0, 0);
+        }
+      } else if (parts[2].length === 4) {
+        // DD-MM-YYYY
+        const d = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10) - 1;
+        const y = parseInt(parts[2], 10);
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+          return new Date(y, m, d, 12, 0, 0);
+        }
       }
     }
   } else if (clean.includes('/')) {
     const parts = clean.split('/');
     if (parts.length >= 3) {
-      const d = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10) - 1;
-      const y = parseInt(parts[2], 10);
-      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-        return new Date(y, m, d, 12, 0, 0);
+      if (parts[2].length === 4) {
+        // DD/MM/YYYY
+        const d = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10) - 1;
+        const y = parseInt(parts[2], 10);
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+          return new Date(y, m, d, 12, 0, 0);
+        }
+      } else if (parts[0].length === 4) {
+        // YYYY/MM/DD
+        const y = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10) - 1;
+        const d = parseInt(parts[2], 10);
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+          return new Date(y, m, d, 12, 0, 0);
+        }
       }
     }
   }

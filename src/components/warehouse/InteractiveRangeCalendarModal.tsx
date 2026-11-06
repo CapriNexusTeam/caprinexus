@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ProductionEntry } from '../../types';
 import { 
   X, 
@@ -37,15 +37,35 @@ export const InteractiveRangeCalendarModal: React.FC<InteractiveRangeCalendarMod
   onApply,
   entries,
 }) => {
-  const [draftStart, setDraftStart] = useState<string>(startDate || new Date().toISOString().slice(0, 10));
-  const [draftEnd, setDraftEnd] = useState<string>(endDate || new Date().toISOString().slice(0, 10));
+  const getSafeIso = (d: Date = new Date()): string => {
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${da}`;
+  };
+
+  const [draftStart, setDraftStart] = useState<string>(startDate || getSafeIso());
+  const [draftEnd, setDraftEnd] = useState<string>(endDate || getSafeIso());
 
   // Visualização do calendário (Mês e Ano ativos)
   const [viewDate, setViewDate] = useState<Date>(() => {
-    const base = startDate || endDate || new Date().toISOString().slice(0, 10);
+    const base = startDate || endDate || getSafeIso();
     const [y, m, d] = base.split('-').map(Number);
     return new Date(y, m - 1, d || 1, 12, 0, 0);
   });
+
+  // Sincroniza rascunho toda vez que o modal é aberto ou quando as props mudam
+  useEffect(() => {
+    if (isOpen) {
+      const s = startDate || getSafeIso();
+      const e = endDate || getSafeIso();
+      setDraftStart(s);
+      setDraftEnd(e);
+      const base = s || e;
+      const [y, m, d] = base.split('-').map(Number);
+      setViewDate(new Date(y, (m || 1) - 1, d || 1, 12, 0, 0));
+    }
+  }, [isOpen, startDate, endDate]);
 
   const viewYear = viewDate.getFullYear();
   const viewMonth = viewDate.getMonth();
@@ -113,7 +133,7 @@ export const InteractiveRangeCalendarModal: React.FC<InteractiveRangeCalendarMod
 
   // Presets rápidos
   const applyPresetHoje = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getSafeIso();
     setDraftStart(today);
     setDraftEnd(today);
     const [y, m, d] = today.split('-').map(Number);
@@ -124,8 +144,8 @@ export const InteractiveRangeCalendarModal: React.FC<InteractiveRangeCalendarMod
     const dEnd = new Date();
     const dStart = new Date();
     dStart.setDate(dEnd.getDate() - (qtdDias - 1));
-    const sStr = dStart.toISOString().slice(0, 10);
-    const eStr = dEnd.toISOString().slice(0, 10);
+    const sStr = getSafeIso(dStart);
+    const eStr = getSafeIso(dEnd);
     setDraftStart(sStr);
     setDraftEnd(eStr);
     setViewDate(new Date(dEnd.getFullYear(), dEnd.getMonth(), 1, 12, 0, 0));

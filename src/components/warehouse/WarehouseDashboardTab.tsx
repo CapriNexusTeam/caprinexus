@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { ProductionEntry } from '../../types';
 import { WarehouseVolumeBreakdownModal } from './WarehouseVolumeBreakdownModal';
 import { InteractiveRangeCalendarModal } from './InteractiveRangeCalendarModal';
@@ -228,15 +228,38 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   const [isAddMetaModalOpen, setIsAddMetaModalOpen] = useState(false);
   const [metaDraft, setMetaDraft] = useState<RebeneficioTargetConfig>({ ...rebeneficioTarget });
 
+  // Helper local para obter string de data YYYY-MM-DD sem distorção por fuso horário
+  const getSafeLocalDateStr = (d: Date = new Date()): string => {
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${da}`;
+  };
+
   // Modo de seleção temporal: 'dia' (Relatório Diário) ou 'periodo' (Relatório por Período)
   const [dateMode, setDateMode] = useState<'dia' | 'periodo'>('dia');
   const [startDate, setStartDate] = useState<string>(() => {
     const d = parseDateSafe(selectedDate);
-    d.setDate(d.getDate() - 6);
-    return d.toISOString().slice(0, 10);
+    const dStart = new Date(d);
+    dStart.setDate(dStart.getDate() - 6);
+    return getSafeLocalDateStr(dStart);
   });
-  const [endDate, setEndDate] = useState<string>(selectedDate || new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState<string>(() => {
+    if (selectedDate && selectedDate.includes('-')) return selectedDate;
+    return getSafeLocalDateStr();
+  });
   const [isRangeCalendarOpen, setIsRangeCalendarOpen] = useState(false);
+
+  // Sincroniza o período padrão quando a data selecionada for alterada
+  useEffect(() => {
+    if (selectedDate && selectedDate.includes('-')) {
+      const d = parseDateSafe(selectedDate);
+      const dStart = new Date(d);
+      dStart.setDate(dStart.getDate() - 6);
+      setStartDate(getSafeLocalDateStr(dStart));
+      setEndDate(getSafeLocalDateStr(d));
+    }
+  }, [selectedDate]);
 
   // Busca e filtros nas tabelas dedicadas
   const [capSearchQuery, setCapSearchQuery] = useState('');
@@ -289,32 +312,22 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     if (!onDateChange) return;
     const d = parseDateSafe(selectedDate);
     d.setDate(d.getDate() - 1);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    onDateChange(`${year}-${month}-${day}`);
+    onDateChange(getSafeLocalDateStr(d));
   };
 
   const handleNextDay = () => {
     if (!onDateChange) return;
     const d = parseDateSafe(selectedDate);
     d.setDate(d.getDate() + 1);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    onDateChange(`${year}-${month}-${day}`);
+    onDateChange(getSafeLocalDateStr(d));
   };
 
   const handleToday = () => {
     if (!onDateChange) return;
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    onDateChange(`${year}-${month}-${day}`);
+    onDateChange(getSafeLocalDateStr(new Date()));
   };
 
-  // Anos disponíveis para filtro: estritamente anos que possuem registros de produção
+  // Anos disponíveis para filtro: anos dos registros, ano da data selecionada e ano atual
   const availableYears = useMemo(() => {
     const years = new Set<string>();
     entries.forEach(e => {
@@ -325,45 +338,54 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
         }
       }
     });
-    // Se não houver registros cadastrados ainda no sistema, usa o ano corrente como fallback
-    if (years.size === 0) {
-      years.add(new Date().getFullYear().toString());
+    if (selectedDate && selectedDate.length >= 4) {
+      const y = selectedDate.slice(0, 4);
+      if (/^\d{4}$/.test(y)) {
+        years.add(y);
+      }
     }
+    years.add(new Date().getFullYear().toString());
     return Array.from(years).sort().reverse();
-  }, [entries]);
+  }, [entries, selectedDate]);
 
-  // Derivação do Ano e Mês selecionados (sincronizados com selectedDate)
+  // Derivação do Ano e Mês selecionados (estritamente sincronizados com selectedDate)
   const selectedYear = useMemo(() => {
-    const y = selectedDate ? selectedDate.slice(0, 4) : '';
-    if (availableYears.includes(y)) return y;
+    if (selectedDate && selectedDate.length >= 4) {
+      const y = selectedDate.slice(0, 4);
+      if (/^\d{4}$/.test(y)) return y;
+    }
     return availableYears[0] || new Date().getFullYear().toString();
   }, [selectedDate, availableYears]);
 
   const selectedMonth = useMemo(() => {
-    return selectedDate ? selectedDate.slice(5, 7) : String(new Date().getMonth() + 1).padStart(2, '0');
+    if (selectedDate && selectedDate.length >= 7) {
+      const m = selectedDate.slice(5, 7);
+      if (/^\d{2}$/.test(m)) return m;
+    }
+    return String(new Date().getMonth() + 1).padStart(2, '0');
   }, [selectedDate]);
 
   // Handlers para seleção de Mês e Ano anteriores ou atuais
   const handleMonthFilterChange = (newMonth: string) => {
     if (!onDateChange) return;
-    const parts = (selectedDate || new Date().toISOString().slice(0, 10)).split('-');
-    const y = parseInt(parts[0], 10);
+    const d = parseDateSafe(selectedDate);
+    const y = d.getFullYear();
     const m = parseInt(newMonth, 10);
     const maxDays = new Date(y, m, 0).getDate();
-    const currentDayNum = parseInt(parts[2] || '1', 10);
+    const currentDayNum = d.getDate();
     const safeDay = String(Math.min(currentDayNum, maxDays)).padStart(2, '0');
-    onDateChange(`${parts[0]}-${newMonth}-${safeDay}`);
+    onDateChange(`${y}-${newMonth}-${safeDay}`);
   };
 
   const handleYearFilterChange = (newYear: string) => {
     if (!onDateChange) return;
-    const parts = (selectedDate || new Date().toISOString().slice(0, 10)).split('-');
+    const d = parseDateSafe(selectedDate);
     const y = parseInt(newYear, 10);
-    const m = parseInt(parts[1] || '1', 10);
+    const m = d.getMonth() + 1;
+    const safeMonth = String(m).padStart(2, '0');
     const maxDays = new Date(y, m, 0).getDate();
-    const currentDayNum = parseInt(parts[2] || '1', 10);
+    const currentDayNum = d.getDate();
     const safeDay = String(Math.min(currentDayNum, maxDays)).padStart(2, '0');
-    const safeMonth = parts[1] || '01';
     onDateChange(`${newYear}-${safeMonth}-${safeDay}`);
   };
 
@@ -1464,7 +1486,12 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                       ref={dateInputRef}
                       type="date"
                       value={selectedDate}
-                      onChange={e => onDateChange && onDateChange(e.target.value)}
+                      onClick={e => e.stopPropagation()}
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        if (onDateChange) onDateChange(val);
+                      }}
                       className="bg-transparent text-xs font-black text-emerald-300 font-mono py-0.5 border-none outline-none cursor-pointer [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-90 hover:[&::-webkit-calendar-picker-indicator]:opacity-100 hover:text-emerald-200 transition-colors"
                     />
                   </div>
@@ -1543,7 +1570,13 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                     <span className="text-xs sm:text-sm font-black font-mono text-emerald-300 flex items-center gap-1">
                       {formatDateBR(sortedDates.sStart)} até {formatDateBR(sortedDates.sEnd)}
                       <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800 ml-1">
-                        {Math.max(1, Math.round((new Date(sortedDates.sEnd).getTime() - new Date(sortedDates.sStart).getTime()) / (1000 * 60 * 60 * 24)) + 1)} dias
+                        {(() => {
+                          const dStart = parseDateSafe(sortedDates.sStart);
+                          const dEnd = parseDateSafe(sortedDates.sEnd);
+                          const diffTime = Math.abs(dEnd.getTime() - dStart.getTime());
+                          const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                          return `${diffDays} dia${diffDays > 1 ? 's' : ''}`;
+                        })()}
                       </span>
                     </span>
                   </div>
@@ -1557,10 +1590,10 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const today = new Date().toISOString().split('T')[0];
+                      const today = getSafeLocalDateStr();
                       const d7 = new Date();
                       d7.setDate(d7.getDate() - 6);
-                      setStartDate(d7.toISOString().split('T')[0]);
+                      setStartDate(getSafeLocalDateStr(d7));
                       setEndDate(today);
                     }}
                     className="px-2 py-1 rounded text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
@@ -1570,10 +1603,10 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const today = new Date().toISOString().split('T')[0];
+                      const today = getSafeLocalDateStr();
                       const d15 = new Date();
                       d15.setDate(d15.getDate() - 14);
-                      setStartDate(d15.toISOString().split('T')[0]);
+                      setStartDate(getSafeLocalDateStr(d15));
                       setEndDate(today);
                     }}
                     className="px-2 py-1 rounded text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
@@ -1583,10 +1616,10 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const today = new Date().toISOString().split('T')[0];
+                      const today = getSafeLocalDateStr();
                       const d30 = new Date();
                       d30.setDate(d30.getDate() - 29);
-                      setStartDate(d30.toISOString().split('T')[0]);
+                      setStartDate(getSafeLocalDateStr(d30));
                       setEndDate(today);
                     }}
                     className="px-2 py-1 rounded text-[11px] font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
@@ -1599,8 +1632,9 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                       const now = new Date();
                       const y = now.getFullYear();
                       const m = now.getMonth();
-                      const first = new Date(y, m, 1).toISOString().split('T')[0];
-                      const last = new Date(y, m + 1, 0).toISOString().split('T')[0];
+                      const first = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+                      const lastDay = new Date(y, m + 1, 0).getDate();
+                      const last = `${y}-${String(m + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
                       setStartDate(first);
                       setEndDate(last);
                     }}
