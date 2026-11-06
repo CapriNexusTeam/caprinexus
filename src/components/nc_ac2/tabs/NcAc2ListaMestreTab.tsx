@@ -10,6 +10,7 @@ import {
   NcAc2Department,
   NcAc2ListaView,
   NcAc2SubTab,
+  NcAc2WorkflowStage,
   NcAc2FiltrosState
 } from '../../../types/ncAc2Types';
 import { 

@@ -334,6 +334,8 @@ export interface NcAc2Record {
   localOcorrido?: string;
   atividade?: string;
   origemContexto?: string;
+  prazoInicio?: string;
+  tipoFalha?: string;
   responsavelEtapaAtual?: string;
   prazoEtapaAtual?: string;
   proximaEntrega?: string;

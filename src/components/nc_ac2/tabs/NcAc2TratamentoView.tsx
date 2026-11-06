@@ -109,7 +109,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   onNavigateToReunioes,
   currentUser
 }) => {
-  const currentUserName = currentUser?.displayName || currentUser?.name || (currentUser as any)?.username || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
+  const currentUserName = (currentUser as any)?.displayName || currentUser?.name || (currentUser as any)?.username || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
   const isOM = record.tipo === 'OM';
 

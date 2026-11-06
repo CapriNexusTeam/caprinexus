@@ -226,11 +226,6 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
             )}
           </div>
 
-          <div className="px-3 py-1 border-b border-slate-100/50 dark:border-slate-800/50 text-[10px] font-semibold text-slate-400 flex items-center justify-between">
-            <span>Opções cadastradas (Ordem alfabética)</span>
-            <span>{filtered.length} de {options.length}</span>
-          </div>
-
           {/* Lista com rolagem suave no quadrado */}
           <div className="max-h-56 overflow-y-auto overscroll-contain py-1">
             {filtered.length > 0 ? (
@@ -433,7 +428,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   const isOM = tipo === 'OM';
   const [responsavelInicial, setResponsavelInicial] = useState('');
+  const [prazoInicio, setPrazoInicio] = useState('');
   const [prazoInicial, setPrazoInicial] = useState('');
+  const [tipoFalha, setTipoFalha] = useState('');
   const [fotosEvidencias, setFotosEvidencias] = useState<Array<{
     id: string;
     file: File;
@@ -455,8 +452,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [disposicao, setDisposicao] = useState<NcAc2Disposicao>(initialTipo === 'OM' ? 'Não aplicável' : 'Não aplicável');
   const [disposicaoDescricaoOutro, setDisposicaoDescricaoOutro] = useState('');
 
-  // 1.4 Origem do Desvio consolidada e condicionais
-  const [origem, setOrigem] = useState<NcAc2Origin>('Interno');
+  // 1.4 Origem do Desvio consolidada e condicionais (inicia vazio conforme homologação)
+  const [origem, setOrigem] = useState<NcAc2Origin>('' as any);
   const [origemEmpresa, setOrigemEmpresa] = useState('');
   const [origemContexto, setOrigemContexto] = useState('');
 
@@ -646,7 +643,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           if (d.origemEmpresa) setOrigemEmpresa(d.origemEmpresa);
           if (d.origemContexto) setOrigemContexto(d.origemContexto);
           if (d.disposicao) setDisposicao(d.disposicao);
+          if (d.prazoInicio) setPrazoInicio(d.prazoInicio);
           if (d.prazoInicial) setPrazoInicial(d.prazoInicial);
+          if (d.tipoFalha) setTipoFalha(d.tipoFalha);
           if (d.gravidade) setGravidade(d.gravidade);
           if (d.responsavelInicial) setResponsavelInicial(d.responsavelInicial);
           setHasDraft(true);
@@ -688,7 +687,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         origemEmpresa,
         origemContexto,
         disposicao,
+        prazoInicio,
         prazoInicial,
+        tipoFalha,
         gravidade,
         responsavelInicial,
         salvoEm: new Date().toISOString()
@@ -746,13 +747,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setGravidade('Média');
     setTipo(initialTipo || 'NC');
     setResponsavelInicial('');
+    setPrazoInicio('');
     setPrazoInicial('');
+    setTipoFalha('');
     setAcaoImediataTexto('');
     setLote('');
     setQuantidade('');
     setDisposicao(initialTipo === 'OM' ? 'Não aplicável' : 'Não aplicável');
     setDisposicaoDescricaoOutro('');
-    setOrigem('Interno');
+    setOrigem('' as any);
     setOrigemEmpresa('');
     setOrigemContexto('');
     setEvidenciasAnexo('');
@@ -1032,6 +1035,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         acaoImediataContencao: acaoImediataTextoFinal,
         responsavelInicial: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
         responsavelEtapaAtual: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
+        prazoInicio: prazoInicio || undefined,
+        prazoInicial: prazoInicial || undefined,
+        tipoFalha: tipoFalha.trim() || undefined,
         prazoEtapaAtual: prazoInicial || undefined,
         proximaEntrega: 'Atribuição da condução e investigação',
         evidenciasAnexo: evidenciasAnexo.trim() || undefined,
@@ -1407,89 +1413,17 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
               )}
 
-              {/* 1. Título da Ocorrência (Posicionado em primeiro lugar conforme homologação) */}
-              <div>
-                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                  {isOM ? 'Título da Oportunidade de Melhoria *' : 'Título da Ocorrência *'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder={isOM ? 'Ex: Melhoria no fluxo de pesagem de sacarias...' : 'Ex: Sacos rasgados identificados no recebimento...'}
-                  value={titulo}
-                  onChange={(e) => setTitulo(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
-                />
-                {ocorrenciasSemelhantes.length > 0 && (
-                  <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] space-y-2 animate-fade-in">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 font-bold">
-                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>
-                          {isOM 
-                            ? `Proposta relacionada (${ocorrenciasSemelhantes.length} encontrada(s)):` 
-                            : `Possível ocorrência semelhante (${ocorrenciasSemelhantes.length} encontrada(s)):`}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold bg-amber-200/50 dark:bg-amber-900/50 px-2 py-0.5 rounded">
-                        SGQ Análise
-                      </span>
-                    </div>
+              {/* BLOCO 1 — CONTEXTO DO OCORRIDO */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <MapPin size={14} className="text-emerald-600" />
+                    <span>1. Contexto do Ocorrido</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400">Onde e quando a situação foi identificada</span>
+                </div>
 
-                    <div className="space-y-1 max-h-24 overflow-y-auto pl-1 border-l-2 border-amber-300 dark:border-amber-700">
-                      {ocorrenciasSemelhantes.slice(0, 3).map((sem, idx) => (
-                        <div key={idx} className="text-[10px]">
-                          <strong className="font-mono text-emerald-700 dark:text-emerald-400">{sem.numRegistro}</strong>: {sem.titulo || sem.descricaoDesvio}
-                          <span className="text-slate-500 block">Critério: Setor ({sem.departamento}){sem.equipamentoTag ? ` • Equipamento: ${sem.equipamentoTag}` : ''}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 2. O que você encontrou de errado? / O que pode ser melhorado? */}
-              <div>
-                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                  {isOM ? 'O que pode ser melhorado? *' : 'O que você encontrou de errado? *'}
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder={isOM 
-                    ? 'Ex: Sugiro automatizar a pesagem para reduzir o tempo de fila e evitar retrabalho...' 
-                    : 'Ex: Durante o recebimento, encontrei três sacos rasgados no palete.'}
-                  value={descricaoDesvio}
-                  onChange={(e) => setDescricaoDesvio(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${
-                    isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
-                  }`}
-                />
-              </div>
-
-              {/* 3. Pergunta Operacional Direta: Ação Imediata ou Proposta Inicial */}
-              <div>
-                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                  {isOM 
-                    ? 'O que você propõe imediatamente? (Ação inicial proposta)' 
-                    : 'O que você fez imediatamente? (Ação imediata de contenção)'}
-                </label>
-                <input
-                  type="text"
-                  placeholder={isOM 
-                    ? 'Ex: Testar uma guia ajustável com a equipe do primeiro turno.' 
-                    : 'Ex: Separei o palete e avisei o responsável.'}
-                  value={acaoImediataTexto}
-                  onChange={(e) => setAcaoImediataTexto(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 ${
-                    isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
-                  }`}
-                />
-              </div>
-
-              {/* 4. Datas, Setores e Localização */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
                       <Calendar size={13} className="text-emerald-600" />
@@ -1513,19 +1447,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     placeholder="Selecione o setor emitente..."
                     required
                   />
-
-                  <SearchableSelectBox
-                    label="Setor Destino (Tratamento)"
-                    icon={<Building2 size={13} className="text-emerald-600" />}
-                    value={setorDestino}
-                    onChange={(val) => {
-                      setSetorDestino(val);
-                      setDepartamento(val);
-                    }}
-                    options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
-                    placeholder="Selecione o setor destino..."
-                    required
-                  />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1543,7 +1464,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Atividade / Operação em Andamento
+                      Atividade / Operação
                     </label>
                     <input
                       type="text"
@@ -1554,80 +1475,248 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     />
                   </div>
                 </div>
-              </div>
 
-              {/* 5. Origem do Desvio com Campos Condicionais Reais */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <SearchableSelectBox
-                    label="Origem do Desvio"
-                    icon={<Compass size={13} className="text-emerald-600" />}
-                    value={origem}
-                    onChange={(val) => setOrigem(val as NcAc2Origin)}
-                    options={cadastrosOrigens.map(o => ({ id: o.id, nome: o.nome, descricao: o.descricao, badge: o.tipo }))}
-                    placeholder="Selecione a origem do desvio..."
-                    required
-                  />
+                {/* Origem do Desvio */}
+                <div className="space-y-3 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <SearchableSelectBox
+                      label="Origem do Desvio"
+                      icon={<Compass size={13} className="text-emerald-600" />}
+                      value={origem}
+                      onChange={(val) => setOrigem(val as NcAc2Origin)}
+                      options={cadastrosOrigens.map(o => ({ id: o.id, nome: o.nome, descricao: o.descricao, badge: o.tipo }))}
+                      placeholder="Selecione a origem do desvio..."
+                      required
+                    />
 
-                  <div>
-                    {origem === 'Cliente' ? (
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Cliente (Nome da Empresa / Solicitante) *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: Cooperativa Sul, Cafés do Brasil..."
-                          value={origemEmpresa}
-                          onChange={(e) => setOrigemEmpresa(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
-                        />
-                      </div>
-                    ) : origem === 'Fornecedor' || origem === 'Matéria-prima' || origem === 'Insumo' || origem === 'Empresa/Parceiro' ? (
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Fornecedor / Parceiro (Nome da Empresa) *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: Embalagens São José, Transportadora..."
-                          value={origemEmpresa}
-                          onChange={(e) => setOrigemEmpresa(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
-                        />
-                      </div>
-                    ) : origem === 'Auditoria' ? (
-                      <div>
-                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Identificação / Contexto da Auditoria *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: Auditoria Interna SGQ 2026, Auditoria Rainforest..."
-                          value={origemContexto}
-                          onChange={(e) => setOrigemContexto(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label className="block font-bold text-slate-500 mb-1">
-                          Contexto da Origem Interna
-                        </label>
-                        <p className="text-[11px] text-slate-500 pt-2">
-                          Desvio originado em rotina operacional interna. Setor de destino assume a condução direta.
-                        </p>
-                      </div>
-                    )}
+                    {/* Campos condicionais de Origem (somente quando aplicável: Cliente, Fornecedor ou Auditoria) */}
+                    <div>
+                      {origem === 'Cliente' && (
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Cliente (Nome da Empresa / Solicitante) *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Ex: Cooperativa Sul, Cafés do Brasil..."
+                            value={origemEmpresa}
+                            onChange={(e) => setOrigemEmpresa(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
+                          />
+                        </div>
+                      )}
+                      {(origem === 'Fornecedor' || origem === 'Matéria-prima' || origem === 'Insumo' || origem === 'Empresa/Parceiro') && (
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Fornecedor / Parceiro (Nome da Empresa) *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Ex: Embalagens São José, Transportadora..."
+                            value={origemEmpresa}
+                            onChange={(e) => setOrigemEmpresa(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
+                          />
+                        </div>
+                      )}
+                      {origem === 'Auditoria' && (
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Identificação / Contexto da Auditoria *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Ex: Auditoria Interna SGQ 2026, Auditoria Rainforest..."
+                            value={origemContexto}
+                            onChange={(e) => setOrigemContexto(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* 5. Disposição do Lote / Produto */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+              {/* BLOCO 2 — IDENTIFICAÇÃO DO PROBLEMA / OPORTUNIDADE */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <AlertTriangle size={14} className={isOM ? 'text-emerald-600' : 'text-amber-600'} />
+                    <span>2. {isOM ? 'Identificação da Melhoria' : 'Identificação da Ocorrência'}</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400">Título, descrição clara e ação inicial</span>
+                </div>
+
+                {/* Título */}
+                <div>
+                  <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                    {isOM ? 'Título da Oportunidade de Melhoria *' : 'Título da Ocorrência *'}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder={isOM ? 'Ex: Melhoria no fluxo de pesagem de sacarias...' : 'Ex: Sacos rasgados identificados no recebimento...'}
+                    value={titulo}
+                    onChange={(e) => setTitulo(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
+                  />
+                  {ocorrenciasSemelhantes.length > 0 && (
+                    <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] space-y-2 animate-fade-in">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>
+                            {isOM 
+                              ? `Proposta relacionada (${ocorrenciasSemelhantes.length} encontrada(s)):` 
+                              : `Possível ocorrência semelhante (${ocorrenciasSemelhantes.length} encontrada(s)):`}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-amber-700 dark:text-amber-300 font-bold bg-amber-200/50 dark:bg-amber-900/50 px-2 py-0.5 rounded">
+                          SGQ Análise
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 max-h-24 overflow-y-auto pl-1 border-l-2 border-amber-300 dark:border-amber-700">
+                        {ocorrenciasSemelhantes.slice(0, 3).map((sem, idx) => (
+                          <div key={idx} className="text-[10px]">
+                            <strong className="font-mono text-emerald-700 dark:text-emerald-400">{sem.numRegistro}</strong>: {sem.titulo || sem.descricaoDesvio}
+                            <span className="text-slate-500 block">Critério: Setor ({sem.departamento}){sem.equipamentoTag ? ` • Equipamento: ${sem.equipamentoTag}` : ''}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Descrição Principal */}
+                <div>
+                  <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                    {isOM ? 'O que você identificou que pode ser melhorado? *' : 'O que você encontrou de errado? *'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder={isOM 
+                      ? 'Ex: Sugiro automatizar a pesagem para reduzir o tempo de fila e evitar retrabalho...' 
+                      : 'Ex: Durante o recebimento, encontrei três sacos rasgados no palete.'}
+                    value={descricaoDesvio}
+                    onChange={(e) => setDescricaoDesvio(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${
+                      isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                    }`}
+                  />
+                </div>
+
+                {/* Ação Imediata */}
+                <div>
+                  <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                    {isOM 
+                      ? 'O que foi feito inicialmente? (quando aplicável)' 
+                      : 'O que você fez imediatamente? (Ação imediata de contenção)'}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={isOM 
+                      ? 'Ex: Testar uma guia ajustável com a equipe do primeiro turno.' 
+                      : 'Ex: Separei o palete e avisei o responsável.'}
+                    value={acaoImediataTexto}
+                    onChange={(e) => setAcaoImediataTexto(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 ${
+                      isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {/* BLOCO 3 — IMPACTO / RASTREABILIDADE */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Layers size={14} className="text-emerald-600" />
+                    <span>3. {isOM ? 'Impacto e Abrangência' : 'Impacto e Rastreabilidade'}</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400">Lote, quantidade, gravidade e falha</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Lote Afetado
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: CE042, L-2026-08..."
+                      value={lote}
+                      onChange={(e) => setLote(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Quantidade Afetada
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: 50 sacas, 3.000 kg, 2 pallets..."
+                      value={quantidade}
+                      onChange={(e) => setQuantidade(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Gravidade / Impacto *
+                    </label>
+                    <select
+                      value={gravidade}
+                      onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
+                      className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${
+                        gravidade === 'Crítica' ? 'text-rose-600' :
+                        gravidade === 'Alta' ? 'text-orange-600' :
+                        gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
+                      }`}
+                    >
+                      <option value="Baixa">Baixa (Menor / Sem parada)</option>
+                      <option value="Média">Média (Moderada)</option>
+                      <option value="Alta">Alta (Impacto na operação)</option>
+                      {!isOM && <option value="Crítica">Crítica (Interrupção / Risco)</option>}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Tipo de Falha (Opcional)
+                    </label>
+                    <select
+                      value={tipoFalha}
+                      onChange={(e) => setTipoFalha(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-semibold text-slate-800 dark:text-slate-200"
+                    >
+                      <option value="">Selecione (quando aplicável)...</option>
+                      {cadastrosTiposFalha.map((tf) => (
+                        <option key={tf.id} value={tf.nome}>{tf.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* BLOCO 4 — DISPOSIÇÃO, DESTINO E PRAZOS */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Building2 size={14} className="text-emerald-600" />
+                    <span>4. {isOM ? 'Direcionamento e Prazos' : 'Disposição, Destino e Prazos'}</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400">Tratamento, encaminhamento e datas previstas</span>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1650,17 +1739,18 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Prazo Inicial de Conclusão (Opcional)
-                    </label>
-                    <input
-                      type="date"
-                      value={prazoInicial}
-                      onChange={(e) => setPrazoInicial(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
-                    />
-                  </div>
+                  <SearchableSelectBox
+                    label="Setor Destino (Tratamento)"
+                    icon={<Building2 size={13} className="text-emerald-600" />}
+                    value={setorDestino}
+                    onChange={(val) => {
+                      setSetorDestino(val);
+                      setDepartamento(val);
+                    }}
+                    options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
+                    placeholder="Selecione o setor destino..."
+                    required
+                  />
                 </div>
 
                 {disposicao === 'Outro' && (
@@ -1678,60 +1768,185 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     />
                   </div>
                 )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                      <Clock size={13} className="text-emerald-600" />
+                      <span>Prazo de Início (Opcional)</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={prazoInicio}
+                      onChange={(e) => setPrazoInicio(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
+                      <Clock size={13} className="text-emerald-600" />
+                      <span>Prazo de Conclusão (Opcional)</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={prazoInicial}
+                      onChange={(e) => setPrazoInicial(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
+                    />
+                  </div>
+                </div>
               </div>
 
-              {/* Gravidade / Impacto (Tipo e Responsável Inicial preenchidos automaticamente conforme item 14) */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Gravidade / Impacto *
-                </label>
-                <select
-                  value={gravidade}
-                  onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
-                  className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${
-                    gravidade === 'Crítica' ? 'text-rose-600' :
-                    gravidade === 'Alta' ? 'text-orange-600' :
-                    gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
-                  }`}
-                >
-                  <option value="Baixa">Baixa (Menor / Sem parada)</option>
-                  <option value="Média">Média (Moderada)</option>
-                  <option value="Alta">Alta (Impacto na operação)</option>
-                  <option value="Crítica">Crítica (Interrupção / Risco)</option>
-                </select>
+              {/* BLOCO 5 — EVIDÊNCIAS */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Camera size={14} className="text-emerald-600" />
+                    <span>5. Evidências ({fotosEvidencias.length}/{NCAC2_FOTOS_CONFIG.MAX_FOTOS})</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400">
+                    JPG, PNG, WEBP (máx. 10 MB por foto, até 5 fotos)
+                  </span>
+                </div>
+
+                {/* Botões de Ação para Fotos */}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,image/jpg"
+                    ref={fileInputRef}
+                    onChange={handleFilesSelected}
+                    className="hidden"
+                  />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    ref={cameraInputRef}
+                    onChange={handleCameraCapture}
+                    className="hidden"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <ImageIcon size={14} className="text-emerald-600" />
+                    <span>Selecionar Fotos</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => cameraInputRef.current?.click()}
+                    disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <Camera size={14} className="text-emerald-600" />
+                    <span>Tirar Foto (Câmera)</span>
+                  </button>
+                </div>
+
+                {/* Grade de Miniaturas das Fotos Selecionadas */}
+                {fotosEvidencias.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {fotosEvidencias.map((foto, idx) => (
+                      <div
+                        key={foto.id}
+                        className="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
+                      >
+                        <img
+                          src={foto.previewUrl}
+                          alt={`Prévia ${idx + 1}`}
+                          className="w-14 h-14 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-700 dark:text-slate-200 truncate" title={foto.file.name}>
+                              {foto.file.name}
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-mono shrink-0 ml-2">
+                              {(foto.tamanhoBytes / 1024).toFixed(0)} KB
+                            </span>
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Descrição opcional desta foto..."
+                            value={foto.descricao}
+                            onChange={(e) => handleUpdateDescricaoFoto(foto.id, e.target.value)}
+                            disabled={isSubmitting}
+                            className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus:ring-1 focus:ring-emerald-500 outline-none"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveFoto(foto.id)}
+                          disabled={isSubmitting}
+                          title="Remover esta foto"
+                          className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Link de Evidências Complementares (Google Drive, SharePoint, etc.) */}
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80">
+                  <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center space-x-1.5 text-xs">
+                    <Paperclip size={12} className="text-emerald-600" />
+                    <span>Link Complementar de Pasta / Documento (Opcional)</span>
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="Ex: https://drive.google.com/drive/folders/... ou link de nuvem"
+                    value={evidenciasAnexo}
+                    onChange={(e) => setEvidenciasAnexo(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                  />
+                </div>
               </div>
 
-
-
-              {/* 2. OCORRÊNCIAS ENVOLVENDO MÁQUINAS (INTEGRAÇÃO COM REGISTRO PATRIMONIAL & O.S.) */}
+              {/* BLOCO 6 — MÁQUINA / EQUIPAMENTO CADASTRADO */}
               <div className={`p-4 rounded-2xl border transition-all ${
                 envolveMaquina 
                   ? 'bg-sky-500/10 border-sky-500/40' 
                   : 'bg-slate-50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-800'
               }`}>
-                <label className="flex items-center space-x-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={envolveMaquina}
-                    onChange={(e) => {
-                      setEnvolveMaquina(e.target.checked);
-                      if (e.target.checked && !gerarOsSimultanea) {
-                        setGerarOsSimultanea(true);
-                      }
-                    }}
-                    className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
-                  />
-                  <div className="flex items-center gap-2">
-                    <Wrench className={`w-4 h-4 ${envolveMaquina ? 'text-sky-600 dark:text-sky-400' : 'text-slate-400'}`} />
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Wrench size={14} className={envolveMaquina ? "text-sky-600 dark:text-sky-400" : "text-slate-400"} />
+                    <span>6. Máquina / Equipamento</span>
+                  </h4>
+                  <span className="text-[10px] text-slate-400">Integração Registro Patrimonial</span>
+                </div>
+
+                <div className="mt-2">
+                  <label className="flex items-center space-x-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={envolveMaquina}
+                      onChange={(e) => {
+                        setEnvolveMaquina(e.target.checked);
+                        if (e.target.checked && !gerarOsSimultanea) {
+                          setGerarOsSimultanea(true);
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer"
+                    />
                     <span className="font-bold text-slate-900 dark:text-white">
                       A ocorrência envolve máquina ou equipamento cadastrado?
                     </span>
-                  </div>
-                </label>
+                  </label>
 
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 ml-6.5">
-                  <span className="font-semibold text-sky-700 dark:text-sky-300">Contexto Operacional:</span> Este campo apenas disponibiliza o equipamento e falha como contexto para investigação humana. Não cria incidência automática na categoria Máquina do Ishikawa nem no Pareto.
-                </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 ml-6.5">
+                    <span className="font-semibold text-sky-700 dark:text-sky-300">Contexto Operacional:</span> Este campo apenas disponibiliza o equipamento e falha como contexto para investigação humana. Não cria incidência automática na categoria Máquina do Ishikawa nem no Pareto.
+                  </p>
+                </div>
 
                 {envolveMaquina && (
                   <div className="mt-3 pt-3 border-t border-sky-200 dark:border-sky-800/60 space-y-3 animate-fadeIn">
@@ -1802,172 +2017,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                         Vínculo bidirecional NC ↔ Equipamento ↔ O.S.
                       </span>
                     </div>
-                  </div>
-                )}
-              </div>
-
-              {/* CAMPOS COMPLEMENTARES (LOTE, QUANTIDADE, EVIDÊNCIAS) */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowAvancado(!showAvancado)}
-                  className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-left font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between transition cursor-pointer"
-                >
-                  <span className="flex items-center gap-1.5 text-xs">
-                    <Sparkles size={14} className="text-emerald-600" />
-                    <span>Lote, Quantidade e Evidências (Opcional)</span>
-                  </span>
-                  {showAvancado ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                </button>
-
-                {showAvancado && (
-                  <div className="p-4 space-y-3 bg-white dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 animate-fadeIn">
-                    
-                    {/* Lote e Quantidade */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                          Lote Afetado
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: CE042, L-2026-08..."
-                          value={lote}
-                          onChange={(e) => setLote(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1">
-                          Quantidade Afetada
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 50 sacas, 3.000 kg, 2 pallets..."
-                          value={quantidade}
-                          onChange={(e) => setQuantidade(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Fotos e Evidências Anexadas (Item 1 dos Requisitos Operacionais) */}
-                    <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 text-xs">
-                          <Camera size={14} className="text-emerald-600" />
-                          <span>Fotos e Evidências</span>
-                          <span className="text-[11px] font-normal text-slate-400">
-                            ({fotosEvidencias.length}/{NCAC2_FOTOS_CONFIG.MAX_FOTOS})
-                          </span>
-                        </label>
-                        <span className="text-[10px] text-slate-400">
-                          Formatos aceitos: JPG, PNG, WEBP (máx. 10 MB por foto, até 5 fotos)
-                        </span>
-                      </div>
-
-                      {/* Botões de Ação para Fotos */}
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="file"
-                          multiple
-                          accept="image/jpeg,image/png,image/webp,image/jpg"
-                          ref={fileInputRef}
-                          onChange={handleFilesSelected}
-                          className="hidden"
-                        />
-                        <input
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          ref={cameraInputRef}
-                          onChange={handleCameraCapture}
-                          className="hidden"
-                        />
-
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50"
-                        >
-                          <ImageIcon size={14} className="text-emerald-600" />
-                          <span>Selecionar Fotos</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => cameraInputRef.current?.click()}
-                          disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-50"
-                        >
-                          <Camera size={14} className="text-emerald-600" />
-                          <span>Tirar Foto (Câmera)</span>
-                        </button>
-                      </div>
-
-                      {/* Grade de Miniaturas das Fotos Selecionadas */}
-                      {fotosEvidencias.length > 0 && (
-                        <div className="space-y-2 pt-1">
-                          {fotosEvidencias.map((foto, idx) => (
-                            <div
-                              key={foto.id}
-                              className="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
-                            >
-                              <img
-                                src={foto.previewUrl}
-                                alt={`Prévia ${idx + 1}`}
-                                className="w-14 h-14 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
-                              />
-                              <div className="flex-1 min-w-0 space-y-1">
-                                <div className="flex items-center justify-between text-[11px]">
-                                  <span className="font-bold text-slate-700 dark:text-slate-200 truncate" title={foto.file.name}>
-                                    {foto.file.name}
-                                  </span>
-                                  <span className="text-[10px] text-slate-400 font-mono shrink-0 ml-2">
-                                    {(foto.tamanhoBytes / 1024).toFixed(0)} KB
-                                  </span>
-                                </div>
-                                <input
-                                  type="text"
-                                  placeholder="Descrição opcional desta foto..."
-                                  value={foto.descricao}
-                                  onChange={(e) => handleUpdateDescricaoFoto(foto.id, e.target.value)}
-                                  disabled={isSubmitting}
-                                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 focus:ring-1 focus:ring-emerald-500 outline-none"
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveFoto(foto.id)}
-                                disabled={isSubmitting}
-                                title="Remover esta foto"
-                                className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Link de Evidências Complementares (Google Drive, SharePoint, etc.) */}
-                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80">
-                        <label className="block font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center space-x-1.5 text-xs">
-                          <Paperclip size={12} className="text-emerald-600" />
-                          <span>Link Complementar de Pasta / Documento (Opcional)</span>
-                        </label>
-                        <input
-                          type="url"
-                          placeholder="Ex: https://drive.google.com/drive/folders/... ou link de nuvem"
-                          value={evidenciasAnexo}
-                          onChange={(e) => setEvidenciasAnexo(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
-                        />
-                      </div>
-                    </div>
-
                   </div>
                 )}
               </div>

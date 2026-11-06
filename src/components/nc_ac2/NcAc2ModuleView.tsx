@@ -1011,7 +1011,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
         {/* =================================================================== */}
         {/* BOTÃO FLUTUANTE DE CRIAÇÃO UNIFICADO (VISÃO GERAL E REGISTROS)     */}
-        {/* Menu Popover: "Abrir Não Conformidade" e "Abrir Oportunidade"       */}
+        {/* Menu Popover: "Não Conformidade" e "Oportunidade de Melhoria" */}
         {/* =================================================================== */}
         {(activeTab === 'visao_geral' || activeTab === 'registros') && !tratamentoRecordId && (
           <div 
@@ -1047,7 +1047,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                   </div>
                   <div className="flex-1 min-w-0">
                     <strong className="block text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                      Abrir Não Conformidade
+                      Não Conformidade
                     </strong>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5 leading-tight">
                       O que você encontrou de errado?
@@ -1071,7 +1071,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                   </div>
                   <div className="flex-1 min-w-0">
                     <strong className="block text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      Abrir Oportunidade de Melhoria
+                      Oportunidade de Melhoria
                     </strong>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5 leading-tight">
                       O que pode ser melhorado?
