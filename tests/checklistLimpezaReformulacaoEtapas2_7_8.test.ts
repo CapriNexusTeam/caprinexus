@@ -94,7 +94,9 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.checklist?.etapas[2].concluida, true);
     assert.strictEqual(res.checklist?.etapas[2].respostaDiaAnterior, 'SIM');
-    assert.strictEqual(res.checklist?.etapaAtualLiberada, 3);
+    assert.strictEqual(res.checklist?.etapaAtualLiberada, 7); // Avança e libera etapa 7 diretamente após validar 3 a 6
+    assert.strictEqual(res.checklist?.etapas[3].concluida, true);
+    assert.strictEqual(res.checklist?.etapas[6].concluida, true);
   });
 
   // CENÁRIO 2: Etapa 2 com SIM e sem foto
@@ -173,11 +175,11 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.checklist?.etapas[2].concluida, false);
     assert.strictEqual(res.checklist?.etapas[2].respostaDiaAnterior, 'NAO');
-    assert.strictEqual(res.checklist?.etapaAtualLiberada, 2); // Não avança para a etapa 3
+    assert.strictEqual(res.checklist?.etapaAtualLiberada, 3); // Permite continuar o checklist liberando a Etapa 3
   });
 
-  // CENÁRIO 5: Aprovação da etapa 7 com etapas obrigatórias pendentes
-  it('Cenário 5: Aprovação da etapa 7 com etapas obrigatórias pendentes deve ser bloqueada', () => {
+  // CENÁRIO 5: Aprovação da etapa 7 com etapas pendentes: alerta e permissão para continuar
+  it('Cenário 5: Aprovação da etapa 7 com etapas pendentes deve listar pendências e permitir aprovação caso o responsável escolha continuar', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
       lote: 'LOTE-PEND-005',
@@ -190,14 +192,26 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true });
 
-    // Tenta aprovar etapa 7
+    // Tenta aprovar etapa 7 sem ignorar pendências: retorna pendências
     const res = ChecklistLimpezaService.aprovarLiberacaoLinhaEtapa7(chk.id, {
       usuario: { id: 'u1', username: 'filipe.gerente', name: 'Filipe Encarregado' },
       nomeAprovador: 'Filipe Encarregado'
     });
 
     assert.strictEqual(res.success, false);
-    assert.ok(res.error?.includes('Não é permitido aprovar a linha'));
+    assert.ok(res.pendencias && res.pendencias.length > 0);
+
+    // Responsável escolhe "Continuar com a aprovação" mesmo com pendências
+    const resComPendencias = ChecklistLimpezaService.aprovarLiberacaoLinhaEtapa7(chk.id, {
+      usuario: { id: 'u1', username: 'filipe.gerente', name: 'Filipe Encarregado' },
+      nomeAprovador: 'Filipe Encarregado',
+      ignorarPendencias: true
+    });
+
+    assert.strictEqual(resComPendencias.success, true);
+    assert.strictEqual(resComPendencias.checklist?.linhaAptaParaRecebimento, true);
+    assert.strictEqual(resComPendencias.checklist?.status, 'LINHA_APTA_RECEBIMENTO');
+    assert.strictEqual(resComPendencias.checklist?.liberacaoRecebimento?.aprovada, true);
   });
 
   // CENÁRIO 6: Aprovação da etapa 7 com todas as etapas preenchidas
@@ -265,7 +279,7 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     const chkAtual = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id);
     assert.strictEqual(chkAtual?.linhaAptaParaRecebimento, true);
     assert.strictEqual(chkAtual?.etapas[8].concluida, false); // Etapa 8 ainda não concluída
-    assert.strictEqual(chkAtual?.status, 'EM_ANDAMENTO'); // Permanece ativo para o recebimento
+    assert.strictEqual(chkAtual?.status, 'LINHA_APTA_RECEBIMENTO'); // Status oficial da linha apta
   });
 
   // CENÁRIO 8: Retorno ao checklist após finalizar o recebimento
@@ -468,5 +482,76 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       assert.strictEqual(res.checklist?.status, 'APROVADO');
       assert.strictEqual(res.checklist?.etapas[8].responsavel, usuarioTeste.name);
     });
+  });
+
+  // CENÁRIO 14: Salvar automaticamente fotos da Limpeza Completa (Etapa 8) com persistência ao sair e retornar
+  it('Cenário 14: Deve salvar automaticamente cada foto da Limpeza Completa e preservar o progresso ao sair e retornar', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Recebimento',
+      lote: 'LOTE-COMPL-SALVAR-014',
+      responsavel: 'Operador Teste',
+      dataExecucao: '2026-11-06',
+      horarioInicio: '08:00'
+    });
+
+    for (let i = 1; i <= 7; i++) {
+      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
+        concluida: true,
+        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+      });
+    }
+
+    ChecklistLimpezaService.aprovarLiberacaoLinhaEtapa7(chk.id, {
+      usuario: { id: 'ap1', username: 'aprovador', name: 'Aprovador' }
+    });
+
+    // Operador tira a foto da moega (atividade 1)
+    const fotoMoega = mockFoto('foto-moega-item1');
+    const resMoega = ChecklistLimpezaService.salvarFotoItemEtapa8(chk.id, 'moega', fotoMoega, {
+      id: 'op1',
+      username: 'op.joao',
+      name: 'João Operador'
+    });
+    assert.strictEqual(resMoega.success, true);
+    assert.strictEqual(resMoega.checklist?.etapas[8].itensLimpezaCompleta?.['moega']?.concluido, true);
+
+    // Operador tira a foto interna da moega (atividade 2)
+    const fotoInterna = mockFoto('foto-interna-item2');
+    const resInterna = ChecklistLimpezaService.salvarFotoItemEtapa8(chk.id, 'interna_moega', fotoInterna, {
+      id: 'op1',
+      username: 'op.joao',
+      name: 'João Operador'
+    });
+    assert.strictEqual(resInterna.success, true);
+
+    // Simula saída do sistema / recarregamento do storage
+    const chkRecarregado = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id);
+    assert.ok(chkRecarregado);
+    assert.strictEqual(chkRecarregado.etapas[8].tipoLimpeza, 'COMPLETA');
+    assert.strictEqual(chkRecarregado.etapas[8].itensLimpezaCompleta?.['moega']?.concluido, true);
+    assert.strictEqual(chkRecarregado.etapas[8].itensLimpezaCompleta?.['interna_moega']?.concluido, true);
+    assert.strictEqual(chkRecarregado.etapas[8].concluida, false, 'Etapa 8 não deve estar concluída antes das 5 fotos');
+
+    // Ao retornar, adiciona as 3 fotos restantes
+    ['pe_elevador', 'caixa_batedores', 'imas_balanca'].forEach(itemId => {
+      ChecklistLimpezaService.salvarFotoItemEtapa8(chk.id, itemId, mockFoto(`foto-${itemId}`), {
+        id: 'op1',
+        username: 'op.joao',
+        name: 'João Operador'
+      });
+    });
+
+    // Finaliza Etapa 8 com todas as 5 fotos salvas
+    const chkPronto = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id)!;
+    const resFinal = ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
+      tipoLimpeza: 'COMPLETA',
+      itensLimpezaCompleta: chkPronto.etapas[8].itensLimpezaCompleta,
+      usuario: { id: 'op1', username: 'op.joao', name: 'João Operador' }
+    });
+
+    assert.strictEqual(resFinal.success, true);
+    assert.strictEqual(resFinal.checklist?.status, 'APROVADO');
+    assert.strictEqual(resFinal.checklist?.etapas[8].concluida, true);
+    assert.strictEqual(resFinal.checklist?.etapas[8].fotos?.length, 5);
   });
 });

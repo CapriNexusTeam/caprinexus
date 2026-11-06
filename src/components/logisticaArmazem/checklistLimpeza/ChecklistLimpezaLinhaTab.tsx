@@ -131,6 +131,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [modalNaoAutorizadoEtapa2, setModalNaoAutorizadoEtapa2] = useState<string | null>(null);
   const [modalConfirmarNaoEtapa2, setModalConfirmarNaoEtapa2] = useState(false);
   const [modalConfirmarAprovacaoLinha, setModalConfirmarAprovacaoLinha] = useState(false);
+  const [modalAlertaPendenciasEtapa7, setModalAlertaPendenciasEtapa7] = useState(false);
+  const [pendenciasAprovacaoEtapa7, setPendenciasAprovacaoEtapa7] = useState<string[]>([]);
   const [modalSucessoAprovacaoLinha, setModalSucessoAprovacaoLinha] = useState(false);
 
   // Etapa 8: Limpeza Pós-Recebimento
@@ -615,37 +617,53 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
     carregarDados();
     setSucessoOperacao(
-      'Resposta NÃO registrada. Limpeza não considerada como realizada e restrições operacionais mantidas.'
+      'Resposta NÃO registrada como pendência. Limpeza não realizada ontem. Etapa 3 liberada para limpeza manual.'
     );
+    setTimeout(() => {
+      handleAvancarProximaEtapa(3);
+    }, 400);
     setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
   const handleAbrirAprovacaoLinhaEtapa7 = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
-
-    // Valida se as etapas de 1 a 6 estão concluídas
-    for (let num = 1; num <= 6; num++) {
-      const reg = checklistAtivo.etapas[num];
-      const cfg = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === num);
-      if (!reg || !reg.concluida) {
-        setErroOperacao(
-          `A Etapa ${num} (${cfg?.titulo}) precisa ser concluída antes da aprovação para liberação da linha.`
-        );
-        return;
-      }
-      if (cfg?.fotoObrigatoria && getFotosEtapa(reg).length === 0 && !reg.observacoes?.trim()) {
-        setErroOperacao(
-          `A Etapa ${num} (${cfg?.titulo}) exige foto comprobatória antes da liberação da linha.`
-        );
-        return;
-      }
-    }
-
+    setPendenciasAprovacaoEtapa7([]);
     setModalConfirmarAprovacaoLinha(true);
   };
 
   const handleConfirmarAprovacaoLinhaSim = () => {
+    if (!checklistAtivo) return;
+    setErroOperacao(null);
+
+    // 1. Verifica as etapas preenchidas de 1 a 6
+    const pendencias: string[] = [];
+    for (let num = 1; num <= 6; num++) {
+      const reg = getRegistroEtapa(checklistAtivo.etapas, num);
+      const cfg = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === num)!;
+      if (num === 2 && reg?.respostaDiaAnterior === 'NAO') {
+        pendencias.push('Etapa 2 (Limpeza do dia anterior não realizada — resposta NÃO)');
+      } else if (!reg || !reg.concluida) {
+        pendencias.push(`Etapa ${num} (${cfg.titulo}) não concluída`);
+      } else if (cfg.fotoObrigatoria && getFotosEtapa(reg).length === 0 && !reg.observacoes?.trim()) {
+        pendencias.push(`Etapa ${num} (${cfg.titulo}) sem foto comprobatória`);
+      }
+    }
+
+    setModalConfirmarAprovacaoLinha(false);
+
+    // 2. Se houver pendências, apresenta o alerta ao responsável
+    if (pendencias.length > 0) {
+      setPendenciasAprovacaoEtapa7(pendencias);
+      setModalAlertaPendenciasEtapa7(true);
+      return;
+    }
+
+    // Se todas estiverem preenchidas, executa a aprovação diretamente
+    executarAprovacaoFinalLinha(false);
+  };
+
+  const executarAprovacaoFinalLinha = (ignorarPendencias: boolean) => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
@@ -667,9 +685,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         cargo: (currentUser as any)?.cargo,
         isMaster: (currentUser as any)?.isMaster
       },
-      parecer: parecerFilipe.trim() || undefined
+      parecer: parecerFilipe.trim() || undefined,
+      ignorarPendencias
     });
 
+    setModalAlertaPendenciasEtapa7(false);
     setModalConfirmarAprovacaoLinha(false);
 
     if (!res.success) {
@@ -707,51 +727,31 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       };
 
       const itemConfig = ITENS_LIMPEZA_COMPLETA_ETAPA8.find(it => it.id === itemId);
-      const novosItens = {
-        ...itensLimpezaCompletaDraft,
-        [itemId]: {
-          id: itemId,
-          numeroItem: itemConfig?.numeroItem || 1,
-          titulo: itemConfig?.titulo || itemId,
-          orientacaoFoto: itemConfig?.orientacaoFoto || '',
-          foto: fotoAnexo,
-          concluido: true,
-          dataHora: new Date().toISOString()
-        }
-      };
-
-      setItensLimpezaCompletaDraft(novosItens);
-
-      const todasFotos = Object.values(novosItens)
-        .map(it => it.foto)
-        .filter((f): f is FotoAnexo => Boolean(f));
-
-      const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, 8, {
-        concluida: false,
-        responsavel: nomeUsuarioLogado,
-        usuarioAtivo: {
+      const res = ChecklistLimpezaService.salvarFotoItemEtapa8(
+        checklistAtivo.id,
+        itemId,
+        fotoAnexo,
+        {
           id: idUsuarioLogado,
           username: usernameLogado,
           name: nomeUsuarioLogado,
           role: user?.role
-        },
-        foto: fotoAnexo
-      });
+        }
+      );
 
-      if (res.success && res.checklist) {
-        res.checklist.etapas[8] = {
-          ...res.checklist.etapas[8],
-          tipoLimpeza: 'COMPLETA',
-          itensLimpezaCompleta: novosItens,
-          fotos: todasFotos,
-          foto: todasFotos[0]
-        };
-        ChecklistLimpezaService.salvarChecklistNoFirestore(res.checklist);
+      if (!res.success || !res.checklist) {
+        setErroOperacao(res.error || 'Erro ao registrar e salvar foto da atividade da Etapa 8.');
+        return;
+      }
+
+      const reg8Atualizado = getRegistroEtapa(res.checklist.etapas, 8);
+      if (reg8Atualizado?.itensLimpezaCompleta) {
+        setItensLimpezaCompletaDraft(reg8Atualizado.itensLimpezaCompleta);
       }
 
       carregarDados();
       setSucessoOperacao(
-        `Foto da atividade "${itemConfig?.titulo || itemId}" registrada com sucesso!`
+        `Foto da atividade "${itemConfig?.titulo || itemId}" registrada e salva com sucesso!`
       );
       setTimeout(() => setSucessoOperacao(null), 3500);
     } catch (err: any) {
@@ -918,11 +918,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
         carregarDados();
         setSucessoOperacao(
-          'Etapa 2 validada com sucesso! Limpeza do dia anterior comprovada com foto. Etapa 3 liberada.'
+          'Etapa 2 validada com sucesso! Limpeza do dia anterior comprovada com foto. Etapas 3 a 6 validadas automaticamente e Etapa 7 liberada para conferência.'
         );
         setTimeout(() => {
-          handleAvancarProximaEtapa(2);
-        }, 300);
+          handleAvancarProximaEtapa(7);
+        }, 400);
         setTimeout(() => setSucessoOperacao(null), 4000);
         return;
       }
@@ -1082,7 +1082,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     setTimeout(() => setSucessoOperacao(null), 5000);
   };
 
-  const renderStatusBadge = (status: ChecklistLimpezaStatus) => {
+  const renderStatusBadge = (status: ChecklistLimpezaStatus, linhaApta?: boolean) => {
+    if (linhaApta || status === 'LINHA_APTA_RECEBIMENTO') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+          <CheckCircle2 size={13} /> LINHA APTA PARA O RECEBIMENTO
+        </span>
+      );
+    }
     switch (status) {
       case 'APROVADO':
         return (
@@ -1302,7 +1309,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400">
                     {checklistAtivo.id}
                   </span>
-                  {renderStatusBadge(checklistAtivo.status)}
+                  {renderStatusBadge(checklistAtivo.status, checklistAtivo.linhaAptaParaRecebimento)}
                 </div>
                 <h3 className="text-base sm:text-xl font-black text-slate-900 dark:text-slate-100">
                   {checklistAtivo.linha}
@@ -2782,7 +2789,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       <div className="space-y-2.5 p-3 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] uppercase font-bold text-slate-400">Situação Atual</span>
-                          {renderStatusBadge(chkAtivoLinha.status)}
+                          {renderStatusBadge(chkAtivoLinha.status, chkAtivoLinha.linhaAptaParaRecebimento)}
                         </div>
 
                         <div className="text-xs space-y-1">
@@ -2845,7 +2852,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           onClick={() => setSelectedChecklistId(chkAtivoLinha.id)}
                           className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
                         >
-                          <span>{chkAtivoLinha.status === 'AGUARDANDO_APROVACAO' ? 'Conferir e Liberar Linha' : 'Continuar Limpeza'}</span>
+                          <span>
+                            {chkAtivoLinha.linhaAptaParaRecebimento
+                              ? 'Acessar Etapa 8 — Limpeza Final'
+                              : chkAtivoLinha.status === 'AGUARDANDO_APROVACAO'
+                              ? 'Conferir e Liberar Linha'
+                              : 'Continuar Limpeza'}
+                          </span>
                           <ChevronRight size={16} className="shrink-0" />
                         </button>
 
@@ -2917,7 +2930,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {renderStatusBadge(chk.status)}
+                        {renderStatusBadge(chk.status, chk.linhaAptaParaRecebimento)}
                         {chk.status !== 'APROVADO' && (
                           <button
                             type="button"
@@ -3204,7 +3217,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           )}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          {renderStatusBadge(chk.status)}
+                          {renderStatusBadge(chk.status, chk.linhaAptaParaRecebimento)}
                           {chk.status !== 'APROVADO' && (
                             <button
                               type="button"
@@ -3757,10 +3770,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-xs font-black uppercase tracking-wider">
-                Aprovação Oficial de Liberação
+                Aprovação e Liberação da Linha
               </span>
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 leading-snug">
-                Todas as etapas foram devidamente preenchidas e revisadas? Deseja aprovar a liberação da linha para recebimento?
+                Todas as etapas foram devidamente preenchidas e revisadas?
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Aprovação registrada para o usuário: <strong>{nomeUsuarioLogado}</strong>.
@@ -3772,14 +3785,62 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 onClick={() => setModalConfirmarAprovacaoLinha(false)}
                 className="w-full sm:flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer active:scale-95"
               >
-                NÃO — VOLTAR PARA CONFERÊNCIA
+                NÃO
               </button>
               <button
                 type="button"
                 onClick={handleConfirmarAprovacaoLinhaSim}
                 className="w-full sm:flex-1 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/30 transition cursor-pointer active:scale-95 whitespace-nowrap"
               >
-                SIM — APROVAR E LIBERAR LINHA
+                SIM
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3.1: ALERTA DE ETAPAS INCOMPLETAS COM OPÇÃO DE PROSSEGUIR */}
+      {modalAlertaPendenciasEtapa7 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-amber-500 space-y-5">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center mx-auto shadow-md">
+              <AlertTriangle size={32} />
+            </div>
+            <div className="space-y-1.5 text-center">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-xs font-black uppercase tracking-wider">
+                Alerta de Etapas Incompletas
+              </span>
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 leading-snug">
+                Foram identificadas pendências operacionais nas etapas:
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Você pode optar por retornar para revisar ou continuar com a aprovação e liberação da linha.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs space-y-1.5 max-h-48 overflow-y-auto">
+              {pendenciasAprovacaoEtapa7.map((p, idx) => (
+                <div key={idx} className="flex items-start gap-2 text-amber-900 dark:text-amber-200 font-semibold">
+                  <span className="text-amber-600 shrink-0">•</span>
+                  <span>{p}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setModalAlertaPendenciasEtapa7(false)}
+                className="w-full sm:flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer active:scale-95"
+              >
+                Voltar para revisar
+              </button>
+              <button
+                type="button"
+                onClick={() => executarAprovacaoFinalLinha(true)}
+                className="w-full sm:flex-1 h-12 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-amber-600/30 transition cursor-pointer active:scale-95 whitespace-nowrap"
+              >
+                Continuar com a aprovação
               </button>
             </div>
           </div>
@@ -3794,14 +3855,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <CheckCircle2 size={38} />
             </div>
             <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-xs font-black uppercase tracking-wider">
+                Aprovação Confirmada
+              </span>
               <h3 className="text-lg sm:text-xl font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-tight">
-                LINHA APROVADA!
+                LINHA APTA PARA O RECEBIMENTO
               </h3>
               <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-semibold">
-                Todas as verificações necessárias foram concluídas. A linha está liberada para recebimento.
+                Linha aprovada e liberada para recebimento com sucesso!
               </p>
               <p className="text-[11px] text-slate-400 pt-1">
-                A etapa 8 de limpeza poderá ser realizada após o término das operações de recebimento do dia.
+                Aprovado por: <strong>{nomeUsuarioLogado}</strong> às {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
               </p>
             </div>
             <button

@@ -1,6 +1,7 @@
 export type ChecklistLimpezaStatus =
   | 'EM_ANDAMENTO'
   | 'AGUARDANDO_APROVACAO'
+  | 'LINHA_APTA_RECEBIMENTO'
   | 'APROVADO'
   | 'REPROVADO';
 
