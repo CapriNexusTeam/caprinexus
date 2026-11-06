@@ -180,8 +180,12 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
     capsSet.add('rdv_validar_pagamento');
   }
 
+  // 5. Retorna SEMPRE os módulos operacionais válidos sanitizados
+  // Expurga rotas utilitárias ('welcome', 'notifications'), capacidades e views legadas
+  const cleanOperationalModules = getOperationalModules(Array.from(modulesSet));
+
   return {
-    allowedModules: Array.from(modulesSet),
+    allowedModules: cleanOperationalModules,
     specialCapabilities: Array.from(capsSet)
   };
 }
@@ -252,7 +256,7 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
   } else {
     // Fallback: Permissões padrão do perfil (Role Default Permissions)
     const roleDefaults = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
-    allowed = roleDefaults.map(m => normalizeNavigationId(String(m)));
+    allowed = getOperationalModules(roleDefaults.map(m => normalizeNavigationId(String(m))));
     if (user.role === 'control') {
       capabilities.push('rdv_validar_pagamento', 'despesas_aprovar');
     }
@@ -326,7 +330,7 @@ export async function saveUserAccess(
     throw new Error('Identificador de usuário não informado.');
   }
 
-  const normalizedModules = Array.from(new Set(allowedModules.map(m => normalizeNavigationId(m))));
+  const normalizedModules = getOperationalModules(allowedModules);
   const normalizedCapabilities = Array.from(new Set(specialCapabilities));
   const granularPermissions = convertAllowedModulesToPermissions(normalizedModules, normalizedCapabilities);
 

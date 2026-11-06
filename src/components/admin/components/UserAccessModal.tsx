@@ -25,7 +25,8 @@ import {
   isMasterAdmin,
   normalizeNavigationId,
   NON_OPERATIONAL_MODULE_IDS,
-  getOperationalModules
+  getOperationalModules,
+  effectiveAccess
 } from '../../../rbac';
 
 interface UserAccessModalProps {
@@ -114,10 +115,11 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
       return;
     }
 
-    const extracted = extractAllowedModulesFromUser(sourceUser);
-    setSelectedModules(new Set(extracted.allowedModules));
-    setSelectedCaps(new Set(extracted.specialCapabilities));
-    const feedbackMsg = `Acessos de ${sourceUser.name || sourceUser.username} (@${sourceUser.username}) copiados com sucesso! Revise os módulos e clique em Salvar Acessos.`;
+    const access = effectiveAccess(sourceUser);
+    setSelectedModules(new Set(access.allowedModules));
+    setSelectedCaps(new Set(access.specialCapabilities));
+    const count = access.allowedModules.length;
+    const feedbackMsg = `Acessos de ${sourceUser.name || sourceUser.username} (@${sourceUser.username}) copiados com sucesso (${count} ${count === 1 ? 'módulo' : 'módulos'})! Revise os módulos e clique em Salvar Acessos.`;
     setSaveStatus({ type: 'success', message: feedbackMsg });
     addNotification?.(feedbackMsg, 'success');
     setSelectedSourceUserId('');
@@ -211,7 +213,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     setSaveStatus(null);
 
     try {
-      const allowedArray = Array.from(selectedModules).filter(m => !NON_OPERATIONAL_MODULE_IDS.has(m));
+      const allowedArray = getOperationalModules(Array.from(selectedModules));
       const capsArray = Array.from(selectedCaps);
 
       const result = await saveUserAccess(
@@ -388,10 +390,11 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
               >
                 <option value="">Selecione o colaborador modelo...</option>
                 {copyableUsers.map(u => {
-                  const uExtracted = extractAllowedModulesFromUser(u);
+                  const access = effectiveAccess(u);
+                  const count = access.allowedModules.length;
                   const countLabel = (u.role === 'admin' || isMasterAdmin(u))
                     ? 'Acesso Total (Admin)' 
-                    : `${uExtracted.allowedModules.length} módulos`;
+                    : `${count} ${count === 1 ? 'módulo' : 'módulos'}`;
                   return (
                     <option key={u.id} value={u.id}>
                       {u.name || u.username} (@{u.username}) • {countLabel}

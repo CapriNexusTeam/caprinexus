@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1793922000000",
-  "buildTime": "2026-11-05T23:38:30.000Z",
-  "description": "Correção canônica da contagem de módulos operacionais e fluxo de solicitações F6 na Gestão de Usuários."
+  "buildId": "BUILD-1793963000000",
+  "buildTime": "2026-11-06T11:24:00.000Z",
+  "description": "Unificação e harmonização canônica da contagem de módulos operacionais entre Tabela de Usuários, Modal de Acessos e Dropdown de Cópia de Acessos."
 }

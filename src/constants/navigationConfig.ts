@@ -153,6 +153,7 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   // --- OPERAÇÕES ARMAZÉM ---
   {
     id: 'boletim_producao',
+    aliases: ['boletim_diario', 'boletim-diario', 'boletim'],
     label: 'Boletim Diário',
     group: 'operacoes_armazem',
     groupLabel: 'Operações Armazém',
@@ -232,6 +233,7 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   },
   {
     id: 'classificacao_fila',
+    aliases: ['fila_maquina', 'fila_maquinacao', 'maquinacao'],
     label: 'Fila de Maquinação',
     group: 'operacoes_classificacao',
     groupLabel: 'Operações Classificação',

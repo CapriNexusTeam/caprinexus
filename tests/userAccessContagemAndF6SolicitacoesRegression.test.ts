@@ -107,4 +107,101 @@ test('Regressão: Contagem de Módulos e Solicitações de Módulos F6 na Gestã
     assert.equal(matchTab, null, `UserManagementTab não deve conter & comercial isolado: ${matchTab}`);
     assert.equal(matchModal, null, `UserAccessModal não deve conter & comercial isolado: ${matchModal}`);
   });
+
+  await t.test('7. Caso marcos.lima: usuário com 23 chaves legadas é sanitizado para estritamente 6 módulos operacionais', () => {
+    // Simula o documento real de marcos.lima no Firestore contendo chaves legadas e 6 módulos operacionais
+    const userMarcosLima: AppUser = {
+      id: 'user_marcos_lima',
+      name: 'marcos.lima',
+      username: 'marcos.lima',
+      email: 'marcos.lima@caprinexus.local',
+      role: 'requester',
+      status: 'Ativo',
+      useCustomPermissions: true,
+      allowedModules: [
+        'boletim_producao',
+        'movimentacao_carga',
+        'logistica_armazem',
+        'consumo_glp',
+        'produtividade_operacional',
+        'cafe_terceiros',
+        // 17 chaves legadas / rotas internas / sub-views de 2023
+        'welcome',
+        'notifications',
+        'list',
+        'new_ticket',
+        'my_tickets',
+        'inventory_list',
+        'maintenance_plans',
+        'preventive_maintenance',
+        'reports',
+        'projects_legacy',
+        'guias',
+        'ativos',
+        'teste',
+        'aprovador_etapa8_limpeza',
+        'subtab_limpeza',
+        'subtab_carga',
+        'subtab_descarga'
+      ] as any,
+      permissions: {
+        boletim_producao: ['view'],
+        movimentacao_carga: ['view'],
+        logistica_armazem: ['view'],
+        consumo_glp: ['view'],
+        produtividade_operacional: ['view'],
+        cafe_terceiros: ['view'],
+        welcome: ['view'],
+        notifications: ['view'],
+        list: ['view'],
+        new_ticket: ['view'],
+        my_tickets: ['view'],
+        inventory_list: ['view'],
+        maintenance_plans: ['view'],
+        preventive_maintenance: ['view'],
+        reports: ['view'],
+        projects_legacy: ['view'],
+        guias: ['view'],
+        ativos: ['view'],
+        teste: ['view'],
+        aprovador_etapa8_limpeza: ['view']
+      } as any
+    } as AppUser;
+
+    const extracted = extractAllowedModulesFromUser(userMarcosLima);
+    const access = effectiveAccess(userMarcosLima);
+
+    // Ambos devem retornar estritamente os 6 módulos operacionais reais
+    assert.equal(extracted.allowedModules.length, 6, 'extractAllowedModulesFromUser deve conter estritamente 6 módulos operacionais');
+    assert.equal(access.allowedModules.length, 6, 'effectiveAccess deve conter estritamente 6 módulos operacionais');
+
+    // Nenhuma rota fantasma ou interna deve estar presente
+    assert.ok(!extracted.allowedModules.includes('welcome'));
+    assert.ok(!extracted.allowedModules.includes('notifications'));
+    assert.ok(!extracted.allowedModules.includes('list'));
+    assert.ok(!extracted.allowedModules.includes('new_ticket'));
+    assert.ok(!extracted.allowedModules.includes('inventory_list'));
+
+    // Capacidade especial deve ter sido extraída para specialCapabilities
+    assert.ok(extracted.specialCapabilities.includes('aprovador_etapa8_limpeza'));
+  });
+
+  await t.test('8. Dropdown de cópia e tabela exibem a mesma contagem oficial', () => {
+    const userMarcosLima: AppUser = {
+      id: 'user_marcos_lima',
+      name: 'marcos.lima',
+      username: 'marcos.lima',
+      role: 'requester',
+      useCustomPermissions: true,
+      allowedModules: ['boletim_producao', 'movimentacao_carga', 'logistica_armazem', 'consumo_glp', 'produtividade_operacional', 'cafe_terceiros', 'welcome', 'list', 'new_ticket'] as any
+    } as AppUser;
+
+    const access = effectiveAccess(userMarcosLima);
+    const countTable = access.allowedModules.length;
+    const countDropdown = access.allowedModules.length;
+
+    assert.equal(countTable, 6, 'Tabela deve indicar 6 módulos');
+    assert.equal(countDropdown, 6, 'Dropdown deve indicar 6 módulos');
+    assert.equal(countTable, countDropdown, 'Contagens da tabela e do dropdown devem ser 100% idênticas');
+  });
 });

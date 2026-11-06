@@ -39,9 +39,9 @@ describe('Regressão: Gestão de Usuários - Maiúsculas no Login, Notificação
 
     const extracted = extractAllowedModulesFromUser(sourceUser);
 
-    assert.ok(extracted.allowedModules.includes('welcome'));
-    assert.ok(extracted.allowedModules.includes('boletim_diario'));
-    assert.ok(extracted.allowedModules.includes('fila_maquina'));
+    assert.ok(!extracted.allowedModules.includes('welcome'), 'welcome não deve ser incluído em allowedModules operacionais');
+    assert.ok(extracted.allowedModules.includes('boletim_producao'), 'boletim_diario deve normalizar para boletim_producao');
+    assert.ok(extracted.allowedModules.includes('classificacao_fila'), 'fila_maquina deve normalizar para classificacao_fila');
     assert.ok(extracted.allowedModules.includes('rdv'));
     assert.ok(extracted.specialCapabilities.includes('rdv_validar_pagamento'));
 
@@ -49,8 +49,8 @@ describe('Regressão: Gestão de Usuários - Maiúsculas no Login, Notificação
     const targetSelectedModules = new Set(extracted.allowedModules);
     const targetSelectedCaps = new Set(extracted.specialCapabilities);
 
-    assert.strictEqual(targetSelectedModules.has('fila_maquina'), true);
-    assert.strictEqual(targetSelectedModules.has('boletim_diario'), true);
+    assert.strictEqual(targetSelectedModules.has('classificacao_fila'), true);
+    assert.strictEqual(targetSelectedModules.has('boletim_producao'), true);
     assert.strictEqual(targetSelectedCaps.has('rdv_validar_pagamento'), true);
   });
 
@@ -81,7 +81,7 @@ describe('Regressão: Gestão de Usuários - Maiúsculas no Login, Notificação
   it('4. Solicitação de módulo normaliza a chave e prepara o payload correto', () => {
     const moduleKey = 'fila_maquina';
     const normalized = normalizeNavigationId(moduleKey);
-    assert.strictEqual(normalized, 'fila_maquina');
+    assert.strictEqual(normalized, 'classificacao_fila');
 
     const currentRequests = [
       { moduleKey: 'boletim_diario', moduleLabel: 'Boletim Diário', requestedAt: '2026-11-04T00:00:00Z', status: 'PENDENTE' as const }
@@ -98,7 +98,7 @@ describe('Regressão: Gestão de Usuários - Maiúsculas no Login, Notificação
     ];
 
     assert.strictEqual(updatedRequests.length, 2);
-    assert.strictEqual(updatedRequests[1].moduleKey, 'fila_maquina');
+    assert.strictEqual(updatedRequests[1].moduleKey, 'classificacao_fila');
     assert.strictEqual(updatedRequests[1].status, 'PENDENTE');
   });
 
