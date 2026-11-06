@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { View, UserRole } from '../../types';
 import { hasPermission } from '../../rbac';
-import { 
-  RetroFolderIcon, 
-  RetroFolderOpenIcon, 
-  RetroComputerIcon, 
-  RetroRecycleBinIcon, 
-  RetroFileDocIcon, 
-  RetroFileExeIcon, 
-  RetroToolsIcon, 
-  RetroChartIcon, 
-  RetroBoxIcon, 
-  RetroScaleIcon, 
+import { useAuth } from '../../context/AuthContext';
+import {
+  RetroFolderIcon,
+  RetroFolderOpenIcon,
+  RetroComputerIcon,
+  RetroRecycleBinIcon,
+  RetroFileDocIcon,
+  RetroFileExeIcon,
+  RetroToolsIcon,
+  RetroChartIcon,
+  RetroBoxIcon,
+  RetroScaleIcon,
   RetroUsersIcon,
   RetroHelpIcon
 } from './RetroIcons';
@@ -53,9 +54,10 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
   const [showMyComputerModal, setShowMyComputerModal] = useState<boolean>(false);
   const [isFolderMaximized, setIsFolderMaximized] = useState<boolean>(false);
 
-  const permitted = (v: View) => hasPermission({ role: userRole } as any, v);
+  const { user } = useAuth();
+  const permitted = (v: View) => hasPermission(user || ({ role: userRole } as any), v);
 
-  const filterPermitted = (items: DesktopFolderItem[]): DesktopFolderItem[] => 
+  const filterPermitted = (items: DesktopFolderItem[]): DesktopFolderItem[] =>
     items.filter(item => permitted(item.view));
 
   // Mapeamento dos módulos em pastas temáticas clássicas dos anos 90
@@ -150,16 +152,16 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
   const currentOpenedFolder = folders.find(f => f.id === activeFolder);
 
   return (
-    <div 
+    <div
       className="relative w-full h-[calc(100vh-38px)] overflow-hidden select-none"
       style={{ backgroundColor: '#008080' }}
       onClick={() => setSelectedIcon(null)}
     >
       {/* Marca d'água clássica centralizada do CAPRI NEXUS */}
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none opacity-25 select-none">
-        <img 
-          src="/talos-logo.png" 
-          alt="CAPRI NEXUS Watermark" 
+        <img
+          src="/talos-logo.png"
+          alt="CAPRI NEXUS Watermark"
           className="w-48 h-48 object-contain filter grayscale contrast-200"
         />
         <div className="text-white font-mono font-black text-2xl tracking-[6px] mt-2 drop-shadow-[2px_2px_0px_#000000]">
@@ -172,14 +174,13 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
 
       {/* Grid de Ícones da Área de Trabalho (Estilo Windows 95/98) */}
       <div className="relative z-10 p-4 flex flex-col flex-wrap gap-4 items-start max-h-[calc(100vh-60px)] content-start">
-        
+
         {/* 🖥️ Meu Computador */}
-        <div 
-          className={`w-[78px] flex flex-col items-center text-center p-1.5 cursor-pointer rounded-xs ${
-            selectedIcon === 'my-computer' 
-              ? 'bg-[#000080] text-white outline-1 outline-dotted outline-[#ffffff]' 
+        <div
+          className={`w-[78px] flex flex-col items-center text-center p-1.5 cursor-pointer rounded-xs ${selectedIcon === 'my-computer'
+              ? 'bg-[#000080] text-white outline-1 outline-dotted outline-[#ffffff]'
               : 'hover:bg-[#000080]/30 text-white'
-          }`}
+            }`}
           onClick={(e) => {
             e.stopPropagation();
             setSelectedIcon('my-computer');
@@ -188,7 +189,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
           title="Meu Computador (Informações do Sistema)"
         >
           <RetroComputerIcon size={34} />
-          <span 
+          <span
             className="text-[11px] font-sans mt-1 leading-tight tracking-tight drop-shadow-[1px_1px_1px_#000000]"
           >
             Meu Computador
@@ -197,13 +198,12 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
 
         {/* Pastas do Sistema */}
         {folders.map(folder => (
-          <div 
+          <div
             key={folder.id}
-            className={`w-[78px] flex flex-col items-center text-center p-1.5 cursor-pointer rounded-xs ${
-              selectedIcon === folder.id 
-                ? 'bg-[#000080] text-white outline-1 outline-dotted outline-[#ffffff]' 
+            className={`w-[78px] flex flex-col items-center text-center p-1.5 cursor-pointer rounded-xs ${selectedIcon === folder.id
+                ? 'bg-[#000080] text-white outline-1 outline-dotted outline-[#ffffff]'
                 : 'hover:bg-[#000080]/30 text-white'
-            }`}
+              }`}
             onClick={(e) => {
               e.stopPropagation();
               setSelectedIcon(folder.id);
@@ -213,7 +213,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
             title={`Pasta: ${folder.name}`}
           >
             {activeFolder === folder.id ? <RetroFolderOpenIcon size={34} /> : folder.icon}
-            <span 
+            <span
               className="text-[11px] font-sans mt-1 leading-tight tracking-tight drop-shadow-[1px_1px_1px_#000000] break-words w-full"
             >
               {folder.name}
@@ -229,12 +229,11 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
           JANELA RETRÔ DA PASTA ABERTA (Capri Explorer 98)
           ========================================================================= */}
       {currentOpenedFolder && (
-        <div 
-          className={`absolute z-30 retro-bevel-raised flex flex-col shadow-[8px_8px_16px_rgba(0,0,0,0.6)] ${
-            isFolderMaximized 
-              ? 'inset-2' 
+        <div
+          className={`absolute z-30 retro-bevel-raised flex flex-col shadow-[8px_8px_16px_rgba(0,0,0,0.6)] ${isFolderMaximized
+              ? 'inset-2'
               : 'top-12 left-4 sm:left-32 right-4 sm:right-auto sm:w-[580px] h-[420px]'
-          }`}
+            }`}
           style={{ backgroundColor: '#c0c0c0' }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -245,25 +244,25 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
               <span className="truncate">{currentOpenedFolder.name} - Capri Explorer</span>
             </div>
             <div className="flex items-center gap-1">
-              <button 
-                type="button" 
-                className="retro-window-btn" 
+              <button
+                type="button"
+                className="retro-window-btn"
                 onClick={() => setActiveFolder(null)}
                 title="Minimizar"
               >
                 _
               </button>
-              <button 
-                type="button" 
-                className="retro-window-btn" 
+              <button
+                type="button"
+                className="retro-window-btn"
                 onClick={() => setIsFolderMaximized(prev => !prev)}
                 title={isFolderMaximized ? "Restaurar" : "Maximizar"}
               >
                 □
               </button>
-              <button 
-                type="button" 
-                className="retro-window-btn" 
+              <button
+                type="button"
+                className="retro-window-btn"
                 onClick={() => setActiveFolder(null)}
                 title="Fechar"
               >
@@ -298,7 +297,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
                 {currentOpenedFolder.items.map(item => (
-                  <div 
+                  <div
                     key={item.view}
                     className="flex flex-col items-center text-center p-2 rounded cursor-pointer hover:bg-[#000080] hover:text-white group border border-transparent hover:border-dotted hover:border-white transition-none"
                     onClick={() => onNavigate(item.view)}
@@ -332,7 +331,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
           JANELA: MEU COMPUTADOR (Propriedades do Sistema)
           ========================================================================= */}
       {showMyComputerModal && (
-        <div 
+        <div
           className="absolute z-40 top-16 left-6 sm:left-40 sm:w-[480px] retro-bevel-raised shadow-2xl flex flex-col"
           style={{ backgroundColor: '#c0c0c0' }}
           onClick={(e) => e.stopPropagation()}
@@ -342,8 +341,8 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
               <RetroComputerIcon size={16} />
               <span>Propriedades do Sistema - CAPRI NEXUS 98</span>
             </div>
-            <button 
-              type="button" 
+            <button
+              type="button"
               className="retro-window-btn"
               onClick={() => setShowMyComputerModal(false)}
             >
@@ -370,7 +369,7 @@ export const RetroDesktop: React.FC<RetroDesktopProps> = ({
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <button 
+              <button
                 type="button"
                 className="retro-bevel-raised px-4 py-1 font-bold text-[12px] active:bg-[#a0a0a0] cursor-pointer"
                 onClick={() => setShowMyComputerModal(false)}

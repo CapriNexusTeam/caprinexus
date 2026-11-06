@@ -5,7 +5,7 @@ import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
 import { sessionRestoreService } from '../services/sessionRestoreService';
-import { convertAllowedModulesToPermissions } from '../services/userAccessService';
+import { convertAllowedModulesToPermissions, getOperationalModules } from '../services/userAccessService';
 
 /**
  * Garante sessão autenticada real no Firebase Auth para prover request.auth
@@ -49,20 +49,41 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
     }
 
     if (fbUser && fbUser.uid) {
+      const normalizedMods = Array.isArray(targetUser.allowedModules) 
+        ? targetUser.allowedModules 
+        : Object.keys(targetUser.permissions || {});
+      const normalizedCaps = targetUser.specialCapabilities || [];
+      const resolvedPerms = convertAllowedModulesToPermissions(
+        getOperationalModules(normalizedMods),
+        normalizedCaps
+      );
+
       // Sincroniza espelho de autorização em users/{fbUser.uid} para as regras Firestore
-      await db.collection('users').doc(fbUser.uid).set({
+      const mirrorPayload = {
         id: fbUser.uid,
         sourceDocId: targetUser.id,
         username: targetUser.username,
         email: rawEmail,
         role: targetUser.role,
         status: targetUser.status || 'Ativo',
-        useCustomPermissions: Boolean(targetUser.useCustomPermissions),
+        useCustomPermissions: true,
         forcePasswordChange: Boolean(targetUser.forcePasswordChange),
         isMaster: Boolean((targetUser as any).isMaster),
-        permissions: targetUser.permissions || {},
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
+        allowedModules: normalizedMods,
+        specialCapabilities: normalizedCaps,
+        permissions: resolvedPerms,
+        updatedAt: (targetUser as any).updatedAt || new Date().toISOString()
+      };
+
+      await db.collection('users').doc(fbUser.uid).set(mirrorPayload, { merge: true });
+      try {
+        await db.collection('users').doc(fbUser.uid).update({
+          permissions: resolvedPerms,
+          allowedModules: normalizedMods,
+          specialCapabilities: normalizedCaps,
+          useCustomPermissions: true
+        });
+      } catch (_) {}
       return fbUser.uid;
     }
   } catch (e) {
@@ -239,27 +260,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const parsedUser = JSON.parse(savedSession) as AppUser;
           if (parsedUser && parsedUser.id) {
             setUser(parsedUser);
-            syncFirebaseAuthSession(parsedUser);
             if (parsedUser.forcePasswordChange) {
               setForcePasswordChange(true);
             }
 
             // Sincronização e revalidação imediata das permissões contra o Firestore
             if (parsedUser.id !== MASTER_ADMIN_USER.id && parsedUser.id !== PEDRO_ADMIN_USER.id && parsedUser.id !== SERGIO_ADMIN_USER.id) {
-              const targetDocId = auth.currentUser?.uid || parsedUser.id;
+              const targetDocId = parsedUser.id || auth.currentUser?.uid;
               db.collection('users').doc(targetDocId).get().then(snap => {
-                if (snap.exists) {
+                if (!snap.exists && auth.currentUser?.uid) {
+                  return db.collection('users').doc(auth.currentUser.uid).get();
+                }
+                return snap;
+              }).then(snap => {
+                if (snap && snap.exists) {
                   const data = snap.data();
                   if (data) {
                     setUser(prev => {
                       if (!prev) return null;
-                      const newAllowed = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
+                      const newAllowed = Array.isArray(data.allowedModules) 
+                        ? data.allowedModules 
+                        : (data.permissions ? Object.keys(data.permissions) : (Array.isArray((prev as any).allowedModules) ? (prev as any).allowedModules : []));
                       const newCaps = data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities;
-                      const resolvedPerms = data.permissions !== undefined 
-                        ? data.permissions 
-                        : (Array.isArray(newAllowed) 
-                            ? convertAllowedModulesToPermissions(newAllowed, newCaps || [])
-                            : prev.permissions);
+                      const resolvedPerms = convertAllowedModulesToPermissions(
+                        getOperationalModules(newAllowed),
+                        newCaps || []
+                      );
                       const freshUser: AppUser = {
                         ...prev,
                         ...data,
@@ -269,17 +295,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         permissions: resolvedPerms,
                         allowedModules: newAllowed,
                         specialCapabilities: newCaps,
-                        useCustomPermissions: data.useCustomPermissions !== undefined ? Boolean(data.useCustomPermissions) : prev.useCustomPermissions,
+                        useCustomPermissions: true,
                         role: (data.role as UserRole) || prev.role
                       };
                       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
+                      syncFirebaseAuthSession(freshUser);
                       return freshUser;
                     });
                   }
                 }
               }).catch(err => {
                 console.warn('[AuthContext] Falha ao re-hidratar permissões do Firestore:', err);
+                syncFirebaseAuthSession(parsedUser);
               });
+            } else {
+              syncFirebaseAuthSession(parsedUser);
             }
           }
         }
@@ -381,21 +411,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 3. Ouvinte global do systemSyncService (detecta atualizações originadas de outros operadores ou abas)
     const unsubSync = systemSyncService.subscribe((msg) => {
       if (msg.type === 'PERMISSIONS' || msg.type === 'CONFIG' || msg.type === 'REVISION') {
-        const payloadUserId = msg.payload?.userId;
-        if (!payloadUserId || payloadUserId === currentUserId) {
-          if (msg.payload?.updates) {
-            applyUserData(msg.payload.updates, currentUserId);
-          } else if (msg.payload?.allowedModules) {
-            applyUserData(msg.payload, currentUserId);
+        const payload = msg.payload || {};
+        const pUserId = payload.userId;
+        const pUsername = (payload.username || '').toLowerCase().trim();
+        const pEmail = (payload.email || '').toLowerCase().trim();
+
+        const myId = currentUserId;
+        const myUid = auth.currentUser?.uid;
+        const myUsername = (user?.username || '').toLowerCase().trim();
+        const myEmail = (user?.email || '').toLowerCase().trim();
+
+        const isMe = !pUserId || 
+          pUserId === myId || 
+          pUserId === myUid || 
+          (pUsername && myUsername && pUsername === myUsername) || 
+          (pEmail && myEmail && pEmail === myEmail);
+
+        if (isMe) {
+          if (payload.updates) {
+            applyUserData(payload.updates, myId);
+          } else if (payload.allowedModules) {
+            applyUserData(payload, myId);
           }
-          db.collection('users').doc(currentUserId).get().then(snap => {
-            if (snap.exists) {
-              const data = snap.data();
-              if (data) {
-                applyUserData(data, snap.id);
+          if (myId) {
+            db.collection('users').doc(myId).get().then(snap => {
+              if (snap.exists) {
+                const data = snap.data();
+                if (data) {
+                  applyUserData(data, snap.id);
+                }
               }
-            }
-          }).catch(() => {});
+            }).catch(() => {});
+          }
         }
       }
     });

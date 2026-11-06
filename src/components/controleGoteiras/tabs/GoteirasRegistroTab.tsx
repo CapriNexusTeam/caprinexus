@@ -2,18 +2,18 @@
 // Aba Oficial de Registro de Goteiras (tblGoteiras) com Tabela Dinâmica, Ações Rápidas e Exportação
 
 import React, { useState, useMemo } from 'react';
-import { 
-  Search, 
-  Plus, 
-  CheckCircle2, 
-  Clock, 
-  AlertTriangle, 
-  Filter, 
-  Trash2, 
-  Edit2, 
-  Check, 
+import {
+  Search,
+  Plus,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  Filter,
+  Trash2,
+  Edit2,
+  Check,
   X,
-  ChevronLeft, 
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   MapPin,
@@ -36,6 +36,7 @@ import { GoteirasSenhaModal } from '../components/GoteirasSenhaModal';
 import { GoteirasRelatorioModal } from '../components/GoteirasRelatorioModal';
 import { useNotify } from '../../../context/NotificationContext';
 import { ConfirmEditModal, ConfirmDeleteModal, StandardDetailModal } from '../../common';
+import { GoteirasFechamentoEmMassaModal } from '../components/GoteirasFechamentoEmMassaModal';
 
 interface GoteirasRegistroTabProps {
   records: GoteiraRecord[];
@@ -46,6 +47,15 @@ interface GoteirasRegistroTabProps {
   onBatchDelete: (ids: string[]) => Promise<void>;
   onToggleStatus: (record: GoteiraRecord, newStatus: GoteiraStatus) => Promise<void>;
   onBatchSetStatus: (ids: string[], newStatus: GoteiraStatus) => Promise<void>;
+  onBatchCloseLeaks?: (
+    ids: string[],
+    dados: {
+      dataConclusao: string;
+      tecnicos: string[];
+      observacoes: string;
+    }
+  ) => Promise<void>;
+  tecnicosSugeridos?: string[];
   isLoading?: boolean;
   initialLocalFilter?: string;
   initialStatusFilter?: string;
@@ -61,6 +71,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   onBatchDelete,
   onToggleStatus,
   onBatchSetStatus,
+  onBatchCloseLeaks,
+  tecnicosSugeridos = [],
   isLoading = false,
   initialLocalFilter,
   initialStatusFilter,
@@ -109,7 +121,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
   }>({
     isOpen: false,
     acaoNome: '',
-    onSuccess: () => {}
+    onSuccess: () => { }
   });
 
   // Helper para formatação de data no padrão brasileiro (DD/MM/YYYY)
@@ -302,6 +314,37 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
     });
   };
 
+  // Estado do Modal de Fechamento em Massa (Item D)
+  const [isFechamentoMassaModalOpen, setIsFechamentoMassaModalOpen] = useState(false);
+
+  // Quantidade de registros pendentes selecionados
+  const selectedPendingCount = useMemo(() => {
+    return records.filter(r => selectedIds.has(r.id) && r.status === 'Pendente').length;
+  }, [selectedIds, records]);
+
+  const handleSelectAllFiltered = () => {
+    setSelectedIds(new Set(filteredRecords.map(r => r.id)));
+  };
+
+  const handleConfirmBatchClose = async (payload: {
+    dataConclusao: string;
+    tecnicos: string[];
+    observacoes: string;
+  }) => {
+    const ids = Array.from(selectedIds);
+    if (onBatchCloseLeaks) {
+      await onBatchCloseLeaks(ids, payload);
+    } else {
+      await onBatchSetStatus(ids, 'Concluído');
+    }
+    setSelectedIds(new Set());
+    setIsFechamentoMassaModalOpen(false);
+  };
+
+  const selectedRecordsForBatch = useMemo(() => {
+    return records.filter(r => selectedIds.has(r.id));
+  }, [records, selectedIds]);
+
   const handleBatchConcluir = async () => {
     if (selectedIds.size === 0) return;
     const ids = Array.from(selectedIds);
@@ -333,10 +376,10 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
   return (
     <div className="space-y-4 animate-fade-in">
-      
+
       {/* BARRA UNIFICADA DE FILTROS, BUSCA E AÇÕES */}
       <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 relative z-40">
-        
+
         {/* Bloco Esquerdo: Botão Único de Filtro por Status + Campo de Busca colado ao lado */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Botão Único de Filtro por Status com Dropdown */}
@@ -344,15 +387,14 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             <button
               type="button"
               onClick={() => setIsStatusDropdownOpen(prev => !prev)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 border shadow-xs cursor-pointer select-none ${
-                statusFilter === 'TODOS'
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 border shadow-xs cursor-pointer select-none ${statusFilter === 'TODOS'
                   ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 border-slate-900 dark:border-white'
                   : statusFilter === 'Pendente'
-                  ? 'bg-amber-500 text-white border-amber-600 font-black'
-                  : statusFilter === 'Em Andamento'
-                  ? 'bg-blue-600 text-white border-blue-700 font-black'
-                  : 'bg-emerald-600 text-white border-emerald-700 font-black'
-              }`}
+                    ? 'bg-amber-500 text-white border-amber-600 font-black'
+                    : statusFilter === 'Em Andamento'
+                      ? 'bg-blue-600 text-white border-blue-700 font-black'
+                      : 'bg-emerald-600 text-white border-emerald-700 font-black'
+                }`}
               title="Filtrar por Status (Todas, Pendentes, Em Andamento, Concluídas)"
             >
               <span className="flex items-center gap-1.5">
@@ -360,7 +402,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                 {statusFilter === 'Pendente' && <span className="w-2 h-2 rounded-full bg-amber-200 shrink-0"></span>}
                 {statusFilter === 'Em Andamento' && <span className="w-2 h-2 rounded-full bg-blue-200 shrink-0"></span>}
                 {statusFilter === 'Concluído' && <span className="w-2 h-2 rounded-full bg-emerald-200 shrink-0"></span>}
-                
+
                 <span>
                   {statusFilter === 'TODOS' && `Todas (${statusCounts.todos})`}
                   {statusFilter === 'Pendente' && `Pendentes (${statusCounts.pendente})`}
@@ -373,9 +415,9 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
             {isStatusDropdownOpen && (
               <>
-                <div 
-                  className="fixed inset-0 z-30" 
-                  onClick={() => setIsStatusDropdownOpen(false)} 
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsStatusDropdownOpen(false)}
                 />
                 <div className="absolute left-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 py-1.5 animate-scale-in">
                   <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700/60 mb-1">
@@ -385,9 +427,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   <button
                     type="button"
                     onClick={() => { setStatusFilter('TODOS'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
-                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-700/60 transition cursor-pointer ${
-                      statusFilter === 'TODOS' ? 'text-cyan-600 dark:text-cyan-400 bg-cyan-50/50 dark:bg-cyan-950/30' : 'text-slate-700 dark:text-slate-200'
-                    }`}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-700/60 transition cursor-pointer ${statusFilter === 'TODOS' ? 'text-cyan-600 dark:text-cyan-400 bg-cyan-50/50 dark:bg-cyan-950/30' : 'text-slate-700 dark:text-slate-200'
+                      }`}
                   >
                     <span className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-slate-500"></span>
@@ -401,9 +442,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   <button
                     type="button"
                     onClick={() => { setStatusFilter('Pendente'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
-                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer ${
-                      statusFilter === 'Pendente' ? 'text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/40' : 'text-slate-700 dark:text-slate-200'
-                    }`}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-amber-50 dark:hover:bg-amber-950/30 transition cursor-pointer ${statusFilter === 'Pendente' ? 'text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/40' : 'text-slate-700 dark:text-slate-200'
+                      }`}
                   >
                     <span className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-amber-500"></span>
@@ -417,9 +457,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   <button
                     type="button"
                     onClick={() => { setStatusFilter('Em Andamento'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
-                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-950/30 transition cursor-pointer ${
-                      statusFilter === 'Em Andamento' ? 'text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-950/40' : 'text-slate-700 dark:text-slate-200'
-                    }`}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-blue-50 dark:hover:bg-blue-950/30 transition cursor-pointer ${statusFilter === 'Em Andamento' ? 'text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-950/40' : 'text-slate-700 dark:text-slate-200'
+                      }`}
                   >
                     <span className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-blue-500"></span>
@@ -433,9 +472,8 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   <button
                     type="button"
                     onClick={() => { setStatusFilter('Concluído'); setCurrentPage(1); setIsStatusDropdownOpen(false); }}
-                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition cursor-pointer ${
-                      statusFilter === 'Concluído' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40' : 'text-slate-700 dark:text-slate-200'
-                    }`}
+                    className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition cursor-pointer ${statusFilter === 'Concluído' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40' : 'text-slate-700 dark:text-slate-200'
+                      }`}
                   >
                     <span className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -499,19 +537,18 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   key={prio}
                   type="button"
                   onClick={() => { setPrioridadeFilter(prio); setCurrentPage(1); }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    isActive
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${isActive
                       ? prio === 'Urgente'
                         ? 'bg-rose-600 text-white shadow-xs'
                         : prio === 'Alta'
-                        ? 'bg-amber-600 text-white shadow-xs'
-                        : prio === 'Média'
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : prio === 'Baixa'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                          ? 'bg-amber-600 text-white shadow-xs'
+                          : prio === 'Média'
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : prio === 'Baixa'
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                    }`}
                 >
                   {prio === 'TODAS' ? 'Todas' : prio}
                 </button>
@@ -574,9 +611,9 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
 
             {isPlanilhaMenuOpen && (
               <>
-                <div 
-                  className="fixed inset-0 z-40" 
-                  onClick={() => setIsPlanilhaMenuOpen(false)} 
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsPlanilhaMenuOpen(false)}
                 />
                 <div className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 py-1.5 animate-scale-in">
                   <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-700/60 mb-1">
@@ -636,7 +673,17 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             <table className="min-w-[1500px] w-full border-separate border-spacing-0 text-left text-xs bg-slate-200 dark:bg-slate-800 table-fixed">
               <thead className="select-none text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
                 <tr>
-                  <th 
+                  <th className="p-2.5 text-center border-b-2 border-r border-slate-300 dark:border-slate-600 w-[44px]">
+                    <input
+                      type="checkbox"
+                      checked={paginatedRecords.length > 0 && paginatedRecords.every(r => selectedIds.has(r.id))}
+                      onChange={handleSelectAllCurrentPage}
+                      className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300 dark:border-slate-700 cursor-pointer"
+                      title="Selecionar todos os registros da página"
+                      aria-label="Selecionar todos da página"
+                    />
+                  </th>
+                  <th
                     onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
                     className="p-2.5 text-center cursor-pointer hover:text-cyan-600 transition select-none group border-b-2 border-r border-slate-300 dark:border-slate-600 w-[76px]"
                     title="Clique para alternar ordenação por ID"
@@ -666,7 +713,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             </table>
 
             {/* Área de Dados com Rolagem Vertical Estritamente Confinada ao Corpo (Sem Ultrapassar o Cabeçalho) */}
-            <div 
+            <div
               className="max-h-[480px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.4)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-slate-100/50 dark:[&::-webkit-scrollbar-track]:bg-slate-900/50 [&::-webkit-scrollbar-thumb]:bg-slate-400/50 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/80 [&::-webkit-scrollbar-thumb]:rounded-full"
               style={{ overscrollBehavior: 'contain' }}
             >
@@ -674,19 +721,19 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                 <tbody>
                   {isLoading ? (
                     <tr>
-                      <td colSpan={12} className="p-10 text-center text-slate-400">
+                      <td colSpan={13} className="p-10 text-center text-slate-400">
                         <div className="w-8 h-8 rounded-full border-2 border-cyan-500 border-t-transparent animate-spin mx-auto mb-2" />
                         <span>Carregando base de goteiras...</span>
                       </td>
                     </tr>
                   ) : paginatedRecords.length === 0 ? (
                     <tr>
-                      <td colSpan={12} className="p-12 text-center text-slate-400">
+                      <td colSpan={13} className="p-12 text-center text-slate-400">
                         <CloudRain size={36} className="mx-auto mb-2 text-slate-300 dark:text-slate-700" />
                         <p className="font-bold text-sm text-slate-600 dark:text-slate-300">Nenhuma goteira encontrada</p>
                         <p className="text-xs text-slate-400 mt-1">
-                          {records.length === 0 
-                            ? 'Você pode importar sua planilha existente ou cadastrar um novo registro.' 
+                          {records.length === 0
+                            ? 'Você pode importar sua planilha existente ou cadastrar um novo registro.'
                             : 'Nenhum registro coincide com os filtros aplicados.'}
                         </p>
                         {records.length === 0 && (
@@ -721,11 +768,26 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                   ) : (
                     paginatedRecords.map((r) => {
                       return (
-                        <tr 
-                          key={r.id} 
+                        <tr
+                          key={r.id}
                           onClick={() => setDetailRecord(r)}
                           className="text-xs border-b border-slate-300 dark:border-slate-700 odd:bg-white even:bg-slate-50/70 dark:odd:bg-slate-900 dark:even:bg-slate-850/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors select-none cursor-pointer"
                         >
+                          {/* Checkbox de Seleção */}
+                          <td
+                            className="p-2 text-center border-b border-r border-slate-300 dark:border-slate-700 w-[44px]"
+                            onClick={e => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(r.id)}
+                              onChange={() => handleToggleSelect(r.id)}
+                              className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300 dark:border-slate-700 cursor-pointer"
+                              title={`Selecionar goteira #${formatGoteiraId(r.id)}`}
+                              aria-label={`Selecionar goteira #${formatGoteiraId(r.id)}`}
+                            />
+                          </td>
+
                           {/* ID */}
                           <td className="p-2 text-center font-mono font-black text-cyan-700 dark:text-cyan-400 whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700 w-[76px]">
                             {formatGoteiraId(r.id)}
@@ -752,32 +814,29 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
                           {/* Status Informativo (Não Clicável na Linha) */}
                           <td className="p-2 text-center whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700 w-[120px]">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                                r.status === 'Concluído'
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${r.status === 'Concluído'
                                   ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                                   : r.status === 'Em Andamento'
-                                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300 dark:border-blue-800'
-                                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
-                              }`}
+                                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300 dark:border-blue-800'
+                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                                }`}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full ${
-                                r.status === 'Concluído' ? 'bg-emerald-500' : r.status === 'Em Andamento' ? 'bg-blue-500' : 'bg-amber-500'
-                              }`}></span>
+                              <span className={`w-1.5 h-1.5 rounded-full ${r.status === 'Concluído' ? 'bg-emerald-500' : r.status === 'Em Andamento' ? 'bg-blue-500' : 'bg-amber-500'
+                                }`}></span>
                               <span>{r.status}</span>
                             </span>
                           </td>
 
                           {/* Prioridade */}
                           <td className="p-2 text-center whitespace-nowrap border-b border-r border-slate-300 dark:border-slate-700 w-[100px]">
-                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                              r.prioridade === 'Urgente'
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${r.prioridade === 'Urgente'
                                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                                 : r.prioridade === 'Alta'
-                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                                : r.prioridade === 'Média'
-                                ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                            }`}>
+                                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                  : r.prioridade === 'Média'
+                                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                              }`}>
                               {r.prioridade}
                             </span>
                           </td>
@@ -839,7 +898,7 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
         </div>
 
         {/* Visualização Mobile: Cards Compactos de Leitura Segura com Scroll Interno */}
-        <div 
+        <div
           className="block md:hidden divide-y divide-slate-200 dark:divide-slate-800 max-h-[520px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.3)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-400/30 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/60 [&::-webkit-scrollbar-thumb]:rounded-full"
           style={{ overscrollBehavior: 'contain' }}
         >
@@ -852,28 +911,35 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
             paginatedRecords.map((r) => (
               <div key={r.id} className="p-3.5 space-y-2 bg-white dark:bg-slate-900">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-black text-xs text-cyan-600 dark:text-cyan-400">
-                    {formatGoteiraId(r.id)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(r.id)}
+                      onChange={() => handleToggleSelect(r.id)}
+                      className="w-4 h-4 rounded text-cyan-600 focus:ring-cyan-500 border-slate-300 dark:border-slate-700 cursor-pointer"
+                      aria-label={`Selecionar goteira ${formatGoteiraId(r.id)}`}
+                    />
+                    <span className="font-mono font-black text-xs text-cyan-600 dark:text-cyan-400">
+                      {formatGoteiraId(r.id)}
+                    </span>
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        r.status === 'Concluído'
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Concluído'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                           : r.status === 'Em Andamento'
-                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                          : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                      }`}
+                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                        }`}
                     >
                       {r.status}
                     </span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                      r.prioridade === 'Urgente'
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${r.prioridade === 'Urgente'
                         ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                         : r.prioridade === 'Alta'
-                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                    }`}>
+                          ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      }`}>
                       {r.prioridade}
                     </span>
                   </div>
@@ -981,26 +1047,47 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
         </div>
       </div>
 
-      {/* 5. BARRA DE AÇÕES NO RODAPÉ (BARRA FLUTUANTE ACIONADA PELOS CHECKBOXES - DESKTOP APENAS) */}
+      {/* 5. BARRA DE AÇÕES NO RODAPÉ (BARRA FLUTUANTE ACIONADA PELOS CHECKBOXES - DESKTOP E MOBILE) */}
       {selectedIds.size > 0 && (
-        <div className="hidden md:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-3xl bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-xl border border-cyan-500/40 rounded-2xl p-3 sm:p-4 shadow-2xl shadow-cyan-950/50 flex-wrap items-center justify-between gap-3 animate-in slide-in-from-bottom-5 duration-300">
+        <div className="flex fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[96%] max-w-4xl bg-slate-900/95 dark:bg-slate-950/95 text-white backdrop-blur-xl border border-cyan-500/40 rounded-2xl p-3 sm:p-4 shadow-2xl shadow-cyan-950/50 flex-wrap items-center justify-between gap-3 animate-in slide-in-from-bottom-5 duration-300">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-black text-xs border border-cyan-500/30 shrink-0">
               {selectedIds.size}
             </div>
             <div>
-              <span className="text-xs sm:text-sm font-bold text-white block">
-                {selectedIds.size === 1 
-                  ? `1 goteira selecionada (${Array.from(selectedIds)[0]})` 
-                  : `${selectedIds.size} goteiras selecionadas`}
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs sm:text-sm font-bold text-white block">
+                  {selectedIds.size === 1
+                    ? `1 goteira selecionada (${Array.from(selectedIds)[0]})`
+                    : `${selectedIds.size} goteiras selecionadas`}
+                </span>
+                {selectedIds.size < filteredRecords.length && (
+                  <button
+                    type="button"
+                    onClick={handleSelectAllFiltered}
+                    className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 underline cursor-pointer"
+                  >
+                    (Selecionar todas as {filteredRecords.length})
+                  </button>
+                )}
+              </div>
               <span className="text-[10px] text-cyan-300/80">
-                Ações no rodapé para os itens selecionados (Requer autorização com senha)
+                Ações em lote para os registros selecionados
               </span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Fechamento em Massa Oficial com Data, Técnicos e Observações (Item D) */}
+            <button
+              type="button"
+              onClick={() => setIsFechamentoMassaModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-600 hover:from-teal-600 hover:to-emerald-700 text-white font-black text-xs flex items-center gap-1.5 transition shadow-lg shadow-emerald-950/40 cursor-pointer active:scale-95 border border-emerald-400/40"
+              title="Fechar goteiras selecionadas em massa informando data, técnicos e observações"
+            >
+              <CheckCircle2 size={15} />
+              <span>Fechar Selecionadas ({selectedIds.size})</span>
+            </button>
             {/* Botão Editar: ativo apenas quando 1 registro está selecionado */}
             {selectedIds.size === 1 && selectedSingleRecord && (
               <button
@@ -1140,13 +1227,12 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           subtitle={`${detailRecord.localRua || 'Local não informado'} · Terça ${detailRecord.numeroTerca || '—'}`}
           badge={
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                detailRecord.status === 'Concluído'
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${detailRecord.status === 'Concluído'
                   ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                   : detailRecord.status === 'Em Andamento'
-                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-              }`}
+                    ? 'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                }`}
             >
               {detailRecord.status}
             </span>
@@ -1286,6 +1372,17 @@ export const GoteirasRegistroTab: React.FC<GoteirasRegistroTabProps> = ({
           }}
         />
       )}
+
+      {/* ========================================================================= */}
+      {/* MODAL DE FECHAMENTO EM MASSA (Item D) */}
+      {/* ========================================================================= */}
+      <GoteirasFechamentoEmMassaModal
+        isOpen={isFechamentoMassaModalOpen}
+        onClose={() => setIsFechamentoMassaModalOpen(false)}
+        selectedRecords={selectedRecordsForBatch}
+        tecnicosSugeridos={tecnicosSugeridos}
+        onConfirm={handleConfirmBatchClose}
+      />
 
     </div>
   );

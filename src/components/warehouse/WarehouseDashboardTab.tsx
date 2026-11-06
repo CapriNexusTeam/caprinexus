@@ -72,6 +72,17 @@ import {
   Filter
 } from 'lucide-react';
 
+const getCleanSacas = (c: ProductionEntry): number => {
+  let val = Number(c.qtddSacas);
+  if (isNaN(val) || val <= 0) return 0;
+  if (val > 1000000) {
+    const s = String(val);
+    const match = s.match(/^(\d{1,5})0{6,}\d*$/);
+    return match ? parseInt(match[1], 10) : parseInt(s.slice(0, 4), 10);
+  }
+  return Math.round(val);
+};
+
 interface WarehouseDashboardTabProps {
   entries: ProductionEntry[];
   selectedDate: string;
@@ -558,7 +569,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
   const semIdentificacaoActiveEntries = useMemo(() => {
     return activePeriodEntries.filter(e => {
-      const isCap = e.tipoOperacao === 'PROPRIO' || e.tipoOperacao === 'PROPRIA' || (!e.tipoOperacao && !e.clienteTerceiro);
+      const isCap = (e.tipoOperacao as string) === 'PROPRIO' || e.tipoOperacao === 'PROPRIA' || (!e.tipoOperacao && !e.clienteTerceiro);
       const isTerc = e.tipoOperacao === 'TERCEIRO' || Boolean(e.clienteTerceiro && e.clienteTerceiro.trim() !== '');
       return !isCap && !isTerc;
     });

@@ -372,34 +372,14 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
     permissionNode: true
   },
   {
-    id: 'nc_ac',
-    label: 'NC/AC',
-    group: 'manutencao',
-    groupLabel: 'Operações Manutenção',
-    route: '/nc_ac',
-    order: 8,
-    iconName: 'ShieldAlert',
-    permissionNode: true
-  },
-  {
     id: 'nc_ac2',
+    aliases: ['nc_ac', 'plano_acao', '5w2h'],
     label: 'NC e Melhorias',
     group: 'manutencao',
     groupLabel: 'Operações Manutenção',
     route: '/nc_ac2',
-    order: 9,
+    order: 8,
     iconName: 'ClipboardCheck',
-    permissionNode: true
-  },
-  {
-    id: 'plano_acao',
-    aliases: ['5w2h'],
-    label: 'Plano de Ação (5W2H)',
-    group: 'manutencao',
-    groupLabel: 'Operações Manutenção',
-    route: '/plano_acao',
-    order: 10,
-    iconName: 'Target',
     permissionNode: true
   },
   {

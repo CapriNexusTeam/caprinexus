@@ -233,14 +233,24 @@ export function isNcAc2Tombstone(id: string): boolean {
 
 export async function fetchNcAc2FromFirestoreDetailed(): Promise<NcAc2SyncResult<NcAc2Record[]>> {
   try {
-    const colRef = collection(db, FIRESTORE_COLLECTION);
-    let snap;
+    let snap: any;
     try {
-      // Priorizar leitura forçada diretamente do servidor (bypassa cache local do SDK)
-      snap = await getDocsFromServer(colRef);
-    } catch (_) {
-      // Fallback defensivo caso esteja offline
-      snap = await getDocs(colRef);
+      if (typeof (db as any).collection === 'function') {
+        try {
+          snap = await (db as any).collection(FIRESTORE_COLLECTION).get({ source: 'server' });
+        } catch (_) {
+          snap = await (db as any).collection(FIRESTORE_COLLECTION).get();
+        }
+      } else {
+        const colRef = collection(db, FIRESTORE_COLLECTION);
+        try {
+          snap = await getDocsFromServer(colRef);
+        } catch (_) {
+          snap = await getDocs(colRef);
+        }
+      }
+    } catch (queryErr: any) {
+      throw queryErr;
     }
 
     const tombstones = new Set(getNcAc2Tombstones());

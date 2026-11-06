@@ -1,6 +1,6 @@
 {
   "version": "2026.09.28",
-  "buildId": "BUILD-1793994772955",
-  "buildTime": "2026-11-06T19:52:52.955Z",
-  "description": "Nova versão oficial do sistema CAPRI NEXUS publicada no servidor."
+  "buildId": "BUILD-1793999280000",
+  "buildTime": "2026-11-06T21:08:00.000Z",
+  "description": "Refatoração técnica: sincronização de acessos, fechamento em massa de goteiras e remoção de módulos obsoletos."
 }

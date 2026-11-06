@@ -473,6 +473,8 @@ export interface AppUser {
     // Permission System
     useCustomPermissions?: boolean;
     permissions?: UserPermissions;
+    allowedModules?: string[];
+    specialCapabilities?: string[];
     
     // Favorites System
     favoriteAssets?: string[]; // IDs of favorite assets

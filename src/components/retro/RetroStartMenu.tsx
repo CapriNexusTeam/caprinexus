@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { View, UserRole } from '../../types';
 import { hasPermission } from '../../rbac';
+import { useAuth } from '../../context/AuthContext';
 import { 
   RetroFolderIcon, 
   RetroComputerIcon, 
@@ -71,7 +72,8 @@ export const RetroStartMenu: React.FC<RetroStartMenuProps> = ({
     onClose();
   };
 
-  const permitted = (v: View) => hasPermission({ role: userRole } as any, v);
+  const { user } = useAuth();
+  const permitted = (v: View) => hasPermission(user || ({ role: userRole } as any), v);
 
   const gestaoItems = MENU_ITEMS_CONFIG.filter(i => i.group === 'gestao' && permitted(i.view));
   const producaoItems = MENU_ITEMS_CONFIG.filter(i => i.group === 'operacoes_classificacao' && permitted(i.view));

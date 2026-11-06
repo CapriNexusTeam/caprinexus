@@ -1,8 +1,8 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-const JsPDFConstructor = (jsPDF && jsPDF.default) || (jsPDF && jsPDF.jsPDF) || jsPDF;
-const autoTableFn = (autoTable && autoTable.default) || autoTable;
+const JsPDFConstructor: any = ((jsPDF as any)?.default) || ((jsPDF as any)?.jsPDF) || jsPDF;
+const autoTableFn: any = ((autoTable as any)?.default) || autoTable;
 import { ProductionEntry } from '../types';
 import { timeToHours, hoursToTime, SectorTargetConfig, loadSectorTargets, loadRebeneficioTarget, getMonthlyRebeneficioFromEntries, getWeeklyMatrixFromEntries, parseDateSafe } from './warehouseData';
 

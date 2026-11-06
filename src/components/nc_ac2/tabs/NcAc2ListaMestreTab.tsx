@@ -82,6 +82,9 @@ interface NcAc2ListaMestreTabProps {
     email?: string;
     role?: string;
   };
+  syncState?: 'idle' | 'syncing' | 'saved_cloud' | 'saved_local' | 'error_cloud' | 'error';
+  syncErrorMessage?: string | null;
+  onRetrySync?: () => void;
 }
 
 // 6 Colunas Oficiais do Kanban
@@ -215,7 +218,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   onFiltrosChange,
   kpiNavigationIntent,
   onConsumeKpiNavigationIntent,
-  currentUser
+  currentUser,
+  syncState = 'idle',
+  syncErrorMessage,
+  onRetrySync
 }) => {
 
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
@@ -374,6 +380,74 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     return 'ENCERRADA';
   };
 
+  const renderEmptyStateContent = () => {
+    if (syncState === 'syncing') {
+      return (
+        <div className="max-w-md mx-auto py-8 text-center space-y-3">
+          <div className="w-8 h-8 mx-auto border-3 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+            Carregando ocorrências de NC e Melhorias...
+          </p>
+        </div>
+      );
+    }
+
+    if (syncState === 'error' || syncState === 'error_cloud') {
+      return (
+        <div className="max-w-md mx-auto py-6 text-center space-y-3">
+          <div className="w-10 h-10 mx-auto rounded-full bg-rose-500/10 text-rose-500 flex items-center justify-center">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">
+            Não foi possível carregar os registros de NC Melhorias.
+          </p>
+          <p className="text-xs text-rose-600 dark:text-rose-400 font-mono">
+            {syncErrorMessage || 'Falha de comunicação ou permissões insuficientes.'}
+          </p>
+          {onRetrySync && (
+            <button
+              type="button"
+              onClick={onRetrySync}
+              className="mt-2 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+            >
+              Tentar Novamente
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (records.length === 0) {
+      return (
+        <div className="max-w-md mx-auto space-y-2">
+          <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">
+            Nenhuma ocorrência registrada no momento.
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Utilize o botão flutuante <strong className="text-emerald-600 dark:text-emerald-400">+</strong> no canto inferior direito para iniciar uma ocorrência.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-3">
+        <p className="font-semibold text-slate-600 dark:text-slate-300 text-sm">
+          Nenhuma ocorrência encontrada para os filtros aplicados.
+        </p>
+        <div>
+          <button
+            type="button"
+            onClick={handleLimparFiltros}
+            className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
+          >
+            Limpar Filtros
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   // Base unificada oficial de registros
   const recordsDaVisao = records;
 
@@ -515,7 +589,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       'Alteração de Status (Kanban)',
       `Status da ${record.numRegistro} alterado de "${statusAnterior}" para "${targetStatus}"`,
       `Movimentação de coluna via painel Kanban da Lista Mestre.`,
-      currentUserName,
+      currentUser,
+  syncState = 'idle',
+  syncErrorMessage,
+  onRetrySyncName,
       record.id
     );
   };
@@ -630,7 +707,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         'Revisão Concluída',
         `Condição de revisão removida da ${record.numRegistro}`,
         `Revisão finalizada pelo usuário ${currentUserName}. Ocorrência permanece em seu status real.`,
-        currentUserName,
+        currentUser,
+  syncState = 'idle',
+  syncErrorMessage,
+  onRetrySyncName,
         record.id
       );
     } else {
@@ -649,7 +729,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         'Envio para Revisão',
         `Ocorrência ${record.numRegistro} marcada como Em Revisão`,
         `Responsável: ${respFinal}. Motivo: ${motivo.trim() || 'Nenhum'}. Preservado status original (${record.status || 'ABERTA'}).`,
-        currentUserName,
+        currentUser,
+  syncState = 'idle',
+  syncErrorMessage,
+  onRetrySyncName,
         record.id
       );
     }
@@ -670,7 +753,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       'Exclusão de NC',
       `Ocorrência ${rec.numRegistro} excluída definitivamente do sistema`,
       `Título: "${rec.titulo}". Setor: ${rec.departamento}. Exclusão confirmada pelo operador.`,
-      currentUserName,
+      currentUser,
+  syncState = 'idle',
+  syncErrorMessage,
+  onRetrySyncName,
       rec.id
     );
 
@@ -914,31 +1000,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 {filteredRecords.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-12 px-4 text-center">
-                      {records.length === 0 ? (
-                        <div className="max-w-md mx-auto space-y-3">
-                          <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">
-                            Nenhuma ocorrência registrada no momento.
-                          </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Utilize o botão flutuante <strong className="text-emerald-600 dark:text-emerald-400">+</strong> no canto inferior direito para iniciar uma ocorrência.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          <p className="font-semibold text-slate-600 dark:text-slate-300">
-                            Nenhuma ocorrência encontrada para os filtros aplicados.
-                          </p>
-                          <div>
-                            <button
-                              type="button"
-                              onClick={handleLimparFiltros}
-                              className="px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
-                            >
-                              Limpar Filtros
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      {renderEmptyStateContent()}
                     </td>
                   </tr>
                 ) : (
@@ -1209,29 +1271,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {filteredRecords.length === 0 ? (
               <div className="p-8 text-center space-y-2">
-                {records.length === 0 ? (
-                  <>
-                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Nenhuma ocorrência registrada no momento.
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Inicie um registro pelo botão Nova ocorrência.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 italic">
-                      Nenhuma ocorrência encontrada para os filtros aplicados.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleLimparFiltros}
-                      className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                    >
-                      Limpar Filtros
-                    </button>
-                  </>
-                )}
+                {renderEmptyStateContent()}
               </div>
             ) : (
               filteredRecords.map(rec => (
@@ -1334,29 +1374,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         <div className="animate-fadeIn">
           {filteredRecords.length === 0 ? (
             <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              {records.length === 0 ? (
-                <>
-                  <p className="font-bold text-slate-700 dark:text-slate-200 text-sm">
-                    Nenhuma ocorrência registrada no momento.
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Utilize o botão flutuante <strong className="text-emerald-600 dark:text-emerald-400">+</strong> no canto inferior direito para iniciar uma ocorrência.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 italic">
-                    Nenhuma Não Conformidade encontrada com os filtros aplicados.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleLimparFiltros}
-                    className="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    Limpar Filtros
-                  </button>
-                </>
-              )}
+              {renderEmptyStateContent()}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">

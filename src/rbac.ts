@@ -273,24 +273,10 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
-    id: 'nc_ac',
-    label: 'NC/AC',
-    category: 'Operações Manutenção',
-    description: 'Não Conformidades e Ações Corretivas com análise de causa raiz',
-    defaultActions: ['view', 'create', 'edit', 'delete']
-  },
-  {
     id: 'nc_ac2',
-    label: 'NC/AC 2 (Integrado)',
+    label: 'NC e Melhorias',
     category: 'Operações Manutenção',
     description: 'Gestão Integrada de Desvios, Ishikawa 6Ms, Pareto, Matriz FMEA e Plano de Ação 5W2H',
-    defaultActions: ['view', 'create', 'edit', 'delete']
-  },
-  {
-    id: 'plano_acao',
-    label: 'Plano de Ação (5W2H)',
-    category: 'Operações Manutenção',
-    description: 'Matriz 5W2H para projetos de melhoria, prazos e responsáveis',
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
@@ -381,9 +367,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'ordens_servico',
     'fog',
     'inventario_patrimonial',
-    'nc_ac',
     'nc_ac2',
-    'plano_acao',
     'despesas_viagem',
     'rdv',
     'auditing',
@@ -412,7 +396,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'ordens_servico',
     'fog',
     'inventario_patrimonial',
-    'plano_acao',
     'nc_ac2',
     'controle_goteiras',
     'rdv',
@@ -429,9 +412,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
   qualidade: [
     'nuvem_ideias',
     'avaliacao_desempenho',
-    'nc_ac',
     'nc_ac2',
-    'plano_acao',
     'controle_goteiras',
     'fog',
     'welcome',
@@ -465,7 +446,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
   requester: [
     'nuvem_ideias',
     'ordens_servico',
-    'nc_ac',
     'nc_ac2',
     'welcome',
     'new_ticket',
@@ -999,22 +979,12 @@ export const MODULE_SUBTABS_CONFIG: Record<string, ModuleSubTabConfig[]> = {
     { id: 'controle_pragas', label: 'Monitoramento de Pragas', description: 'Armadilhas, inspeções e laudos técnicos' },
     { id: 'relatorios', label: 'Relatórios e Certificados', description: 'Documentação para auditorias de qualidade' }
   ],
-  nc_ac: [
-    { id: 'visao_geral', label: 'Visão Geral', description: 'Painel de Não Conformidades e Ações Corretivas' },
-    { id: 'registros', label: 'Abertura e Tratamento de NC', description: 'Análise de causa raiz e plano de ação' },
-    { id: 'relatorios', label: 'Relatórios', description: 'Exportação de registros da qualidade' }
-  ],
   nc_ac2: [
     { id: 'visao_geral', label: 'Visão Geral e Indicadores', description: 'Dashboard executivo, Pareto e status de desvios' },
     { id: 'lista_mestre', label: 'Lista Mestre de Desvios', description: 'Consulta, filtros e abertura de ocorrências' },
     { id: 'tratamento_8d', label: 'Investigação (Ishikawa 6Ms e 5 Porquês)', description: 'Análise de causa raiz, FMEA e contenção' },
     { id: 'plano_acao_5w2h', label: 'Plano de Ação e Eficácia', description: 'Ações corretivas, prazos e validação de eficácia' },
     { id: 'relatorios', label: 'Dossiê e Exportação PDF', description: 'Emissão do relatório completo de auditoria' }
-  ],
-  plano_acao: [
-    { id: 'visao_geral', label: 'Painel de Projetos 5W2H', description: 'Status de ações no prazo, atrasadas e concluídas' },
-    { id: 'matriz_5w2h', label: 'Matriz de Ações', description: 'Cadastro de planos What, Why, Where, When, Who, How, How Much' },
-    { id: 'relatorios', label: 'Relatórios de Acompanhamento', description: 'Exportação gerencial de planos de ação' }
   ],
   controle_goteiras: [
     { id: 'mapa_industrial', label: 'Mapa Industrial do Telhado', description: 'Localização por rua, terça e posição' },

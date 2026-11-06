@@ -69,10 +69,21 @@ service cloud.firestore {
       return isAdmin() || (
         isAuthenticated() &&
         userDocExists() &&
-        permKey in getUserDoc().permissions &&
         (
-          getUserDoc().permissions[permKey] == true ||
-          (getUserDoc().permissions[permKey] is list && getUserDoc().permissions[permKey].size() > 0)
+          (
+            'allowedModules' in getUserDoc() &&
+            getUserDoc().allowedModules is list &&
+            permKey in getUserDoc().allowedModules
+          ) ||
+          (
+            'permissions' in getUserDoc() &&
+            getUserDoc().permissions is map &&
+            permKey in getUserDoc().permissions &&
+            (
+              getUserDoc().permissions[permKey] == true ||
+              (getUserDoc().permissions[permKey] is list && getUserDoc().permissions[permKey].size() > 0)
+            )
+          )
         )
       );
     }
@@ -103,6 +114,7 @@ service cloud.firestore {
         request.resource.data.role in ['requester', 'user', 'operador'] &&
         (!('isMaster' in request.resource.data) || request.resource.data.isMaster == false) &&
         (!('permissions' in request.resource.data) || request.resource.data.permissions == {} || request.resource.data.permissions.keys().size() == 0) &&
+        (!('allowedModules' in request.resource.data) || request.resource.data.allowedModules == [] || request.resource.data.allowedModules.size() == 0) &&
         (!('status' in request.resource.data) || request.resource.data.status in ['active', 'pending', 'ativo']);
     }
 
@@ -168,11 +180,11 @@ service cloud.firestore {
       allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
       // Criação permitida ao Admin ou ao próprio usuário no primeiro login com perfil seguro sem permissões escolhidas pelo cliente
       allow create: if isAdmin() || isValidInitialUserProfile(userId);
-      // Atualização: Admin altera tudo. Usuário comum NUNCA pode alterar role, isMaster, permissions ou status.
+      // Atualização: Admin altera tudo. Usuário comum NUNCA pode alterar role, isMaster, permissions, status ou allowedModules.
       allow update: if isAdmin() || (
         isAuthenticated() && 
         request.auth.uid == userId && 
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isMaster', 'permissions', 'status'])
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isMaster', 'permissions', 'status', 'allowedModules'])
       );
       // Deleção permitida para administradores, exceto contas mestres protegidas
       allow delete: if isAdmin() && 
@@ -254,24 +266,40 @@ service cloud.firestore {
     // -------------------------------------------------------------
     // 5. MÓDULO DE PLUVIOMETRIA E GOTEIRAS (ISOLAMENTO COMPLETO)
     // -------------------------------------------------------------
-    match /controle_goteiras_notificacoes/{notifId} {
-      allow read: if isAuthenticated() && hasPermission('controle_goteiras');
-      allow create: if isAuthenticated() && hasPermission('controle_goteiras');
-      allow update: if isAuthenticated() && hasPermission('controle_goteiras') &&
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                         'readByUsers', 'dismissedByUsers', 'lida', 'updatedAt'
-                       ]);
-      allow delete: if false;
+    match /controle_goteiras/{docId} {
+      allow read, create, update: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('controle_goteiras'));
     }
 
+    match /pluviometro_registros/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && hasPermission('controle_goteiras');
+    }
+
+    match /controle_goteiras_logs/{docId} {
+      allow read, create: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow update: if false; // Logs são imutáveis
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('controle_goteiras'));
+    }
+
+    match /controle_goteiras_sugestoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && hasPermission('controle_goteiras');
+    }
+
+    match /controle_goteiras_notificacoes/{notifId} {
+      allow read, create: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow update: if isAuthenticated() && hasPermission('controle_goteiras');
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('controle_goteiras'));
+    }
+
+    // Compatibilidade com possíveis referências legadas
     match /controle_goteiras_ocorrencias/{docId} {
       allow read, create, update: if isAuthenticated() && hasPermission('controle_goteiras');
-      allow delete: if false;
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('controle_goteiras'));
     }
 
     match /controle_goteiras_pluviometros/{docId} {
       allow read, create, update: if isAuthenticated() && hasPermission('controle_goteiras');
-      allow delete: if false;
+      allow delete: if isAdmin() || (isAuthenticated() && hasPermission('controle_goteiras'));
     }
 
     // -------------------------------------------------------------
@@ -507,6 +535,16 @@ service cloud.firestore {
     match /nc_ac2_evidencias/{docId} {
       allow read, create: if isAuthenticated() && hasNcAc2Access();
       allow update, delete: if isAuthenticated() && hasNcAc2Access();
+    }
+
+    match /nc_ac2_reunioes/{docId} {
+      allow read, create, update: if isAuthenticated() && hasNcAc2Access();
+      allow delete: if isAdmin();
+    }
+
+    match /nc_ac2_metadata/{docId} {
+      allow read, create, update: if isAuthenticated() && hasNcAc2Access();
+      allow delete: if isAdmin();
     }
 
     // -------------------------------------------------------------

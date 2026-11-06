@@ -18,6 +18,7 @@ import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabNav, TabItem } from '../ModuleTabNav';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
+import { db } from '../../services/firebaseConfig';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { GoteiraRecord, GoteiraStatus, PluviometroRegistro, GoteiraLog, GoteiraLogAcao, GoteiraSugestao, GoteiraNotificacaoItem } from './types';
@@ -403,6 +404,115 @@ export const ControleGoteirasModuleView: React.FC = () => {
     } catch (err: any) {
       console.error('Erro ao atualizar status:', err);
       notify.error(`Erro ao alterar status: ${err.message}`);
+    }
+  };
+
+  const handleBatchCloseLeaks = async (
+    ids: string[],
+    dados: { dataConclusao: string; tecnicos: string[]; observacoes: string }
+  ) => {
+    if (!ids || ids.length === 0) return;
+
+    try {
+      const nowIso = new Date().toISOString();
+      let concluidasCount = 0;
+      let jaConcluidasCount = 0;
+      const falhas: string[] = [];
+
+      const chunkSize = 400;
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize);
+        const batch = db.batch();
+        const logsToCreate: GoteiraLog[] = [];
+
+        for (const id of chunk) {
+          try {
+            const docRef = db.collection('controle_goteiras').doc(id);
+            const snap = await docRef.get();
+            if (!snap.exists) {
+              falhas.push(`#${id} (não encontrado)`);
+              continue;
+            }
+            const currentData = snap.data() as GoteiraRecord;
+            if (currentData.status === 'Concluído') {
+              jaConcluidasCount++;
+              continue; // Não sobrescreve registro que já estava concluído
+            }
+
+            const updates: Partial<GoteiraRecord> = {
+              status: 'Concluído',
+              dataManutencao: dados.dataConclusao,
+              tecnicos: dados.tecnicos,
+              observacoes: dados.observacoes
+                ? (currentData.observacoes ? `${currentData.observacoes} | ${dados.observacoes}` : dados.observacoes)
+                : currentData.observacoes,
+              atualizadoEm: nowIso
+            };
+
+            batch.update(docRef, updates);
+            concluidasCount++;
+
+            logsToCreate.push({
+              id: `log-close-${id}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+              dataHora: nowIso,
+              usuario: currentUserName,
+              acao: 'STATUS',
+              titulo: `Goteira #${id} concluída em fechamento em massa`,
+              detalhes: JSON.stringify({
+                statusAnterior: currentData.status,
+                statusNovo: 'Concluído',
+                dataConclusao: dados.dataConclusao,
+                tecnicos: dados.tecnicos,
+                observacoes: dados.observacoes
+              }),
+              goteiraId: id
+            } as any);
+          } catch (itemErr: any) {
+            falhas.push(`#${id} (${itemErr.message || 'erro'})`);
+          }
+        }
+
+        if (concluidasCount > 0) {
+          await batch.commit();
+        }
+
+        if (logsToCreate.length > 0) {
+          const logBatch = db.batch();
+          logsToCreate.forEach(lg => {
+            const logRef = db.collection('controle_goteiras_logs').doc(lg.id);
+            logBatch.set(logRef, lg);
+          });
+          await logBatch.commit().catch(() => {});
+        }
+      }
+
+      await registrarLog(
+        'STATUS',
+        `Fechamento em massa: ${concluidasCount} goteiras concluídas. Técnicos: ${dados.tecnicos.join(', ')}`,
+        undefined,
+        {
+          totalSelecionadas: ids.length,
+          concluidas: concluidasCount,
+          jaEstavamConcluidas: jaConcluidasCount,
+          falhas,
+          dataConclusao: dados.dataConclusao,
+          tecnicos: dados.tecnicos,
+          observacoes: dados.observacoes
+        }
+      );
+
+      if (falhas.length === 0 && jaConcluidasCount === 0) {
+        notify.success(`${concluidasCount} goteira(s) concluída(s) com sucesso!`);
+      } else {
+        let msg = `${concluidasCount} goteira(s) concluída(s).`;
+        if (jaConcluidasCount > 0) msg += ` ${jaConcluidasCount} já estava(m) concluída(s).`;
+        if (falhas.length > 0) msg += ` ${falhas.length} falha(s): ${falhas.join(', ')}`;
+        notify.info(msg);
+      }
+    } catch (err: any) {
+      console.error('Erro no fechamento em massa:', err);
+      notify.error(`Erro ao concluir goteiras em lote: ${err.message}`);
+      throw err;
     }
   };
 
@@ -932,6 +1042,8 @@ export const ControleGoteirasModuleView: React.FC = () => {
                   onBatchDelete={handleBatchDelete}
                   onToggleStatus={handleToggleStatus}
                   onBatchSetStatus={handleBatchSetStatus}
+                  onBatchCloseLeaks={handleBatchCloseLeaks}
+                  tecnicosSugeridos={tecnicosSugeridos}
                   isLoading={isLoading}
                   initialLocalFilter={dashboardPreFilterLocal}
                   initialStatusFilter={dashboardPreFilterStatus}

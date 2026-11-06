@@ -911,9 +911,10 @@ export const getUsersSubscription = (callback: (users: AppUser[]) => void, limit
             if (primary) {
                 const mUpdated = (m as any).updatedAt;
                 const pUpdated = (primary as any).updatedAt;
+                const primaryHasExplicitModules = Array.isArray((primary as any).allowedModules);
                 const isMirrorNewer = mUpdated && (!pUpdated || mUpdated > pUpdated);
 
-                if (isMirrorNewer) {
+                if (isMirrorNewer && !primaryHasExplicitModules) {
                     if (m.permissions && typeof m.permissions === 'object') {
                         primary.permissions = m.permissions;
                     }

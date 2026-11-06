@@ -391,14 +391,59 @@ export async function saveUserAccess(
     });
   } catch (_) {}
 
-  // 2. Atualiza em todos os documentos espelhos vinculados por sourceDocId ou se userId for espelho
+  // 2. Coleta e sincroniza todos os documentos vinculados (espelhos por sourceDocId, por username e por email)
+  let broadcastUsername = extraUpdates?.username || payload.username || '';
+  let broadcastEmail = extraUpdates?.email || payload.email || '';
   try {
+    const primarySnap = await primaryDocRef.get();
+    const primaryData = primarySnap.exists ? (primarySnap.data() as any) : null;
+    const targetUsername = (primaryData?.username || extraUpdates?.username || '').toLowerCase().trim();
+    const targetEmail = (primaryData?.email || extraUpdates?.email || '').toLowerCase().trim();
+    const parentDocId = primaryData?.sourceDocId;
+    if (targetUsername && !broadcastUsername) broadcastUsername = targetUsername;
+    if (targetEmail && !broadcastEmail) broadcastEmail = targetEmail;
+
+    const relatedDocRefs = new Map<string, any>();
+
+    if (parentDocId && parentDocId !== userId) {
+      relatedDocRefs.set(parentDocId, db.collection('users').doc(parentDocId));
+    }
+
+    // Busca por sourceDocId == userId
     const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-    if (!mirrorSnaps.empty) {
-      const batch = db.batch();
-      mirrorSnaps.docs.forEach(docSnap => {
-        batch.set(docSnap.ref, payload, { merge: true });
-        batch.update(docSnap.ref, {
+    mirrorSnaps.forEach(s => {
+      if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
+    });
+
+    // Se houver parentDocId, busca outros espelhos que apontam para o mesmo pai
+    if (parentDocId) {
+      const siblingSnaps = await db.collection('users').where('sourceDocId', '==', parentDocId).get();
+      siblingSnaps.forEach(s => {
+        if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
+      });
+    }
+
+    // Busca por username
+    if (targetUsername) {
+      const uSnaps = await db.collection('users').where('username', '==', targetUsername).get();
+      uSnaps.forEach(s => {
+        if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
+      });
+    }
+
+    // Busca por email
+    if (targetEmail) {
+      const eSnaps = await db.collection('users').where('email', '==', targetEmail).get();
+      eSnaps.forEach(s => {
+        if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
+      });
+    }
+
+    // Atualiza cada documento vinculado individualmente para garantir integridade e sobrescrita limpa
+    for (const [, docRef] of relatedDocRefs) {
+      try {
+        await docRef.set(payload, { merge: true });
+        await docRef.update({
           permissions: granularPermissions,
           allowedModules: normalizedModules,
           specialCapabilities: normalizedCapabilities,
@@ -406,34 +451,13 @@ export async function saveUserAccess(
           rdvAccess: payload.rdvAccess,
           updatedAt: payload.updatedAt
         });
-      });
-      await batch.commit();
-    }
-  } catch (err) {
-    console.warn('[UserAccessService] Falha ao atualizar documentos espelho:', err);
-  }
-
-  // Se o documento userId for um espelho vinculado a um pai via sourceDocId, sincroniza o pai
-  try {
-    const freshCheck = await primaryDocRef.get();
-    if (freshCheck.exists) {
-      const dData = freshCheck.data() as any;
-      if (dData?.sourceDocId && dData.sourceDocId !== userId) {
-        const parentRef = db.collection('users').doc(dData.sourceDocId);
-        await parentRef.set(payload, { merge: true });
-        try {
-          await parentRef.update({
-            permissions: granularPermissions,
-            allowedModules: normalizedModules,
-            specialCapabilities: normalizedCapabilities,
-            useCustomPermissions: true,
-            rdvAccess: payload.rdvAccess,
-            updatedAt: payload.updatedAt
-          });
-        } catch (_) {}
+      } catch (err) {
+        console.warn('[UserAccessService] Aviso ao atualizar documento vinculado:', docRef.path, err);
       }
     }
-  } catch (_) {}
+  } catch (err) {
+    console.warn('[UserAccessService] Falha ao atualizar documentos vinculados:', err);
+  }
 
   // 3. READ-AFTER-WRITE OBRIGATÓRIO: Busca novamente o usuário no Firestore para conferência real
   let readBackUser: AppUser | null = null;
@@ -496,6 +520,8 @@ export async function saveUserAccess(
   try {
     await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', {
       userId,
+      username: broadcastUsername,
+      email: broadcastEmail,
       allowedModules: normalizedModules,
       specialCapabilities: normalizedCapabilities,
       permissions: granularPermissions,

@@ -63,7 +63,7 @@ import {
   getSystemCustomerEmails,
   SystemCustomerEmail
 } from '../signatureService';
-import { DocumentacaoEmbarque, FotoEvidencia, VeiculoPatio } from '../types';
+import { DocumentacaoEmbarque, FotoEvidencia, VeiculoPatio, PdfVinculadoItem } from '../types';
 import { ordenarDocumentosCronologicamente, isDocumentoFinalizado } from '../patioLogisticaService';
 import { parseTextoEasy } from '../constants';
 import {
@@ -788,6 +788,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         const record = parsePdfRecord(file.name, text);
         record.fileSize = file.size;
         record.previewUrl = previewUrl;
+        record.pdfBase64 = base64Data;
         novosRegistros.push(record);
       } catch (err) {
         console.error(`Erro ao ler PDF ${file.name}:`, err);
@@ -826,8 +827,8 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       if (rec.movementType) setMovementType(rec.movementType);
 
       setPdfVinculadoNome(rec.name);
-      setPdfVinculadoBase64(rec.pdfBase64 || base64Data);
-      setPdfVinculadoUrl(rec.previewUrl || base64Data);
+      setPdfVinculadoBase64(rec.pdfBase64 || rec.previewUrl || '');
+      setPdfVinculadoUrl(rec.previewUrl || rec.pdfBase64 || '');
       setPdfVinculadoTamanho(rec.fileSize);
       setPdfVinculadoData(new Date().toISOString());
       setPdfVinculadoAutor(currentUserName);

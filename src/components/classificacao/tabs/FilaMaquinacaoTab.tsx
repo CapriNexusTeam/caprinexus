@@ -94,7 +94,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   // A sub-aba ativa é recuperada da URL (tab/subtab) ou do localStorage para garantir persistência após reload/atualização/deep link
   const [localSubTab, setLocalSubTab] = useState<FilaSubTab>(() => {
     try {
-      const fromUrl = getInitialTabFromUrl<FilaSubTab>('' as FilaSubTab, 'tab', [
+      const fromUrl = (getInitialTabFromUrl as any)('', 'tab', [
         'pcp_dashboard',
         'sequencia_fila',
         'sequencia',
@@ -106,7 +106,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
       if (fromUrl) {
         return (fromUrl === 'sequencia' ? 'sequencia_fila' : fromUrl) as FilaSubTab;
       }
-      const fromSubTabUrl = getInitialTabFromUrl<FilaSubTab>('' as FilaSubTab, 'subtab', [
+      const fromSubTabUrl = (getInitialTabFromUrl as any)('', 'subtab', [
         'pcp_dashboard',
         'sequencia_fila',
         'sequencia',

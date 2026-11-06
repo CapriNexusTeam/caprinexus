@@ -135,7 +135,7 @@ export interface PdfVinculadoItem {
   netWeight?: number | null;
   grossWeight?: number | null;
   packagingWeight?: number | null;
-  status?: 'sucesso' | 'parcial' | 'digitalizado' | 'erro';
+  status?: 'sucesso' | 'parcial' | 'digitalizado' | 'erro' | 'pendente' | 'processando';
   camposNaoReconhecidos?: string[];
   numeroRomaneio?: string;
   lote?: string;

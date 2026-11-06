@@ -25,7 +25,6 @@ const ReportsView = lazyRetry(() => import('./components/ReportsView'), 'Reports
 const ProjectsView = lazyRetry(() => import('./components/projetos/ProjetosPdcaModuleView'), 'ProjectsView');
 const WelcomeView = lazyRetry(() => import('./components/WelcomeView'), 'WelcomeView'); 
 const BoletimView = lazyRetry(() => import('./components/BoletimView'), 'BoletimView');
-const NcAcView = lazyRetry(() => import('./components/NcAcView'), 'NcAcView');
 const NcAc2View = lazyRetry(() => import('./components/NcAc2View'), 'NcAc2View');
 const AlmoxarifadoModuleView = lazyRetry(() => import('./components/almoxarifado/AlmoxarifadoModuleView').then(m => ({ default: m.AlmoxarifadoModuleView })), 'AlmoxarifadoModuleView');
 const GlpModuleView = lazyRetry(() => import('./components/glp/GlpModuleView').then(m => ({ default: m.GlpModuleView })), 'GlpModuleView');
@@ -33,7 +32,6 @@ const FogModuleView = lazyRetry(() => import('./components/fog/FogModuleView').t
 const HorasExtrasModuleView = lazyRetry(() => import('./components/horasExtras/HorasExtrasModuleView').then(m => ({ default: m.HorasExtrasModuleView })), 'HorasExtrasModuleView');
 const CadastroColaboradoresModuleView = lazyRetry(() => import('./components/colaboradores/CadastroColaboradoresModuleView').then(m => ({ default: m.CadastroColaboradoresModuleView })), 'CadastroColaboradoresModuleView');
 const OrdensServicoModuleView = lazyRetry(() => import('./components/ordensServico/OrdensServicoModuleView').then(m => ({ default: m.OrdensServicoModuleView })), 'OrdensServicoModuleView');
-const PlanoAcaoModuleView = lazyRetry(() => import('./components/planoAcao/PlanoAcaoModuleView').then(m => ({ default: m.PlanoAcaoModuleView })), 'PlanoAcaoModuleView');
 const InventarioPatrimonialModuleView = lazyRetry(() => import('./components/inventarioPatrimonial/InventarioPatrimonialModuleView').then(m => ({ default: m.InventarioPatrimonialModuleView })), 'InventarioPatrimonialModuleView');
 const MovimentacaoCargaModuleView = lazyRetry(() => import('./components/movimentacaoCarga/MovimentacaoCargaModuleView').then(m => ({ default: m.MovimentacaoCargaModuleView })), 'MovimentacaoCargaModuleView');
 const CafeTerceirosModuleView = lazyRetry(() => import('./components/cafeTerceiros/CafeTerceirosModuleView').then(m => ({ default: m.CafeTerceirosModuleView })), 'CafeTerceirosModuleView');
@@ -337,7 +335,7 @@ const App: React.FC = () => {
         <Route path="/reports" element={<ProtectedRoute requiredView="reports"><ReportsView goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} /></ProtectedRoute>} />
         <Route path="/projects" element={<ProtectedRoute requiredView="projects"><ProjectsView user={user} users={users} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} projects={projects} /></ProtectedRoute>} />
         <Route path="/boletim_producao" element={<ProtectedRoute requiredView="boletim_producao"><BoletimView boletins={boletins} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
-        <Route path="/nc_ac" element={<ProtectedRoute requiredView="nc_ac"><NcAcView goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
+        <Route path="/nc_ac" element={<Navigate to="/nc_ac2" replace />} />
         <Route path="/nc_ac2" element={<ProtectedRoute requiredView="nc_ac2"><NcAc2View currentUser={user} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/almoxarifado" element={<ProtectedRoute requiredView="almoxarifado"><AlmoxarifadoModuleView /></ProtectedRoute>} />
         <Route path="/consumo_glp" element={<ProtectedRoute requiredView="consumo_glp"><GlpModuleView /></ProtectedRoute>} />
@@ -346,7 +344,7 @@ const App: React.FC = () => {
         <Route path="/colaboradores" element={<ProtectedRoute requiredView="cadastro_colaboradores"><CadastroColaboradoresModuleView /></ProtectedRoute>} />
         <Route path="/cadastro_colaboradores" element={<Navigate to="/colaboradores" replace />} />
         <Route path="/ordens_servico" element={<ProtectedRoute requiredView="ordens_servico"><OrdensServicoModuleView /></ProtectedRoute>} />
-        <Route path="/plano_acao" element={<ProtectedRoute requiredView="plano_acao"><PlanoAcaoModuleView /></ProtectedRoute>} />
+        <Route path="/plano_acao" element={<Navigate to="/nc_ac2" replace />} />
         <Route path="/inventario_patrimonial" element={<ProtectedRoute requiredView="inventario_patrimonial"><InventarioPatrimonialModuleView /></ProtectedRoute>} />
         <Route path="/movimentacao_carga" element={<ProtectedRoute requiredView="movimentacao_carga"><MovimentacaoCargaModuleView /></ProtectedRoute>} />
         <Route path="/cafe_terceiros" element={<ProtectedRoute requiredView="cafe_terceiros"><CafeTerceirosModuleView /></ProtectedRoute>} />
@@ -410,7 +408,7 @@ const App: React.FC = () => {
         <Route path="/patio" element={<Navigate to="/patio_logistica" replace />} />
         <Route path="/capriflow" element={<Navigate to="/patio_logistica" replace />} />
         <Route path="/desempenho" element={<Navigate to="/avaliacao_desempenho" replace />} />
-        <Route path="/5w2h" element={<Navigate to="/plano_acao" replace />} />
+        <Route path="/5w2h" element={<Navigate to="/nc_ac2" replace />} />
         <Route path="/he" element={<Navigate to="/horas_extras" replace />} />
         <Route path="/cargas" element={<Navigate to="/movimentacao_carga" replace />} />
         <Route path="/cafe" element={<Navigate to="/cafe_terceiros" replace />} />

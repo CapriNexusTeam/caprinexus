@@ -1,7 +1,7 @@
 // src/components/nc_ac2/NcAc2ModuleView.tsx
 // Módulo Oficial Reestruturado: NCAC 2 Integrada (Gestão Completa de Não Conformidades)
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
@@ -272,8 +272,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   }, [isCreateMenuOpen]);
 
   // Reconciliação e sincronização inicial com Firestore (sem sobrescrita destrutiva e sem ressuscitar exclusões)
-  useEffect(() => {
-    async function carregarDadosCloud() {
+  const carregarDadosCloud = useCallback(async () => {
       setSyncState('syncing');
       setSyncErrorMessage(null);
       try {
@@ -375,12 +374,14 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         setSyncState('error_cloud');
         setSyncErrorMessage(err?.message || 'Erro na conexão remota');
       }
-    }
+  }, [currentUserName]);
+
+  useEffect(() => {
     carregarDadosCloud();
     fetchNcAc2ReunioesFromFirestore().then(res => {
       if (res.success && res.list) setReunioes(res.list);
     }).catch(() => {});
-  }, [currentUserName]);
+  }, [carregarDadosCloud]);
 
   // Reenvio manual da fila de sincronização
   const handleRetrySync = async () => {
@@ -862,6 +863,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 <NcAc2ListaMestreTab
                   records={records}
                   activeRecordId={activeRecordId}
+                  syncState={syncState}
+                  syncErrorMessage={syncErrorMessage}
+                  onRetrySync={carregarDadosCloud}
                   onSelectRecord={(id) => {
                     handleSelectRecord(id);
                     const rec = records.find(r => r.id === id);

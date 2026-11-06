@@ -5,9 +5,7 @@ import path from 'node:path';
 
 describe('Refatoração Técnica: NC e Melhorias — Cadastro no Modelo Padrão 5W2H', () => {
   const cadastrosTabPath = path.resolve('src/components/nc_ac2/tabs/NcAc2CadastrosTab.tsx');
-  const planoTabPath = path.resolve('src/components/planoAcao/tabs/PlanoCadastrosTab.tsx');
   const content = fs.readFileSync(cadastrosTabPath, 'utf-8');
-  const planoContent = fs.readFileSync(planoTabPath, 'utf-8');
 
   it('1. Deve conter as 5 categorias oficiais centralizadas na mesma interface padronizada', () => {
     assert.match(content, /key:\s*'setores'/);
