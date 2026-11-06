@@ -372,18 +372,20 @@ export function getSectorTarget(activityName: string): SectorTargetConfig {
 
 export function loadRebeneficioTarget(): RebeneficioTargetConfig {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_REBENEFICIO_TARGET);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.metaDiaria === 'number') {
-        return {
-          horaInicio: parsed.horaInicio || '07:30',
-          horaFim: parsed.horaFim || '20:00',
-          horaIntervalo: parsed.horaIntervalo || '00:00',
-          horasDisponiveis: parsed.horasDisponiveis || '12:30',
-          metaPorHora: parsed.metaPorHora || 64,
-          metaDiaria: parsed.metaDiaria || 800,
-        };
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_REBENEFICIO_TARGET);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.metaDiaria === 'number') {
+          return {
+            horaInicio: parsed.horaInicio || '07:30',
+            horaFim: parsed.horaFim || '20:00',
+            horaIntervalo: parsed.horaIntervalo || '00:00',
+            horasDisponiveis: parsed.horasDisponiveis || '12:30',
+            metaPorHora: parsed.metaPorHora || 64,
+            metaDiaria: parsed.metaDiaria || 800,
+          };
+        }
       }
     }
   } catch (e) {
@@ -394,7 +396,9 @@ export function loadRebeneficioTarget(): RebeneficioTargetConfig {
 
 export function saveRebeneficioTarget(target: RebeneficioTargetConfig): void {
   try {
-    localStorage.setItem(STORAGE_KEY_REBENEFICIO_TARGET, JSON.stringify(target));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_REBENEFICIO_TARGET, JSON.stringify(target));
+    }
   } catch (e) {
     console.error('Failed to save Rebenefício target to localStorage:', e);
   }
