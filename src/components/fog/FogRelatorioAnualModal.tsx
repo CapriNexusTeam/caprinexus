@@ -48,9 +48,6 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
     }
   }, [initialYear]);
 
-  // Se o modal estiver fechado, não renderiza
-  if (!isOpen) return null;
-
   // Data e hora de emissão no padrão brasileiro (Rule 21)
   const dataEmissaoFormatada = useMemo(() => {
     const now = new Date();
@@ -83,7 +80,7 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
 
   // Aplicações do ano selecionado
   const appsDoAno = useMemo(() => {
-    return applications.filter(app => {
+    return (applications || []).filter(app => {
       if (app.ano === selectedYear) return true;
       if (app.data && app.data.startsWith(`${selectedYear}-`)) return true;
       return false;
@@ -212,6 +209,9 @@ export const FogRelatorioAnualModal: React.FC<FogRelatorioAnualModalProps> = ({
   const handlePrint = () => {
     window.print();
   };
+
+  // Se o modal estiver fechado, não renderiza a árvore visual (todos os hooks já executaram consistentemente)
+  if (!isOpen) return null;
 
   return (
     <div

@@ -432,7 +432,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   }, [isOpen, initialTipo]);
 
   const isOM = tipo === 'OM';
-  const [responsavelInicial, setResponsavelInicial] = useState(currentUserName);
+  const [responsavelInicial, setResponsavelInicial] = useState('');
   const [prazoInicial, setPrazoInicial] = useState('');
   const [fotosEvidencias, setFotosEvidencias] = useState<Array<{
     id: string;
@@ -745,7 +745,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setAtividade('');
     setGravidade('Média');
     setTipo(initialTipo || 'NC');
-    setResponsavelInicial(currentUserName);
+    setResponsavelInicial('');
     setPrazoInicial('');
     setAcaoImediataTexto('');
     setLote('');
@@ -1030,8 +1030,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         lote: lote.trim() || undefined,
         quantidade: quantidade.trim() || undefined,
         acaoImediataContencao: acaoImediataTextoFinal,
-        responsavelInicial: responsavelInicial.trim() || currentUserName,
-        responsavelEtapaAtual: responsavelInicial.trim() || currentUserName,
+        responsavelInicial: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
+        responsavelEtapaAtual: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
         prazoEtapaAtual: prazoInicial || undefined,
         proximaEntrega: 'Atribuição da condução e investigação',
         evidenciasAnexo: evidenciasAnexo.trim() || undefined,

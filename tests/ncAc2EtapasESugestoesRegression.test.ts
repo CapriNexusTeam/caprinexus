@@ -78,17 +78,19 @@ describe('Regressão: NCAC 2 — Desbloqueio Sequencial, Botão de Ações, Roda
     assert.ok(content.includes('Dossiê Completo / PDF'), 'Deve manter o botão de dossiê');
   });
 
-  it('5. Direcionamento para quem abriu a NC implementado na abertura e na etapa 2 de tratamento', () => {
+  it('5. Tratamento conduzido por liderança ou usuário conectado sem forçar emitente de checklist como condutor', () => {
     const modalPath = path.join(process.cwd(), 'src/components/nc_ac2/components/NcAc2NovaOcorrenciaModal.tsx');
     const modalContent = fs.readFileSync(modalPath, 'utf8');
 
-    assert.ok(modalContent.includes('Direcionamento do Tratamento Inicial'), 'Modal de abertura deve conter campo de direcionamento inicial');
-    assert.ok(modalContent.includes('Quem abriu ({currentUserName})'), 'Modal de abertura deve conter botão de atribuir a quem abriu');
+    // Emitente é registrado automaticamente como usuário logado
+    assert.ok(modalContent.includes('emitente: currentUserName'), 'Modal de abertura deve registrar emitente automaticamente');
 
     const viewPath = path.join(process.cwd(), 'src/components/nc_ac2/tabs/NcAc2TratamentoView.tsx');
     const viewContent = fs.readFileSync(viewPath, 'utf8');
 
-    assert.ok(viewContent.includes('Quem abriu ({record.emitente})'), 'Etapa 2 de tratamento deve conter botão de direcionar ao emitente');
+    // Etapa 2 permite assumir condução sem prender ao emitente
+    assert.ok(viewContent.includes('Assumir Condução (Eu - {currentUserName})'), 'Etapa 2 de tratamento deve conter botão de assumir condução');
+    assert.ok(!viewContent.includes('Quem abriu ({record.emitente})'), 'Etapa 2 não deve forçar direcionamento ao emitente');
   });
 
 });

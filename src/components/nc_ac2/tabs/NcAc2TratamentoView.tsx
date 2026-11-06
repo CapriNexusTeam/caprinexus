@@ -108,7 +108,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   onNavigateToReunioes,
   currentUser
 }) => {
-  const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
+  const currentUserName = currentUser?.displayName || currentUser?.name || (currentUser as any)?.username || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
   const isOM = record.tipo === 'OM';
 
@@ -129,10 +129,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // Status atual
   const statusAtual: NcAc2Status = record.status || 'ABERTA';
 
-  // Apenas Admin ou quem abriu pode editar dados iniciais (se não estiver encerrada)
+  // Apenas Admin ou quem abriu pode editar dados iniciais da ocorrência/abertura (se não estiver encerrada)
   const podeEditarAbertura = statusAtual !== 'ENCERRADA' && (isAdmin || isEmitente);
-  // Admin, quem abriu ou responsável atribuído podem conduzir as etapas de tratamento
-  const podeEditarTratamento = statusAtual !== 'ENCERRADA' && (isAdmin || isEmitente || isResponsavelTratamento);
+  // Qualquer usuário operacional/SGQ pode conduzir e registrar etapas de tratamento em ocorrência aberta
+  // Toda edição é registrada nominalmente no histórico de alterações (quem editar assume a responsabilidade daquela etapa)
+  const podeEditarTratamento = statusAtual !== 'ENCERRADA';
 
   // Compartilhamento direto via Deep Link (?ncId=...)
   const [linkCopiado, setLinkCopiado] = useState(false);
@@ -523,7 +524,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Estados locais para Etapa 2: Tratamento e Atribuição
   const [setorDestinoTemp, setSetorDestinoTemp] = useState(record.setorDestino || record.departamento || '');
-  const [responsavelConducaoTemp, setResponsavelConducaoTemp] = useState(record.responsavelEtapaAtual || record.responsavelInicial || '');
+  const [responsavelConducaoTemp, setResponsavelConducaoTemp] = useState(
+    record.responsavelTratamento ||
+    (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== record.emitente ? record.responsavelEtapaAtual : '') ||
+    (record.setorDestino ? `Liderança - ${record.setorDestino}` : 'Qualidade')
+  );
   const [prazoEtapaTemp, setPrazoEtapaTemp] = useState(record.prazoEtapaAtual || record.prazoInicial || '');
   const [proximaEntregaTemp, setProximaEntregaTemp] = useState(record.proximaEntrega || '');
   const [motivoTransferenciaTemp, setMotivoTransferenciaTemp] = useState(record.motivoTransferenciaRascunho || '');
@@ -2212,25 +2217,26 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   placeholder="Nome do condutor da ocorrência..."
                   className="flex-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
                 />
-                {record.emitente && (
-                  <button
-                    type="button"
-                    onClick={() => setResponsavelConducaoTemp(record.emitente)}
-                    className="px-3 py-2 rounded-xl text-xs font-bold border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer transition flex items-center gap-1"
-                    title={`Direcionar condução para quem abriu a ocorrência: ${record.emitente}`}
-                  >
-                    <UserCheck size={13} />
-                    <span>Quem abriu ({record.emitente})</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => setResponsavelConducaoTemp(currentUserName)}
-                  className="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0 cursor-pointer transition"
-                  title="Definir meu usuário logado como condutor"
+                  className="px-3 py-2 rounded-xl text-xs font-bold border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer transition flex items-center gap-1.5"
+                  title="Assumir a condução do tratamento com meu usuário conectado"
                 >
-                  Eu ({currentUserName})
+                  <UserCheck size={13} />
+                  <span>Assumir Condução (Eu - {currentUserName})</span>
                 </button>
+                {(setorDestinoTemp || record.setorDestino) && (
+                  <button
+                    type="button"
+                    onClick={() => setResponsavelConducaoTemp(`Liderança - ${setorDestinoTemp || record.setorDestino}`)}
+                    className="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0 cursor-pointer transition flex items-center gap-1"
+                    title={`Atribuir à liderança do setor: ${setorDestinoTemp || record.setorDestino}`}
+                  >
+                    <Building2 size={13} />
+                    <span>Liderança ({setorDestinoTemp || record.setorDestino})</span>
+                  </button>
+                )}
               </div>
             </div>
 

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { FogApplication } from '../src/components/fog/types';
 import { MESES_NOMES, normalizarTipoServico } from '../src/components/fog/fogHelpers';
 
@@ -198,5 +200,22 @@ test('Relatório Anual: Distribuição por tipo de serviço e normalização', (
 
   assert.equal(porServico.fogArmazem.total, 1);
   assert.equal(porServico.fogArmazem.realizados, 1);
+});
+
+test('Relatório Anual: Prevenção de erro React #310 por consistência na contagem de hooks', () => {
+  const modalCode = fs.readFileSync(path.join(process.cwd(), 'src/components/fog/FogRelatorioAnualModal.tsx'), 'utf8');
+
+  // Verifica que todos os useMemo estão antes de if (!isOpen) return null
+  const idxIsOpenReturn = modalCode.indexOf('if (!isOpen) return null');
+  const idxUseMemoData = modalCode.indexOf('const dataEmissaoFormatada = useMemo');
+  const idxUseMemoApps = modalCode.indexOf('const appsDoAno = useMemo');
+  const idxUseMemoStats = modalCode.indexOf('const estatisticasAnuais = useMemo');
+  const idxUseMemoMeses = modalCode.indexOf('const mesesDetalhados = useMemo');
+
+  assert.ok(idxIsOpenReturn > -1, 'Modal deve conter cláusula de fechamento if (!isOpen) return null');
+  assert.ok(idxUseMemoData < idxIsOpenReturn, 'dataEmissaoFormatada hook deve ser executado antes de if (!isOpen) return null');
+  assert.ok(idxUseMemoApps < idxIsOpenReturn, 'appsDoAno hook deve ser executado antes de if (!isOpen) return null');
+  assert.ok(idxUseMemoStats < idxIsOpenReturn, 'estatisticasAnuais hook deve ser executado antes de if (!isOpen) return null');
+  assert.ok(idxUseMemoMeses < idxIsOpenReturn, 'mesesDetalhados hook deve ser executado antes de if (!isOpen) return null');
 });
 

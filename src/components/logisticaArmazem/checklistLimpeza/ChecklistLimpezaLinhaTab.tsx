@@ -258,7 +258,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     const criado = ChecklistLimpezaService.criarNovoChecklist({
       linha: linhaFinal,
       lote: loteFinal,
-      responsavel: nomeUsuarioLogado,
+      responsavel: nomeUsuarioLogado || usernameLogado || user?.email?.split('@')[0] || 'Operador',
       responsavelId: idUsuarioLogado,
       responsavelUsername: usernameLogado,
       dataExecucao: novaData,
@@ -630,8 +630,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         name: nomeUsuarioLogado || currentUser.name || currentUser.username,
         displayName: currentUser.displayName || nomeUsuarioLogado,
         role: currentUser.role,
-        cargo: currentUser.cargo,
-        isMaster: currentUser.isMaster
+        cargo: (currentUser as any)?.cargo,
+        isMaster: (currentUser as any)?.isMaster
       },
       parecer: parecer || undefined,
       horarioConclusao: horaAgora
