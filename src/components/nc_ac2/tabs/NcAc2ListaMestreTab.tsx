@@ -84,7 +84,10 @@ interface NcAc2ListaMestreTabProps {
 }
 
 // 6 Colunas Oficiais do Kanban
+export type KanbanColId = 'ABERTA' | 'INVESTIGACAO' | 'PLANO_ACAO' | 'EXECUCAO' | 'EFICACIA' | 'ENCERRADA';
+
 interface KanbanColumnConfig {
+  id: KanbanColId;
   status: NcAc2Status;
   title: string;
   badgeBg: string;
@@ -92,8 +95,50 @@ interface KanbanColumnConfig {
   borderTop: string;
 }
 
+export const getKanbanColIdForRecord = (r: NcAc2Record): KanbanColId => {
+  const st = (r.status || '').trim().toUpperCase();
+  const stage = (r.workflowStage || '').trim().toLowerCase();
+
+  // 6. Encerrada
+  if (st === 'ENCERRADA' || stage === 'encerrada' || r.statusGeral === 'Concluído') return 'ENCERRADA';
+
+  // Cancelada
+  if (st === 'CANCELADA') return 'ENCERRADA';
+
+  // 5. Aguardando Eficácia
+  if (st === 'AGUARDANDO EFICÁCIA' || stage === 'validacao_eficacia' || stage === 'eficacia') return 'EFICACIA';
+
+  // 4. Em Execução
+  if (st === 'EM EXECUÇÃO' || stage === 'execucao') return 'EXECUCAO';
+
+  // 3. Plano de Ação
+  if (
+    st === 'PLANO DE AÇÃO' || 
+    st === 'EM PLANO DE AÇÃO' || 
+    stage === 'plano_5w2h' || 
+    stage === 'plano_acao'
+  ) {
+    return 'PLANO_ACAO';
+  }
+
+  // 2. Em Investigação
+  if (
+    st === 'EM INVESTIGAÇÃO' || 
+    st === 'EM ANÁLISE' || 
+    stage === 'analise_causa' || 
+    stage === 'investigacao' || 
+    (stage === 'tratamento_atribuicao' && r.atribuicaoConfirmada)
+  ) {
+    return 'INVESTIGACAO';
+  }
+
+  // 1. Aberta
+  return 'ABERTA';
+};
+
 const KANBAN_COLUNAS: KanbanColumnConfig[] = [
   {
+    id: 'ABERTA',
     status: 'ABERTA',
     title: '1. Aberta',
     badgeBg: 'bg-amber-100 dark:bg-amber-950/70',
@@ -101,13 +146,15 @@ const KANBAN_COLUNAS: KanbanColumnConfig[] = [
     borderTop: 'border-t-amber-500'
   },
   {
-    status: 'EM ANÁLISE',
+    id: 'INVESTIGACAO',
+    status: 'EM INVESTIGAÇÃO',
     title: '2. Em Investigação',
     badgeBg: 'bg-blue-100 dark:bg-blue-950/70',
     badgeText: 'text-blue-800 dark:text-blue-300',
     borderTop: 'border-t-blue-500'
   },
   {
+    id: 'PLANO_ACAO',
     status: 'PLANO DE AÇÃO',
     title: '3. Plano de Ação',
     badgeBg: 'bg-purple-100 dark:bg-purple-950/70',
@@ -115,6 +162,7 @@ const KANBAN_COLUNAS: KanbanColumnConfig[] = [
     borderTop: 'border-t-purple-500'
   },
   {
+    id: 'EXECUCAO',
     status: 'EM EXECUÇÃO',
     title: '4. Em Execução',
     badgeBg: 'bg-indigo-100 dark:bg-indigo-950/70',
@@ -122,6 +170,7 @@ const KANBAN_COLUNAS: KanbanColumnConfig[] = [
     borderTop: 'border-t-indigo-500'
   },
   {
+    id: 'EFICACIA',
     status: 'AGUARDANDO EFICÁCIA',
     title: '5. Aguardando Eficácia',
     badgeBg: 'bg-teal-100 dark:bg-teal-950/70',
@@ -129,6 +178,7 @@ const KANBAN_COLUNAS: KanbanColumnConfig[] = [
     borderTop: 'border-t-teal-500'
   },
   {
+    id: 'ENCERRADA',
     status: 'ENCERRADA',
     title: '6. Encerrada',
     badgeBg: 'bg-emerald-100 dark:bg-emerald-950/70',
@@ -354,7 +404,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
       const matchStatus = statusFilter === 'TODOS' || 
         currentStatus === statusFilter || 
-        (statusFilter === 'EM ANÁLISE' && (currentStatus === 'EM ANÁLISE' || currentStatus === 'Aguardando Plano de Ação'));
+        ((statusFilter === 'EM INVESTIGAÇÃO' || statusFilter === 'EM ANÁLISE') && (currentStatus === 'EM INVESTIGAÇÃO' || currentStatus === 'EM ANÁLISE' || currentStatus === 'Aguardando Plano de Ação')) ||
+        ((statusFilter === 'PLANO DE AÇÃO' || statusFilter === 'EM PLANO DE AÇÃO') && (currentStatus === 'PLANO DE AÇÃO' || currentStatus === 'EM PLANO DE AÇÃO' || currentStatus === 'Aguardando Plano de Ação'));
       const matchOrigem = origemFilter === 'TODAS' || r.origem === origemFilter;
       const matchDepto = deptoFilter === 'TODOS' || r.departamento === deptoFilter;
       const matchGravidade = gravidadeFilter === 'TODAS' || r.gravidade === gravidadeFilter;
@@ -406,8 +457,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const statusAnterior = record.status || 'ABERTA';
     if (statusAnterior === targetStatus) return;
 
+    const currentColId = getKanbanColIdForRecord(record);
+
     // Bloqueio de Segurança SGQ: Uma NC Encerrada NÃO pode voltar de fase pelo Kanban
-    if (statusAnterior === 'ENCERRADA') {
+    if (currentColId === 'ENCERRADA') {
       alert(`⛔ Bloqueio SGQ:\nA ocorrência ${record.numRegistro} está ENCERRADA e protegida.\nPara retornar uma NC encerrada à execução ou investigação, utilize o procedimento formal de Reabertura com justificativa na tela de tratamento ou detalhamento.`);
       return;
     }
@@ -439,10 +492,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       }
     }
 
-    let targetStage = record.workflowStage;
+    let targetStage: NcAc2WorkflowStage = record.workflowStage || 'aberto';
     if (targetStatus === 'ABERTA') targetStage = 'aberto';
-    else if (targetStatus === 'EM ANÁLISE') targetStage = 'analise_causa';
-    else if (targetStatus === 'PLANO DE AÇÃO') targetStage = 'plano_5w2h';
+    else if (targetStatus === 'EM INVESTIGAÇÃO' || targetStatus === 'EM ANÁLISE') targetStage = 'investigacao';
+    else if (targetStatus === 'PLANO DE AÇÃO' || targetStatus === 'EM PLANO DE AÇÃO') targetStage = 'plano_5w2h';
     else if (targetStatus === 'EM EXECUÇÃO') targetStage = 'execucao';
     else if (targetStatus === 'AGUARDANDO EFICÁCIA') targetStage = 'validacao_eficacia';
     else if (targetStatus === 'ENCERRADA') targetStage = 'encerrada';
@@ -467,22 +520,22 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   };
 
   const handleMoverProximoKanban = (record: NcAc2Record) => {
-    const currentStatus = record.status || 'ABERTA';
-    const currentIndex = STATUS_PIPELINE.indexOf(currentStatus);
-    if (currentIndex >= 0 && currentIndex < STATUS_PIPELINE.length - 1) {
-      handleMudarStatusKanban(record, STATUS_PIPELINE[currentIndex + 1]);
+    const currentColId = getKanbanColIdForRecord(record);
+    const currentIndex = KANBAN_COLUNAS.findIndex(c => c.id === currentColId);
+    if (currentIndex >= 0 && currentIndex < KANBAN_COLUNAS.length - 1) {
+      handleMudarStatusKanban(record, KANBAN_COLUNAS[currentIndex + 1].status);
     }
   };
 
   const handleMoverAnteriorKanban = (record: NcAc2Record) => {
-    const currentStatus = record.status || 'ABERTA';
-    if (currentStatus === 'ENCERRADA') {
+    const currentColId = getKanbanColIdForRecord(record);
+    if (currentColId === 'ENCERRADA') {
       alert(`⛔ Bloqueio SGQ:\nA ocorrência ${record.numRegistro} está ENCERRADA e protegida.\nPara reabrir, utilize a tela de tratamento da ocorrência com a justificativa formal.`);
       return;
     }
-    const currentIndex = STATUS_PIPELINE.indexOf(currentStatus);
+    const currentIndex = KANBAN_COLUNAS.findIndex(c => c.id === currentColId);
     if (currentIndex > 0) {
-      handleMudarStatusKanban(record, STATUS_PIPELINE[currentIndex - 1]);
+      handleMudarStatusKanban(record, KANBAN_COLUNAS[currentIndex - 1].status);
     }
   };
 
@@ -725,7 +778,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           >
             <option value="TODOS">Todos os Status</option>
             <option value="ABERTA">Aberta</option>
-            <option value="EM ANÁLISE">Em Análise</option>
+            <option value="EM INVESTIGAÇÃO">Em Investigação</option>
             <option value="Aguardando Plano de Ação">Aguardando Plano de Ação</option>
             <option value="PLANO DE AÇÃO">Plano de Ação</option>
             <option value="EM EXECUÇÃO">Em Execução</option>
@@ -1054,8 +1107,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                                 stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
                                 stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                                stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                                stReal === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
                                 stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
                                 stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
                                 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
@@ -1528,8 +1581,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
                           stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                          stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                          stReal === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                          stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                          stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
                           stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
                           stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
                           'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
@@ -1576,21 +1629,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       {viewMode === 'KANBAN' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 animate-fadeIn">
           {KANBAN_COLUNAS.map(col => {
-            const recordsInColumn = filteredRecords.filter(r => {
-              const currentStatus = r.status || (
-                r.workflowStage === 'aberto' ? 'ABERTA' :
-                r.workflowStage === 'analise_causa' ? 'EM ANÁLISE' :
-                r.workflowStage === 'plano_5w2h' ? 'PLANO DE AÇÃO' :
-                r.workflowStage === 'execucao' ? 'EM EXECUÇÃO' :
-                r.workflowStage === 'validacao_eficacia' ? 'AGUARDANDO EFICÁCIA' :
-                'ENCERRADA'
-              );
-              return currentStatus === col.status;
-            });
+            const recordsInColumn = filteredRecords.filter(r => getKanbanColIdForRecord(r) === col.id);
 
             return (
               <div 
-                key={col.status}
+                key={col.id}
                 className={`p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col justify-between min-h-[500px] border-t-4 ${col.borderTop}`}
               >
                 <div>
@@ -1727,8 +1770,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
                                       stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 font-extrabold animate-pulse' :
                                       stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                                      stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                                      stReal === 'PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                      stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                      stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
                                       stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
                                       stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
                                       'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
@@ -1776,9 +1819,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   e.stopPropagation();
                                   handleMoverAnteriorKanban(rec);
                                 }}
-                                disabled={col.status === 'ABERTA' || col.status === 'ENCERRADA'}
+                                disabled={col.id === 'ABERTA' || col.id === 'ENCERRADA'}
                                 className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed"
-                                title={col.status === 'ENCERRADA' ? 'NC encerrada: utilize a reabertura formal na tela de tratamento' : 'Mover para fase anterior'}
+                                title={col.id === 'ENCERRADA' ? 'NC encerrada: utilize a reabertura formal na tela de tratamento' : 'Mover para fase anterior'}
                               >
                                 <ChevronLeft className="w-3.5 h-3.5" />
                               </button>
@@ -1845,7 +1888,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   e.stopPropagation();
                                   handleMoverProximoKanban(rec);
                                 }}
-                                disabled={col.status === 'ENCERRADA'}
+                                disabled={col.id === 'ENCERRADA'}
                                 className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 disabled:opacity-20 cursor-pointer"
                                 title="Mover para próxima fase"
                               >

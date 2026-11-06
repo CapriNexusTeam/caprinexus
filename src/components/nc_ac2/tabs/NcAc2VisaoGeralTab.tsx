@@ -89,7 +89,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   }, [records]);
 
   const emAnalise = useMemo(() => {
-    return records.filter(r => (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length;
+    return records.filter(r => (r.status === 'EM ANÁLISE' || r.status === 'EM INVESTIGAÇÃO' || r.workflowStage === 'analise_causa' || r.workflowStage === 'investigacao') && r.status !== 'CANCELADA').length;
   }, [records]);
 
   // Contagem de ações 5W2H em andamento e atrasadas
@@ -146,8 +146,8 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   const abertasNC = useMemo(() => records.filter(r => r.tipo !== 'OM' && (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length, [records]);
   const abertasOM = useMemo(() => records.filter(r => r.tipo === 'OM' && (r.status === 'ABERTA' || r.workflowStage === 'aberto') && r.status !== 'CANCELADA').length, [records]);
 
-  const emAnaliseNC = useMemo(() => records.filter(r => r.tipo !== 'OM' && (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length, [records]);
-  const emAnaliseOM = useMemo(() => records.filter(r => r.tipo === 'OM' && (r.status === 'EM ANÁLISE' || r.workflowStage === 'analise_causa') && r.status !== 'CANCELADA').length, [records]);
+  const emAnaliseNC = useMemo(() => records.filter(r => r.tipo !== 'OM' && (r.status === 'EM ANÁLISE' || r.status === 'EM INVESTIGAÇÃO' || r.workflowStage === 'analise_causa' || r.workflowStage === 'investigacao') && r.status !== 'CANCELADA').length, [records]);
+  const emAnaliseOM = useMemo(() => records.filter(r => r.tipo === 'OM' && (r.status === 'EM ANÁLISE' || r.status === 'EM INVESTIGAÇÃO' || r.workflowStage === 'analise_causa' || r.workflowStage === 'investigacao') && r.status !== 'CANCELADA').length, [records]);
 
   const aguardandoEficaciaNC = useMemo(() => records.filter(r => {
     if (r.tipo === 'OM') return false;
