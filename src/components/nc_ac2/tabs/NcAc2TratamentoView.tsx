@@ -46,6 +46,7 @@ import {
   Building2,
   User,
   Calendar,
+  CalendarPlus,
   DollarSign,
   FileText,
   AlertCircle,
@@ -201,11 +202,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [quickPauta, setQuickPauta] = useState('');
   const [selectedMeetingForMinute, setSelectedMeetingForMinute] = useState<NcAc2Reuniao | null>(null);
 
-  const handleOpenQuickMeeting = () => {
+  const handleOpenQuickMeeting = (presetData?: string, presetLocal?: string) => {
     setQuickTitulo(`Alinhamento sobre ${record.numRegistro}`);
-    setQuickData(hojeStr);
+    setQuickData(presetData || hojeStr);
     setQuickHorario('09:00');
-    setQuickLocal('Sala de Reuniões SGQ');
+    setQuickLocal(presetLocal || 'Sala de Reuniões SGQ');
     setQuickPauta(`Pauta de alinhamento e plano para a ocorrência ${record.numRegistro}.`);
     setShowQuickMeetingModal(true);
   };
@@ -1801,17 +1802,22 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleOpenQuickMeeting}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                onClick={() => handleOpenQuickMeeting()}
+                className="group relative px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                title="Agendar alinhamento operacional para esta ocorrência"
               >
-                <Plus size={13} />
-                <span>+ Agendar Reunião</span>
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                <CalendarPlus size={13} className="text-emerald-600 dark:text-emerald-400" />
+                <span>Agendar Reunião</span>
               </button>
               {onNavigateToReunioes && (
                 <button
                   type="button"
                   onClick={() => onNavigateToReunioes(record.id)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <span>Ver todas</span>
                   <ExternalLink size={12} />
@@ -1825,10 +1831,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <span>Nenhuma reunião agendada para esta ocorrência ainda. Você pode agendar alinhamentos operacionais a qualquer momento.</span>
               <button
                 type="button"
-                onClick={handleOpenQuickMeeting}
-                className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline shrink-0 text-xs"
+                onClick={() => handleOpenQuickMeeting()}
+                className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold hover:underline shrink-0 text-xs cursor-pointer"
               >
-                Agendar agora
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                </span>
+                <span>Agendar agora</span>
               </button>
             </div>
           ) : (
@@ -1852,16 +1862,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     <span>{m.data.split('-').reverse().join('/')} às {m.horario}</span>
                     <span className="truncate max-w-[120px]">{m.local}</span>
                   </div>
-                  {m.decisoes && (
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80 text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setSelectedMeetingForMinute(m)}
-                      className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1 pt-1"
+                      onClick={() => handleOpenQuickMeeting(m.data, m.local)}
+                      className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                      title="Agendar outra reunião nesta mesma data"
                     >
-                      <FileText size={11} />
-                      <span>Ver deliberações / Ata</span>
+                      <CalendarPlus size={11} />
+                      <span>Nova nesta mesma data</span>
                     </button>
-                  )}
+                    {m.decisoes && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMeetingForMinute(m)}
+                        className="text-slate-500 dark:text-slate-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer ml-auto"
+                      >
+                        <FileText size={11} />
+                        <span>Ata</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -2043,56 +2064,71 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-500">Título da Ocorrência</label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-200">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Título da Ocorrência
+              </label>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
                 {record.titulo || '-'}
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-500">Origem</label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-200">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Origem
+              </label>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
                 {record.origem} {record.origemEmpresa ? `(${record.origemEmpresa})` : ''}
               </div>
             </div>
 
-            <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-semibold text-slate-500">Descrição Detalhada do Desvio</label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Descrição Detalhada do Desvio
+              </label>
+              <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium leading-relaxed whitespace-pre-wrap">
                 {record.descricaoDesvio}
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-500">Local Específico</label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-200">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Local Específico
+              </label>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
                 {record.localEspecifico || '-'}
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-500">Lote e Quantidade Afetada</label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-200">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Lote e Quantidade Afetada
+              </label>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
                 {record.lote ? `Lote: ${record.lote}` : 'Sem lote'} | {record.quantidade ? `Qtd: ${record.quantidade}` : 'Sem quantidade'}
               </div>
             </div>
 
             {record.envolveMaquina && (
-              <div className="space-y-1 md:col-span-2 p-3 bg-sky-50 dark:bg-sky-950/40 rounded-xl border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-300">
-                <span className="font-bold flex items-center gap-1.5">
-                  <Wrench className="w-4 h-4" /> Equipamento Vinculado:
+              <div className="space-y-1.5 md:col-span-2 p-3.5 bg-sky-50 dark:bg-sky-950/40 rounded-xl border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-300">
+                <span className="text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
+                  <Wrench className="w-4 h-4 text-sky-600 dark:text-sky-400" /> Equipamento Vinculado:
                 </span>
-                <div>{record.equipamentoNome || record.equipamentoTag || 'Equipamento em manutenção'}</div>
+                <div className="font-semibold">{record.equipamentoNome || record.equipamentoTag || 'Equipamento em manutenção'}</div>
               </div>
             )}
           </div>
 
           {/* CONTENÇÃO IMEDIATA */}
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-600" />
-              Ação Imediata / Disposição de Contenção
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-500" />
+              Ação Imediata / Disposição de Contenção *
             </h4>
             <textarea
               defaultValue={record.acaoImediataContencao || ''}
@@ -2176,17 +2212,21 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             {/* Setor Emitente */}
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-500">Setor Emitente</label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-200 flex items-center justify-between">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Setor Emitente
+              </label>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-between">
                 <span>{record.setorEmitente || record.departamento}</span>
-                <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded font-bold">Origem</span>
+                <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded font-bold uppercase">Origem</span>
               </div>
             </div>
 
             {/* Setor Destinatário / Área Responsável */}
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Setor Destinatário / Área Responsável *
               </label>
               <select
@@ -2205,79 +2245,65 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
 
             {/* Responsável pela Condução */}
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Responsável pela Condução do Tratamento *
               </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={responsavelConducaoTemp}
-                  onChange={(e) => setResponsavelConducaoTemp(e.target.value)}
-                  placeholder="Nome do condutor da ocorrência..."
-                  className="flex-1 p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => setResponsavelConducaoTemp(currentUserName)}
-                  className="px-3 py-2 rounded-xl text-xs font-bold border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 shrink-0 cursor-pointer transition flex items-center gap-1.5"
-                  title="Assumir a condução do tratamento com meu usuário conectado"
-                >
-                  <UserCheck size={13} />
-                  <span>Assumir Condução (Eu - {currentUserName})</span>
-                </button>
-                {(setorDestinoTemp || record.setorDestino) && (
-                  <button
-                    type="button"
-                    onClick={() => setResponsavelConducaoTemp(`Liderança - ${setorDestinoTemp || record.setorDestino}`)}
-                    className="px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0 cursor-pointer transition flex items-center gap-1"
-                    title={`Atribuir à liderança do setor: ${setorDestinoTemp || record.setorDestino}`}
-                  >
-                    <Building2 size={13} />
-                    <span>Liderança ({setorDestinoTemp || record.setorDestino})</span>
-                  </button>
-                )}
-              </div>
+              <input
+                type="text"
+                value={responsavelConducaoTemp}
+                disabled={statusAtual === 'ENCERRADA'}
+                onChange={(e) => setResponsavelConducaoTemp(e.target.value)}
+                placeholder="Nome do condutor da ocorrência..."
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none"
+              />
             </div>
 
             {/* Prazo da Etapa Atual */}
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="space-y-1.5">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Prazo desta Etapa
               </label>
               <input
                 type="date"
                 value={prazoEtapaTemp}
+                disabled={statusAtual === 'ENCERRADA'}
                 onChange={(e) => setPrazoEtapaTemp(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none"
               />
             </div>
 
             {/* Próxima Entrega Esperada */}
-            <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Próxima Entrega Esperada
               </label>
               <input
                 type="text"
                 value={proximaEntregaTemp}
+                disabled={statusAtual === 'ENCERRADA'}
                 onChange={(e) => setProximaEntregaTemp(e.target.value)}
                 placeholder="Ex: Análise de causas com operadores do turno e definição do 5W2H..."
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none"
               />
             </div>
 
             {/* Justificativa caso haja transferência */}
-            <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-semibold text-slate-500">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Motivo / Justificativa da Atribuição ou Transferência (quando aplicável)
               </label>
               <input
                 type="text"
                 value={motivoTransferenciaTemp}
+                disabled={statusAtual === 'ENCERRADA'}
                 onChange={(e) => setMotivoTransferenciaTemp(e.target.value)}
                 placeholder="Ex: Ocorrência direcionada para investigação de causas no chão de fábrica..."
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none"
               />
             </div>
           </div>
@@ -2321,45 +2347,29 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nível do Tratamento:</span>
-                <select
-                  value={record.nivel || nivelAtual}
-                  disabled={statusAtual === 'ENCERRADA'}
-                  onChange={(e) => handleAlterarNivel(e.target.value as NcAc2Nivel)}
-                  className="p-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold text-emerald-600 dark:text-emerald-400 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
-                >
-                  <option value="SIMPLES">NC SIMPLES (Baixa Criticidade)</option>
-                  <option value="INTERMEDIÁRIA">NC INTERMEDIÁRIA (Padrão 3 Porquês)</option>
-                  <option value="CRÍTICA">NC CRÍTICA (6M + FMEA + 5 Porquês)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIs6mOpen(true);
-                    setIsPorquesOpen(true);
-                    setDesejaFmea(true);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
-                >
-                  Expandir Todos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIs6mOpen(false);
-                    setIsPorquesOpen(false);
-                    setDesejaFmea(false);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
-                >
-                  Recolher Todos
-                </button>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setIs6mOpen(true);
+                  setIsPorquesOpen(true);
+                  setDesejaFmea(true);
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
+              >
+                Expandir Todos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIs6mOpen(false);
+                  setIsPorquesOpen(false);
+                  setDesejaFmea(false);
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
+              >
+                Recolher Todos
+              </button>
             </div>
           </div>
 
@@ -4080,7 +4090,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Data *</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-bold text-slate-700 dark:text-slate-300">Data *</label>
+                    <button
+                      type="button"
+                      onClick={() => setQuickData(new Date().toISOString().split('T')[0])}
+                      className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      Hoje
+                    </button>
+                  </div>
                   <input
                     type="date"
                     required
@@ -4088,6 +4107,26 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     onChange={(e) => setQuickData(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                   />
+                  {reunioesDaOcorrencia.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] text-slate-500 font-medium">Mesma data:</span>
+                      {Array.from(new Set(reunioesDaOcorrencia.map((r) => r.data).filter(Boolean))).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setQuickData(d)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium border transition cursor-pointer ${
+                            quickData === d
+                              ? 'bg-emerald-600 text-white border-emerald-600 font-bold'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                          }`}
+                          title={`Usar data da reunião agendada (${formatLocalDateBr(d)})`}
+                        >
+                          {formatLocalDateBr(d)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Horário *</label>

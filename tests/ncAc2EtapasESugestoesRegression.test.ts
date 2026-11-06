@@ -88,9 +88,9 @@ describe('Regressão: NCAC 2 — Desbloqueio Sequencial, Botão de Ações, Roda
     const viewPath = path.join(process.cwd(), 'src/components/nc_ac2/tabs/NcAc2TratamentoView.tsx');
     const viewContent = fs.readFileSync(viewPath, 'utf8');
 
-    // Etapa 2 permite assumir condução sem prender ao emitente
-    assert.ok(viewContent.includes('Assumir Condução (Eu - {currentUserName})'), 'Etapa 2 de tratamento deve conter botão de assumir condução');
-    assert.ok(!viewContent.includes('Quem abriu ({record.emitente})'), 'Etapa 2 não deve forçar direcionamento ao emitente');
+    // Etapa 2 permite assumir condução no cabeçalho sem botões de troca conflitantes ao lado do input e sem emitente forçado
+    assert.ok(viewContent.includes('Assumir Condução'), 'Etapa 2 de tratamento deve conter botão de assumir condução');
+    assert.ok(!viewContent.includes('Quem abriu ({record.emitente})') && !viewContent.includes('Quem abriu ('), 'Etapa 2 não deve forçar direcionamento ao emitente');
   });
 
 });

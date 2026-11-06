@@ -62,14 +62,20 @@ test('NC e Melhorias — Refatoração de Abertura, Lista Mestre e Etapa 3 (Inve
     assert.match(modalContent, /inventario_patrimonial/);
   });
 
-  await t.test('3. Etapa 1 e Etapa 3: Nível do Tratamento movido para Etapa 3 e identificação do emitente em Etapa 1', () => {
+  await t.test('3. Etapa 1 e Etapa 2: Ênfase nos títulos dos campos, remoção de botões de troca no condutor e remoção do Nível de Tratamento na Etapa 3', () => {
     // Etapa 1 possui exibição de Aberto por
     assert.match(tratamentoContent, /Aberto por:/);
     assert.match(tratamentoContent, /record\.emitente/);
 
-    // Etapa 3 possui o seletor de Nível do Tratamento
-    assert.match(tratamentoContent, /ETAPA 3 — INVESTIGAÇÃO DA CAUSA/);
-    assert.match(tratamentoContent, /handleAlterarNivel/);
+    // Etapa 1 e Etapa 2 possuem ênfase visual padronizada nos labels
+    assert.match(tratamentoContent, /font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5/);
+    assert.match(tratamentoContent, /span className="w-1.5 h-1.5 rounded-full bg-emerald-500"/);
+
+    // Etapa 2 não possui botões inline para trocar quem abriu por eu ao lado do input
+    assert.doesNotMatch(tratamentoContent, /Quem abriu \(/);
+
+    // Etapa 3 removeu o seletor Nível do Tratamento do cabeçalho
+    assert.doesNotMatch(tratamentoContent, /<span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nível do Tratamento:<\/span>/);
   });
 
   await t.test('4. Etapa 3: 3 opções em lista suspensa/cards expansíveis com 2 opções claras de porquês', () => {
@@ -93,5 +99,17 @@ test('NC e Melhorias — Refatoração de Abertura, Lista Mestre e Etapa 3 (Inve
     assert.match(tratamentoContent, /filtroHistorico/);
     assert.match(tratamentoContent, /Passagens de Condução/);
     assert.match(tratamentoContent, /Edições de Campos/);
+  });
+
+  await t.test('6. Reuniões vinculadas: botão sutil com pulso suave sem acúmulo de ++ e agendamento na mesma data', () => {
+    // Botão de agendar com pulso e sem "+ +"
+    assert.match(tratamentoContent, /animate-ping/);
+    assert.match(tratamentoContent, /<span>Agendar Reunião<\/span>/);
+    assert.doesNotMatch(tratamentoContent, /\+ \+ Agendar/);
+    assert.doesNotMatch(tratamentoContent, /\+ v Agendar/);
+
+    // Modal de agendamento suporta reaproveitamento da mesma data de reuniões existentes ou hoje
+    assert.match(tratamentoContent, /Mesma data:/);
+    assert.match(tratamentoContent, /Nova nesta mesma data/);
   });
 });
