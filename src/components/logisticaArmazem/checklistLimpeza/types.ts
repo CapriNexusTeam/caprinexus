@@ -119,6 +119,21 @@ export function getFotosEtapa(reg?: RegistroEtapaLimpeza | null): FotoAnexo[] {
   return [];
 }
 
+/**
+ * Obtém com segurança o registro de uma etapa a partir do dicionário ou array de etapas,
+ * prevenindo inconsistências entre chaves numéricas e strings (ex: 4 vs '4' ou array index).
+ */
+export function getRegistroEtapa(
+  etapas: Record<number, RegistroEtapaLimpeza> | RegistroEtapaLimpeza[] | undefined | null,
+  numero: number
+): RegistroEtapaLimpeza | undefined {
+  if (!etapas) return undefined;
+  if (Array.isArray(etapas)) {
+    return etapas.find((e: any) => e && e.numero === numero) || (etapas as any)[numero] || (etapas as any)[numero - 1];
+  }
+  return (etapas as any)[numero] || (etapas as any)[String(numero)];
+}
+
 export interface AprovacaoFinalFilipe {
   conferidoPorFilipe: boolean;
   nomeAprovador: string; // "Filipe" ou nome do aprovador

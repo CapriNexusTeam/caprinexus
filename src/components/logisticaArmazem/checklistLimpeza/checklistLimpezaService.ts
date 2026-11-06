@@ -6,6 +6,7 @@ import {
   ItemLimpezaCompletaEtapa8,
   ITENS_LIMPEZA_COMPLETA_ETAPA8,
   getFotosEtapa,
+  getRegistroEtapa,
   ChecklistLimpezaLinha,
   ChecklistLimpezaStatus,
   ETAPAS_LIMPEZA_CONFIG,
@@ -163,8 +164,8 @@ export class ChecklistLimpezaService {
             let precisaSyncNuvem = false;
 
             for (let num = 1; num <= 8; num++) {
-              const localEtapa = localItem.etapas?.[num];
-              const remoteEtapa = remoteItem.etapas?.[num];
+              const localEtapa = getRegistroEtapa(localItem.etapas, num);
+              const remoteEtapa = getRegistroEtapa(remoteItem.etapas, num);
 
               if (!localEtapa) continue;
 
@@ -182,7 +183,7 @@ export class ChecklistLimpezaService {
                 };
                 precisaSyncNuvem = true;
               } else if (localEtapa.concluida && (!remoteEtapa || !remoteEtapa.concluida)) {
-                // Preserva conclusão local de etapa recente (ex: Etapa 6 ou Etapa 7)
+                // Preserva conclusão local de etapa recente (ex: Etapa 4, 6 ou Etapa 7)
                 mergedEtapas[num] = {
                   ...(remoteEtapa || {}),
                   ...localEtapa
@@ -199,6 +200,14 @@ export class ChecklistLimpezaService {
               };
             }
 
+            // Determina a etapa máxima liberada com base nas etapas concluídas
+            let maxLiberadaEtapas = 1;
+            for (let s = 1; s <= 7; s++) {
+              if (mergedEtapas[s]?.concluida) {
+                maxLiberadaEtapas = s + 1;
+              }
+            }
+
             // Preserva status e etapaAtualLiberada do item local se mais avançado
             const localMaisAvancado = (localItem.etapaAtualLiberada || 1) > (remoteItem.etapaAtualLiberada || 1) ||
               (localItem.status === 'AGUARDANDO_APROVACAO' && remoteItem.status === 'EM_ANDAMENTO') ||
@@ -207,6 +216,7 @@ export class ChecklistLimpezaService {
             const etapaLiberadaFinal = Math.max(
               remoteItem.etapaAtualLiberada || 1,
               localItem.etapaAtualLiberada || 1,
+              maxLiberadaEtapas,
               mergedEtapas[7]?.concluida ? 8 : 1
             );
 
@@ -941,7 +951,7 @@ export class ChecklistLimpezaService {
 
     // Para qualquer etapa N > 1, todas as etapas anteriores (1 até N - 1) DEVEM estar concluídas
     for (let i = 1; i < etapaNumero; i++) {
-      const etapaAnt = checklist.etapas[i];
+      const etapaAnt = getRegistroEtapa(checklist.etapas, i);
       const etapaAntDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === i)!;
 
       if (!etapaAnt || !etapaAnt.concluida) {
@@ -975,7 +985,7 @@ export class ChecklistLimpezaService {
 
     for (let num = 1; num <= 7; num++) {
       const etapaConfig = ETAPAS_LIMPEZA_CONFIG.find(c => c.numero === num)!;
-      const reg = checklist.etapas[num];
+      const reg = getRegistroEtapa(checklist.etapas, num);
 
       if (!reg || !reg.concluida) {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) não foi confirmada.`);
@@ -996,6 +1006,90 @@ export class ChecklistLimpezaService {
       pode: true,
       pendencias: []
     };
+  }
+
+  /**
+   * Anexa uma nova fotografia comprobatória a uma etapa em andamento (ex: Etapa 4),
+   * sem forçar a conclusão precipitada, vinculando a evidência, atualizando miniaturas
+   * e permitindo que o usuário clique no botão oficial de conclusão.
+   */
+  static anexarFotoEtapa(
+    checklistId: string,
+    etapaNumero: number,
+    foto: FotoAnexo,
+    usuarioAtivo?: {
+      id?: string;
+      username?: string;
+      name?: string;
+      displayName?: string;
+      role?: string;
+    }
+  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
+    const todos = this.getChecklists();
+    const idx = todos.findIndex(c => c.id === checklistId);
+    if (idx === -1) {
+      return { success: false, error: 'Checklist não encontrado.' };
+    }
+
+    const checklist = { ...todos[idx] };
+    const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero);
+    if (!etapaDef) {
+      return { success: false, error: 'Número de etapa inválido.' };
+    }
+
+    const reg = getRegistroEtapa(checklist.etapas, etapaNumero) || {
+      numero: etapaNumero,
+      concluida: false,
+      statusEtapa: 'EM_ANDAMENTO',
+      lote: checklist.lote
+    };
+
+    const fotosAtuais = getFotosEtapa(reg);
+    const fotosNovas = [...fotosAtuais.filter(f => f.id !== foto.id), foto];
+
+    const nomeUser = (
+      usuarioAtivo?.name ||
+      usuarioAtivo?.displayName ||
+      usuarioAtivo?.username ||
+      checklist.responsavelLimpeza
+    ).trim();
+
+    const etapaAtualizada: RegistroEtapaLimpeza = {
+      ...reg,
+      numero: etapaNumero,
+      foto: fotosNovas[0],
+      fotos: fotosNovas,
+      statusEtapa: reg.concluida ? 'CONCLUIDA' : 'EM_ANDAMENTO',
+      responsavel: reg.responsavel || nomeUser,
+      responsavelId: reg.responsavelId || usuarioAtivo?.id,
+      responsavelUsername: reg.responsavelUsername || usuarioAtivo?.username
+    };
+
+    checklist.etapas = {
+      ...checklist.etapas,
+      [etapaNumero]: etapaAtualizada
+    };
+
+    const now = new Date();
+    checklist.atualizadoEm = now.toISOString();
+
+    checklist.historico = [
+      {
+        id: `EVT-${Date.now()}-foto-${etapaNumero}`,
+        dataHora: now.toISOString(),
+        usuario: nomeUser,
+        acao: `Foto anexada à Etapa ${etapaNumero}: ${etapaDef.titulo}`,
+        detalhes: `Arquivo: ${foto.nomeArquivo}. Evidência vinculada à etapa ${etapaNumero}.`,
+        etapaNumero
+      },
+      ...checklist.historico
+    ];
+
+    todos[idx] = checklist;
+    this.salvarChecklists(todos);
+    this.salvarChecklistNoFirestore(checklist);
+
+    return { success: true, checklist };
   }
 
   /**
@@ -1045,10 +1139,11 @@ export class ChecklistLimpezaService {
 
       // Regra de foto comprobatória ou parecer técnico para etapas operacionais (3 a 7)
       if (etapaDef.fotoObrigatoria) {
-        const fotosExistentes = getFotosEtapa(checklist.etapas[etapaNumero]);
+        const regEtapaAtual = getRegistroEtapa(checklist.etapas, etapaNumero);
+        const fotosExistentes = getFotosEtapa(regEtapaAtual);
         const fotoNova = dados.foto;
         const temFoto = Boolean((fotoNova && fotoNova.url) || fotosExistentes.length > 0);
-        const obsTrim = dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes?.trim();
+        const obsTrim = dados.observacoes !== undefined ? dados.observacoes.trim() : regEtapaAtual?.observacoes?.trim();
         const temObservacao = Boolean(obsTrim);
 
         if (!temFoto && !temObservacao) {
@@ -1074,7 +1169,8 @@ export class ChecklistLimpezaService {
       checklist.responsavelLimpeza
     ).trim();
 
-    const fotosAtuais = getFotosEtapa(checklist.etapas[etapaNumero]);
+    const regEtapaExistente = getRegistroEtapa(checklist.etapas, etapaNumero);
+    const fotosAtuais = getFotosEtapa(regEtapaExistente);
     let fotosNovas = [...fotosAtuais];
     if (dados.foto) {
       if (!fotosNovas.some(f => f.id === dados.foto!.id)) {
@@ -1083,6 +1179,7 @@ export class ChecklistLimpezaService {
     }
 
     const etapaAtualizada: RegistroEtapaLimpeza = {
+      ...(regEtapaExistente || {}),
       numero: etapaNumero,
       concluida: dados.concluida,
       statusEtapa: dados.concluida ? 'CONCLUIDA' : 'EM_ANDAMENTO',
@@ -1093,7 +1190,7 @@ export class ChecklistLimpezaService {
       dataHoraConclusao: dados.concluida ? now.toISOString() : undefined,
       foto: fotosNovas.length > 0 ? fotosNovas[0] : undefined,
       fotos: fotosNovas,
-      observacoes: dados.observacoes !== undefined ? dados.observacoes.trim() : checklist.etapas[etapaNumero]?.observacoes,
+      observacoes: dados.observacoes !== undefined ? dados.observacoes.trim() : regEtapaExistente?.observacoes,
       motivoReprovacao: undefined
     };
 
@@ -1106,10 +1203,11 @@ export class ChecklistLimpezaService {
     if (dados.concluida) {
       const proximaEtapa = etapaNumero + 1;
       if (proximaEtapa <= 8) {
-        checklist.etapaAtualLiberada = proximaEtapa;
-        if (checklist.etapas[proximaEtapa] && !checklist.etapas[proximaEtapa].concluida) {
+        checklist.etapaAtualLiberada = Math.max(checklist.etapaAtualLiberada || 1, proximaEtapa);
+        const proxReg = getRegistroEtapa(checklist.etapas, proximaEtapa);
+        if (proxReg && !proxReg.concluida) {
           checklist.etapas[proximaEtapa] = {
-            ...checklist.etapas[proximaEtapa],
+            ...proxReg,
             statusEtapa: 'EM_ANDAMENTO'
           };
         }

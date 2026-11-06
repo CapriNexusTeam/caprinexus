@@ -10,6 +10,7 @@ import {
   normalizarLinhaOperacao,
   EtapaStatus,
   getFotosEtapa,
+  getRegistroEtapa,
   ITENS_LIMPEZA_COMPLETA_ETAPA8,
   ItemLimpezaCompletaEtapa8
 } from './types';
@@ -206,11 +207,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (checklistAtivo) {
       const mapaObs: Record<number, string> = {};
       for (let i = 1; i <= 8; i++) {
-        mapaObs[i] = checklistAtivo.etapas[i]?.observacoes || '';
+        const regI = getRegistroEtapa(checklistAtivo.etapas, i);
+        mapaObs[i] = regI?.observacoes || '';
       }
       setObservacoesEtapas(mapaObs);
 
-      const reg8 = checklistAtivo.etapas[8];
+      const reg8 = getRegistroEtapa(checklistAtivo.etapas, 8);
       if (reg8?.tipoLimpeza) {
         setTipoLimpezaEtapa8(reg8.tipoLimpeza);
       }
@@ -361,6 +363,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === numero);
     const obsDigitada = observacoesEtapas[numero] ?? '';
+    const regAtual = getRegistroEtapa(checklistAtivo.etapas, numero);
+    const fotos = getFotosEtapa(regAtual);
 
     const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
       concluida: true,
@@ -371,7 +375,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         username: usernameLogado,
         name: nomeUsuarioLogado,
         role: user?.role
-      }
+      },
+      foto: fotos.length > 0 ? fotos[0] : undefined
     });
 
     if (!res.success) {
@@ -862,7 +867,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
-    if (!file.type.startsWith('image/')) {
+    const isImage = file.type
+      ? file.type.startsWith('image/')
+      : /\.(jpe?g|png|webp|heic|bmp)$/i.test(file.name || '');
+
+    if (!isImage) {
       setErroOperacao('O arquivo selecionado deve ser uma imagem (JPG, PNG, WEBP).');
       return;
     }
@@ -885,7 +894,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         tamanhoBytes: Math.round((dataUrl.length * 3) / 4)
       };
 
-      const obsAtual = observacoesEtapas[numero] ?? checklistAtivo.etapas[numero]?.observacoes ?? '';
+      const regEtapaAtiva = getRegistroEtapa(checklistAtivo.etapas, numero);
+      const obsAtual = observacoesEtapas[numero] ?? regEtapaAtiva?.observacoes ?? '';
 
       // Tratamento específico para a Etapa 2: validação automática ao enviar foto de comprovação
       if (numero === 2) {
@@ -914,6 +924,28 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           handleAvancarProximaEtapa(2);
         }, 300);
         setTimeout(() => setSucessoOperacao(null), 4000);
+        return;
+      }
+
+      // Tratamento específico para a Etapa 4: anexa a foto de evidência, exibe a miniatura e habilita conclusão
+      if (numero === 4) {
+        const res4 = ChecklistLimpezaService.anexarFotoEtapa(checklistAtivo.id, 4, fotoAnexo, {
+          id: idUsuarioLogado,
+          username: usernameLogado,
+          name: nomeUsuarioLogado,
+          role: user?.role
+        });
+
+        if (!res4.success) {
+          setErroOperacao(res4.error || 'Erro ao anexar foto da etapa 4.');
+          return;
+        }
+
+        carregarDados();
+        setSucessoOperacao(
+          'Foto da Etapa 4 anexada com sucesso como evidência! Clique em "Confirmar e Concluir Etapa 4" para salvar e liberar a próxima etapa.'
+        );
+        setTimeout(() => setSucessoOperacao(null), 5000);
         return;
       }
 
@@ -1394,7 +1426,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
 
             {ETAPAS_LIMPEZA_CONFIG.map(etapaDef => {
-              const reg = checklistAtivo.etapas[etapaDef.numero];
+              const reg = getRegistroEtapa(checklistAtivo.etapas, etapaDef.numero);
               const isConcluida = Boolean(reg?.concluida);
               const isReprovada = reg?.statusEtapa === 'REPROVADA';
               const isLiberada =
@@ -1402,7 +1434,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 (checklistAtivo.etapaAtualLiberada === etapaDef.numero || reg?.statusEtapa === 'EM_ANDAMENTO');
               const isBloqueada = !isConcluida && !isLiberada && !isReprovada;
               const isEtapaFoto = etapaDef.fotoObrigatoria;
-              const temFoto = Boolean(reg?.foto?.url);
+              const fotosEtapa = getFotosEtapa(reg);
+              const temFoto = fotosEtapa.length > 0;
 
               return (
                 <React.Fragment key={etapaDef.numero}>
