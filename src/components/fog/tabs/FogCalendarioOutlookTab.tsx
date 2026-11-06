@@ -25,8 +25,10 @@ import {
   Ban,
   XCircle,
   RotateCcw,
-  Edit3
+  Edit3,
+  Printer
 } from 'lucide-react';
+import { FogRelatorioAnualModal } from '../FogRelatorioAnualModal';
 import { FogNotificationCenter } from '../FogNotificationCenter';
 import {
   SERVICE_CONFIG,
@@ -139,6 +141,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   // Mês e Ano sendo exibidos no calendário principal
   const [selectedYear, setSelectedYear] = useState<number>(() => hoje.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<number>(() => hoje.getMonth());
+  const [isRelatorioAnualOpen, setIsRelatorioAnualOpen] = useState<boolean>(false);
 
   // DATA SELECIONADA ATUAL (diferente da Data de Hoje)
   const [selectedDateIso, setSelectedDateIso] = useState<string>(() => hojeIso);
@@ -993,6 +996,17 @@ Favor manter as áreas desocupadas e com portas e janelas vedadas conforme orien
                   </>
                 )}
               </div>
+
+              {/* Botão Relatório Anual (solicitado pelo usuário) */}
+              <button
+                type="button"
+                onClick={() => setIsRelatorioAnualOpen(true)}
+                className="ml-1 sm:ml-2 px-3 py-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 shrink-0"
+                title={`Imprimir relatório anual consolidado de ${selectedYear}`}
+              >
+                <Printer size={14} className="text-amber-500" />
+                <span>RELATÓRIO ANUAL</span>
+              </button>
             </div>
           </div>
 
@@ -2222,6 +2236,16 @@ Favor manter as áreas desocupadas e com portas e janelas vedadas conforme orien
           </div>
         </div>
       )}
+      {/* =========================================================================
+          MODAL E RELATÓRIO ANUAL CONSOLIDADO COM IMPRESSÃO MÊS A MÊS
+         ========================================================================= */}
+      <FogRelatorioAnualModal
+        isOpen={isRelatorioAnualOpen}
+        onClose={() => setIsRelatorioAnualOpen(false)}
+        applications={applications}
+        initialYear={selectedYear}
+        availableYears={availableYears}
+      />
     </div>
   );
 };
