@@ -26,9 +26,11 @@ import {
   XCircle,
   RotateCcw,
   Edit3,
-  Printer
+  Printer,
+  CalendarPlus
 } from 'lucide-react';
 import { FogRelatorioAnualModal } from '../FogRelatorioAnualModal';
+import { FogAgendamentoMassaModal } from '../FogAgendamentoMassaModal';
 import { FogNotificationCenter } from '../FogNotificationCenter';
 import {
   SERVICE_CONFIG,
@@ -142,6 +144,7 @@ export const FogCalendarioOutlookTab: React.FC<FogCalendarioOutlookTabProps> = (
   const [selectedYear, setSelectedYear] = useState<number>(() => hoje.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<number>(() => hoje.getMonth());
   const [isRelatorioAnualOpen, setIsRelatorioAnualOpen] = useState<boolean>(false);
+  const [isAgendamentoMassaOpen, setIsAgendamentoMassaOpen] = useState<boolean>(false);
 
   // DATA SELECIONADA ATUAL (diferente da Data de Hoje)
   const [selectedDateIso, setSelectedDateIso] = useState<string>(() => hojeIso);
@@ -1007,6 +1010,19 @@ Favor manter as áreas desocupadas e com portas e janelas vedadas conforme orien
                 <Printer size={14} className="text-amber-500" />
                 <span>RELATÓRIO ANUAL</span>
               </button>
+
+              {/* Botão Agendamento Anual em Massa (Novo Requisito) */}
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => setIsAgendamentoMassaOpen(true)}
+                  className="ml-1 sm:ml-2 px-3 py-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 shrink-0"
+                  title={`Programar agendamento anual em massa para ${selectedYear}`}
+                >
+                  <CalendarPlus size={14} className="text-emerald-500" />
+                  <span>AGENDAMENTO ANUAL EM MASSA</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2245,6 +2261,29 @@ Favor manter as áreas desocupadas e com portas e janelas vedadas conforme orien
         applications={applications}
         initialYear={selectedYear}
         availableYears={availableYears}
+      />
+
+      {/* =========================================================================
+          MODAL DE AGENDAMENTO ANUAL EM MASSA
+         ========================================================================= */}
+      <FogAgendamentoMassaModal
+        isOpen={isAgendamentoMassaOpen}
+        onClose={() => setIsAgendamentoMassaOpen(false)}
+        initialYear={selectedYear}
+        availableYears={availableYears}
+        applications={applications}
+        onBatchAddApplications={(newApps) => {
+          if (onBatchAddApplications) {
+            onBatchAddApplications(newApps);
+          } else {
+            newApps.forEach(app => onAddApplication(app));
+          }
+        }}
+        onUpdateApplication={onUpdateApplication}
+        onSelectYear={(yr) => {
+          setSelectedYear(yr);
+          setMiniYear(yr);
+        }}
       />
     </div>
   );
