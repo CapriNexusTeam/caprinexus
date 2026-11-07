@@ -62,7 +62,8 @@ import {
   Camera,
   Image as ImageIcon,
   Loader2,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Edit3
 } from 'lucide-react';
 import {
   addNcAc2Log,
@@ -78,7 +79,8 @@ import {
   uploadNcAc2FotoEvidencia,
   isCausaRaizConfirmada,
   loadStoredNcAc2Reunioes,
-  saveNcAc2Reuniao
+  saveNcAc2Reuniao,
+  loadStoredNcAc2Origens
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
@@ -132,7 +134,13 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   }, [record]);
 
   // Permissões de edição e governança (Requisito Oficial)
-  const isAdmin = currentUser?.role === 'admin' || isWilianUser(currentUser?.email);
+  const isAdmin = Boolean(
+    currentUser?.role === 'admin' ||
+    (currentUser as any)?.role === 'administrador' ||
+    (currentUser as any)?.role === 'master' ||
+    (currentUser as any)?.isAdmin === true ||
+    isWilianUser(currentUser?.email)
+  );
   const isEmitente = Boolean(
     (record.opened_by_user_id && (currentUser as any)?.id && String(record.opened_by_user_id) === String((currentUser as any)?.id)) ||
     (record.opened_by_name && currentUserName && record.opened_by_name.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
@@ -514,6 +522,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // O usuário pode navegar livremente para visualizar qualquer etapa futura,
   // mas o preenchimento fica restrito à sequência operacional até liberação da anterior.
   const isEtapaLiberadaParaPreenchimento = (num: number): boolean => {
+    if (statusAtual !== 'ENCERRADA' && isAdmin) return true;
     if (num === 1) return true;
     if (num <= determinacaoEtapa.etapa) return true;
     if (num === 2) return Boolean(etapasCalculadas.e1);
@@ -541,6 +550,42 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     onSaveRecord(recordComHist, false);
     showMsg('Aditivo formal de retificação homologado e anexado com sucesso.', 'ok');
   };
+
+  // Estados locais para Etapa 1 (Ocorrência e Contenção) - Permite edição por Admin / Emitente em ocorrência aberta
+  const [etapa1Titulo, setEtapa1Titulo] = useState(record.titulo || '');
+  const [etapa1Descricao, setEtapa1Descricao] = useState(record.descricaoDesvio || '');
+  const [etapa1Origem, setEtapa1Origem] = useState(record.origem || 'Interna');
+  const [etapa1OrigemEmpresa, setEtapa1OrigemEmpresa] = useState(record.origemEmpresa || '');
+  const [etapa1Local, setEtapa1Local] = useState(record.localEspecifico || '');
+  const [etapa1Lote, setEtapa1Lote] = useState(record.lote || '');
+  const [etapa1Quantidade, setEtapa1Quantidade] = useState(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
+  const [etapa1Contencao, setEtapa1Contencao] = useState(record.acaoImediataContencao || '');
+
+  // Sincronização ao trocar de ocorrência
+  useEffect(() => {
+    setEtapa1Titulo(record.titulo || '');
+    setEtapa1Descricao(record.descricaoDesvio || '');
+    setEtapa1Origem(record.origem || 'Interna');
+    setEtapa1OrigemEmpresa(record.origemEmpresa || '');
+    setEtapa1Local(record.localEspecifico || '');
+    setEtapa1Lote(record.lote || '');
+    setEtapa1Quantidade(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
+    setEtapa1Contencao(record.acaoImediataContencao || '');
+  }, [record.id, record.atualizadoEm]);
+
+  // Lista de origens homologadas disponíveis
+  const etapa1OrigensLista = useMemo(() => {
+    try {
+      const origs = loadStoredNcAc2Origens();
+      const nomes = origs.map(o => o.nome);
+      if (record.origem && !nomes.includes(record.origem)) {
+        nomes.unshift(record.origem);
+      }
+      return nomes.length > 0 ? nomes : ['Interna', 'Empresa/Parceiro', 'Cliente', 'Auditoria Externa', 'Outros'];
+    } catch {
+      return ['Interna', 'Empresa/Parceiro', 'Cliente', 'Auditoria Externa', 'Outros'];
+    }
+  }, [record.origem]);
 
   // Estados locais para Etapa 2: Tratamento e Atribuição
   const [setorDestinoTemp, setSetorDestinoTemp] = useState(record.setorDestino || record.departamento || '');
@@ -798,23 +843,50 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // ---------------------------------------------------------------------------
   // SALVAR ETAPA 1 (OCORRÊNCIA E CONTENÇÃO)
   // ---------------------------------------------------------------------------
-  const handleSalvarContencao = (acaoImediata: string, novoNivel?: NcAc2Nivel) => {
+  const handleSalvarContencao = (acaoImediata?: string, novoNivel?: NcAc2Nivel) => {
+    const contencaoFinal = acaoImediata !== undefined ? acaoImediata : etapa1Contencao;
     const updated: NcAc2Record = {
       ...record,
-      acaoImediataContencao: acaoImediata,
+      titulo: etapa1Titulo.trim() || record.titulo,
+      descricaoDesvio: etapa1Descricao.trim() || record.descricaoDesvio,
+      origem: etapa1Origem || record.origem,
+      origemEmpresa: etapa1OrigemEmpresa || record.origemEmpresa,
+      localEspecifico: etapa1Local || record.localEspecifico,
+      lote: etapa1Lote || record.lote,
+      quantidade: etapa1Quantidade ? etapa1Quantidade.trim() : record.quantidade,
+      acaoImediataContencao: contencaoFinal,
       nivel: novoNivel || record.nivel || nivelAtual,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
-    onSaveRecord(updated);
+
+    const camposAlterados: string[] = [];
+    if (updated.titulo !== record.titulo) camposAlterados.push('Título');
+    if (updated.descricaoDesvio !== record.descricaoDesvio) camposAlterados.push('Descrição');
+    if (updated.origem !== record.origem) camposAlterados.push('Origem');
+    if (updated.localEspecifico !== record.localEspecifico) camposAlterados.push('Local');
+    if (updated.lote !== record.lote) camposAlterados.push('Lote');
+    if (updated.quantidade !== record.quantidade) camposAlterados.push('Quantidade');
+    if (updated.acaoImediataContencao !== record.acaoImediataContencao) camposAlterados.push('Contenção');
+
+    const descrHist = camposAlterados.length > 0
+      ? `Dados da Etapa 1 atualizados: ${camposAlterados.join(', ')}.`
+      : 'Dados da Etapa 1 e contenção salvos.';
+
+    const recordComHist = registrarHistoricoAlteracao(
+      'Etapa 1 — Ocorrência e Contenção',
+      descrHist,
+      updated
+    );
+    onSaveRecord(recordComHist);
     addNcAc2Log(
-      'Contenção Atualizada',
-      `Contenção registrada na NC ${record.numRegistro}`,
-      `Ação imediata: "${acaoImediata}". Nível: ${updated.nivel}`,
+      'Etapa 1 Atualizada',
+      `Dados atualizados na NC ${record.numRegistro}`,
+      descrHist,
       currentUserName,
       record.id
     );
-    showMsg('Contenção e dados da ocorrência salvos com sucesso.');
+    showMsg('Dados da ocorrência e contenção salvos com sucesso.');
   };
 
   // ---------------------------------------------------------------------------
@@ -1730,16 +1802,42 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </button>
 
             {/* Título com Ênfase Visual: Laranja para NC e Verde para OPM */}
-            <h2
-              className={`text-base sm:text-lg lg:text-xl font-extrabold tracking-tight truncate max-w-xl ${
-                isOM
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-amber-500 dark:text-amber-400'
-              }`}
-              title={record.titulo || record.descricaoDesvio}
-            >
-              {record.titulo || record.descricaoDesvio.slice(0, 70)}
-            </h2>
+            <div className="flex items-center gap-2 max-w-xl">
+              <h2
+                className={`text-base sm:text-lg lg:text-xl font-extrabold tracking-tight truncate ${
+                  isOM
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-amber-500 dark:text-amber-400'
+                }`}
+                title={record.titulo || record.descricaoDesvio}
+              >
+                {record.titulo || record.descricaoDesvio.slice(0, 70)}
+              </h2>
+              {statusAtual !== 'ENCERRADA' && isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const novoTitulo = window.prompt('Editar Título da Ocorrência:', record.titulo || '');
+                    if (novoTitulo !== null && novoTitulo.trim() && novoTitulo.trim() !== record.titulo) {
+                      const updated: NcAc2Record = {
+                        ...record,
+                        titulo: novoTitulo.trim(),
+                        atualizadoEm: new Date().toISOString(),
+                        atualizadoPor: currentUserName
+                      };
+                      const comHist = registrarHistoricoAlteracao('Título', `Título alterado para "${novoTitulo.trim()}" pelo Administrador`, updated);
+                      onSaveRecord(comHist);
+                      setEtapa1Titulo(novoTitulo.trim());
+                      showMsg('Título atualizado com sucesso.');
+                    }
+                  }}
+                  className="p-1 rounded-md text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  title="Administrador: Editar Título da Ocorrência"
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+              )}
+            </div>
 
             {/* Cards / Badges Menores e Posicionados ao Lado no Meio */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -2172,54 +2270,131 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            {/* Título da Ocorrência */}
             <div className="space-y-1.5">
               <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Título da Ocorrência
+                Título da Ocorrência {podeEditarAbertura && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal lowercase">(editável)</span>}
               </label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
-                {record.titulo || '-'}
-              </div>
+              {podeEditarAbertura ? (
+                <input
+                  type="text"
+                  value={etapa1Titulo}
+                  onChange={(e) => setEtapa1Titulo(e.target.value)}
+                  placeholder="Título descritivo da ocorrência..."
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                />
+              ) : (
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
+                  {record.titulo || '-'}
+                </div>
+              )}
             </div>
 
+            {/* Origem */}
             <div className="space-y-1.5">
               <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Origem
+                Origem {podeEditarAbertura && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal lowercase">(editável)</span>}
               </label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
-                {record.origem} {record.origemEmpresa ? `(${record.origemEmpresa})` : ''}
-              </div>
+              {podeEditarAbertura ? (
+                <div className="space-y-2">
+                  <select
+                    value={etapa1Origem}
+                    onChange={(e) => setEtapa1Origem(e.target.value)}
+                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                  >
+                    {etapa1OrigensLista.map(o => (
+                      <option key={o} value={o}>{o}</option>
+                    ))}
+                  </select>
+                  {(etapa1Origem.includes('Empresa') || etapa1Origem.includes('Parceiro') || etapa1Origem.includes('Fornecedor') || etapa1Origem.includes('Cliente')) && (
+                    <input
+                      type="text"
+                      value={etapa1OrigemEmpresa}
+                      onChange={(e) => setEtapa1OrigemEmpresa(e.target.value)}
+                      placeholder="Nome da Empresa / Parceiro / Cliente..."
+                      className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none"
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
+                  {record.origem} {record.origemEmpresa ? `(${record.origemEmpresa})` : ''}
+                </div>
+              )}
             </div>
 
+            {/* Descrição Detalhada do Desvio */}
             <div className="space-y-1.5 md:col-span-2">
               <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Descrição Detalhada do Desvio
+                Descrição Detalhada do Desvio {podeEditarAbertura && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal lowercase">(editável pelo Administrador e Emitente)</span>}
               </label>
-              <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium leading-relaxed whitespace-pre-wrap">
-                {record.descricaoDesvio}
-              </div>
+              {podeEditarAbertura ? (
+                <textarea
+                  rows={4}
+                  value={etapa1Descricao}
+                  onChange={(e) => setEtapa1Descricao(e.target.value)}
+                  placeholder="Descreva detalhadamente o desvio observado..."
+                  className="w-full p-3.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-medium leading-relaxed focus:ring-2 focus:ring-emerald-500 outline-none"
+                />
+              ) : (
+                <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium leading-relaxed whitespace-pre-wrap">
+                  {record.descricaoDesvio}
+                </div>
+              )}
             </div>
 
+            {/* Local Específico */}
             <div className="space-y-1.5">
               <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Local Específico
+                Local Específico {podeEditarAbertura && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal lowercase">(editável)</span>}
               </label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
-                {record.localEspecifico || '-'}
-              </div>
+              {podeEditarAbertura ? (
+                <input
+                  type="text"
+                  value={etapa1Local}
+                  onChange={(e) => setEtapa1Local(e.target.value)}
+                  placeholder="Ex: Moega de Recepção, Linha 02..."
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                />
+              ) : (
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
+                  {record.localEspecifico || '-'}
+                </div>
+              )}
             </div>
 
+            {/* Lote e Quantidade Afetada */}
             <div className="space-y-1.5">
               <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Lote e Quantidade Afetada
+                Lote e Quantidade Afetada {podeEditarAbertura && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal lowercase">(editável)</span>}
               </label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
-                {record.lote ? `Lote: ${record.lote}` : 'Sem lote'} | {record.quantidade ? `Qtd: ${record.quantidade}` : 'Sem quantidade'}
-              </div>
+              {podeEditarAbertura ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={etapa1Lote}
+                    onChange={(e) => setEtapa1Lote(e.target.value)}
+                    placeholder="Lote (Ex: 4328930143)"
+                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={etapa1Quantidade}
+                    onChange={(e) => setEtapa1Quantidade(e.target.value)}
+                    placeholder="Qtd (Ex: 50 sacas)"
+                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                  />
+                </div>
+              ) : (
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
+                  {record.lote ? `Lote: ${record.lote}` : 'Sem lote'} | {record.quantidade ? `Qtd: ${record.quantidade}` : 'Sem quantidade'}
+                </div>
+              )}
             </div>
 
             {record.envolveMaquina && (
@@ -2239,7 +2414,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               Ação Imediata / Disposição de Contenção *
             </h4>
             <textarea
-              defaultValue={record.acaoImediataContencao || ''}
+              value={etapa1Contencao}
+              onChange={(e) => setEtapa1Contencao(e.target.value)}
               id="contencao_input"
               rows={3}
               placeholder="O que foi feito imediatamente para conter o problema e proteger o cliente / lote / processo?"
@@ -2265,8 +2441,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       showMsg('Edição permitida somente ao emitente ou administrador.', 'erro');
                       return;
                     }
-                    const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
-                    handleSalvarContencao(cont);
+                    handleSalvarContencao();
                   }}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center space-x-1.5 cursor-pointer"
                 >
@@ -2277,8 +2452,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   type="button"
                   disabled={statusAtual === 'ENCERRADA'}
                   onClick={() => {
-                    const cont = (document.getElementById('contencao_input') as HTMLTextAreaElement)?.value || '';
-                    handleSalvarContencao(cont);
+                    handleSalvarContencao();
                     setEtapaVisualizacao(2);
                   }}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
@@ -2509,13 +2683,31 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   {causaRaizDefinida}
                 </p>
               </div>
-              <button
-                onClick={() => setEtapaVisualizacao(4)}
-                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5"
-              >
-                <span>Ir para o Plano de Ação</span>
-                <ArrowLeft className="w-4 h-4 rotate-180" />
-              </button>
+              <div className="flex items-center gap-2">
+                {statusAtual !== 'ENCERRADA' && isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const novaCausa = window.prompt('Editar Causa Raiz Central:', causaRaizDefinida);
+                      if (novaCausa && novaCausa.trim()) {
+                        handleConfirmarCausaRaiz(novaCausa.trim());
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-emerald-600/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center space-x-1.5 cursor-pointer"
+                    title="Administrador: Editar Causa Raiz diretamente"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    <span>Editar Causa</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setEtapaVisualizacao(4)}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <span>Ir para o Plano de Ação</span>
+                  <ArrowLeft className="w-4 h-4 rotate-180" />
+                </button>
+              </div>
             </div>
           ) : (
             <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
