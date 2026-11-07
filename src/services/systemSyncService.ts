@@ -73,7 +73,54 @@ class SystemSyncService {
     });
 
     // 3. Conexão reativa com Firestore system_config/revision
+    // 3. Ouvintes de visibilidade e reconexão de rede (especialmente para Mobile e PWA)
+    window.addEventListener('focus', () => {
+      this.checkRemoteRevision();
+    });
+    window.addEventListener('online', () => {
+      this.checkRemoteRevision();
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.checkRemoteRevision();
+        }
+      });
+    }
+
+    // 4. Conexão reativa com Firestore system_config/revision
     this.startFirestoreListener();
+  }
+
+  /**
+   * Força uma consulta pontual à revisão mais recente no Firestore.
+   * Crucial para dispositivos móveis onde conexões WebSocket/SSE são suspensas em background.
+   */
+  public async checkRemoteRevision(): Promise<number> {
+    if (typeof window === 'undefined') return this.currentRevision;
+    try {
+      const snap = await db.collection('system_config').doc('revision').get();
+      if (snap.exists) {
+        const data = snap.data();
+        if (data && typeof data.revision === 'number') {
+          if (data.revision > this.currentRevision) {
+            const msg: SyncUpdateMessage = {
+              type: data.type || 'REVISION',
+              scope: data.scope || 'global',
+              revision: data.revision,
+              timestamp: data.timestamp || new Date().toISOString(),
+              updatedBy: data.updatedBy,
+              payload: data.payload
+            };
+            this.handleIncomingUpdate(msg, false);
+          }
+          return data.revision;
+        }
+      }
+    } catch (err) {
+      console.warn('[SystemSyncService] Erro ao verificar revisão remota:', err);
+    }
+    return this.currentRevision;
   }
 
   /**

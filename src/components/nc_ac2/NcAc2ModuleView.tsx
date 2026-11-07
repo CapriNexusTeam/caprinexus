@@ -465,6 +465,25 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       }
     }
 
+    // Preservação estrita da data de abertura e SLA em alterações administrativas de autoria ("Aberto por")
+    if (existing && (savedRecord.opened_by_user_id !== existing.opened_by_user_id || savedRecord.opened_by_name !== existing.opened_by_name)) {
+      finalRecord = {
+        ...finalRecord,
+        opened_at: existing.opened_at,
+        criadoEm: existing.criadoEm,
+        dataAbertura: existing.dataAbertura,
+        prazoEtapaAtual: existing.prazoEtapaAtual
+      };
+      if (isRecordEncerrado) {
+        finalRecord.status = existing.status;
+        finalRecord.workflowStage = existing.workflowStage;
+        finalRecord.statusGeral = existing.statusGeral;
+        finalRecord.closed_at = existing.closed_at;
+        finalRecord.closed_by_name = existing.closed_by_name;
+        finalRecord.closed_by_user_id = existing.closed_by_user_id;
+      }
+    }
+
     // 4. Se a validação passou, persiste localmente
     setRecords(prev => {
       let updated: NcAc2Record[];

@@ -21,8 +21,7 @@ import {
   Info
 } from 'lucide-react';
 import { FogApplication, FogServiceType, FogMethod } from './types';
-import { AVAILABLE_SERVICES } from './tabs/FogCalendarioOutlookTab';
-import { MESES_NOMES, normalizarTipoServico, getFeriadosNacionais } from './fogHelpers';
+import { MESES_NOMES, normalizarTipoServico, getFeriadosNacionais, AVAILABLE_SERVICES } from './fogHelpers';
 
 export type FrequenciaRecorrencia =
   | 'MENSAL'
@@ -119,9 +118,20 @@ export const FogAgendamentoMassaModal: React.FC<FogAgendamentoMassaModalProps> =
     return getFeriadosNacionais(selectedYear);
   }, [selectedYear]);
 
+  // Normalização segura de aplicações e serviços
+  const safeApplications = useMemo(() => Array.isArray(applications) ? applications : [], [applications]);
+  const safeServices = useMemo(() => Array.isArray(AVAILABLE_SERVICES) ? AVAILABLE_SERVICES : [], []);
+
   // Serviço Selecionado com seus metadados de Setor e Método
   const servicoConfig = useMemo(() => {
-    const s = AVAILABLE_SERVICES.find(item => item.tipo === selectedServiceType) || AVAILABLE_SERVICES[0];
+    const s = safeServices.find(item => item.tipo === selectedServiceType) || safeServices[0] || {
+      tipo: 'FOG — Armazém (Termonebulização)' as FogServiceType,
+      label: 'FOG — Armazém (Termonebulização)',
+      setor: 'Armazém Geral (Termonebulização)',
+      activeBorder: '',
+      activeBg: '',
+      dotColor: ''
+    };
     let metodo: FogMethod = 'PULVERIZAÇÃO RESIDUAL';
     if (s.tipo === 'FOG — Armazém (Termonebulização)' || s.tipo === 'FOG / Termonebulização — Armazém') {
       metodo = 'TERMONEBULIZAÇÃO (FOG A QUENTE)';
@@ -130,7 +140,7 @@ export const FogAgendamentoMassaModal: React.FC<FogAgendamentoMassaModalProps> =
       ...s,
       metodo
     };
-  }, [selectedServiceType]);
+  }, [safeServices, selectedServiceType]);
 
   // Meses ativos conforme a frequência selecionada
   const mesesAtivos = useMemo<number[]>(() => {
@@ -198,9 +208,8 @@ export const FogAgendamentoMassaModal: React.FC<FogAgendamentoMassaModalProps> =
       const isFimDeSemana = diaSemanaNum === 0 || diaSemanaNum === 6;
 
       // Feriado?
-      const feriadoMatch = feriadosDoAno.find(f => f.data === dataCalculada);
-      const isFeriado = Boolean(feriadoMatch);
-      const feriadoNome = feriadoMatch?.descricao;
+      const feriadoNome = feriadosDoAno.get(dataCalculada);
+      const isFeriado = Boolean(feriadoNome);
 
       // Cálculo de Horário Término (+2h)
       let horaTermino = '';
@@ -213,7 +222,7 @@ export const FogAgendamentoMassaModal: React.FC<FogAgendamentoMassaModalProps> =
       }
 
       // Detecção de Conflito com aplicações existentes
-      const appExistente = applications.find(app => {
+      const appExistente = safeApplications.find(app => {
         if (!app.data || app.data !== dataCalculada) return false;
         const normExistente = normalizarTipoServico(app);
         const normNovo = normalizarTipoServico({ tipoServico: selectedServiceType } as any);
@@ -293,7 +302,7 @@ export const FogAgendamentoMassaModal: React.FC<FogAgendamentoMassaModalProps> =
     if (politicaDuplicidade === 'SUBSTITUIR' && onUpdateApplication) {
       itensParaSalvar.forEach(item => {
         if (item.temConflito && item.conflitoAppId) {
-          const appExistente = applications.find(a => a.id === item.conflitoAppId);
+          const appExistente = safeApplications.find(a => a.id === item.conflitoAppId);
           if (appExistente) {
             onUpdateApplication({
               ...appExistente,
@@ -418,7 +427,7 @@ export const FogAgendamentoMassaModal: React.FC<FogAgendamentoMassaModalProps> =
                 <span>Tipo de Serviço e Local *</span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {AVAILABLE_SERVICES.map(srv => {
+                {safeServices.map(srv => {
                   const isSelected = selectedServiceType === srv.tipo;
                   return (
                     <button

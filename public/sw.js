@@ -1,6 +1,6 @@
 // public/sw.js - Service Worker oficial do CAPRI NEXUS PWA
 
-const CACHE_VERSION = '2026.11.03-04';
+const CACHE_VERSION = '2026.11.07-01';
 const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
@@ -95,7 +95,7 @@ self.addEventListener('fetch', (event) => {
           caches.match('/index.html').then((cached) => {
             if (cached) resolve(cached);
           });
-        }, 3000);
+        }, 1200);
 
         fetch(event.request)
           .then((networkResponse) => {

@@ -473,6 +473,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
       window.addEventListener('storage', handleStorageChange);
       unsubs.push(() => window.removeEventListener('storage', handleStorageChange));
+
+      // 6. Revalidação ativa ao retomar foco, visibilidade ou rede (especialmente Mobile/PWA)
+      const handleRevalidateSession = () => {
+        if (!currentUserId) return;
+        db.collection('users').doc(currentUserId).get().then(snap => {
+          if (snap.exists) {
+            const data = snap.data();
+            if (data) {
+              applyUserData(data, snap.id);
+            }
+          }
+        }).catch(() => {});
+      };
+
+      window.addEventListener('focus', handleRevalidateSession);
+      window.addEventListener('online', handleRevalidateSession);
+      const handleVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          handleRevalidateSession();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibility);
+
+      unsubs.push(() => {
+        window.removeEventListener('focus', handleRevalidateSession);
+        window.removeEventListener('online', handleRevalidateSession);
+        document.removeEventListener('visibilitychange', handleVisibility);
+      });
     }
 
     return () => {

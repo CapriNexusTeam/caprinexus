@@ -11,11 +11,12 @@ export const FogLaudosImpressaoTab: React.FC<FogLaudosImpressaoTabProps> = ({
   applications,
   selectedApp: initialSelectedApp,
 }) => {
+  const safeApps = Array.isArray(applications) ? applications : [];
   const [selectedId, setSelectedId] = useState<string>(
-    initialSelectedApp ? initialSelectedApp.id : (applications[0]?.id || '')
+    initialSelectedApp ? initialSelectedApp.id : (safeApps[0]?.id || '')
   );
 
-  const selected = applications.find(a => a.id === selectedId) || applications[0];
+  const selected = safeApps.find(a => a.id === selectedId) || safeApps[0];
 
   const handlePrint = () => {
     window.print();
@@ -69,7 +70,7 @@ export const FogLaudosImpressaoTab: React.FC<FogLaudosImpressaoTabProps> = ({
 
       {/* Printable Certificate Box (A4 Styled) */}
       <div className="bg-white text-slate-900 p-8 rounded-xl border-2 border-slate-800 shadow-md max-w-4xl mx-auto print:border-none print:shadow-none print:p-0 print:m-0 print:w-full print:max-w-none">
-        
+
         {/* Header Documento Controlado */}
         <div className="border-2 border-slate-800 mb-6">
           <div className="grid grid-cols-12 divide-x-2 divide-slate-800 text-xs">

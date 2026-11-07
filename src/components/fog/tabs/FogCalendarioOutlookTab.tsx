@@ -40,7 +40,8 @@ import {
   DIAS_SEMANA_COMPLETOS,
   renderServiceIcon,
   isUpcomingApplication,
-  getPublicCalendarShareUrl
+  getPublicCalendarShareUrl,
+  AVAILABLE_SERVICES
 } from '../fogHelpers';
 
 export {
@@ -54,39 +55,7 @@ export {
   getPublicCalendarShareUrl
 };
 
-export const AVAILABLE_SERVICES: {
-  tipo: FogServiceType;
-  label: string;
-  setor: string;
-  activeBorder: string;
-  activeBg: string;
-  dotColor: string;
-}[] = [
-  {
-    tipo: 'Dedetização — Armazém e Portaria',
-    label: 'Dedetização — Armazém e Portaria',
-    setor: 'Armazém Geral e Portaria',
-    activeBorder: 'border-rose-500 dark:border-rose-400',
-    activeBg: 'bg-rose-500/10 dark:bg-rose-950/40',
-    dotColor: 'bg-rose-500'
-  },
-  {
-    tipo: 'Dedetização — Escritório',
-    label: 'Dedetização — Escritório',
-    setor: 'Escritório Administrativo',
-    activeBorder: 'border-sky-500 dark:border-sky-400',
-    activeBg: 'bg-sky-500/10 dark:bg-sky-950/40',
-    dotColor: 'bg-sky-400'
-  },
-  {
-    tipo: 'FOG — Armazém (Termonebulização)',
-    label: 'FOG — Armazém (Termonebulização)',
-    setor: 'Armazém Geral (Termonebulização)',
-    activeBorder: 'border-amber-500 dark:border-amber-400',
-    activeBg: 'bg-amber-500/10 dark:bg-amber-950/40',
-    dotColor: 'bg-amber-500'
-  }
-];
+export { AVAILABLE_SERVICES, type AvailableServiceItem } from '../fogHelpers';
 
 interface FogCalendarioOutlookTabProps {
   applications: FogApplication[];
@@ -2266,25 +2235,27 @@ Favor manter as áreas desocupadas e com portas e janelas vedadas conforme orien
       {/* =========================================================================
           MODAL DE AGENDAMENTO ANUAL EM MASSA
          ========================================================================= */}
-      <FogAgendamentoMassaModal
-        isOpen={isAgendamentoMassaOpen}
-        onClose={() => setIsAgendamentoMassaOpen(false)}
-        initialYear={selectedYear}
-        availableYears={availableYears}
-        applications={applications}
-        onBatchAddApplications={(newApps) => {
-          if (onBatchAddApplications) {
-            onBatchAddApplications(newApps);
-          } else {
-            newApps.forEach(app => onAddApplication(app));
-          }
-        }}
-        onUpdateApplication={onUpdateApplication}
-        onSelectYear={(yr) => {
-          setSelectedYear(yr);
-          setMiniYear(yr);
-        }}
-      />
+      {isAgendamentoMassaOpen && (
+        <FogAgendamentoMassaModal
+          isOpen={isAgendamentoMassaOpen}
+          onClose={() => setIsAgendamentoMassaOpen(false)}
+          initialYear={selectedYear}
+          availableYears={availableYears}
+          applications={applications}
+          onBatchAddApplications={(newApps) => {
+            if (onBatchAddApplications) {
+              onBatchAddApplications(newApps);
+            } else {
+              newApps.forEach(app => onAddApplication(app));
+            }
+          }}
+          onUpdateApplication={onUpdateApplication}
+          onSelectYear={(yr) => {
+            setSelectedYear(yr);
+            setMiniYear(yr);
+          }}
+        />
+      )}
     </div>
   );
 };

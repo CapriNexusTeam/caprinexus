@@ -85,6 +85,8 @@ import {
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
 import { NcAc2RetificacaoModal } from '../components/NcAc2RetificacaoModal';
+import { NcAc2EditarAutorModal } from '../components/NcAc2EditarAutorModal';
+import { AppUser } from '../../../types';
 import {
   calculateRecordSla,
   formatBusinessHoursAndMinutes,
@@ -190,6 +192,34 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Histórico auditado de alterações da ocorrência
   const [isHistoricoExpanded, setIsHistoricoExpanded] = useState(false);
+  const [isModalEditarAutorOpen, setIsModalEditarAutorOpen] = useState(false);
+
+  const handleConfirmarAlteracaoAutor = (novoUsuario: AppUser) => {
+    const autorAnterior = record.opened_by_name || record.emitente || 'Não informado';
+    const novoNome = novoUsuario.name || novoUsuario.displayName || novoUsuario.username || 'Colaborador';
+
+    const updated: NcAc2Record = {
+      ...record,
+      opened_by_user_id: novoUsuario.id,
+      opened_by_name: novoNome,
+      emitente: novoNome,
+      // PRESERVAÇÃO ESTRITA: data e hora originais inalteradas, SLA inalterado
+      opened_at: record.opened_at,
+      criadoEm: record.criadoEm,
+      dataAbertura: record.dataAbertura,
+      prazoEtapaAtual: record.prazoEtapaAtual,
+      status: record.status,
+      closed_at: record.closed_at,
+      closed_by_name: record.closed_by_name,
+      closed_by_user_id: record.closed_by_user_id
+    };
+
+    const detalhes = `Aberto por alterado de "${autorAnterior}" para "${novoNome}". Ação administrativa executada por ${currentUserName}. Data de abertura e SLA preservados.`;
+    const recordComHist = registrarHistoricoAlteracao('Aberto por', detalhes, updated);
+
+    onSaveRecord(recordComHist, true);
+    showMsg(`Autor do registro alterado com sucesso para ${novoNome}.`, 'ok');
+  };
 
   const registrarHistoricoAlteracao = (campoOuEtapa: string, detalhes: string, baseRecord: NcAc2Record): NcAc2Record => {
     const novoItem: NcAc2HistoricoAlteracaoItem = {
@@ -1934,7 +1964,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           <div className="flex items-start space-x-2.5">
             <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
             <div>
-              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Aberto por</span>
+              <div className="flex items-center space-x-1.5">
+                <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Aberto por</span>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setIsModalEditarAutorOpen(true)}
+                    className="p-0.5 text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition cursor-pointer"
+                    title="Editar autor da ocorrência (Administrador)"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
               <strong className="text-slate-800 dark:text-slate-200 font-bold">{record.opened_by_name || record.emitente || 'Não informado'}</strong>
               <div className="text-[11px] text-slate-500">{formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
             </div>
@@ -4107,7 +4149,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         {isEncerrada ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-sm">
             <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
+              <div className="flex items-center space-x-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setIsModalEditarAutorOpen(true)}
+                    className="p-0.5 text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition cursor-pointer"
+                    title="Editar autor da ocorrência (Administrador)"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
               <div className="font-bold text-slate-800 dark:text-slate-100">{record.opened_by_name || record.emitente || 'Não informado'}</div>
               <div className="text-slate-500 text-xs">Abertura: {formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
             </div>
@@ -4137,7 +4191,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-sm">
             <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
+              <div className="flex items-center space-x-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setIsModalEditarAutorOpen(true)}
+                    className="p-0.5 text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition cursor-pointer"
+                    title="Editar autor da ocorrência (Administrador)"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
               <div className="font-bold text-slate-800 dark:text-slate-100">{record.opened_by_name || record.emitente || 'Não informado'}</div>
               <div className="text-slate-500 text-xs">Data de abertura: {formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
             </div>
@@ -4471,6 +4537,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         record={record}
         currentUserName={currentUserName}
         onSaveRetificacao={handleSaveRetificacao}
+      />
+
+      {/* Modal de Edição Administrativa do Autor ("Aberto por") */}
+      <NcAc2EditarAutorModal
+        isOpen={isModalEditarAutorOpen}
+        onClose={() => setIsModalEditarAutorOpen(false)}
+        record={record}
+        isAdmin={isAdmin}
+        onConfirm={handleConfirmarAlteracaoAutor}
       />
 
       {/* Modal de Ampliação de Foto de Evidência (Item 16) */}

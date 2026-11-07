@@ -79,6 +79,42 @@ export const SERVICE_CONFIG: Record<FogServiceType, {
   }
 };
 
+export interface AvailableServiceItem {
+  tipo: FogServiceType;
+  label: string;
+  setor: string;
+  activeBorder: string;
+  activeBg: string;
+  dotColor: string;
+}
+
+export const AVAILABLE_SERVICES: AvailableServiceItem[] = [
+  {
+    tipo: 'Dedetização — Armazém e Portaria',
+    label: 'Dedetização — Armazém e Portaria',
+    setor: 'Armazém Geral e Portaria',
+    activeBorder: 'border-rose-500 dark:border-rose-400',
+    activeBg: 'bg-rose-500/10 dark:bg-rose-950/40',
+    dotColor: 'bg-rose-500'
+  },
+  {
+    tipo: 'Dedetização — Escritório',
+    label: 'Dedetização — Escritório',
+    setor: 'Escritório Administrativo',
+    activeBorder: 'border-sky-500 dark:border-sky-400',
+    activeBg: 'bg-sky-500/10 dark:bg-sky-950/40',
+    dotColor: 'bg-sky-400'
+  },
+  {
+    tipo: 'FOG — Armazém (Termonebulização)',
+    label: 'FOG — Armazém (Termonebulização)',
+    setor: 'Armazém Geral (Termonebulização)',
+    activeBorder: 'border-amber-500 dark:border-amber-400',
+    activeBg: 'bg-amber-500/10 dark:bg-amber-950/40',
+    dotColor: 'bg-amber-500'
+  }
+];
+
 export const renderServiceIcon = (tipo: FogServiceType, size = 13, className = '') => {
   const cfg = SERVICE_CONFIG[tipo];
   if (!cfg) return <Bug size={size} className={className} />;

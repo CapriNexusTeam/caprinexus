@@ -112,10 +112,10 @@ test('5. Frequências Bimestral (6), Trimestral (4) e Semestral (2)', () => {
 
 test('6. Validação de Feriados Nacionais para aviso preventivo', () => {
   const feriados2026 = getFeriadosNacionais(2026);
-  assert.ok(feriados2026.length > 0, 'Deve carregar lista de feriados nacionais');
+  assert.ok(feriados2026.size > 0, 'Deve carregar lista de feriados nacionais');
   
-  const tiradentes = feriados2026.find(f => f.data === '2026-04-21');
+  const tiradentes = feriados2026.get('2026-04-21');
   assert.ok(tiradentes, 'Deve conter Tiradentes em 21/04/2026');
-  assert.strictEqual(tiradentes?.descricao, 'Tiradentes');
+  assert.strictEqual(tiradentes, 'Tiradentes');
 });
 
