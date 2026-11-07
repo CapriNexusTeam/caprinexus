@@ -13,6 +13,7 @@ import {
   NcAc2WorkflowStage,
   NcAc2FiltrosState
 } from '../../../types/ncAc2Types';
+import { calculateRecordSla } from '../../../services/businessTimeService';
 import { 
   Search, 
   Filter, 
@@ -268,6 +269,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [deptoFilter, setDeptoFilter] = useState<string>(() => filtrosAtivos?.deptoFilter || initialFilterDepto || 'TODOS');
   const [gravidadeFilter, setGravidadeFilter] = useState<string>(() => filtrosAtivos?.gravidadeFilter || 'TODAS');
   const [periodoFilter, setPeriodoFilter] = useState<string>(() => filtrosAtivos?.periodoFilter || 'TODOS');
+  const [slaFilter, setSlaFilter] = useState<string>(() => filtrosAtivos?.slaFilter || 'TODOS');
 
   const [planoFilter, setPlanoFilter] = useState<'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null>(() => filtrosAtivos?.planoFilter || null);
   const [dataOrder, setDataOrder] = useState<'desc' | 'asc'>('desc');
@@ -300,6 +302,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const nextDepto = patch.deptoFilter !== undefined ? patch.deptoFilter : deptoFilter;
     const nextGravidade = patch.gravidadeFilter !== undefined ? patch.gravidadeFilter : gravidadeFilter;
     const nextPeriodo = patch.periodoFilter !== undefined ? patch.periodoFilter : periodoFilter;
+    const nextSla = patch.slaFilter !== undefined ? patch.slaFilter : slaFilter;
     const nextPlano = patch.planoFilter !== undefined ? patch.planoFilter : planoFilter;
 
     if (patch.searchTerm !== undefined) setSearchTerm(patch.searchTerm);
@@ -309,6 +312,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (patch.deptoFilter !== undefined) setDeptoFilter(patch.deptoFilter);
     if (patch.gravidadeFilter !== undefined) setGravidadeFilter(patch.gravidadeFilter);
     if (patch.periodoFilter !== undefined) setPeriodoFilter(patch.periodoFilter);
+    if (patch.slaFilter !== undefined) setSlaFilter(patch.slaFilter);
     if (patch.planoFilter !== undefined) setPlanoFilter(patch.planoFilter);
 
     if (onFiltrosChange) {
@@ -320,6 +324,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         deptoFilter: nextDepto,
         gravidadeFilter: nextGravidade,
         periodoFilter: nextPeriodo,
+        slaFilter: nextSla,
         planoFilter: nextPlano
       });
     }
@@ -344,6 +349,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     setDeptoFilter('TODOS');
     setGravidadeFilter('TODAS');
     setPeriodoFilter('TODOS');
+    setSlaFilter('TODOS');
     setPlanoFilter(null);
     if (onFiltrosChange) onFiltrosChange(limpos);
   };
@@ -399,7 +405,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <AlertTriangle className="w-5 h-5" />
           </div>
           <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-            Não foi possível carregar os registros de NC Melhorias.
+            Não foi possível carregar os registros de NCE Melhorias.
           </p>
           <p className="text-xs text-rose-600 dark:text-rose-400 font-mono">
             {syncErrorMessage || 'Falha de comunicação ou permissões insuficientes.'}
@@ -515,7 +521,14 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         });
       }
 
-      return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano;
+      // Filtro de SLA (48h Úteis)
+      let matchSla = true;
+      if (slaFilter !== 'TODOS') {
+        const sla = calculateRecordSla(r);
+        matchSla = sla.slaStatus === slaFilter;
+      }
+
+      return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla;
     }).sort((a, b) => {
       const dateA = a.dataAbertura || a.dataOcorrido || a.criadoEm || '';
       const dateB = b.dataAbertura || b.dataOcorrido || b.criadoEm || '';
@@ -917,6 +930,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="ANO">Este ano</option>
           </select>
 
+          {/* Status do SLA (48h Úteis) */}
+          <select
+            value={slaFilter}
+            onChange={(e) => handleFilterUpdate({ slaFilter: e.target.value })}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+          >
+            <option value="TODOS">Todos os Prazos (SLA)</option>
+            <option value="DENTRO_DO_PRAZO">Dentro do Prazo</option>
+            <option value="PROXIMO_DO_VENCIMENTO">Próximo do Vencimento</option>
+            <option value="ATRASADO">Atrasado</option>
+            <option value="CONCLUIDO_NO_PRAZO">Concluído no Prazo</option>
+            <option value="CONCLUIDO_COM_ATRASO">Concluído com Atraso</option>
+          </select>
+
           {/* Pill de filtro de planos se ativo */}
           {planoFilter && (
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
@@ -996,12 +1023,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     const totalPlanos = rec.planos5W2H?.length || 0;
                     const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
                     const isSelected = activeRecordId === rec.id;
+                    const isConcluido = rec.status === 'ENCERRADA' || rec.statusGeral === 'Concluído';
+                    const slaRec = calculateRecordSla(rec);
 
                     return (
                       <tr 
                         key={rec.id}
-                        className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors divide-x divide-slate-200 dark:divide-slate-800 ${
-                          isSelected ? 'bg-emerald-50/30 dark:bg-emerald-950/20' : ''
+                        className={`transition-colors divide-x divide-slate-200 dark:divide-slate-800 ${
+                          isConcluido
+                            ? 'bg-emerald-950/20 dark:bg-emerald-950/30 border-l-4 border-l-emerald-500 hover:bg-emerald-950/30 dark:hover:bg-emerald-950/40'
+                            : isSelected
+                            ? 'bg-emerald-50/30 dark:bg-emerald-950/20 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                         }`}
                       >
                         <td className="py-3 px-3 text-center min-w-[110px] w-28 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]">
@@ -1155,17 +1188,42 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           {(() => {
                             const stReal = getStatusReal(rec);
                             return (
-                              <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
-                                stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                                stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                                stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
-                                stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
-                                stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
-                                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                              }`}>
-                                {stReal}
-                              </span>
+                              <div>
+                                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                  stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
+                                  stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                                  stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                  stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                  stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                                  stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                                  'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                }`}>
+                                  {stReal}
+                                </span>
+                                <div className="mt-1 flex items-center justify-center">
+                                  {isConcluido ? (
+                                    <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                      slaRec.slaStatus === 'CONCLUIDO_NO_PRAZO'
+                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                        : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30'
+                                    }`}>
+                                      <Clock className="w-2.5 h-2.5" />
+                                      {slaRec.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'SLA: No Prazo' : `SLA: +${slaRec.formattedDelay}`}
+                                    </span>
+                                  ) : (
+                                    <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                      slaRec.slaStatus === 'DENTRO_DO_PRAZO'
+                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                                        : slaRec.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse'
+                                        : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30 animate-pulse'
+                                    }`}>
+                                      <Clock className="w-2.5 h-2.5" />
+                                      {slaRec.slaStatus === 'ATRASADO' ? `SLA: ${slaRec.formattedDelay}` : `SLA: ${slaRec.formattedRemaining}`}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
                             );
                           })()}
                         </td>
@@ -1262,8 +1320,15 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 {renderEmptyStateContent()}
               </div>
             ) : (
-              filteredRecords.map(rec => (
-              <div key={rec.id} className="p-4 space-y-3 text-xs">
+              filteredRecords.map(rec => {
+                const isConcluido = rec.status === 'ENCERRADA' || rec.statusGeral === 'Concluído';
+                const slaRec = calculateRecordSla(rec);
+                return (
+              <div key={rec.id} className={`p-4 space-y-3 text-xs border-l-4 transition-all ${
+                isConcluido
+                  ? 'border-l-emerald-500 bg-emerald-950/20 dark:bg-emerald-950/30'
+                  : 'border-l-transparent'
+              }`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span 
@@ -1349,7 +1414,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                   </button>
                 </div>
               </div>
-            )))}
+            );
+          })
+        )}
           </div>
 
         </div>
@@ -1430,12 +1497,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 })();
                 const etapaAtual = getEtapaLabel(rec);
                 const stReal = getStatusReal(rec);
+                const isConcluido = rec.status === 'ENCERRADA' || rec.statusGeral === 'Concluído';
+                const slaRec = calculateRecordSla(rec);
 
                 return (
                   <div
                     key={rec.id}
                     onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
-                    className="group p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500/60 shadow-xs hover:shadow-lg transition-all duration-200 flex flex-col justify-between cursor-pointer space-y-3 relative overflow-hidden text-xs"
+                    className={`group p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer space-y-3 relative overflow-hidden text-xs ${
+                      isConcluido
+                        ? 'bg-emerald-950/20 dark:bg-emerald-950/30 border-emerald-500/40 ring-1 ring-emerald-500/30 shadow-xs hover:shadow-lg'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-emerald-500/60 shadow-xs hover:shadow-lg'
+                    }`}
                     title="Clique para abrir a página de tratamento desta Não Conformidade"
                   >
                     {/* Topo do Card: Número da NC + Badges */}
@@ -1664,12 +1737,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       recordsInColumn.map(rec => {
                         const totalPlanos = rec.planos5W2H?.length || 0;
                         const concluidosPlanos = rec.planos5W2H?.filter(p => p.status === 'Concluído').length || 0;
+                        const isConcluido = rec.status === 'ENCERRADA' || rec.statusGeral === 'Concluído';
+                        const slaRec = calculateRecordSla(rec);
 
                         return (
                           <div 
                             key={rec.id}
                             onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
-                            className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-2.5 text-xs hover:border-emerald-500/50 hover:shadow-md transition-all cursor-pointer group"
+                            className={`p-3 rounded-xl border shadow-sm space-y-2.5 text-xs transition-all cursor-pointer group ${
+                              isConcluido
+                                ? 'bg-emerald-950/25 dark:bg-emerald-950/35 border-emerald-500/40 text-emerald-950 dark:text-emerald-100 hover:border-emerald-500'
+                                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-emerald-500/50 hover:shadow-md'
+                            }`}
                             title="Clique para abrir o tratamento desta Não Conformidade"
                           >
                             <div className="flex items-center justify-between">

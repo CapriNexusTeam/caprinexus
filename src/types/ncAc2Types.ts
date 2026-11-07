@@ -368,6 +368,23 @@ export interface NcAc2Record {
   causaRaizConfirmadaEm?: string;
   causaRaizConfirmadaPor?: string;
 
+  // SLA de 48 Horas Úteis e Rastreabilidade de Autoria / Destino (NCE Melhorias)
+  opened_by_user_id?: string;
+  opened_by_name?: string;
+  opened_at?: string; // ISO string com data e hora exatas de abertura
+  assigned_sector_id?: string;
+  assigned_user_id?: string;
+  assigned_user_name?: string;
+  assigned_at?: string;
+  closed_at?: string; // ISO string com data e hora exatas de encerramento
+  closed_by_user_id?: string;
+  closed_by_name?: string;
+  sla_status?: 'DENTRO_DO_PRAZO' | 'PROXIMO_DO_VENCIMENTO' | 'ATRASADO' | 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO';
+  sla_tempo_util_minutos?: number;
+  sla_atraso_minutos?: number;
+  sla_situacao_final?: 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO';
+  sla_deadline?: string;
+
   // Metadados
   criadoEm: string;
   atualizadoEm?: string;
@@ -525,6 +542,7 @@ export interface NcAc2FiltrosState {
   periodoFilter: string;
   tipoDadoFilter?: NcAc2FiltroTipoDado;
   planoFilter?: 'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null;
+  slaFilter?: string;
 }
 
 // ---------------------------------------------------------------------------

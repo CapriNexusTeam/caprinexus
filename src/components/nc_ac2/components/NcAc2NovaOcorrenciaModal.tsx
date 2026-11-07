@@ -77,6 +77,7 @@ import {
   uploadNcAc2FotoEvidencia,
   deleteNcAc2FotoEvidencia
 } from '../../../services/ncAc2Data';
+import { calculateBusinessDeadline } from '../../../services/businessTimeService';
 
 interface NcAc2NovaOcorrenciaModalProps {
   isOpen: boolean;
@@ -1015,6 +1016,20 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         dataAbertura: hojeStr,
         dataOcorrido: dataOcorrido || hojeStr,
         emitente: currentUserName,
+
+        // SLA de 48 Horas Úteis e Rastreabilidade de Autoria / Destino (NCE Melhorias)
+        opened_by_user_id: (currentUser as any)?.id || currentUser?.email || currentUserName,
+        opened_by_name: currentUserName,
+        opened_at: nowIso,
+        assigned_sector_id: deptoFinal,
+        assigned_user_id: responsavelInicial.trim() || undefined,
+        assigned_user_name: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
+        assigned_at: nowIso,
+        sla_status: 'DENTRO_DO_PRAZO',
+        sla_deadline: calculateBusinessDeadline(nowIso).toISOString(),
+        sla_tempo_util_minutos: 0,
+        sla_atraso_minutos: 0,
+
         setorEmitente: setorEmitente.trim() || undefined,
         setorDestino: deptoFinal,
         departamento: deptoFinal,

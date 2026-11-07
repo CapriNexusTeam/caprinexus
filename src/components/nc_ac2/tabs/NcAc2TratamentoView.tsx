@@ -83,6 +83,12 @@ import {
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
 import { NcAc2RetificacaoModal } from '../components/NcAc2RetificacaoModal';
+import {
+  calculateRecordSla,
+  formatBusinessHoursAndMinutes,
+  formatDateTimeBR,
+  SlaCalculationResult
+} from '../../../services/businessTimeService';
 
 interface NcAc2TratamentoViewProps {
   record: NcAc2Record;
@@ -113,9 +119,23 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const hojeStr = getLocalDateStr();
   const isOM = record.tipo === 'OM';
 
+  // Atualizador dinâmico do relógio de SLA (a cada 60s enquanto a tela estiver aberta)
+  const [, setSlaTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSlaTick(t => t + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Cálculo Oficial do SLA de 48 Horas Úteis e Status de Prazo
+  const slaCalc: SlaCalculationResult = useMemo(() => {
+    return calculateRecordSla(record);
+  }, [record]);
+
   // Permissões de edição e governança (Requisito Oficial)
   const isAdmin = currentUser?.role === 'admin' || isWilianUser(currentUser?.email);
   const isEmitente = Boolean(
+    (record.opened_by_user_id && (currentUser as any)?.id && String(record.opened_by_user_id) === String((currentUser as any)?.id)) ||
+    (record.opened_by_name && currentUserName && record.opened_by_name.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
     (record.emitente && currentUserName && record.emitente.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
     (record.criadoPor && currentUserName && record.criadoPor.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
     (currentUser?.email && record.emitente && record.emitente.toLowerCase().includes(currentUser.email.toLowerCase()))
@@ -129,6 +149,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Status atual
   const statusAtual: NcAc2Status = record.status || 'ABERTA';
+  const isEncerrada = statusAtual === 'ENCERRADA';
 
   // Apenas Admin ou quem abriu pode editar dados iniciais da ocorrência/abertura (se não estiver encerrada)
   const podeEditarAbertura = statusAtual !== 'ENCERRADA' && (isAdmin || isEmitente);
@@ -489,8 +510,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // Aba / Etapa aberta para visualização/edição interna
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
 
-  // Item solicitado: A próxima etapa só desbloqueia se tiver feito a anterior ou se for a atual operacional
-  const isEtapaDesbloqueada = (num: number): boolean => {
+  // Item solicitado (NCE Melhorias): Liberação progressiva para preenchimento
+  // O usuário pode navegar livremente para visualizar qualquer etapa futura,
+  // mas o preenchimento fica restrito à sequência operacional até liberação da anterior.
+  const isEtapaLiberadaParaPreenchimento = (num: number): boolean => {
     if (num === 1) return true;
     if (num <= determinacaoEtapa.etapa) return true;
     if (num === 2) return Boolean(etapasCalculadas.e1);
@@ -501,12 +524,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     return false;
   };
 
-  // Garante que o usuário nunca permaneça em uma etapa bloqueada
-  useEffect(() => {
-    if (!isEtapaDesbloqueada(etapaVisualizacao)) {
-      setEtapaVisualizacao(determinacaoEtapa.etapa);
-    }
-  }, [etapaVisualizacao, determinacaoEtapa.etapa, etapasCalculadas]);
+  // Retrocompatibilidade
+  const isEtapaDesbloqueada = isEtapaLiberadaParaPreenchimento;
 
   const [isRetificacaoModalOpen, setIsRetificacaoModalOpen] = useState(false);
 
@@ -1608,6 +1627,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       return;
     }
 
+    const nowIso = new Date().toISOString();
+    const finalSla = calculateRecordSla({
+      ...record,
+      closed_at: nowIso,
+      status: 'ENCERRADA',
+      statusGeral: 'Concluído'
+    });
+
     const updated: NcAc2Record = {
       ...record,
       status: 'ENCERRADA',
@@ -1615,20 +1642,32 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       statusGeral: 'Concluído',
       dataEncerramento: hojeStr,
       encerradoPor: currentUserName,
-      atualizadoEm: new Date().toISOString(),
+      closed_at: nowIso,
+      closed_by_user_id: (currentUser as any)?.id || currentUser?.email || currentUserName,
+      closed_by_name: currentUserName,
+      sla_status: finalSla.slaStatus,
+      sla_tempo_util_minutos: finalSla.tempoUtilMinutos,
+      sla_atraso_minutos: finalSla.atrasoMinutos,
+      sla_situacao_final: finalSla.situacaoFinal,
+      atualizadoEm: nowIso,
       atualizadoPor: currentUserName
     };
 
     onSaveRecord(updated);
     addNcAc2Log(
-      'NC Encerrada',
+      isOM ? 'Melhoria Concluída' : 'NC Encerrada',
       `Ocorrência ${record.numRegistro} encerrada definitivamente com sucesso`,
-      `Encerramento homologado por ${currentUserName} em ${formatLocalDateBr(hojeStr)}.`,
+      `Encerramento homologado por ${currentUserName} em ${formatLocalDateBr(hojeStr)}. SLA: ${finalSla.situacaoFinal === 'CONCLUIDO_NO_PRAZO' ? 'Concluído no Prazo' : 'Concluído com Atraso'}.`,
       currentUserName,
       record.id
     );
 
-    showMsg('Não Conformidade encerrada com sucesso!');
+    showMsg(isOM ? 'Oportunidade de Melhoria concluída com sucesso!' : 'Não Conformidade encerrada com sucesso!');
+
+    // RETORNO AUTOMÁTICO PARA REGISTROS (Requisito Oficial Itens 39 e 40)
+    setTimeout(() => {
+      onBack();
+    }, 450);
   };
 
   // Reabertura formal
@@ -1792,23 +1831,75 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </div>
         </div>
 
-        {/* METADADOS RÁPIDOS */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-          <div className="flex items-center space-x-2">
-            <Building2 className="w-4 h-4 text-slate-400" />
-            <span>Emitente: <strong className="text-slate-800 dark:text-slate-200">{record.setorEmitente || record.departamento}</strong></span>
+        {/* METADADOS PERMANENTES DE PROCESSO E SLA (NCE MELHORIAS) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          <div className="flex items-start space-x-2.5">
+            <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+            <div>
+              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Aberto por</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-bold">{record.opened_by_name || record.emitente || 'Não informado'}</strong>
+              <div className="text-[11px] text-slate-500">{formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
+            </div>
           </div>
-          <div className="flex items-center space-x-2">
-            <Share2 className="w-4 h-4 text-slate-400" />
-            <span>Destino: <strong className="text-slate-800 dark:text-slate-200">{record.setorDestino || record.departamento}</strong></span>
+          <div className="flex items-start space-x-2.5">
+            <Share2 className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
+            <div>
+              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Encaminhado para</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-bold">{record.assigned_sector_id || record.setorDestino || record.departamento || 'Não atribuído'}</strong>
+              <div className="text-[11px] text-slate-500">{record.assigned_user_name || record.responsavelEtapaAtual || 'Aguardando responsável'}</div>
+            </div>
           </div>
-          <div className="flex items-center space-x-2">
-            <User className="w-4 h-4 text-slate-400" />
-            <span>Responsável Atual: <strong className="text-slate-800 dark:text-slate-200">{record.responsavelEtapaAtual || record.responsavelInicial || record.emitente}</strong></span>
+          <div className="flex items-start space-x-2.5">
+            <Calendar className="w-4 h-4 text-purple-600 dark:text-purple-400 mt-0.5 shrink-0" />
+            <div>
+              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Prazo SLA (48h Úteis)</span>
+              <strong className="text-slate-800 dark:text-slate-200 font-bold">
+                {slaCalc.deadline ? formatDateTimeBR(slaCalc.deadline) : '48 Horas Úteis'}
+              </strong>
+              <div className="text-[11px] text-slate-500">Expediente: Seg a Sex, 07:30 às 17:30</div>
+            </div>
           </div>
-          <div className="flex items-center space-x-2">
-            <Clock className="w-4 h-4 text-slate-400" />
-            <span>Prazo da Etapa: <strong className="text-slate-800 dark:text-slate-200">{record.prazoEtapaAtual ? formatLocalDateBr(record.prazoEtapaAtual) : record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'Não definido'}</strong></span>
+          <div className="flex items-start space-x-2.5">
+            <Clock className={`w-4 h-4 mt-0.5 shrink-0 ${
+              slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
+                ? 'text-emerald-500'
+                : slaCalc.slaStatus === 'CONCLUIDO_COM_ATRASO' || slaCalc.slaStatus === 'ATRASADO'
+                ? 'text-red-500'
+                : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                ? 'text-amber-500'
+                : 'text-emerald-600'
+            }`} />
+            <div>
+              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Status do SLA</span>
+              <div className="mt-0.5">
+                {slaCalc.isClosed ? (
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
+                    slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                      : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30'
+                  }`}>
+                    {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'Concluído no Prazo' : 'Concluído com Atraso'}
+                  </span>
+                ) : (
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
+                    slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                      : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse'
+                      : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30 animate-pulse'
+                  }`}>
+                    {slaCalc.slaStatus === 'ATRASADO'
+                      ? `Atrasado: ${slaCalc.formattedDelay}`
+                      : `${slaCalc.formattedRemaining} restantes`}
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                {slaCalc.isClosed
+                  ? `Tempo útil total: ${slaCalc.formattedTotalBusinessTime}`
+                  : `Tempo útil decorrido: ${slaCalc.formattedBusinessTimeElapsed}`}
+              </div>
+            </div>
           </div>
         </div>
         {/* BLOCO DE REUNIÕES VINCULADAS À OCORRÊNCIA (ITENS 33-35 E SUGESTÃO 5) */}
@@ -2033,12 +2124,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <button
                 key={et.num}
                 type="button"
-                disabled={!isDesbloqueada}
-                onClick={() => {
-                  if (isDesbloqueada) {
-                    setEtapaVisualizacao(et.num);
-                  }
-                }}
+                disabled={false}
+                onClick={() => setEtapaVisualizacao(et.num)}
                 title={!isDesbloqueada ? 'Etapa bloqueada. Conclua a etapa anterior para desbloquear.' : undefined}
                 className={`relative flex items-center space-x-2 px-3 py-2 rounded-xl font-medium shrink-0 transition-all ${!isDesbloqueada
                     ? 'bg-slate-100/50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-600 opacity-60 cursor-not-allowed border border-dashed border-slate-300 dark:border-slate-800'
@@ -2220,6 +2307,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 Direcione o tratamento para a área correta. A liderança do setor pode assumir ou distribuir a condução.
               </p>
             </div>
+          </div>
+          {!isEtapaLiberadaParaPreenchimento(2) && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+            </div>
+          )}
+          <div>
             <button
               type="button"
               disabled={statusAtual === 'ENCERRADA'}
@@ -2367,6 +2462,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 Por que aconteceu? Registre possíveis causas no 6M, aprofunde nos Porquês e avalie riscos via FMEA.
               </p>
             </div>
+          </div>
+          {!isEtapaLiberadaParaPreenchimento(3) && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+            </div>
+          )}
+          <div>
 
             <div className="flex items-center gap-1.5">
               <button
@@ -2987,6 +3090,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 O que será feito para que o problema nunca mais volte a ocorrer?
               </p>
             </div>
+          </div>
+          {!isEtapaLiberadaParaPreenchimento(4) && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+            </div>
+          )}
+          <div>
             <button
               type="button"
               disabled={statusAtual === 'ENCERRADA'}
@@ -3316,6 +3427,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               Funcionou? As ações tomadas realmente eliminaram a causa e impediram o reaparecimento do problema?
             </p>
           </div>
+          {!isEtapaLiberadaParaPreenchimento(5) && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+            </div>
+          )}
 
           <div className="space-y-4 max-w-2xl">
             {/* Pergunta 1 */}
@@ -3573,6 +3690,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 : 'Podemos concluir a NC? Revise o resumo de todo o tratamento realizado e oficialize o encerramento.'}
             </p>
           </div>
+          {!isEtapaLiberadaParaPreenchimento(6) && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+            </div>
+          )}
 
           {/* RESUMO CONSOLIDADO */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
@@ -3733,6 +3856,130 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         </div>
       )}
 
+
+      {/* =========================================================================
+          RODAPÉ / QUADRO DE PROCESSO FIXO E RASTREABILIDADE TOTAL (SLA 48H ÚTEIS)
+          ========================================================================= */}
+      <div className={`p-5 rounded-2xl border transition-all ${
+        isEncerrada
+          ? 'bg-emerald-950/25 dark:bg-emerald-950/35 border-emerald-500/40 shadow-xs'
+          : 'bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-slate-200 dark:border-slate-800 shadow-xs'
+      }`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
+              isEncerrada
+                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}>
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                {isEncerrada ? 'Processo Concluído — Rastreabilidade e Governança' : 'Rastreabilidade e Governança do Processo'}
+              </h4>
+              <p className="text-xs text-slate-500">
+                SLA Regulamentar de 48 horas úteis • Expediente oficial: Segunda a Sexta, 07:30 às 17:30
+              </p>
+            </div>
+          </div>
+
+          <div>
+            {isEncerrada ? (
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                  : 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30'
+              }`}>
+                <CheckCircle2 className="w-4 h-4" />
+                {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'CONCLUÍDO NO PRAZO' : 'CONCLUÍDO COM ATRASO'}
+              </span>
+            ) : (
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                  : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse'
+                  : 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 animate-pulse'
+              }`}>
+                <Clock className="w-4 h-4" />
+                {slaCalc.slaStatus === 'ATRASADO'
+                  ? `EM ATRASO: ${slaCalc.formattedDelay}`
+                  : `PRAZO RESTANTE: ${slaCalc.formattedRemaining}`}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* GRADE DE DETALHES FIXA */}
+        {isEncerrada ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-sm">
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
+              <div className="font-bold text-slate-800 dark:text-slate-100">{record.opened_by_name || record.emitente || 'Não informado'}</div>
+              <div className="text-slate-500 text-xs">Abertura: {formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Encaminhado para</span>
+              <div className="font-bold text-slate-800 dark:text-slate-100">{record.assigned_sector_id || record.setorDestino || record.departamento || 'Não informado'}</div>
+              <div className="text-slate-500 text-xs">Responsável: {record.assigned_user_name || record.responsavelEtapaAtual || 'Não atribuído'}</div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Fechado por</span>
+              <div className="font-bold text-slate-800 dark:text-slate-100">{record.closed_by_name || record.atualizadoPor || currentUserName}</div>
+              <div className="text-slate-500 text-xs">Fechamento: {formatDateTimeBR(record.closed_at || record.dataEncerramento)}</div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Desempenho SLA</span>
+              <div className="font-bold text-slate-800 dark:text-slate-100">Total: {slaCalc.formattedTotalBusinessTime} úteis</div>
+              <div className={`text-xs font-semibold ${slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
+                  ? 'Entregue dentro do limite de 48h úteis'
+                  : `Extrapolou o prazo em ${slaCalc.formattedDelay}`}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-sm">
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
+              <div className="font-bold text-slate-800 dark:text-slate-100">{record.opened_by_name || record.emitente || 'Não informado'}</div>
+              <div className="text-slate-500 text-xs">Data de abertura: {formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Encaminhado para</span>
+              <div className="font-bold text-slate-800 dark:text-slate-100">{record.assigned_sector_id || record.setorDestino || record.departamento || 'Não atribuído'}</div>
+              <div className="text-slate-500 text-xs">Responsável designado: {record.assigned_user_name || record.responsavelEtapaAtual || 'Aguardando atribuição'}</div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Prazo Limite</span>
+              <div className="font-bold text-slate-800 dark:text-slate-100">48 Horas Úteis</div>
+              <div className="text-slate-500 text-xs">Vencimento: {slaCalc.deadline ? formatDateTimeBR(slaCalc.deadline) : 'Calculando...'}</div>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Relógio de SLA</span>
+              <div className={`font-bold text-sm ${
+                slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-red-600 dark:text-red-400'
+              }`}>
+                {slaCalc.slaStatus === 'ATRASADO'
+                  ? `Atrasado em ${slaCalc.formattedDelay}`
+                  : `${slaCalc.formattedRemaining} restantes`}
+              </div>
+              <div className="text-slate-500 text-xs">Decorrido: {slaCalc.formattedBusinessTimeElapsed} de 48h úteis</div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* HISTÓRICO DE ALTERAÇÕES E RASTREABILIDADE (REQUISITO OFICIAL) */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
