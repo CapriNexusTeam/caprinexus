@@ -1,7 +1,7 @@
 // src/components/nc_ac2/tabs/NcAc2TratamentoView.tsx
 // Página Única de Tratamento da Não Conformidade (5 Etapas Integradas e Conduzidas)
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   NcAc2Record,
   NcAc2Status,
@@ -134,6 +134,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const slaCalc: SlaCalculationResult = useMemo(() => {
     return calculateRecordSla(record);
   }, [record]);
+
+  // Salvamento Automático (Autosave de rascunhos em background sem alertas intrusivos)
+  const [isAutosaving, setIsAutosaving] = useState(false);
+  const [lastAutosavedAt, setLastAutosavedAt] = useState<string | null>(null);
+  const autosaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Permissões de edição e governança (Requisito Oficial)
   const isAdmin = Boolean(
@@ -314,10 +319,18 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const nivelAtual: NcAc2Nivel = record.nivel || recomendarNivelNc(record.gravidade, semelhantes.length > 0, record.envolveMaquina);
   const exigencias = useMemo(() => getExigenciasCriticidade(record.gravidade || 'Média'), [record.gravidade]);
 
-  // Estados de controle das opções expansíveis da Etapa 3 (Investigação)
-  const [is6mOpen, setIs6mOpen] = useState<boolean>(true);
-  const [isPorquesOpen, setIsPorquesOpen] = useState<boolean>(true);
-  const [isFmeaOpen, setIsFmeaOpen] = useState<boolean>(false);
+  // Estados de controle das opções expansíveis da Etapa 3 (Investigação em Accordion Exclusivo)
+  const [activeInvestigacaoAccordion, setActiveInvestigacaoAccordion] = useState<'6m' | 'porques' | 'fmea' | null>(null);
+  const is6mOpen = activeInvestigacaoAccordion === '6m';
+  const isPorquesOpen = activeInvestigacaoAccordion === 'porques';
+  const desejaFmea = activeInvestigacaoAccordion === 'fmea';
+  const toggleInvestigacaoAccordion = (which: '6m' | 'porques' | 'fmea') => {
+    setActiveInvestigacaoAccordion(prev => prev === which ? null : which);
+  };
+  const setDesejaFmea = (val: boolean | ((prev: boolean) => boolean)) => {
+    const nextVal = typeof val === 'function' ? val(activeInvestigacaoAccordion === 'fmea') : val;
+    setActiveInvestigacaoAccordion(nextVal ? 'fmea' : null);
+  };
   const [filtroHistorico, setFiltroHistorico] = useState<'TODOS' | 'EDICOES' | 'PASSAGENS'>('TODOS');
 
   const handleAlterarNivel = (novoNivel: NcAc2Nivel) => {
@@ -666,11 +679,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   );
   const [causaRaizDefinida, setCausaRaizDefinida] = useState(causaRaizPrincipal);
 
-  // FMEA Contextual (Obrigatório se exigencias.requerFmea)
-  const [desejaFmea, setDesejaFmea] = useState<boolean>(() => {
-    if (exigencias.requerFmea) return true;
-    return (record.fmea && record.fmea.length > 0) || false;
-  });
+  // FMEA Contextual (Campos controlados via accordion exclusivo)
   const [fmeaModoFalha, setFmeaModoFalha] = useState(() => record.titulo || record.descricaoDesvio || '');
   const [fmeaEfeito, setFmeaEfeito] = useState(() => record.descricaoDesvio || 'Prejuízo operacional no processo');
   const [fmeaCausa, setFmeaCausa] = useState(() => causaRaizPrincipal || '');
@@ -750,6 +759,64 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       setFotosEficaciaArquivos(prev => prev.map((f, i) => i === index ? { ...f, descricao: desc } : f));
     }
   };
+
+  // Autosave de rascunhos em background com debounce de 1200ms
+  const triggerAutosave = useCallback(() => {
+    if (statusAtual === 'ENCERRADA') return;
+    if (autosaveTimeoutRef.current) clearTimeout(autosaveTimeoutRef.current);
+
+    autosaveTimeoutRef.current = setTimeout(() => {
+      try {
+        setIsAutosaving(true);
+        const draft: NcAc2Record = {
+          ...record,
+          titulo: etapa1Titulo.trim() || record.titulo,
+          descricaoDesvio: etapa1Descricao.trim() || record.descricaoDesvio,
+          origem: etapa1Origem || record.origem,
+          origemEmpresa: etapa1OrigemEmpresa || record.origemEmpresa,
+          localEspecifico: etapa1Local || record.localEspecifico,
+          lote: etapa1Lote || record.lote,
+          quantidade: etapa1Quantidade ? etapa1Quantidade.trim() : record.quantidade,
+          acaoImediataContencao: etapa1Contencao || record.acaoImediataContencao,
+          setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+          responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
+          prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
+          proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
+          cincoPorques: {
+            ...cincoPorques,
+            causaInvestigada: causaInvestigadaTemp,
+            categoriaInvestigada: categoriaInvestigadaTemp,
+            p1, r1: r1.trim(),
+            p2, r2: r2.trim(),
+            p3, r3: r3.trim(),
+            p4, r4: r4.trim(),
+            p5, r5: r5.trim(),
+            hipoteseRascunho: hipoteseCausaTemp.trim(),
+            metodoEscolhido: profundidadePorques
+          },
+          eficacia: record.eficacia ? {
+            ...record.eficacia,
+            parecer: eficaciaParecer.trim(),
+            evidencias: eficaciaEvidencia.trim(),
+            problemaVoltouOcorrer: problemaVoltou === 'Sim'
+          } : undefined,
+          atualizadoEm: new Date().toISOString()
+        };
+
+        onSaveRecord(draft, false);
+        setLastAutosavedAt(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+      } catch (_) {
+      } finally {
+        setIsAutosaving(false);
+      }
+    }, 1200);
+  }, [
+    statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
+    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorDestinoTemp,
+    responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
+    causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
+    hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
+  ]);
 
   // Funções para Salvar Progresso (sem avançar de etapa nem exigir conclusão)
   const handleSalvarProgressoAtribuicao = () => {
@@ -1817,11 +1884,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         </div>
       )}
 
-      {/* HEADER DE NAVEGAÇÃO E IDENTIFICAÇÃO DA NC */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
+      {/* HEADER PRINCIPAL REESTRUTURADO — TÍTULO DESTACADO, BADGES ORGANIZADOS E AÇÕES COMPACTAS */}
+      <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+        {/* Linha Superior: Voltar + Título Proeminente com Respiro + Ações à Direita */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Lado Esquerdo + Meio: Botão Voltar + Título com Ênfase (Laranja para NC, Verde para OPM) + Cards Menores ao Lado no Meio */}
-          <div className="flex items-center flex-wrap gap-2.5 min-w-0 flex-1">
+          {/* Voltar + Título */}
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={onBack}
@@ -1831,17 +1899,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <ArrowLeft className="w-4 h-4" />
             </button>
 
-            {/* Título com Ênfase Visual: Laranja para NC e Verde para OPM */}
-            <div className="flex items-center gap-2 max-w-xl">
+            <div className="flex items-center gap-2 min-w-0">
               <h2
-                className={`text-base sm:text-lg lg:text-xl font-extrabold tracking-tight truncate ${
+                className={`text-lg sm:text-xl lg:text-2xl font-black tracking-tight truncate ${
                   isOM
-                    ? 'text-emerald-600 dark:text-emerald-400'
+                    ? 'text-emerald-500 dark:text-emerald-400'
                     : 'text-amber-500 dark:text-amber-400'
                 }`}
                 title={record.titulo || record.descricaoDesvio}
               >
-                {record.titulo || record.descricaoDesvio.slice(0, 70)}
+                {record.titulo || record.descricaoDesvio?.slice(0, 80)}
               </h2>
               {statusAtual !== 'ENCERRADA' && isAdmin && (
                 <button
@@ -1868,65 +1935,50 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </button>
               )}
             </div>
-
-            {/* Cards / Badges Menores e Posicionados ao Lado no Meio */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shrink-0">
-                {record.numRegistro}
-              </span>
-
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
-                statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
-                statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
-                statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
-                statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
-                'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
-              }`}>
-                {statusAtual}
-              </span>
-
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
-                nivelAtual === 'INTERMEDIÁRIA' ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300' :
-                'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
-              }`}>
-                Nível: {nivelAtual}
-              </span>
-
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
-                record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
-                record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
-                'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
-              }`}>
-                Gravidade: {record.gravidade}
-              </span>
-
-              {semelhantes.length > 0 && (
-                <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shrink-0"
-                  title={`Critério: similaridade textual, mesmo setor (${record.departamento}) ou equipamento`}
-                >
-                  <AlertTriangle className="w-3 h-3" />
-                  {isOM ? `Proposta relacionada (${semelhantes.length})` : `Ocorrência semelhante (${semelhantes.length})`}
-                </span>
-              )}
-            </div>
           </div>
 
-          {/* Lado Direito: Botões de Ação Menores e Compactos */}
-          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          {/* Ações no Canto Direito + Indicador Discreto de Autosave */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+            {/* Indicador sutil de Autosave */}
+            {isAutosaving ? (
+              <span className="text-[11px] text-amber-500 font-medium flex items-center gap-1">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Salvando rascunho...</span>
+              </span>
+            ) : lastAutosavedAt ? (
+              <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1" title="Alterações salvas automaticamente">
+                <Check className="w-3 h-3 text-emerald-500" />
+                <span>Salvo às {lastAutosavedAt}</span>
+              </span>
+            ) : null}
+
+            {/* Botão Agendar Reunião promovido para o cabeçalho */}
+            <button
+              type="button"
+              onClick={() => handleOpenQuickMeeting()}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 transition-colors flex items-center space-x-1.5 cursor-pointer shadow-2xs"
+              title="Agendar reunião de alinhamento operacional"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+              <CalendarPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Agendar Reunião</span>
+            </button>
+
+            {/* Compartilhar Link */}
             <button
               type="button"
               onClick={handleCopyShareLink}
               className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-300 transition-colors flex items-center space-x-1 cursor-pointer shadow-2xs"
-              title="Copiar link direto para passar a bola para o próximo responsável"
+              title="Copiar link direto para esta ocorrência"
             >
               {linkCopiado ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Link2 className="w-3.5 h-3.5 text-sky-500" />}
               <span>{linkCopiado ? 'Copiado!' : 'Compartilhar Link'}</span>
             </button>
 
+            {/* Ver Dossiê */}
             {onOpenDossieModal && (
               <button
                 type="button"
@@ -1938,7 +1990,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </button>
             )}
 
-            {statusAtual === 'ENCERRADA' ? (
+            {/* Reabrir se Encerrada */}
+            {statusAtual === 'ENCERRADA' && (
               <button
                 type="button"
                 onClick={handleReabrirNc}
@@ -1946,219 +1999,288 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               >
                 Reabrir {isOM ? 'Melhoria' : 'NC'}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleContinuarTratamento}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs hover:shadow-sm transition-all flex items-center space-x-1.5 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>CONTINUAR TRATAMENTO</span>
-              </button>
             )}
           </div>
         </div>
 
-        {/* METADADOS PERMANENTES DE PROCESSO E SLA (NCE MELHORIAS) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-          <div className="flex items-start space-x-2.5">
-            <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+        {/* Linha Inferior do Cabeçalho: Badges Organizados com Respiro */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shrink-0">
+            {record.numRegistro}
+          </span>
+
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 ${
+            isOM
+              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/50'
+              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300/50'
+          }`}>
+            {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}
+          </span>
+
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+            statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
+            statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
+            statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
+            statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
+            statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
+            'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
+          }`}>
+            {statusAtual}
+          </span>
+
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+            nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
+            nivelAtual === 'INTERMEDIÁRIA' ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300' :
+            'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
+          }`}>
+            Nível: {nivelAtual}
+          </span>
+
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+            record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
+            record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
+            record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
+            'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
+          }`}>
+            Gravidade: {record.gravidade}
+          </span>
+
+          {semelhantes.length > 0 && (
+            <span
+              className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shrink-0"
+              title={`Critério: similaridade textual, mesmo setor (${record.departamento}) ou equipamento`}
+            >
+              <AlertTriangle className="w-3 h-3" />
+              {isOM ? `Proposta relacionada (${semelhantes.length})` : `Ocorrência semelhante (${semelhantes.length})`}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* BLOCO OFICIAL DE GOVERNANÇA DO PROCESSO (POSICIONADO NO TOPO, OPACO COM DESTAQUE ÂMBAR/LARANJA) */}
+      <div className="rounded-2xl border-2 border-amber-500/70 bg-slate-900 shadow-xl p-4 sm:p-5 text-slate-200 space-y-4">
+        {/* Cabeçalho do Bloco de Governança */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
+              isEncerrada
+                ? 'bg-emerald-500/20 text-emerald-400'
+                : 'bg-amber-500/20 text-amber-400'
+            }`}>
+              <ShieldCheck className="w-5 h-5" />
+            </div>
             <div>
-              <div className="flex items-center space-x-1.5">
-                <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Aberto por</span>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setIsModalEditarAutorOpen(true)}
-                    className="p-0.5 text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition cursor-pointer"
-                    title="Editar autor da ocorrência (Administrador)"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-              <strong className="text-slate-800 dark:text-slate-200 font-bold">{record.opened_by_name || record.emitente || 'Não informado'}</strong>
-              <div className="text-[11px] text-slate-500">{formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
+              <h4 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
+                {isEncerrada ? 'Processo Concluído — Governança e Rastreabilidade SGQ' : 'Governança do Processo — Rastreabilidade e SLA'}
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                SLA Oficial de 48 Horas Úteis • Expediente: Segunda a Sexta, 07:30 às 17:30
+              </p>
             </div>
           </div>
-          <div className="flex items-start space-x-2.5">
-            <Share2 className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
-            <div>
-              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Encaminhado para</span>
-              <strong className="text-slate-800 dark:text-slate-200 font-bold">{record.assigned_sector_id || record.setorDestino || record.departamento || 'Não atribuído'}</strong>
-              <div className="text-[11px] text-slate-500">{record.assigned_user_name || record.responsavelEtapaAtual || 'Aguardando responsável'}</div>
-            </div>
-          </div>
-          <div className="flex items-start space-x-2.5">
-            <Calendar className="w-4 h-4 text-purple-600 dark:text-purple-400 mt-0.5 shrink-0" />
-            <div>
-              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Prazo SLA (48h Úteis)</span>
-              <strong className="text-slate-800 dark:text-slate-200 font-bold">
-                {slaCalc.deadline ? formatDateTimeBR(slaCalc.deadline) : '48 Horas Úteis'}
-              </strong>
-              <div className="text-[11px] text-slate-500">Expediente: Seg a Sex, 07:30 às 17:30</div>
-            </div>
-          </div>
-          <div className="flex items-start space-x-2.5">
-            <Clock className={`w-4 h-4 mt-0.5 shrink-0 ${
-              slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
-                ? 'text-emerald-500'
-                : slaCalc.slaStatus === 'CONCLUIDO_COM_ATRASO' || slaCalc.slaStatus === 'ATRASADO'
-                ? 'text-red-500'
-                : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
-                ? 'text-amber-500'
-                : 'text-emerald-600'
-            }`} />
-            <div>
-              <span className="block text-[11px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold">Status do SLA</span>
-              <div className="mt-0.5">
-                {slaCalc.isClosed ? (
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
-                    slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                      : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30'
-                  }`}>
-                    {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'Concluído no Prazo' : 'Concluído com Atraso'}
-                  </span>
-                ) : (
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${
-                    slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                      : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
-                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse'
-                      : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30 animate-pulse'
-                  }`}>
-                    {slaCalc.slaStatus === 'ATRASADO'
-                      ? `Atrasado: ${slaCalc.formattedDelay}`
-                      : `${slaCalc.formattedRemaining} restantes`}
-                  </span>
-                )}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                {slaCalc.isClosed
-                  ? `Tempo útil total: ${slaCalc.formattedTotalBusinessTime}`
-                  : `Tempo útil decorrido: ${slaCalc.formattedBusinessTimeElapsed}`}
-              </div>
-            </div>
+
+          {/* SLA Badge no topo */}
+          <div>
+            {isEncerrada ? (
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  : 'bg-red-500/20 text-red-300 border border-red-500/40'
+              }`}>
+                <CheckCircle2 className="w-4 h-4" />
+                {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'CONCLUÍDO NO PRAZO' : 'CONCLUÍDO COM ATRASO'}
+              </span>
+            ) : (
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse'
+                  : 'bg-red-500/20 text-red-300 border border-red-500/40 animate-pulse'
+              }`}>
+                <Clock className="w-4 h-4" />
+                {slaCalc.slaStatus === 'ATRASADO'
+                  ? `EM ATRASO: ${slaCalc.formattedDelay}`
+                  : `PRAZO RESTANTE: ${slaCalc.formattedRemaining}`}
+              </span>
+            )}
           </div>
         </div>
-        {/* BLOCO DE REUNIÕES VINCULADAS À OCORRÊNCIA (ITENS 33-35 E SUGESTÃO 5) */}
-        <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+
+        {/* 5 CARDS COMPACTOS DE GOVERNANÇA */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          {/* Card 1: Aberto por */}
+          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/60 space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <User className="w-3.5 h-3.5 text-emerald-400" />
+                Aberto por
+              </span>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setIsModalEditarAutorOpen(true)}
+                  className="p-0.5 text-slate-400 hover:text-emerald-400 transition cursor-pointer"
+                  title="Editar autor da ocorrência (Administrador)"
+                >
+                  <Edit3 className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <div className="font-bold text-white truncate text-xs sm:text-sm">
+              {record.opened_by_name || record.emitente || 'Não informado'}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {formatDateTimeBR(record.opened_at || record.criadoEm)}
+            </div>
+          </div>
+
+          {/* Card 2: Encaminhado para */}
+          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/60 space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <Share2 className="w-3.5 h-3.5 text-blue-400" />
+              Encaminhado para
+            </span>
+            <div className="font-bold text-white truncate text-xs sm:text-sm">
+              {record.assigned_sector_id || record.setorDestino || record.departamento || 'Não atribuído'}
+            </div>
+            <div className="text-[11px] text-slate-400 truncate">
+              {record.assigned_user_name || record.responsavelEtapaAtual || 'Aguardando responsável'}
+            </div>
+          </div>
+
+          {/* Card 3: Prazo Limite */}
+          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/60 space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5 text-purple-400" />
+              Prazo Limite
+            </span>
+            <div className="font-bold text-white truncate text-xs sm:text-sm">
+              {slaCalc.deadline ? formatDateTimeBR(slaCalc.deadline) : '48 Horas Úteis'}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Expediente: Seg a Sex, 07:30 às 17:30
+            </div>
+          </div>
+
+          {/* Card 4: Status do SLA */}
+          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/60 space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              <Clock className={`w-3.5 h-3.5 ${
+                slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' || slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
+                  ? 'text-emerald-400'
+                  : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                  ? 'text-amber-400'
+                  : 'text-red-400'
+              }`} />
+              Status do SLA
+            </span>
+            <div className={`font-bold truncate text-xs sm:text-sm ${
+              slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' || slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
+                ? 'text-emerald-400'
+                : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+                ? 'text-amber-400'
+                : 'text-red-400'
+            }`}>
+              {isEncerrada
+                ? (slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'No Prazo' : 'Com Atraso')
+                : (slaCalc.slaStatus === 'ATRASADO' ? `Atrasado: ${slaCalc.formattedDelay}` : `${slaCalc.formattedRemaining} restantes`)}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {isEncerrada ? `Tempo útil: ${slaCalc.formattedTotalBusinessTime}` : `Decorrido: ${slaCalc.formattedBusinessTimeElapsed}`}
+            </div>
+          </div>
+
+          {/* Card 5: Status do Processo */}
+          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/60 space-y-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+              {isEncerrada ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Layers className="w-3.5 h-3.5 text-amber-400" />}
+              Status do Processo
+            </span>
+            {isEncerrada ? (
+              <>
+                <div className="font-bold text-emerald-400 flex items-center gap-1 text-xs sm:text-sm">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>CONCLUÍDO</span>
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {formatDateTimeBR(record.closed_at || record.dataEncerramento)} • {record.closed_by_name || record.atualizadoPor || 'SGQ'}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="font-bold text-amber-400 truncate text-xs sm:text-sm">
+                  {determinacaoEtapa.etapa}. {determinacaoEtapa.labelEtapa}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {determinacaoEtapa.passo}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* BLOCO DE REUNIÕES VINCULADAS (EXIBIÇÃO COMPACTA QUANDO HOUVER) */}
+      {reunioesDaOcorrencia.length > 0 && (
+        <div className="p-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                 Reuniões Vinculadas ({reunioesDaOcorrencia.length})
               </h3>
             </div>
-            <div className="flex items-center gap-2">
+            {onNavigateToReunioes && (
               <button
                 type="button"
-                onClick={() => handleOpenQuickMeeting()}
-                className="group relative px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/40 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
-                title="Agendar alinhamento operacional para esta ocorrência"
+                onClick={() => onNavigateToReunioes(record.id)}
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold transition flex items-center gap-1 cursor-pointer"
               >
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                </span>
-                <CalendarPlus size={13} className="text-emerald-600 dark:text-emerald-400" />
-                <span>Agendar Reunião</span>
+                <span>Ver todas</span>
+                <ExternalLink size={11} />
               </button>
-              {onNavigateToReunioes && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateToReunioes(record.id)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>Ver todas</span>
-                  <ExternalLink size={12} />
-                </button>
-              )}
-            </div>
+            )}
           </div>
-
-          {reunioesDaOcorrencia.length === 0 ? (
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/60 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between gap-3">
-              <span>Nenhuma reunião agendada para esta ocorrência ainda. Você pode agendar alinhamentos operacionais a qualquer momento.</span>
-              <button
-                type="button"
-                onClick={() => handleOpenQuickMeeting()}
-                className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold hover:underline shrink-0 text-xs cursor-pointer"
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+            {reunioesDaOcorrencia.map(m => (
+              <div
+                key={m.id}
+                className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-1 text-xs"
               >
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
-                </span>
-                <span>Agendar agora</span>
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {reunioesDaOcorrencia.map(m => (
-                <div
-                  key={m.id}
-                  className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5 hover:border-emerald-500/40 transition"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-900 dark:text-white truncate">
-                      {m.titulo}
-                    </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${m.status === 'Realizada' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
-                        m.status === 'Cancelada' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                      }`}>
-                      {m.status}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>{m.data.split('-').reverse().join('/')} às {m.horario}</span>
-                    <span className="truncate max-w-[120px]">{m.local}</span>
-                  </div>
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenQuickMeeting(m.data, m.local)}
-                      className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
-                      title="Agendar outra reunião nesta mesma data"
-                    >
-                      <CalendarPlus size={11} />
-                      <span>Nova nesta mesma data</span>
-                    </button>
-                    {m.decisoes && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMeetingForMinute(m)}
-                        className="text-slate-500 dark:text-slate-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer ml-auto"
-                      >
-                        <FileText size={11} />
-                        <span>Ata</span>
-                      </button>
-                    )}
-                  </div>
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-900 dark:text-white truncate">{m.titulo}</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase ${
+                    m.status === 'Realizada' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {m.status}
+                  </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-
-        {/* NOTA EXPLICATIVA DE CLASSIFICAÇÃO E SEMELHANÇA */}
-        {semelhantes.length > 0 && record.gravidade === 'Baixa' && nivelAtual !== 'SIMPLES' && (
-          <div className="mt-4 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-xs flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold block">{isOM ? 'Identificação de Proposta Semelhante:' : 'Critério de Identificação de Semelhança (SGQ):'}</span>
-              <span>
-                {isOM
-                  ? `Esta proposta foi registrada com prioridade Baixa, porém o sistema identificou ${semelhantes.length} proposta(s) anterior(es) semelhante(s) no mesmo setor ou equipamento. Para assegurar acompanhamento adequado, o fluxo foi estruturado no nível Intermediário.`
-                  : `Esta ocorrência foi registrada com Gravidade Baixa, porém o sistema identificou ${semelhantes.length} ocorrência(s) anterior(es) semelhante(s) no mesmo setor ou equipamento (critério: similaridade textual e setor/equipamento). De acordo com as diretrizes do SGQ, a repetição eleva o tratamento para o nível Intermediário, exigindo plano corretivo e validação de eficácia.`}
-              </span>
-            </div>
+                <div className="text-[11px] text-slate-500">
+                  {m.data.split('-').reverse().join('/')} às {m.horario} • {m.local}
+                </div>
+              </div>
+            ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* BANNER DE BLOQUEIO DE SEGURANÇA EM OCORRÊNCIA ENCERRADA (ITEM 1) */}
+      {/* NOTA EXPLICATIVA DE CLASSIFICAÇÃO E SEMELHANÇA */}
+      {semelhantes.length > 0 && record.gravidade === 'Baixa' && nivelAtual !== 'SIMPLES' && (
+        <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-xs flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold block">{isOM ? 'Identificação de Proposta Semelhante:' : 'Critério de Identificação de Semelhança (SGQ):'}</span>
+            <span>
+              {isOM
+                ? `Esta proposta foi registrada com prioridade Baixa, porém o sistema identificou ${semelhantes.length} proposta(s) anterior(es) semelhante(s) no mesmo setor ou equipamento. Para assegurar acompanhamento adequado, o fluxo foi estruturado no nível Intermediário.`
+                : `Esta ocorrência foi registrada com Gravidade Baixa, porém o sistema identificou ${semelhantes.length} ocorrência(s) anterior(es) semelhante(s) no mesmo setor ou equipamento (critério: similaridade textual e setor/equipamento). De acordo com as diretrizes do SGQ, a repetição eleva o tratamento para o nível Intermediário, exigindo plano corretivo e validação de eficácia.`}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* BANNER DE BLOQUEIO E ADITIVO FORMAL EM OCORRÊNCIA ENCERRADA */}
       {statusAtual === 'ENCERRADA' && (
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-3">
@@ -2169,7 +2291,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded font-bold uppercase">SGQ Homologado</span>
               </div>
               <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-                Esta ocorrência foi concluída e encerrada formalmente. Todas as causas apuradas, ações 5W2H, evidências e pareceres técnicos de eficácia estão protegidos contra alterações diretas. Para registrar ajustes pós-conclusão, utilize a emissão de Aditivo Formal de Retificação com rastreabilidade auditada.
+                Esta ocorrência foi concluída e homologada pelo SGQ. Todos os dados estão protegidos contra edições diretas.
+                Para anexar novas observações ou retificações formais sem comprometer a rastreabilidade original, utilize a emissão de Aditivo Formal de Retificação.
               </p>
             </div>
           </div>
@@ -2184,43 +2307,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           </button>
         </div>
       )}
-
-      {/* CARD: PRÓXIMO PASSO GUIADO E STATUS DA ETAPA ATUAL */}
-      <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/30 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-start sm:items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5 sm:mt-0">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs uppercase tracking-wider font-bold text-emerald-800 dark:text-emerald-300">
-                Próximo Passo Recomendado ({determinacaoEtapa.labelEtapa})
-              </span>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                Etapa {determinacaoEtapa.etapa} de 6
-              </span>
-            </div>
-            <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              {determinacaoEtapa.passo}
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400 pt-0.5">
-              <span>Responsável: <strong>{record.responsavelEtapaAtual || record.responsavelInicial || record.emitente}</strong></span>
-              <span>•</span>
-              <span>Prazo: <strong>{record.prazoEtapaAtual ? formatLocalDateBr(record.prazoEtapaAtual) : record.prazoInicial ? formatLocalDateBr(record.prazoInicial) : 'A definir'}</strong></span>
-              <span>•</span>
-              <span>Próxima Entrega: <strong>{calcularProximaEntrega(record)}</strong></span>
-            </div>
-          </div>
-        </div>
-        {statusAtual !== 'ENCERRADA' && (
-          <button
-            onClick={handleContinuarTratamento}
-            className="self-start md:self-auto px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all shrink-0 cursor-pointer"
-          >
-            Executar Agora
-          </button>
-        )}
-      </div>
 
       {/* RÉGUA VISUAL DAS 6 ETAPAS OFICIAIS (ITEM 18: PROGRESSO REAL E SEM ANIMAÇÕES INSTÁVEIS) */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
@@ -2685,32 +2771,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
             </div>
           )}
-          <div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setIs6mOpen(true);
-                  setIsPorquesOpen(true);
-                  setDesejaFmea(true);
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
-              >
-                Expandir Todos
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIs6mOpen(false);
-                  setIsPorquesOpen(false);
-                  setDesejaFmea(false);
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 cursor-pointer"
-              >
-                Recolher Todos
-              </button>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">
+              Selecione um bloco abaixo para expandir e investigar. Apenas um bloco permanece aberto por vez.
+            </span>
+            <button
+              type="button"
+              disabled={statusAtual === 'ENCERRADA'}
+              onClick={handleSalvarProgressoInvestigacao}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors flex items-center space-x-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
+              title="Salvar rascunho da investigação sem avançar etapas"
+            >
+              <Save className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Salvar Progresso</span>
+            </button>
           </div>
 
           {/* CAUSA RAIZ CENTRALIZADA ATUAL */}
@@ -2764,7 +2838,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/60 shadow-xs">
             <button
               type="button"
-              onClick={() => setIs6mOpen(prev => !prev)}
+              onClick={() => toggleInvestigacaoAccordion('6m')}
               className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors select-none cursor-pointer"
             >
               <div className="flex items-center space-x-3">
@@ -2935,7 +3009,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/60 shadow-xs">
             <button
               type="button"
-              onClick={() => setIsPorquesOpen(prev => !prev)}
+              onClick={() => toggleInvestigacaoAccordion('porques')}
               className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors select-none cursor-pointer"
             >
               <div className="flex items-center space-x-3">
@@ -3324,6 +3398,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 O que será feito para que o problema nunca mais volte a ocorrer?
               </p>
             </div>
+            <button
+              type="button"
+              disabled={statusAtual === 'ENCERRADA'}
+              onClick={handleAbrirNovaAcao}
+              className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>🎯 CRIAR AÇÃO</span>
+            </button>
           </div>
           {!isEtapaLiberadaParaPreenchimento(4) && (
             <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
@@ -3331,17 +3414,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
             </div>
           )}
-          <div>
-            <button
-              type="button"
-              disabled={statusAtual === 'ENCERRADA'}
-              onClick={handleAbrirNovaAcao}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Criar ação 5W2H</span>
-            </button>
-          </div>
 
           {/* Causa raiz em foco */}
           {causaRaizDefinida ? (
@@ -3669,48 +3741,111 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           )}
 
           <div className="space-y-4 max-w-2xl">
-            {/* Pergunta 1 */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
-              <label className="text-sm font-bold text-slate-900 dark:text-white">
-                1. A ação resolveu o problema observado?
-              </label>
-              <div className="flex flex-wrap gap-2 pt-1">
+            {/* Card Visual 1: A ação resolveu o problema? */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-bold text-slate-900 dark:text-white">
+                  1. A ação resolveu o problema observado?
+                </label>
+                <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                  eficaciaRespSimNao === 'Sim' ? 'bg-emerald-100 text-emerald-800' :
+                  eficaciaRespSimNao === 'Parcialmente' ? 'bg-amber-100 text-amber-800' :
+                  'bg-rose-100 text-rose-800'
+                }`}>
+                  {eficaciaRespSimNao}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
                 {(['Sim', 'Parcialmente', 'Não'] as const).map(opcao => (
                   <button
                     key={opcao}
                     type="button"
-                    onClick={() => setEficaciaRespSimNao(opcao)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${eficaciaRespSimNao === opcao
-                        ? opcao === 'Sim' ? 'bg-emerald-600 text-white shadow-sm' : opcao === 'Parcialmente' ? 'bg-amber-600 text-white shadow-sm' : 'bg-rose-600 text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                      }`}
+                    disabled={statusAtual === 'ENCERRADA'}
+                    onClick={() => {
+                      setEficaciaRespSimNao(opcao);
+                      triggerAutosave();
+                    }}
+                    className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      eficaciaRespSimNao === opcao
+                        ? opcao === 'Sim'
+                          ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/50'
+                          : opcao === 'Parcialmente'
+                          ? 'bg-amber-600 text-white shadow-md ring-2 ring-amber-500/50'
+                          : 'bg-rose-600 text-white shadow-md ring-2 ring-rose-500/50'
+                        : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
                   >
-                    {opcao}
+                    {opcao === 'Sim' && <Check className="w-4 h-4" />}
+                    {opcao === 'Não' && <X className="w-4 h-4" />}
+                    {opcao === 'Parcialmente' && <AlertTriangle className="w-4 h-4" />}
+                    <span>{opcao}</span>
                   </button>
                 ))}
               </div>
+              {eficaciaRespSimNao !== 'Sim' && (
+                <div className="pt-1">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                    Justificativa / Motivo de não ter resolvido plenamente:
+                  </label>
+                  <input
+                    type="text"
+                    disabled={statusAtual === 'ENCERRADA'}
+                    value={eficaciaParecer}
+                    onChange={(e) => {
+                      setEficaciaParecer(e.target.value);
+                      triggerAutosave();
+                    }}
+                    placeholder="Descreva por que a ação não foi 100% eficaz ou o que faltou..."
+                    className="w-full p-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  />
+                </div>
+              )}
             </div>
 
-            {/* Pergunta 2 */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
-              <label className="text-sm font-bold text-slate-900 dark:text-white">
-                2. O problema voltou a ocorrer após a execução das ações?
-              </label>
-              <div className="flex gap-2 pt-1">
+            {/* Card Visual 2: O problema voltou a ocorrer? */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-bold text-slate-900 dark:text-white">
+                  2. O problema voltou a ocorrer após a execução das ações?
+                </label>
+                <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                  problemaVoltou === 'Não' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                }`}>
+                  {problemaVoltou}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
                 {(['Não', 'Sim'] as const).map(opcao => (
                   <button
                     key={opcao}
                     type="button"
-                    onClick={() => setProblemaVoltou(opcao)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${problemaVoltou === opcao
-                        ? opcao === 'Não' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-rose-600 text-white shadow-sm'
-                        : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                      }`}
+                    disabled={statusAtual === 'ENCERRADA'}
+                    onClick={() => {
+                      setProblemaVoltou(opcao);
+                      triggerAutosave();
+                    }}
+                    className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      problemaVoltou === opcao
+                        ? opcao === 'Não'
+                          ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/50'
+                          : 'bg-rose-600 text-white shadow-md ring-2 ring-rose-500/50'
+                        : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
                   >
-                    {opcao}
+                    {opcao === 'Não' ? <Check className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                    <span>{opcao === 'Não' ? 'Não (Sem reincidência)' : 'Sim (Houve reincidência)'}</span>
                   </button>
                 ))}
               </div>
+              {problemaVoltou === 'Sim' && (
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 space-y-1">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-600" />
+                    <span>Atenção: A reincidência do problema classifica o tratamento como Ineficaz pelo SGQ.</span>
+                  </div>
+                  <p>Recomenda-se revisar a investigação de causa raiz e planejar novas ações corretivas.</p>
+                </div>
+              )}
             </div>
 
             {/* Parecer */}
@@ -4090,154 +4225,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         </div>
       )}
 
-
-      {/* =========================================================================
-          RODAPÉ / QUADRO DE PROCESSO FIXO E RASTREABILIDADE TOTAL (SLA 48H ÚTEIS)
-          ========================================================================= */}
-      <div className={`p-5 rounded-2xl border transition-all ${
-        isEncerrada
-          ? 'bg-emerald-950/25 dark:bg-emerald-950/35 border-emerald-500/40 shadow-xs'
-          : 'bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-slate-200 dark:border-slate-800 shadow-xs'
-      }`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-200/80 dark:border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
-              isEncerrada
-                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-            }`}>
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                {isEncerrada ? 'Processo Concluído — Rastreabilidade e Governança' : 'Rastreabilidade e Governança do Processo'}
-              </h4>
-              <p className="text-xs text-slate-500">
-                SLA Regulamentar de 48 horas úteis • Expediente oficial: Segunda a Sexta, 07:30 às 17:30
-              </p>
-            </div>
-          </div>
-
-          <div>
-            {isEncerrada ? (
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                  : 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30'
-              }`}>
-                <CheckCircle2 className="w-4 h-4" />
-                {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'CONCLUÍDO NO PRAZO' : 'CONCLUÍDO COM ATRASO'}
-              </span>
-            ) : (
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                  : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse'
-                  : 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30 animate-pulse'
-              }`}>
-                <Clock className="w-4 h-4" />
-                {slaCalc.slaStatus === 'ATRASADO'
-                  ? `EM ATRASO: ${slaCalc.formattedDelay}`
-                  : `PRAZO RESTANTE: ${slaCalc.formattedRemaining}`}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* GRADE DE DETALHES FIXA */}
-        {isEncerrada ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-sm">
-            <div className="space-y-1">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setIsModalEditarAutorOpen(true)}
-                    className="p-0.5 text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition cursor-pointer"
-                    title="Editar autor da ocorrência (Administrador)"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-              <div className="font-bold text-slate-800 dark:text-slate-100">{record.opened_by_name || record.emitente || 'Não informado'}</div>
-              <div className="text-slate-500 text-xs">Abertura: {formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Encaminhado para</span>
-              <div className="font-bold text-slate-800 dark:text-slate-100">{record.assigned_sector_id || record.setorDestino || record.departamento || 'Não informado'}</div>
-              <div className="text-slate-500 text-xs">Responsável: {record.assigned_user_name || record.responsavelEtapaAtual || 'Não atribuído'}</div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Fechado por</span>
-              <div className="font-bold text-slate-800 dark:text-slate-100">{record.closed_by_name || record.atualizadoPor || currentUserName}</div>
-              <div className="text-slate-500 text-xs">Fechamento: {formatDateTimeBR(record.closed_at || record.dataEncerramento)}</div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Desempenho SLA</span>
-              <div className="font-bold text-slate-800 dark:text-slate-100">Total: {slaCalc.formattedTotalBusinessTime} úteis</div>
-              <div className={`text-xs font-semibold ${slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
-                  ? 'Entregue dentro do limite de 48h úteis'
-                  : `Extrapolou o prazo em ${slaCalc.formattedDelay}`}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-sm">
-            <div className="space-y-1">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aberto por</span>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setIsModalEditarAutorOpen(true)}
-                    className="p-0.5 text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 transition cursor-pointer"
-                    title="Editar autor da ocorrência (Administrador)"
-                  >
-                    <Edit3 className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-              <div className="font-bold text-slate-800 dark:text-slate-100">{record.opened_by_name || record.emitente || 'Não informado'}</div>
-              <div className="text-slate-500 text-xs">Data de abertura: {formatDateTimeBR(record.opened_at || record.criadoEm || record.criadoEm)}</div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Encaminhado para</span>
-              <div className="font-bold text-slate-800 dark:text-slate-100">{record.assigned_sector_id || record.setorDestino || record.departamento || 'Não atribuído'}</div>
-              <div className="text-slate-500 text-xs">Responsável designado: {record.assigned_user_name || record.responsavelEtapaAtual || 'Aguardando atribuição'}</div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Prazo Limite</span>
-              <div className="font-bold text-slate-800 dark:text-slate-100">48 Horas Úteis</div>
-              <div className="text-slate-500 text-xs">Vencimento: {slaCalc.deadline ? formatDateTimeBR(slaCalc.deadline) : 'Calculando...'}</div>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Relógio de SLA</span>
-              <div className={`font-bold text-sm ${
-                slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-red-600 dark:text-red-400'
-              }`}>
-                {slaCalc.slaStatus === 'ATRASADO'
-                  ? `Atrasado em ${slaCalc.formattedDelay}`
-                  : `${slaCalc.formattedRemaining} restantes`}
-              </div>
-              <div className="text-slate-500 text-xs">Decorrido: {slaCalc.formattedBusinessTimeElapsed} de 48h úteis</div>
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* HISTÓRICO DE ALTERAÇÕES E RASTREABILIDADE (REQUISITO OFICIAL) */}
       <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
