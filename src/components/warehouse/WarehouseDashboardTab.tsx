@@ -86,6 +86,16 @@ const getCleanSacas = (c: ProductionEntry): number => {
   return Math.round(val);
 };
 
+const isTerceiroRecord = (e: { tipoOperacao?: string; clienteTerceiro?: string }): boolean =>
+  e.tipoOperacao === 'TERCEIRO' || Boolean(e.clienteTerceiro && e.clienteTerceiro.trim() !== '');
+
+const formatDateBR = (iso: string): string => {
+  if (!iso) return '';
+  const parts = iso.split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  return iso;
+};
+
 interface WarehouseDashboardTabProps {
   entries: ProductionEntry[];
   selectedDate: string;
@@ -262,15 +272,51 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   const dailyConsolidated = useMemo(() => {
     return getDailyProductionSummary(entries, selectedDate, {
       metaDiaria: rebeneficioTarget.metaDiaria || 800,
+      shiftFilter: selectedShift,
     });
-  }, [entries, selectedDate, rebeneficioTarget]);
+  }, [entries, selectedDate, rebeneficioTarget, selectedShift]);
+
+  // Lista dinâmica e completa de turnos disponíveis para seleção (1º, 2º e 3º turnos padrão + turnos dos registros)
+  const availableShiftsForSelect = useMemo(() => {
+    const set = new Set<string>(['1º Turno', '2º Turno', '3º Turno']);
+    dailyConsolidated.availableShifts.forEach(s => set.add(s));
+    entries.forEach(e => {
+      if (e.turno) set.add(normalizeShiftName(e.turno));
+    });
+    return Array.from(set).sort((a, b) => {
+      const numA = parseInt(a.replace(/\D/g, ''), 10) || 0;
+      const numB = parseInt(b.replace(/\D/g, ''), 10) || 0;
+      if (numA !== numB) return numA - numB;
+      return a.localeCompare(b);
+    });
+  }, [dailyConsolidated.availableShifts, entries]);
 
   // Sincroniza o turno selecionado caso mude a data
   useEffect(() => {
-    if (selectedShift !== 'ALL' && !dailyConsolidated.availableShifts.includes(selectedShift)) {
+    if (selectedShift !== 'ALL' && !availableShiftsForSelect.includes(selectedShift)) {
       setSelectedShift('ALL');
     }
-  }, [selectedDate, dailyConsolidated.availableShifts, selectedShift]);
+  }, [selectedDate, availableShiftsForSelect, selectedShift]);
+
+  // 7. Filtros e Estado do Painel Gráfico Analítico por Atividade e Período (Final da Página)
+  const [analiticoAtividade, setAnaliticoAtividade] = useState<string>('ALL');
+  const [analiticoTurno, setAnaliticoTurno] = useState<string>('ALL');
+  const [analiticoTipoOperacao, setAnaliticoTipoOperacao] = useState<'TODAS' | 'PROPRIA' | 'TERCEIRO'>('TODAS');
+  const [analiticoStartDate, setAnaliticoStartDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 14);
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${da}`;
+  });
+  const [analiticoEndDate, setAnaliticoEndDate] = useState<string>(() => {
+    const d = new Date();
+    const yr = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${da}`;
+  });
 
   // Helper local para obter string de data YYYY-MM-DD sem distorção por fuso horário
   const getSafeLocalDateStr = (d: Date = new Date()): string => {
@@ -466,21 +512,24 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       return Math.round(val);
     };
 
-    const entriesDia = entries.filter(e => e.data === selectedDate);
+    const baseDia = entries.filter(e => e.data === selectedDate);
+    const entriesDia = selectedShift === 'ALL'
+      ? baseDia
+      : baseDia.filter(e => normalizeShiftName(e.turno) === selectedShift);
     const entriesMes = entries.filter(e => e.data && e.data.startsWith(currentMonth));
     const entriesAno = entries.filter(e => e.data && e.data.startsWith(currentYear));
 
     // Capricornio (Própria)
-    const capDia = Math.round(entriesDia.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const capMes = Math.round(entriesMes.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const capAno = Math.round(entriesAno.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const capApontamentosDia = entriesDia.filter(e => e.tipoOperacao !== 'TERCEIRO').length;
+    const capDia = Math.round(entriesDia.filter(e => !isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
+    const capMes = Math.round(entriesMes.filter(e => !isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
+    const capAno = Math.round(entriesAno.filter(e => !isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
+    const capApontamentosDia = entriesDia.filter(e => !isTerceiroRecord(e)).length;
 
     // Terceiros
-    const tercDia = Math.round(entriesDia.filter(e => e.tipoOperacao === 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const tercMes = Math.round(entriesMes.filter(e => e.tipoOperacao === 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const tercAno = Math.round(entriesAno.filter(e => e.tipoOperacao === 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-    const tercApontamentosDia = entriesDia.filter(e => e.tipoOperacao === 'TERCEIRO').length;
+    const tercDia = Math.round(entriesDia.filter(e => isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
+    const tercMes = Math.round(entriesMes.filter(e => isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
+    const tercAno = Math.round(entriesAno.filter(e => isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
+    const tercApontamentosDia = entriesDia.filter(e => isTerceiroRecord(e)).length;
 
     // Total Consolidado
     const totalDia = Math.round(entriesDia.reduce((acc, c) => acc + getCleanSacas(c), 0));
@@ -501,7 +550,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       terceiros: { dia: tercDia, mes: tercMes, ano: tercAno, apontamentos: tercApontamentosDia, shareDia: tercShareDia, shareMes: tercShareMes, shareAno: tercShareAno },
       consolidado: { dia: totalDia, mes: totalMes, ano: totalAno, apontamentos: totalApontamentosDia }
     };
-  }, [entries, selectedDate, currentMonth, currentYear]);
+  }, [entries, selectedDate, selectedShift, currentMonth, currentYear]);
 
   // Dados para o Gráfico Comparativo Capricornio vs Terceiros com filtro por escopo:
   // Dia, Mês ou Ano (Anual detalhado mostrando os 12 meses lado a lado)
@@ -559,8 +608,8 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     return meses.map(m => {
       const ym = `${currentYear}-${m.num}`;
       const mEntries = entries.filter(e => e.data && e.data.startsWith(ym));
-      const cap = Math.round(mEntries.filter(e => e.tipoOperacao !== 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
-      const terc = Math.round(mEntries.filter(e => e.tipoOperacao === 'TERCEIRO').reduce((acc, c) => acc + getCleanSacas(c), 0));
+      const cap = Math.round(mEntries.filter(e => !isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
+      const terc = Math.round(mEntries.filter(e => isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0));
       return {
         periodo: m.label,
         'Capricornio': cap,
@@ -573,35 +622,38 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
   // Effective entries based on operation filter for the charts & activity cards
   const effectiveEntries = useMemo(() => {
     if (dashboardOperacaoFilter === 'PROPRIA') {
-      return entries.filter(e => e.tipoOperacao !== 'TERCEIRO');
+      return entries.filter(e => !isTerceiroRecord(e));
     }
     if (dashboardOperacaoFilter === 'TERCEIRO') {
-      return entries.filter(e => e.tipoOperacao === 'TERCEIRO');
+      return entries.filter(e => isTerceiroRecord(e));
     }
     return entries;
   }, [entries, dashboardOperacaoFilter]);
 
-  // Apontamentos ativos no dia ou período selecionado
+  // Apontamentos ativos no dia ou período selecionado (respeitando o turno se aplicável)
   const activePeriodEntries = useMemo(() => {
-    if (dateMode === 'dia') {
-      return entries.filter(e => e.data === selectedDate);
+    let base = dateMode === 'dia'
+      ? entries.filter(e => e.data === selectedDate)
+      : entries.filter(e => e.data && e.data >= sortedDates.sStart && e.data <= sortedDates.sEnd);
+    if (selectedShift !== 'ALL') {
+      base = base.filter(e => normalizeShiftName(e.turno) === selectedShift);
     }
-    return entries.filter(e => e.data && e.data >= sortedDates.sStart && e.data <= sortedDates.sEnd);
-  }, [entries, dateMode, selectedDate, sortedDates]);
+    return base;
+  }, [entries, dateMode, selectedDate, sortedDates, selectedShift]);
 
   // Separação estrita de titularidade
   const capricornioActiveEntries = useMemo(() => {
-    return activePeriodEntries.filter(e => e.tipoOperacao !== 'TERCEIRO');
+    return activePeriodEntries.filter(e => !isTerceiroRecord(e));
   }, [activePeriodEntries]);
 
   const terceirosActiveEntries = useMemo(() => {
-    return activePeriodEntries.filter(e => e.tipoOperacao === 'TERCEIRO');
+    return activePeriodEntries.filter(e => isTerceiroRecord(e));
   }, [activePeriodEntries]);
 
   const semIdentificacaoActiveEntries = useMemo(() => {
     return activePeriodEntries.filter(e => {
       const isCap = (e.tipoOperacao as string) === 'PROPRIO' || e.tipoOperacao === 'PROPRIA' || (!e.tipoOperacao && !e.clienteTerceiro);
-      const isTerc = e.tipoOperacao === 'TERCEIRO' || Boolean(e.clienteTerceiro && e.clienteTerceiro.trim() !== '');
+      const isTerc = isTerceiroRecord(e);
       return !isCap && !isTerc;
     });
   }, [activePeriodEntries]);
@@ -1183,10 +1235,10 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
 
 
-  // Lista de Guias e Clientes do Dia
+  // Lista de Guias e Clientes do Dia (respeitando o turno filtrado)
   const dailyClientsAndGuides = useMemo(() => {
     const metaPorColabHora = (rebeneficioTarget.metaPorHora || 64) / 3;
-    return dayEntries.filter(e => (e.qtddSacas > 0 || e.numGuia || e.detalhes)).map(e => {
+    return activeShiftEntries.filter(e => (e.qtddSacas > 0 || e.numGuia || e.detalhes)).map(e => {
       const hProd = timeToHours(e.horasProducao);
       const hSemProd = timeToHours(e.horasSemProducao);
       const total = hProd + hSemProd;
@@ -1225,11 +1277,11 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
         motivoParada: e.motivoParada
       };
     });
-  }, [dayEntries, rebeneficioTarget.metaPorHora]);
+  }, [activeShiftEntries, rebeneficioTarget.metaPorHora]);
 
   // Movimentações da Capricórnio (Operação Própria)
   const capricornioMovements = useMemo(() => {
-    return dailyClientsAndGuides.filter(e => e.tipoOperacao !== 'TERCEIRO');
+    return dailyClientsAndGuides.filter(e => !isTerceiroRecord(e));
   }, [dailyClientsAndGuides]);
 
   const filteredCapMovements = useMemo(() => {
@@ -1243,9 +1295,9 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     );
   }, [capricornioMovements, capSearchQuery]);
 
-  // Movimentações de Terceiros (Prestação de Serviços)
+  // Movimentações de Terceiros (Prestação de Serviços sem omissões)
   const terceirosMovements = useMemo(() => {
-    return dailyClientsAndGuides.filter(e => e.tipoOperacao === 'TERCEIRO');
+    return dailyClientsAndGuides.filter(e => isTerceiroRecord(e));
   }, [dailyClientsAndGuides]);
 
   const filteredTercMovements = useMemo(() => {
@@ -1266,12 +1318,12 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     return list;
   }, [terceirosMovements, tercSelectedClient, tercSearchQuery]);
 
-  // Análise de Motivos de Paradas do Dia
+  // Análise de Motivos de Paradas do Dia (respeitando o turno ativo)
   const dailyStoppages = useMemo(() => {
     const map: Record<string, { motivo: string; horasDec: number; count: number }> = {};
     let totalIdleDec = 0;
 
-    dayEntries.forEach(e => {
+    activeShiftEntries.forEach(e => {
       const idleDec = timeToHours(e.horasSemProducao);
       if (idleDec > 0 || e.motivoParada) {
         const reason = e.motivoParada?.trim() || 'Parada Operacional / Intervalo';
@@ -1299,243 +1351,192 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       totalIdleDec,
       hasStoppages: list.length > 0
     };
-  }, [dayEntries]);
+  }, [activeShiftEntries]);
 
+  // Agrupamento de Paradas Reais Integradas por Setor Operacional (Item 3)
+  const sectorStoppagesSummary = useMemo(() => {
+    const map = new Map<string, {
+      setor: string;
+      totalMinutos: number;
+      totalDec: number;
+      unplannedMinutos: number;
+      plannedMinutos: number;
+      motivos: Set<string>;
+      items: Array<{
+        id: string;
+        atividade: string;
+        shiftName: string;
+        tempo: string;
+        durationMinutes: number;
+        type?: string;
+        motivo: string;
+      }>;
+    }>();
 
-  // Helper de renderização: Card Total Consolidado
-  const renderCardConsolidado = () => (
-    <div 
-      onClick={() => {
-        setDashboardOperacaoFilter('ALL');
-        openVolumeBreakdownModal('mes', 'ALL', 'Total Consolidado - Volume Geral');
-      }}
-      className={`p-4 sm:p-5 rounded-xl border transition-all cursor-pointer ${
-        dashboardOperacaoFilter === 'ALL'
-          ? 'bg-gradient-to-br from-slate-900 via-emerald-950/40 to-slate-900 border-emerald-500 ring-2 ring-emerald-500/30 shadow-lg'
-          : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
-      }`}
-    >
-      <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-            <Layers size={18} />
-          </div>
-          <div>
-            <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-              Total Consolidado
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 font-mono">
-                Geral
-              </span>
-            </h4>
-            <span className="text-[11px] text-slate-400">Consolidação global de todas as operações</span>
-          </div>
-        </div>
-        <div className="text-right">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Apontamentos Dia</span>
-          <span className="text-xs font-black font-mono text-emerald-400">
-            {volumeSegregado.consolidado.apontamentos} lançamentos
-          </span>
-        </div>
-      </div>
+    dailyConsolidated.stoppages.realStoppages.forEach(s => {
+      const dur = s.durationMinutes || Math.round(s.tempoDec * 60);
+      if (dur <= 0 && s.tempoDec <= 0) return;
+      const setorKey = (s.setor || 'OPERACIONAL').toUpperCase();
+      const entry = map.get(setorKey) || {
+        setor: setorKey,
+        totalMinutos: 0,
+        totalDec: 0,
+        unplannedMinutos: 0,
+        plannedMinutos: 0,
+        motivos: new Set<string>(),
+        items: [],
+      };
+      entry.totalMinutos += dur;
+      entry.totalDec += s.tempoDec;
+      if (s.type === 'Planejada') {
+        entry.plannedMinutos += dur;
+      } else {
+        entry.unplannedMinutos += dur;
+      }
+      if (s.motivo) entry.motivos.add(s.motivo);
+      entry.items.push({
+        id: s.id,
+        atividade: s.atividade,
+        shiftName: s.shiftName,
+        tempo: s.tempo,
+        durationMinutes: dur,
+        type: s.type,
+        motivo: s.motivo,
+      });
+      map.set(setorKey, entry);
+    });
 
-      <div className="grid grid-cols-3 gap-2 pt-3 text-center">
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('dia', 'ALL', 'Total Consolidado - Volume do Dia'); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-emerald-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo detalhado por atividade do Dia"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-emerald-300 block tracking-tight transition-colors">Volume Dia 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5 group-hover:text-emerald-200 transition-colors">
-            {volumeSegregado.consolidado.dia.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas</span>
-        </div>
+    return Array.from(map.values()).sort((a, b) => b.totalMinutos - a.totalMinutos);
+  }, [dailyConsolidated.stoppages.realStoppages]);
 
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('mes', 'ALL', 'Total Consolidado - Volume do Mês'); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-emerald-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo detalhado por atividade do Mês"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-emerald-300 block tracking-tight transition-colors">Volume Mês 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-emerald-300 block mt-0.5 group-hover:text-emerald-200 transition-colors">
-            {volumeSegregado.consolidado.mes.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas</span>
-        </div>
+  // Lista de Atividades Disponíveis para o Gráfico Analítico Customizável (Item 7)
+  const availableActivitiesForAnalitico = useMemo(() => {
+    const defaultList = [
+      'RECEBIMENTO',
+      'REBENEFÍCIO (PRODUÇÃO)',
+      'REBENEFÍCIO (REPASSE)',
+      'EMBALAGEM (STICKERS / VDP)',
+      'EXPEDIÇÃO (PILHA SIMPLES)',
+      'EXPEDIÇÃO (ENSAQUE)',
+      'EXPEDIÇÃO (EMBARQUE)',
+      'EMBALAGEM (COLETA / VÁCUO)',
+    ];
+    const set = new Set<string>(defaultList);
+    entries.forEach(e => {
+      if (e.atividade && e.atividade.trim()) set.add(e.atividade.trim());
+    });
+    return Array.from(set);
+  }, [entries]);
 
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('ano', 'ALL', `Total Consolidado - Acumulado do Ano (${currentYear})`); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-emerald-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo detalhado por atividade acumulado do Ano"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-emerald-300 block tracking-tight transition-colors">Acumulado Ano 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-emerald-400 block mt-0.5 group-hover:text-emerald-300 transition-colors">
-            {volumeSegregado.consolidado.ano.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas ({currentYear})</span>
-        </div>
-      </div>
-    </div>
-  );
+  // Agregação Diária Cronológica para o Gráfico Analítico (Item 7)
+  const analiticoSortedDates = useMemo(() => {
+    if (analiticoStartDate <= analiticoEndDate) return { start: analiticoStartDate, end: analiticoEndDate };
+    return { start: analiticoEndDate, end: analiticoStartDate };
+  }, [analiticoStartDate, analiticoEndDate]);
 
-  // Helper de renderização: Card Empresa Capricornio (Própria)
-  const renderCardCapricornio = () => (
-    <div 
-      onClick={() => {
-        setDashboardOperacaoFilter('PROPRIA');
-        openVolumeBreakdownModal('mes', 'PROPRIA', 'Empresa Capricornio - Produção Própria');
-      }}
-      className={`p-4 sm:p-5 rounded-xl border transition-all cursor-pointer ${
-        dashboardOperacaoFilter === 'PROPRIA'
-          ? 'bg-gradient-to-br from-slate-900 via-sky-950/40 to-slate-900 border-sky-500 ring-2 ring-sky-500/30 shadow-lg'
-          : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
-      }`}
-    >
-      <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-sky-500/20 text-sky-400 border border-sky-500/30">
-            <Building2 size={18} />
-          </div>
-          <div>
-            <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-              Empresa Capricornio
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700 font-mono">
-                Própria
-              </span>
-            </h4>
-            <span className="text-[11px] text-slate-400">Operações de titularidade própria</span>
-          </div>
-        </div>
-        <div className="text-right">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Participação Dia</span>
-          <span className="text-xs font-black font-mono text-sky-400">
-            {volumeSegregado.capricornio.shareDia}%
-          </span>
-        </div>
-      </div>
+  const analiticoData = useMemo(() => {
+    const startD = parseDateSafe(analiticoSortedDates.start);
+    const endD = parseDateSafe(analiticoSortedDates.end);
 
-      <div className="grid grid-cols-3 gap-2 pt-3 text-center">
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('dia', 'PROPRIA', 'Empresa Capricornio - Volume do Dia'); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-sky-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo por atividade própria do Dia"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-sky-300 block tracking-tight transition-colors">Volume Dia 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5 group-hover:text-sky-200 transition-colors">
-            {volumeSegregado.capricornio.dia.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas</span>
-        </div>
+    const dates: string[] = [];
+    const cur = new Date(startD);
+    let count = 0;
+    while (cur <= endD && count < 120) {
+      const yr = cur.getFullYear();
+      const mo = String(cur.getMonth() + 1).padStart(2, '0');
+      const da = String(cur.getDate()).padStart(2, '0');
+      dates.push(`${yr}-${mo}-${da}`);
+      cur.setDate(cur.getDate() + 1);
+      count++;
+    }
 
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('mes', 'PROPRIA', 'Empresa Capricornio - Volume do Mês'); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-sky-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo por atividade própria do Mês"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-sky-300 block tracking-tight transition-colors">Volume Mês 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-sky-300 block mt-0.5 group-hover:text-sky-200 transition-colors">
-            {volumeSegregado.capricornio.mes.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas</span>
-        </div>
+    let totalPeriodoSacas = 0;
+    let capPeriodoSacas = 0;
+    let tercPeriodoSacas = 0;
+    let totalApontamentos = 0;
+    let picoSacas = 0;
+    let picoData = '';
 
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('ano', 'PROPRIA', `Empresa Capricornio - Acumulado do Ano (${currentYear})`); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-sky-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo por atividade própria acumulado do Ano"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-sky-300 block tracking-tight transition-colors">Acumulado Ano 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-sky-400 block mt-0.5 group-hover:text-sky-300 transition-colors">
-            {volumeSegregado.capricornio.ano.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas ({currentYear})</span>
-        </div>
-      </div>
-    </div>
-  );
+    const chartPoints = dates.map(dayStr => {
+      let dayList = entries.filter(e => e.data === dayStr);
 
-  // Helper de renderização: Card Terceiros e Parceiros (Prestação)
-  const renderCardTerceiros = () => (
-    <div 
-      onClick={() => {
-        setDashboardOperacaoFilter('TERCEIRO');
-        openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros e Parceiros - Por Clientes');
-      }}
-      className={`p-4 sm:p-5 rounded-xl border transition-all cursor-pointer ${
-        dashboardOperacaoFilter === 'TERCEIRO'
-          ? 'bg-gradient-to-br from-slate-900 via-purple-950/40 to-slate-900 border-purple-500 ring-2 ring-purple-500/30 shadow-lg'
-          : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
-      }`}
-    >
-      <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-purple-500/20 text-purple-400 border border-purple-500/30">
-            <Users size={18} />
-          </div>
-          <div>
-            <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-              Terceiros e Parceiros
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700 font-mono">
-                Prestação
-              </span>
-            </h4>
-            <span className="text-[11px] text-slate-400">Prestação de serviços operacionais</span>
-          </div>
-        </div>
-        <div className="text-right">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block">Participação Dia</span>
-          <span className="text-xs font-black font-mono text-purple-400">
-            {volumeSegregado.terceiros.shareDia}%
-          </span>
-        </div>
-      </div>
+      if (analiticoTurno !== 'ALL') {
+        dayList = dayList.filter(e => normalizeShiftName(e.turno) === analiticoTurno);
+      }
 
-      <div className="grid grid-cols-3 gap-2 pt-3 text-center">
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('dia', 'TERCEIRO', 'Terceiros e Parceiros - Volume do Dia'); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-purple-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo separado por cliente e atividade do Dia"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-purple-300 block tracking-tight transition-colors">Volume Dia 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5 group-hover:text-purple-200 transition-colors">
-            {volumeSegregado.terceiros.dia.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas</span>
-        </div>
+      if (analiticoAtividade !== 'ALL') {
+        const targetAct = analiticoAtividade.toUpperCase();
+        dayList = dayList.filter(e => {
+          const act = (e.atividade || '').toUpperCase();
+          if (targetAct.includes('STICKERS') || targetAct.includes('VDP')) {
+            return act.includes('STICKERS') || act.includes('VDP') || act.includes('TICKER');
+          }
+          if (targetAct.includes('COLETA') || targetAct.includes('VÁCUO')) {
+            return act.includes('COLETA') || act.includes('VÁCUO');
+          }
+          if (targetAct.includes('PILHA SIMPLES')) {
+            return act.includes('PILHA SIMPLES');
+          }
+          if (targetAct.includes('ENSAQUE')) {
+            return act.includes('ENSAQUE') || act.includes('PACKING');
+          }
+          if (targetAct.includes('EMBARQUE')) {
+            return act.includes('EMBARQUE') || act.includes('BOX');
+          }
+          if (targetAct.includes('REPASSE')) {
+            return act.includes('REPASSE');
+          }
+          if (targetAct.includes('PRODUÇÃO') || targetAct === 'REBENEFÍCIO') {
+            return act.includes('PRODUÇÃO') || (act === 'REBENEFÍCIO' && !act.includes('REPASSE'));
+          }
+          return act === targetAct;
+        });
+      }
 
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros e Parceiros - Volume do Mês'); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-purple-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo separado por cliente e atividade do Mês"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-purple-300 block tracking-tight transition-colors">Volume Mês 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-purple-300 block mt-0.5 group-hover:text-purple-200 transition-colors">
-            {volumeSegregado.terceiros.mes.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas</span>
-        </div>
+      const capSacas = dayList.filter(e => !isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0);
+      const tercSacas = dayList.filter(e => isTerceiroRecord(e)).reduce((acc, c) => acc + getCleanSacas(c), 0);
+      const dayTotal = capSacas + tercSacas;
 
-        <div 
-          onClick={(e) => { e.stopPropagation(); openVolumeBreakdownModal('ano', 'TERCEIRO', `Terceiros e Parceiros - Acumulado do Ano (${currentYear})`); }}
-          className="p-2 rounded-lg bg-slate-950/60 border border-slate-800 hover:bg-slate-800 hover:border-purple-500/60 transition-all cursor-pointer group shadow-xs active:scale-95"
-          title="Clique para ver o resumo separado por cliente e atividade acumulado do Ano"
-        >
-          <span className="text-[9px] uppercase font-black text-slate-400 group-hover:text-purple-300 block tracking-tight transition-colors">Acumulado Ano 🔍</span>
-          <span className="text-base sm:text-lg font-black font-mono text-purple-400 block mt-0.5 group-hover:text-purple-300 transition-colors">
-            {volumeSegregado.terceiros.ano.toLocaleString('pt-BR')}
-          </span>
-          <span className="text-[9px] font-mono text-slate-500">sacas ({currentYear})</span>
-        </div>
-      </div>
-    </div>
-  );
+      capPeriodoSacas += capSacas;
+      tercPeriodoSacas += tercSacas;
+      totalPeriodoSacas += dayTotal;
+      totalApontamentos += dayList.length;
 
-  const formatDateBR = (iso: string) => {
-    if (!iso) return '';
-    const parts = iso.split('-');
-    if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-    return iso;
-  };
+      if (dayTotal > picoSacas) {
+        picoSacas = dayTotal;
+        picoData = dayStr;
+      }
+
+      const parts = dayStr.split('-');
+      const diaFormatado = parts.length === 3 ? `${parts[2]}/${parts[1]}` : dayStr;
+
+      return {
+        data: dayStr,
+        diaFormatado,
+        capricornio: capSacas,
+        terceiros: tercSacas,
+        total: dayTotal,
+      };
+    });
+
+    const daysCount = Math.max(1, chartPoints.length);
+    const mediaDiaria = Math.round(totalPeriodoSacas / daysCount);
+
+    return {
+      chartPoints,
+      totalPeriodoSacas,
+      totalPeriodoKg: totalPeriodoSacas * 60,
+      capPeriodoSacas,
+      tercPeriodoSacas,
+      capShare: totalPeriodoSacas > 0 ? Number(((capPeriodoSacas / totalPeriodoSacas) * 100).toFixed(1)) : 0,
+      tercShare: totalPeriodoSacas > 0 ? Number(((tercPeriodoSacas / totalPeriodoSacas) * 100).toFixed(1)) : 0,
+      mediaDiaria,
+      totalApontamentos,
+      picoSacas,
+      picoData: picoData ? formatDateBR(picoData) : '-',
+    };
+  }, [entries, analiticoSortedDates, analiticoAtividade, analiticoTurno]);
+
 
   return (
     <div className="space-y-6 sm:space-y-7">
@@ -1668,9 +1669,46 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                     ))}
                   </select>
                 </div>
+
+                {/* Filtro Turnos (Cabeçalho do Boletim Diário) */}
+                <div className="flex items-center gap-1.5 bg-slate-950/90 border border-emerald-500/50 rounded-xl px-2.5 py-1.5 shadow-inner">
+                  <Clock size={12} className="text-emerald-400" />
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Turno:</span>
+                  <select
+                    aria-label="Filtro de Turnos do Boletim Diário"
+                    value={selectedShift}
+                    onChange={e => setSelectedShift(e.target.value)}
+                    className="bg-slate-900 text-xs font-bold text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-slate-700 outline-none cursor-pointer hover:border-emerald-500/70 transition-colors"
+                  >
+                    <option value="ALL" className="bg-slate-900 text-white">Todos os Turnos</option>
+                    {availableShiftsForSelect.map(s => (
+                      <option key={s} value={s} className="bg-slate-900 text-white">
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2.5">
+                {/* Filtro Turnos no modo período */}
+                <div className="flex items-center gap-1.5 bg-slate-950/90 border border-emerald-500/50 rounded-xl px-2.5 py-1.5 shadow-inner">
+                  <Clock size={12} className="text-emerald-400" />
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Turno:</span>
+                  <select
+                    aria-label="Filtro de Turnos no Período"
+                    value={selectedShift}
+                    onChange={e => setSelectedShift(e.target.value)}
+                    className="bg-slate-900 text-xs font-bold text-emerald-300 font-mono px-1.5 py-0.5 rounded border border-slate-700 outline-none cursor-pointer hover:border-emerald-500/70 transition-colors"
+                  >
+                    <option value="ALL" className="bg-slate-900 text-white">Todos os Turnos</option>
+                    {availableShiftsForSelect.map(s => (
+                      <option key={s} value={s} className="bg-slate-900 text-white">
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 {/* Botão de Intervalo com Abertura do Calendário Interativo */}
                 <button
                   type="button"
@@ -1868,50 +1906,31 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
         
         {/* Seletor Operacional de Turno (Source of Truth: Registros Diários da Data) */}
-        {dateMode === 'dia' && (
-          <div className="flex flex-wrap items-center gap-1.5 pl-2 border-l border-slate-700/60">
-            <span className="text-xs font-black uppercase text-slate-300 flex items-center gap-1.5 pl-1 tracking-wide">
-              <Clock size={14} className="text-emerald-400" />
-              Turno:
-            </span>
-            <div className="flex flex-wrap items-center bg-slate-950/90 p-1 rounded-lg border border-slate-800 gap-1 shadow-inner">
-              <button
-                type="button"
-                onClick={() => setSelectedShift('ALL')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  selectedShift === 'ALL'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-                }`}
-                title="Consolidar todos os turnos da data selecionada (Total Consolidado do Dia)"
-              >
-                <span>Todos os Turnos</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-slate-900 text-[10px] text-emerald-300 font-mono">
-                  {dailyConsolidated.shifts.length > 0 ? dailyConsolidated.shifts.length : 1}
-                </span>
-              </button>
-
-              {dailyConsolidated.shifts.map(s => (
-                <button
-                  key={s.shiftName}
-                  type="button"
-                  onClick={() => setSelectedShift(s.shiftName)}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    selectedShift === s.shiftName
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-                  }`}
-                  title={`Filtrar apontamentos do ${s.shiftName}`}
-                >
-                  <span>{s.shiftName}</span>
-                  <span className="font-mono text-[10px] opacity-80">
-                    ({s.volume.toLocaleString('pt-BR')} sc)
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <div className="flex items-center gap-2 pl-2 border-l border-slate-700/60">
+          <span className="text-xs font-black uppercase text-slate-300 flex items-center gap-1.5 pl-1 tracking-wide">
+            <Clock size={14} className="text-emerald-400" />
+            Turno:
+          </span>
+          <select
+            aria-label="Seletor de Turno Operacional"
+            value={selectedShift}
+            onChange={e => setSelectedShift(e.target.value)}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-950/90 text-xs font-bold font-mono text-emerald-300 border border-slate-700 hover:border-emerald-500/70 focus:outline-none focus:border-emerald-400 cursor-pointer shadow-inner"
+          >
+            <option value="ALL" className="bg-slate-900 text-white">
+              Todos os Turnos ({dailyConsolidated.shifts.length > 0 ? dailyConsolidated.shifts.length : 1} ativos)
+            </option>
+            {availableShiftsForSelect.map(s => {
+              const matchShift = dailyConsolidated.shifts.find(ds => ds.shiftName === s);
+              const vol = matchShift ? ` (${matchShift.volume.toLocaleString('pt-BR')} sc)` : '';
+              return (
+                <option key={s} value={s} className="bg-slate-900 text-white">
+                  {s}{vol}
+                </option>
+              );
+            })}
+          </select>
+        </div>
 
         <div className="text-[11px] font-mono text-slate-400 pr-1 hidden lg:block">
           {dashboardOperacaoFilter === 'ALL' && 'Visualizando total consolidado de todas as operações'}
@@ -1926,36 +1945,36 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       <div className="space-y-3">
         {/* 3 Cards de Volumes com Sacas e Kg */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-          {/* Card Total Consolidado */}
+          {/* Card Total Consolidado (100% Sólido e Opaco) */}
           <div 
             onClick={() => {
               setDashboardOperacaoFilter('ALL');
               openVolumeBreakdownModal('mes', 'ALL', 'Total Consolidado - Volume Geral');
             }}
-            className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer ${
+            className={`p-4 sm:p-5 rounded-2xl border-2 transition-all cursor-pointer text-white ${
               dashboardOperacaoFilter === 'ALL'
-                ? 'bg-gradient-to-br from-slate-900 via-emerald-950/40 to-slate-900 border-emerald-500 ring-2 ring-emerald-500/30 shadow-lg'
-                : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
+                ? 'bg-[#064e3b] border-emerald-400 ring-2 ring-emerald-500/50 shadow-lg'
+                : 'bg-[#093528] border-emerald-600/70 hover:border-emerald-400 shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
+            <div className="flex items-center justify-between pb-3 border-b border-[#0b634b]">
               <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                <div className="p-2.5 rounded-xl bg-[#042f24] text-emerald-400 border border-emerald-500">
                   <Layers size={20} />
                 </div>
                 <div>
                   <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
                     Total Consolidado
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 font-mono">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#042f24] text-emerald-300 border border-emerald-600 font-mono font-bold">
                       Geral
                     </span>
                   </h4>
-                  <span className="text-[11px] text-slate-400">Consolidação global de todas as operações</span>
+                  <span className="text-[11px] text-emerald-200">Consolidação global de todas as operações</span>
                 </div>
               </div>
               <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Apontamentos</span>
-                <span className="text-xs font-black font-mono text-emerald-400">
+                <span className="text-[10px] uppercase font-bold text-emerald-200 block">Apontamentos</span>
+                <span className="text-xs font-black font-mono text-emerald-300">
                   {activePeriodEntries.length} reg.
                 </span>
               </div>
@@ -1963,50 +1982,50 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
             <div className="pt-3.5 space-y-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-xs uppercase font-bold text-slate-400">Volume (Sacas):</span>
+                <span className="text-xs uppercase font-bold text-emerald-100">Volume (Sacas):</span>
                 <span className="text-2xl font-black font-mono text-white">
-                  {totalConsolidadoPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-emerald-300">sc</span>
+                  {totalConsolidadoPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-emerald-200">sc</span>
                 </span>
               </div>
-              <div className="flex items-baseline justify-between pt-1 border-t border-slate-800">
-                <span className="text-xs uppercase font-bold text-slate-400">Peso Total:</span>
-                <span className="text-sm font-black font-mono text-emerald-400">
-                  {totalConsolidadoPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">kg (1 sc = 60 kg)</span>
+              <div className="flex items-baseline justify-between pt-1 border-t border-[#0b634b]">
+                <span className="text-xs uppercase font-bold text-emerald-100">Peso Total:</span>
+                <span className="text-sm font-black font-mono text-emerald-300">
+                  {totalConsolidadoPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-emerald-200">kg (1 sc = 60 kg)</span>
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Card Movimentação Capricórnio (Operação Própria) */}
+          {/* Card Movimentação Capricórnio (Operação Própria - 100% Sólido e Opaco) */}
           <div 
             onClick={() => {
               setDashboardOperacaoFilter('PROPRIA');
               openVolumeBreakdownModal('mes', 'PROPRIA', 'Empresa Capricórnio - Produção Própria');
             }}
-            className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer ${
+            className={`p-4 sm:p-5 rounded-2xl border-2 transition-all cursor-pointer text-white ${
               dashboardOperacaoFilter === 'PROPRIA'
-                ? 'bg-gradient-to-br from-slate-900 via-sky-950/40 to-slate-900 border-sky-500 ring-2 ring-sky-500/30 shadow-lg'
-                : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
+                ? 'bg-[#0c4a6e] border-sky-400 ring-2 ring-sky-500/50 shadow-lg'
+                : 'bg-[#082f49] border-sky-600/70 hover:border-sky-400 shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
+            <div className="flex items-center justify-between pb-3 border-b border-[#0369a1]">
               <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-500/30">
+                <div className="p-2.5 rounded-xl bg-[#051e2f] text-sky-400 border border-sky-500">
                   <Building2 size={20} />
                 </div>
                 <div>
                   <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
                     Capricórnio
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-950 text-sky-300 border border-sky-700 font-mono">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#051e2f] text-sky-300 border border-sky-600 font-mono font-bold">
                       Própria
                     </span>
                   </h4>
-                  <span className="text-[11px] text-slate-400">Operações de titularidade própria</span>
+                  <span className="text-[11px] text-sky-200">Operações de titularidade própria</span>
                 </div>
               </div>
               <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Participação</span>
-                <span className="text-xs font-black font-mono text-sky-400">
+                <span className="text-[10px] uppercase font-bold text-sky-200 block">Participação</span>
+                <span className="text-xs font-black font-mono text-sky-300">
                   {capPeriodShare}%
                 </span>
               </div>
@@ -2014,50 +2033,50 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
             <div className="pt-3.5 space-y-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-xs uppercase font-bold text-slate-400">Volume (Sacas):</span>
+                <span className="text-xs uppercase font-bold text-sky-100">Volume (Sacas):</span>
                 <span className="text-2xl font-black font-mono text-white">
-                  {capPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-sky-300">sc</span>
+                  {capPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-sky-200">sc</span>
                 </span>
               </div>
-              <div className="flex items-baseline justify-between pt-1 border-t border-slate-800">
-                <span className="text-xs uppercase font-bold text-slate-400">Peso Total:</span>
-                <span className="text-sm font-black font-mono text-sky-400">
-                  {capPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">kg</span>
+              <div className="flex items-baseline justify-between pt-1 border-t border-[#0369a1]">
+                <span className="text-xs uppercase font-bold text-sky-100">Peso Total:</span>
+                <span className="text-sm font-black font-mono text-sky-300">
+                  {capPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-sky-200">kg</span>
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Card Movimentação Terceiros (Prestação de Serviços) */}
+          {/* Card Movimentação Terceiros (Prestação de Serviços - 100% Sólido e Opaco) */}
           <div 
             onClick={() => {
               setDashboardOperacaoFilter('TERCEIRO');
               openVolumeBreakdownModal('mes', 'TERCEIRO', 'Terceiros e Parceiros - Por Clientes');
             }}
-            className={`p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer ${
+            className={`p-4 sm:p-5 rounded-2xl border-2 transition-all cursor-pointer text-white ${
               dashboardOperacaoFilter === 'TERCEIRO'
-                ? 'bg-gradient-to-br from-slate-900 via-purple-950/40 to-slate-900 border-purple-500 ring-2 ring-purple-500/30 shadow-lg'
-                : 'bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border-slate-700/80 shadow-sm hover:border-slate-600'
+                ? 'bg-[#4c1d95] border-purple-400 ring-2 ring-purple-500/50 shadow-lg'
+                : 'bg-[#3b0764] border-purple-600/70 hover:border-purple-400 shadow-sm'
             }`}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
+            <div className="flex items-center justify-between pb-3 border-b border-[#6b21a8]">
               <div className="flex items-center gap-2.5">
-                <div className="p-2.5 rounded-xl bg-purple-500/20 text-purple-400 border border-purple-500/30">
+                <div className="p-2.5 rounded-xl bg-[#24053d] text-purple-400 border border-purple-500">
                   <Users size={20} />
                 </div>
                 <div>
                   <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-1.5">
                     Terceiros
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-700 font-mono">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#24053d] text-purple-300 border border-purple-600 font-mono font-bold">
                       Prestação
                     </span>
                   </h4>
-                  <span className="text-[11px] text-slate-400">Prestação de serviços operacionais</span>
+                  <span className="text-[11px] text-purple-200">Prestação de serviços operacionais</span>
                 </div>
               </div>
               <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Participação</span>
-                <span className="text-xs font-black font-mono text-purple-400">
+                <span className="text-[10px] uppercase font-bold text-purple-200 block">Participação</span>
+                <span className="text-xs font-black font-mono text-purple-300">
                   {tercPeriodShare}%
                 </span>
               </div>
@@ -2065,15 +2084,15 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
             <div className="pt-3.5 space-y-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-xs uppercase font-bold text-slate-400">Volume (Sacas):</span>
+                <span className="text-xs uppercase font-bold text-purple-100">Volume (Sacas):</span>
                 <span className="text-2xl font-black font-mono text-white">
-                  {tercPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-purple-300">sc</span>
+                  {tercPeriodSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-purple-200">sc</span>
                 </span>
               </div>
-              <div className="flex items-baseline justify-between pt-1 border-t border-slate-800">
-                <span className="text-xs uppercase font-bold text-slate-400">Peso Total:</span>
-                <span className="text-sm font-black font-mono text-purple-400">
-                  {tercPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-slate-400">kg</span>
+              <div className="flex items-baseline justify-between pt-1 border-t border-[#6b21a8]">
+                <span className="text-xs uppercase font-bold text-purple-100">Peso Total:</span>
+                <span className="text-sm font-black font-mono text-purple-300">
+                  {tercPeriodKg.toLocaleString('pt-BR')} <span className="text-[10px] font-normal text-purple-200">kg</span>
                 </span>
               </div>
             </div>
@@ -2270,6 +2289,93 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
           })}
         </div>
 
+        {/* 3. Painel de Paradas Operacionais Integradas por Setor (Item 3) */}
+        {sectorStoppagesSummary.length > 0 && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/90 border-2 border-amber-500/60 shadow-lg space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-amber-500/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40">
+                  <PauseCircle size={18} />
+                </div>
+                <div>
+                  <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                    Paradas Operacionais no Período e Turno (Agrupadas por Setor)
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-950 text-amber-200 border border-amber-700">
+                      {sectorStoppagesSummary.reduce((acc, s) => acc + s.items.length, 0)} ocorrência(s)
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Tempo total de paradas e justificativas detalhadas por setor operacional
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block">Tempo Total de Paradas</span>
+                <span className="text-sm font-black font-mono text-amber-400">
+                  {formatStopDuration(sectorStoppagesSummary.reduce((acc, s) => acc + s.totalMinutos, 0))}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {sectorStoppagesSummary.map((sec) => (
+                <div
+                  key={sec.setor}
+                  className="p-3.5 rounded-xl bg-slate-900 border border-amber-600/40 space-y-2.5 shadow-sm"
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                    <span className="text-xs font-black uppercase tracking-wide text-white flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                      {sec.setor}
+                    </span>
+                    <span className="text-xs font-black font-mono text-amber-300 px-2 py-0.5 rounded bg-amber-950/80 border border-amber-700/80">
+                      {formatStopDuration(sec.totalMinutos)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono">
+                    {sec.unplannedMinutos > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800 font-bold">
+                        Não Planejada: {formatStopDuration(sec.unplannedMinutos)}
+                      </span>
+                    )}
+                    {sec.plannedMinutos > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-800 font-bold">
+                        Planejada: {formatStopDuration(sec.plannedMinutos)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 pt-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-tight">
+                      Motivo(s) e Detalhes da Parada:
+                    </span>
+                    <div className="space-y-1">
+                      {sec.items.map((it, iIdx) => (
+                        <div
+                          key={it.id || iIdx}
+                          className="p-2 rounded-lg bg-slate-950 border border-slate-800 text-[10px] space-y-0.5"
+                        >
+                          <div className="flex items-center justify-between font-mono">
+                            <span className="font-bold text-slate-300 truncate max-w-[170px]" title={it.atividade}>
+                              {it.atividade}
+                            </span>
+                            <span className="text-amber-400 font-bold shrink-0">{it.tempo}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-slate-400 text-[9.5px]">
+                            <span className="text-slate-300 font-medium">{it.motivo}</span>
+                            <span className="font-mono text-slate-500 shrink-0 ml-1">({it.shiftName})</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Tabela Detalhada das Movimentações Internas da Capricórnio */}
         <div className="space-y-3 pt-2">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2295,7 +2401,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
           <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/80">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-900/90 text-slate-400 uppercase font-bold text-[10px] tracking-wider">
+                <tr className="border-b-2 border-sky-500 bg-[#082f49] text-sky-100 uppercase font-black text-[10px] tracking-wider">
                   <th className="py-2.5 px-3">Data</th>
                   <th className="py-2.5 px-3">Atividade Operacional</th>
                   <th className="py-2.5 px-3">Nº Guia / Lote</th>
@@ -2306,10 +2412,10 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   <th className="py-2.5 px-3">Detalhes / Apontamentos</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-slate-800 font-mono">
                 {filteredCapMovements.length > 0 ? (
                   filteredCapMovements.map((m, idx) => (
-                    <tr key={m.id || idx} className="hover:bg-sky-950/20 transition-colors">
+                    <tr key={m.id || idx} className="border-b border-slate-700/80 hover:bg-sky-950/40 transition-colors">
                       <td className="py-2 px-3 text-slate-300">{m.data ? formatDateBR(m.data) : '-'}</td>
                       <td className="py-2 px-3 font-bold text-sky-300">{m.atividade}</td>
                       <td className="py-2 px-3 text-white">{m.guia}</td>
@@ -2461,7 +2567,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
           <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/80">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-900/90 text-slate-400 uppercase font-bold text-[10px] tracking-wider">
+                <tr className="border-b-2 border-purple-500 bg-[#2e1065] text-purple-100 uppercase font-black text-[10px] tracking-wider">
                   <th className="py-2.5 px-3">Cliente Parceiro</th>
                   <th className="py-2.5 px-3">Data</th>
                   <th className="py-2.5 px-3">Atividade Operacional</th>
@@ -2471,10 +2577,10 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   <th className="py-2.5 px-3">Detalhes / Apontamentos</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono">
+              <tbody className="divide-y divide-slate-800 font-mono">
                 {filteredTercMovements.length > 0 ? (
                   filteredTercMovements.map((m, idx) => (
-                    <tr key={m.id || idx} className="hover:bg-purple-950/20 transition-colors">
+                    <tr key={m.id || idx} className="border-b border-slate-700/80 hover:bg-purple-950/40 transition-colors">
                       <td className="py-2 px-3 font-bold text-purple-300">{m.clienteTerceiro || 'Terceiro Não Identificado'}</td>
                       <td className="py-2 px-3 text-slate-300">{m.data ? formatDateBR(m.data) : '-'}</td>
                       <td className="py-2 px-3 text-white">{m.atividade}</td>
@@ -2589,92 +2695,142 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
           </div>
         </div>
 
-        {/* 2 Painéis de Destaque: CAPRICORNIO e TERCEIROS (Volumes do dia, Volumes do mês, Acumulado ano) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3.5 pt-1">
-          {/* Painel CAPRICORNIO */}
-          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-sky-500/40 shadow-sm">
-            <div className="flex items-center justify-between pb-2 border-b border-sky-500/30 mb-2.5">
-              <div className="flex items-center gap-2">
+        {/* 2 Painéis de Destaque: CAPRICORNIO e TERCEIROS (Layout compacto em Dia e Mês; Completo em Ano) */}
+        {graficoComparativoEscopo === 'ano' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mt-3.5 pt-1">
+            {/* Painel CAPRICORNIO */}
+            <div className="p-3.5 rounded-xl bg-slate-900/90 border border-sky-500/40 shadow-sm">
+              <div className="flex items-center justify-between pb-2 border-b border-sky-500/30 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-3 h-3 rounded-md bg-sky-500 inline-block shadow-sm" />
+                  <span className="text-xs font-black uppercase tracking-wider text-sky-400">
+                    CAPRICORNIO (Operação Própria)
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700">
+                  {volumeSegregado.capricornio.shareAno}% do ano
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do dia</span>
+                  <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5">
+                    {volumeSegregado.capricornio.dia.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-500">sacas</span>
+                </div>
+                <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do mês</span>
+                  <span className="text-base sm:text-lg font-black font-mono text-sky-300 block mt-0.5">
+                    {volumeSegregado.capricornio.mes.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-500">sacas</span>
+                </div>
+                <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Acumulado ano</span>
+                  <span className="text-base sm:text-lg font-black font-mono text-sky-400 block mt-0.5">
+                    {volumeSegregado.capricornio.ano.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-500">sacas ({currentYear})</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Painel TERCEIROS */}
+            <div className="p-3.5 rounded-xl bg-slate-900/90 border border-purple-500/40 shadow-sm">
+              <div className="flex items-center justify-between pb-2 border-b border-purple-500/30 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-3 h-3 rounded-md bg-purple-500 inline-block shadow-sm" />
+                  <span className="text-xs font-black uppercase tracking-wider text-purple-400">
+                    TERCEIROS (Prestação de Serviços)
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700">
+                  {volumeSegregado.terceiros.shareAno}% do ano
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do dia</span>
+                  <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5">
+                    {volumeSegregado.terceiros.dia.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-500">sacas</span>
+                </div>
+                <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do mês</span>
+                  <span className="text-base sm:text-lg font-black font-mono text-purple-300 block mt-0.5">
+                    {volumeSegregado.terceiros.mes.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-500">sacas</span>
+                </div>
+                <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Acumulado ano</span>
+                  <span className="text-base sm:text-lg font-black font-mono text-purple-400 block mt-0.5">
+                    {volumeSegregado.terceiros.ano.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="text-[9px] font-mono text-slate-500">sacas ({currentYear})</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 pt-0.5">
+            {/* Bloco Compacto Capricórnio */}
+            <div className="p-3 rounded-xl bg-slate-900 border border-sky-500/50 flex items-center justify-between shadow-xs">
+              <div className="flex items-center gap-2.5">
                 <span className="w-3 h-3 rounded-md bg-sky-500 inline-block shadow-sm" />
-                <span className="text-xs font-black uppercase tracking-wider text-sky-400">
-                  CAPRICORNIO (Operação Própria)
-                </span>
+                <div>
+                  <span className="text-xs font-black uppercase tracking-wider text-sky-400 block">
+                    Capricórnio (Operação Própria)
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    {graficoComparativoEscopo === 'dia' ? 'Volume do Dia Selecionado' : 'Acumulado no Mês Vigente'}
+                  </span>
+                </div>
               </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700">
-                {graficoComparativoEscopo === 'dia' ? `${volumeSegregado.capricornio.shareDia}% do dia` : graficoComparativoEscopo === 'mes' ? `${volumeSegregado.capricornio.shareMes}% do mês` : `${volumeSegregado.capricornio.shareAno}% do ano`}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do dia</span>
-                <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5">
-                  {volumeSegregado.capricornio.dia.toLocaleString('pt-BR')}
+              <div className="flex items-baseline gap-2 font-mono">
+                <span className="text-xl font-black text-white">
+                  {(graficoComparativoEscopo === 'dia' ? volumeSegregado.capricornio.dia : volumeSegregado.capricornio.mes).toLocaleString('pt-BR')} <span className="text-xs font-normal text-sky-300">sc</span>
                 </span>
-                <span className="text-[9px] font-mono text-slate-500">sacas</span>
-              </div>
-              <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do mês</span>
-                <span className="text-base sm:text-lg font-black font-mono text-sky-300 block mt-0.5">
-                  {volumeSegregado.capricornio.mes.toLocaleString('pt-BR')}
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700">
+                  {graficoComparativoEscopo === 'dia' ? `${volumeSegregado.capricornio.shareDia}%` : `${volumeSegregado.capricornio.shareMes}%`}
                 </span>
-                <span className="text-[9px] font-mono text-slate-500">sacas</span>
-              </div>
-              <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[9px] uppercase font-bold text-slate-400 block">Acumulado ano</span>
-                <span className="text-base sm:text-lg font-black font-mono text-sky-400 block mt-0.5">
-                  {volumeSegregado.capricornio.ano.toLocaleString('pt-BR')}
-                </span>
-                <span className="text-[9px] font-mono text-slate-500">sacas ({currentYear})</span>
               </div>
             </div>
-          </div>
 
-          {/* Painel TERCEIROS */}
-          <div className="p-3.5 rounded-xl bg-slate-900/90 border border-purple-500/40 shadow-sm">
-            <div className="flex items-center justify-between pb-2 border-b border-purple-500/30 mb-2.5">
-              <div className="flex items-center gap-2">
+            {/* Bloco Compacto Terceiros */}
+            <div className="p-3 rounded-xl bg-slate-900 border border-purple-500/50 flex items-center justify-between shadow-xs">
+              <div className="flex items-center gap-2.5">
                 <span className="w-3 h-3 rounded-md bg-purple-500 inline-block shadow-sm" />
-                <span className="text-xs font-black uppercase tracking-wider text-purple-400">
-                  TERCEIROS (Prestação de Serviços)
-                </span>
+                <div>
+                  <span className="text-xs font-black uppercase tracking-wider text-purple-400 block">
+                    Terceiros (Prestação de Serviços)
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    {graficoComparativoEscopo === 'dia' ? 'Volume do Dia Selecionado' : 'Acumulado no Mês Vigente'}
+                  </span>
+                </div>
               </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700">
-                {graficoComparativoEscopo === 'dia' ? `${volumeSegregado.terceiros.shareDia}% do dia` : graficoComparativoEscopo === 'mes' ? `${volumeSegregado.terceiros.shareMes}% do mês` : `${volumeSegregado.terceiros.shareAno}% do ano`}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do dia</span>
-                <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5">
-                  {volumeSegregado.terceiros.dia.toLocaleString('pt-BR')}
+              <div className="flex items-baseline gap-2 font-mono">
+                <span className="text-xl font-black text-white">
+                  {(graficoComparativoEscopo === 'dia' ? volumeSegregado.terceiros.dia : volumeSegregado.terceiros.mes).toLocaleString('pt-BR')} <span className="text-xs font-normal text-purple-300">sc</span>
                 </span>
-                <span className="text-[9px] font-mono text-slate-500">sacas</span>
-              </div>
-              <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[9px] uppercase font-bold text-slate-400 block">Volumes do mês</span>
-                <span className="text-base sm:text-lg font-black font-mono text-purple-300 block mt-0.5">
-                  {volumeSegregado.terceiros.mes.toLocaleString('pt-BR')}
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 border border-purple-700">
+                  {graficoComparativoEscopo === 'dia' ? `${volumeSegregado.terceiros.shareDia}%` : `${volumeSegregado.terceiros.shareMes}%`}
                 </span>
-                <span className="text-[9px] font-mono text-slate-500">sacas</span>
-              </div>
-              <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[9px] uppercase font-bold text-slate-400 block">Acumulado ano</span>
-                <span className="text-base sm:text-lg font-black font-mono text-purple-400 block mt-0.5">
-                  {volumeSegregado.terceiros.ano.toLocaleString('pt-BR')}
-                </span>
-                <span className="text-[9px] font-mono text-slate-500">sacas ({currentYear})</span>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Gráfico de Barras */}
-        <div className="h-[250px] w-full mt-4">
+        {/* Gráfico de Barras com Largura Lateral Expandida em Dia/Mês e Sem Contorno Branco no Hover */}
+        <div className="h-[260px] w-full mt-3 [&_.recharts-active-bar]:outline-none [&_.recharts-bar-rectangle:focus]:outline-none [&_rect]:outline-none [&_path]:outline-none">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={comparativoPeriodoData}
-              margin={{ top: 20, right: 35, left: 15, bottom: 5 }}
-              barCategoryGap={graficoComparativoEscopo === 'ano' ? '15%' : '35%'}
+              margin={{ top: 20, right: 25, left: 10, bottom: 5 }}
+              barCategoryGap={graficoComparativoEscopo === 'ano' ? '15%' : '18%'}
             >
               <CartesianGrid strokeDasharray="3 3" opacity={0.25} stroke="#94a3b8" />
               <XAxis 
@@ -2686,11 +2842,12 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
               <YAxis 
                 tick={{ fontSize: 10, fontWeight: 700, fill: '#64748b' }}
                 tickFormatter={(v) => Number(v).toLocaleString('pt-BR')}
-                width={65}
+                width={60}
                 axisLine={{ stroke: '#cbd5e1' }}
                 tickLine={false}
               />
               <Tooltip 
+                cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
                 formatter={(val: any, name: any) => [`${Number(val).toLocaleString('pt-BR')} sacas`, name]}
                 contentStyle={{ 
                   backgroundColor: '#0f172a', 
@@ -2704,7 +2861,14 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
               <Legend 
                 wrapperStyle={{ paddingTop: 8, fontSize: 11, fontWeight: 700 }} 
               />
-              <Bar dataKey="Capricornio" fill="#0284c7" radius={[4, 4, 0, 0]} maxBarSize={graficoComparativoEscopo === 'ano' ? 32 : 65}>
+              <Bar 
+                dataKey="Capricornio" 
+                fill="#0284c7" 
+                radius={[4, 4, 0, 0]} 
+                maxBarSize={graficoComparativoEscopo === 'ano' ? 32 : 110}
+                isAnimationActive={false}
+                activeBar={{ fillOpacity: 0.95, stroke: 'none', strokeWidth: 0 }}
+              >
                 <LabelList 
                   dataKey="Capricornio" 
                   position="top" 
@@ -2712,7 +2876,14 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   style={{ fontSize: 10, fontWeight: 800, fill: '#0284c7' }}
                 />
               </Bar>
-              <Bar dataKey="Terceiros" fill="#8b5cf6" radius={[4, 4, 0, 0]} maxBarSize={graficoComparativoEscopo === 'ano' ? 32 : 65}>
+              <Bar 
+                dataKey="Terceiros" 
+                fill="#8b5cf6" 
+                radius={[4, 4, 0, 0]} 
+                maxBarSize={graficoComparativoEscopo === 'ano' ? 32 : 110}
+                isAnimationActive={false}
+                activeBar={{ fillOpacity: 0.95, stroke: 'none', strokeWidth: 0 }}
+              >
                 <LabelList 
                   dataKey="Terceiros" 
                   position="top" 
@@ -2749,7 +2920,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
             </span>
           </div>
 
-          <div className="h-[255px] w-full">
+          <div className="h-[255px] w-full [&_.recharts-active-bar]:outline-none [&_.recharts-bar-rectangle:focus]:outline-none [&_rect]:outline-none [&_path]:outline-none">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 layout="vertical"
@@ -2779,6 +2950,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   tickLine={false}
                 />
                 <Tooltip 
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
                   formatter={(val: any) => [`${Number(val).toLocaleString('pt-BR')} sacas`, 'Volume']}
                   contentStyle={{ 
                     backgroundColor: highContrast ? '#000000' : '#1e293b', 
@@ -2794,6 +2966,8 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   fill="#0284c7" 
                   radius={[0, 4, 4, 0]} 
                   barSize={12}
+                  isAnimationActive={false}
+                  activeBar={{ fillOpacity: 0.95, stroke: 'none', strokeWidth: 0 }}
                   stroke={highContrast ? '#0f172a' : undefined}
                   strokeWidth={highContrast ? 1.5 : 0}
                 >
@@ -2854,7 +3028,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
             </div>
           </div>
 
-          <div className="h-[255px] w-full">
+          <div className="h-[255px] w-full [&_.recharts-active-bar]:outline-none [&_.recharts-bar-rectangle:focus]:outline-none [&_rect]:outline-none [&_path]:outline-none">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 layout="vertical"
@@ -2884,6 +3058,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   tickLine={false}
                 />
                 <Tooltip 
+                  cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
                   formatter={(val: any, _name: any, item: any) => {
                     const num = Number(val);
                     const isRep = item?.payload?.isRepasse || num < 0;
@@ -2911,6 +3086,8 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   fill="#0d9488" 
                   radius={[0, 4, 4, 0]} 
                   barSize={12}
+                  isAnimationActive={false}
+                  activeBar={{ fillOpacity: 0.95, stroke: 'none', strokeWidth: 0 }}
                   stroke={highContrast ? '#0f172a' : undefined}
                   strokeWidth={highContrast ? 1.5 : 0}
                 >
@@ -3085,6 +3262,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                 strokeWidth={highContrast ? 3.5 : 2.5} 
                 dot={{ r: highContrast ? 4.5 : 3, strokeWidth: highContrast ? 2 : 1, fill: '#0284c7' }} 
                 activeDot={{ r: 6 }} 
+                isAnimationActive={false}
                 name="producao" 
               />
               <Line 
@@ -3094,6 +3272,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                 strokeWidth={2.5} 
                 dot={{ r: 3, strokeWidth: 1, fill: '#ef4444' }} 
                 activeDot={{ r: 6 }} 
+                isAnimationActive={false}
                 name="repasse" 
               />
               <Line 
@@ -3103,12 +3282,329 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                 strokeWidth={1.5} 
                 strokeDasharray="4 4" 
                 dot={false} 
+                isAnimationActive={false}
                 name="meta" 
               />
             </LineChart>
           </ResponsiveContainer>
         </div>
       </Card>
+      </div>
+
+      {/* 7. NOVA SEÇÃO: GRÁFICO ANALÍTICO POR ATIVIDADE E PERÍODO (Final da Página) */}
+      <div className="p-4 sm:p-6 rounded-2xl bg-slate-900/90 border-2 border-emerald-500/50 shadow-xl space-y-5 text-white">
+        {/* Banner do Painel Analítico */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-emerald-500/30">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+              <TrendingUp size={22} />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
+                Gráfico Analítico por Atividade e Período
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700">
+                  Painel Customizável
+                </span>
+              </h3>
+              <p className="text-xs text-emerald-200/70">
+                Análise gráfica combinada por atividade, turno e período temporal com segregação de titularidade
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-right">
+            <div className="bg-slate-950/80 px-3 py-1.5 rounded-xl border border-emerald-500/40 font-mono">
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">Total do Período</span>
+              <span className="text-sm font-black text-emerald-300">
+                {analiticoData.totalPeriodoSacas.toLocaleString('pt-BR')} sc • {analiticoData.totalPeriodoKg.toLocaleString('pt-BR')} kg
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Barra de Filtros Combináveis: Atividade, Turnos, Tipo de Operação e Intervalo de Datas */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/90 p-3 rounded-xl border border-slate-800 shadow-inner">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Filtro Atividade */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Atividade:</span>
+              <select
+                aria-label="Filtro de Atividade do Gráfico Analítico"
+                value={analiticoAtividade}
+                onChange={e => setAnaliticoAtividade(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-xs font-bold font-mono text-emerald-300 border border-slate-700 hover:border-emerald-500/70 focus:outline-none focus:border-emerald-400 cursor-pointer"
+              >
+                <option value="ALL">Todas Consolidado</option>
+                {availableActivitiesForAnalitico.map(act => (
+                  <option key={act} value={act}>{act}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Filtro Turno */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Turno:</span>
+              <select
+                aria-label="Filtro de Turno do Gráfico Analítico"
+                value={analiticoTurno}
+                onChange={e => setAnaliticoTurno(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-xs font-bold font-mono text-emerald-300 border border-slate-700 hover:border-emerald-500/70 focus:outline-none focus:border-emerald-400 cursor-pointer"
+              >
+                <option value="ALL">Todos os Turnos</option>
+                {availableShiftsForSelect.map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Filtro Tipo de Operação (Próprio / Terceiros / Comparar Ambas) */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Operação:</span>
+              <div className="flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-700 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setAnaliticoTipoOperacao('TODAS')}
+                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                    analiticoTipoOperacao === 'TODAS'
+                      ? 'bg-emerald-600 text-white font-black shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Comparar Ambas as Operações (Capricórnio e Terceiros)"
+                >
+                  Comparar Ambas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnaliticoTipoOperacao('PROPRIA')}
+                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                    analiticoTipoOperacao === 'PROPRIA'
+                      ? 'bg-sky-600 text-white font-black shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Exclusivamente Movimentação Própria (Capricórnio)"
+                >
+                  Próprio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnaliticoTipoOperacao('TERCEIRO')}
+                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                    analiticoTipoOperacao === 'TERCEIRO'
+                      ? 'bg-purple-600 text-white font-black shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                  title="Exclusivamente Movimentação de Terceiros"
+                >
+                  Terceiros
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Filtro de Intervalo de Datas com Atalhos Rápidos */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-700 font-mono text-xs">
+              <span className="text-[10px] uppercase font-bold text-slate-400">De:</span>
+              <input
+                type="date"
+                value={analiticoStartDate}
+                onChange={e => {
+                  if (e.target.value) setAnaliticoStartDate(e.target.value);
+                }}
+                className="bg-transparent text-emerald-300 font-bold outline-none cursor-pointer [color-scheme:dark]"
+              />
+              <span className="text-[10px] uppercase font-bold text-slate-400 ml-1">Até:</span>
+              <input
+                type="date"
+                value={analiticoEndDate}
+                onChange={e => {
+                  if (e.target.value) setAnaliticoEndDate(e.target.value);
+                }}
+                className="bg-transparent text-emerald-300 font-bold outline-none cursor-pointer [color-scheme:dark]"
+              />
+            </div>
+
+            <div className="hidden sm:flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[10.5px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  const today = getSafeLocalDateStr();
+                  const d7 = new Date();
+                  d7.setDate(d7.getDate() - 6);
+                  setAnaliticoStartDate(getSafeLocalDateStr(d7));
+                  setAnaliticoEndDate(today);
+                }}
+                className="px-2 py-0.5 rounded text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                7d
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const today = getSafeLocalDateStr();
+                  const d15 = new Date();
+                  d15.setDate(d15.getDate() - 14);
+                  setAnaliticoStartDate(getSafeLocalDateStr(d15));
+                  setAnaliticoEndDate(today);
+                }}
+                className="px-2 py-0.5 rounded text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                15d
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const today = getSafeLocalDateStr();
+                  const d30 = new Date();
+                  d30.setDate(d30.getDate() - 29);
+                  setAnaliticoStartDate(getSafeLocalDateStr(d30));
+                  setAnaliticoEndDate(today);
+                }}
+                className="px-2 py-0.5 rounded text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                30d
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const now = new Date();
+                  const y = now.getFullYear();
+                  const m = now.getMonth();
+                  const first = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+                  const lastDay = new Date(y, m + 1, 0).getDate();
+                  const last = `${y}-${String(m + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+                  setAnaliticoStartDate(first);
+                  setAnaliticoEndDate(last);
+                }}
+                className="px-2 py-0.5 rounded text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Mês
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Cards de Métricas do Gráfico Analítico */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">Volume Total</span>
+            <span className="text-base sm:text-lg font-black font-mono text-emerald-400 block mt-0.5">
+              {analiticoData.totalPeriodoSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal">sc</span>
+            </span>
+            <span className="text-[10px] font-mono text-slate-500">
+              {analiticoData.totalPeriodoKg.toLocaleString('pt-BR')} kg
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-950 border border-sky-900/60">
+            <span className="text-[10px] uppercase font-bold text-sky-400 block">Capricórnio (Própria)</span>
+            <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5">
+              {analiticoData.capPeriodoSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-sky-300">sc</span>
+            </span>
+            <span className="text-[10px] font-mono text-sky-400/80">
+              {analiticoData.capShare}% de participação
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-950 border border-purple-900/60">
+            <span className="text-[10px] uppercase font-bold text-purple-400 block">Terceiros (Prestação)</span>
+            <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5">
+              {analiticoData.tercPeriodoSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-purple-300">sc</span>
+            </span>
+            <span className="text-[10px] font-mono text-purple-400/80">
+              {analiticoData.tercShare}% de participação
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">Média Diária</span>
+            <span className="text-base sm:text-lg font-black font-mono text-amber-300 block mt-0.5">
+              {analiticoData.mediaDiaria.toLocaleString('pt-BR')} <span className="text-xs font-normal">sc/dia</span>
+            </span>
+            <span className="text-[10px] font-mono text-slate-500">
+              {analiticoData.chartPoints.length} dia(s) analisado(s)
+            </span>
+          </div>
+
+          <div className="col-span-2 sm:col-span-1 p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">Pico Diário</span>
+            <span className="text-base sm:text-lg font-black font-mono text-white block mt-0.5">
+              {analiticoData.picoSacas.toLocaleString('pt-BR')} <span className="text-xs font-normal text-emerald-300">sc</span>
+            </span>
+            <span className="text-[10px] font-mono text-slate-400">
+              em {analiticoData.picoData}
+            </span>
+          </div>
+        </div>
+
+        {/* Gráfico Analítico (Eixo Y: Sacas | Eixo X: Linha do Tempo de Datas) */}
+        <div className="h-[320px] w-full pt-1 [&_.recharts-active-bar]:outline-none [&_.recharts-bar-rectangle:focus]:outline-none [&_rect]:outline-none [&_path]:outline-none">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={analiticoData.chartPoints}
+              margin={{ top: 20, right: 25, left: 10, bottom: 25 }}
+              barCategoryGap="16%"
+            >
+              <CartesianGrid strokeDasharray="3 3" opacity={0.25} stroke="#94a3b8" />
+              <XAxis 
+                dataKey="diaFormatado" 
+                tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }} 
+                axisLine={{ stroke: '#475569' }}
+                tickLine={false}
+              />
+              <YAxis 
+                tick={{ fontSize: 10, fontWeight: 700, fill: '#94a3b8' }}
+                tickFormatter={(v) => Number(v).toLocaleString('pt-BR')}
+                width={65}
+                axisLine={{ stroke: '#475569' }}
+                tickLine={false}
+              />
+              <Tooltip 
+                cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
+                formatter={(val: any, name: any) => [`${Number(val).toLocaleString('pt-BR')} sacas`, name]}
+                labelFormatter={(_label: any, payload: any) => {
+                  const d = payload && payload[0]?.payload?.data;
+                  return d ? `Data: ${formatDateBR(d)}` : 'Data';
+                }}
+                contentStyle={{ 
+                  backgroundColor: '#0f172a', 
+                  color: '#fff', 
+                  borderRadius: '8px', 
+                  border: 'none', 
+                  fontWeight: 'bold', 
+                  fontSize: '11px' 
+                }}
+              />
+              <Legend 
+                wrapperStyle={{ paddingTop: 10, fontSize: 11, fontWeight: 700 }} 
+              />
+
+              {(analiticoTipoOperacao === 'TODAS' || analiticoTipoOperacao === 'PROPRIA') && (
+                <Bar 
+                  dataKey="capricornio" 
+                  name="Capricórnio (Própria)" 
+                  fill="#0284c7" 
+                  radius={[4, 4, 0, 0]} 
+                  maxBarSize={analiticoTipoOperacao === 'TODAS' ? 36 : 48}
+                  isAnimationActive={false}
+                  activeBar={{ fillOpacity: 0.95, stroke: 'none', strokeWidth: 0 }}
+                />
+              )}
+
+              {(analiticoTipoOperacao === 'TODAS' || analiticoTipoOperacao === 'TERCEIRO') && (
+                <Bar 
+                  dataKey="terceiros" 
+                  name="Terceiros (Prestação)" 
+                  fill="#8b5cf6" 
+                  radius={[4, 4, 0, 0]} 
+                  maxBarSize={analiticoTipoOperacao === 'TODAS' ? 36 : 48}
+                  isAnimationActive={false}
+                  activeBar={{ fillOpacity: 0.95, stroke: 'none', strokeWidth: 0 }}
+                />
+              )}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
 
