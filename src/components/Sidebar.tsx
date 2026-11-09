@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ShoppingCart, UserPlus, Check, X, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, Lock } from 'lucide-react';
+import { ShoppingCart, UserPlus, Check, X, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, RotateCw, Lock } from 'lucide-react';
+import { db } from '../services/firebaseConfig';
+import { 
+  fetchNcAc2CadastrosFromFirestore, 
+  fetchNcAc2FromFirestoreDetailed, 
+  saveStoredNcAc2Records, 
+  notifyNcAc2CadastrosUpdated 
+} from '../services/ncAc2Data';
+import { updateCheckerService } from '../services/updateCheckerService';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { requestModuleAccess } from '../services/userAccessService';
@@ -83,7 +91,7 @@ const NavItem: React.FC<NavItemProps> = ({
         }}
         aria-disabled={isRestricted || undefined}
         title={isRestricted ? 'Sem acesso — clique para ver a informação de permissão' : undefined}
-        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[11px] font-medium transition-all outline-none ${paddingRightClass} ${
+        className={`w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-[11px] font-medium transition-all outline-none ${paddingRightClass} ${
           isRestricted
             ? 'text-slate-400 dark:text-slate-500 bg-slate-100/40 dark:bg-slate-900/40 hover:bg-amber-50/70 dark:hover:bg-amber-950/20 border border-dashed border-slate-300/70 dark:border-slate-700/70 cursor-not-allowed'
             : isActive 
@@ -490,6 +498,40 @@ const Sidebar: React.FC<SidebarProps> = ({
         setAccessDeniedItem(null);
       }
     }, [showRestrictedTabs]);
+
+    const [isManualSyncing, setIsManualSyncing] = useState(false);
+
+    const handleManualSync = async () => {
+      if (isManualSyncing) return;
+      setIsManualSyncing(true);
+      try {
+        if (user?.id) {
+          try {
+            await db.collection('users').doc(user.id).get();
+          } catch (_) {}
+        }
+        await fetchNcAc2CadastrosFromFirestore();
+        notifyNcAc2CadastrosUpdated();
+
+        const res = await fetchNcAc2FromFirestoreDetailed();
+        if (res.success && res.data) {
+          saveStoredNcAc2Records(res.data);
+        }
+
+        await updateCheckerService.checkForUpdates();
+
+        if (addNotification) {
+          addNotification('Sincronização concluída com sucesso! Dados e cadastros atualizados.', 'success', 'Sincronização');
+        }
+      } catch (err: any) {
+        console.warn('[Sidebar] Falha na sincronização manual:', err);
+        if (addNotification) {
+          addNotification('Sincronização concluída com avisos.', 'info', 'Sincronização');
+        }
+      } finally {
+        setIsManualSyncing(false);
+      }
+    };
 
 
     // Validação exclusiva para os administradores de revisão (Wilianjcr e Pedro Silvério)
@@ -1247,6 +1289,17 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Rodapé da Sidebar: Controles de Fixação da Barra Lateral */}
         <div className="p-2 border-t border-slate-200/80 dark:border-slate-800 shrink-0 bg-slate-50/70 dark:bg-slate-900/70 flex flex-col gap-2">
+          {/* Botão Manual de Sincronização Mobile/Desktop */}
+          <button
+            type="button"
+            onClick={handleManualSync}
+            disabled={isManualSyncing}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-800/60 cursor-pointer disabled:opacity-50 min-h-[40px]"
+            title="Sincronizar cadastros, registros e permissões agora"
+          >
+            <RotateCw size={13} className={isManualSyncing ? 'animate-spin text-emerald-600 dark:text-emerald-400' : 'text-emerald-600 dark:text-emerald-400'} />
+            <span>{isManualSyncing ? 'Sincronizando...' : 'Sincronizar'}</span>
+          </button>
           {/* Linha Principal: Identificador + Botão Fixar */}
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider pl-1">

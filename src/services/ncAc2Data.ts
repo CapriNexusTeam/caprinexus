@@ -486,6 +486,192 @@ export function loadStoredNcAc2Setores(): NcAc2Setor[] {
 }
 
 
+// Sincronização e Governança de Cadastros NCE com Cloud Firestore
+export async function syncNcAc2CadastrosToFirestore(
+  tipo: 'locais' | 'setores' | 'origens' | 'disposicoes',
+  itens: any[]
+): Promise<void> {
+  try {
+    const docId = `cadastros_${tipo}`;
+    await db.collection('nc_ac2_metadata').doc(docId).set({
+      [tipo]: itens,
+      atualizadoEm: new Date().toISOString()
+    }, { merge: true });
+  } catch (err) {
+    console.warn(`[NCAC 2] Falha ao sincronizar cadastros de ${tipo} com Firestore:`, err);
+  }
+}
+
+export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
+  locais?: NcAc2Local[];
+  setores?: NcAc2Setor[];
+  origens?: NcAc2OrigemItem[];
+  disposicoes?: NcAc2DisposicaoItem[];
+}> {
+  const result: any = {};
+  try {
+    const [locaisSnap, setoresSnap, origensSnap, dispSnap] = await Promise.all([
+      db.collection('nc_ac2_metadata').doc('cadastros_locais').get().catch(() => null),
+      db.collection('nc_ac2_metadata').doc('cadastros_setores').get().catch(() => null),
+      db.collection('nc_ac2_metadata').doc('cadastros_origens').get().catch(() => null),
+      db.collection('nc_ac2_metadata').doc('cadastros_disposicoes').get().catch(() => null)
+    ]);
+
+    if (locaisSnap && locaisSnap.exists) {
+      const d = locaisSnap.data();
+      if (Array.isArray(d?.locais) && d.locais.length > 0) {
+        result.locais = d.locais;
+        saveStoredNcAc2Locais(d.locais, false);
+      }
+    }
+    if (setoresSnap && setoresSnap.exists) {
+      const d = setoresSnap.data();
+      if (Array.isArray(d?.setores) && d.setores.length > 0) {
+        result.setores = d.setores;
+        saveStoredNcAc2Setores(d.setores, false);
+      }
+    }
+    if (origensSnap && origensSnap.exists) {
+      const d = origensSnap.data();
+      if (Array.isArray(d?.origens) && d.origens.length > 0) {
+        result.origens = d.origens;
+        saveStoredNcAc2Origens(d.origens, false);
+      }
+    }
+    if (dispSnap && dispSnap.exists) {
+      const d = dispSnap.data();
+      if (Array.isArray(d?.disposicoes) && d.disposicoes.length > 0) {
+        result.disposicoes = d.disposicoes;
+        saveStoredNcAc2Disposicoes(d.disposicoes, false);
+      }
+    }
+  } catch (err) {
+    console.warn('[NCAC 2] Erro ao buscar cadastros do Firestore:', err);
+  }
+  return result;
+}
+
+export function subscribeNcAc2Cadastros(callbacks: {
+  onLocais?: (locais: NcAc2Local[]) => void;
+  onSetores?: (setores: NcAc2Setor[]) => void;
+  onOrigens?: (origens: NcAc2OrigemItem[]) => void;
+  onDisposicoes?: (disposicoes: NcAc2DisposicaoItem[]) => void;
+}): () => void {
+  const unsubs: Array<() => void> = [];
+
+  try {
+    if (callbacks.onLocais) {
+      const u = db.collection('nc_ac2_metadata').doc('cadastros_locais').onSnapshot(snap => {
+        if (snap && snap.exists) {
+          const d = snap.data();
+          if (Array.isArray(d?.locais) && d.locais.length > 0) {
+            saveStoredNcAc2Locais(d.locais, false);
+            callbacks.onLocais!(d.locais);
+          }
+        }
+      }, () => {});
+      unsubs.push(u);
+    }
+
+    if (callbacks.onSetores) {
+      const u = db.collection('nc_ac2_metadata').doc('cadastros_setores').onSnapshot(snap => {
+        if (snap && snap.exists) {
+          const d = snap.data();
+          if (Array.isArray(d?.setores) && d.setores.length > 0) {
+            saveStoredNcAc2Setores(d.setores, false);
+            callbacks.onSetores!(d.setores);
+          }
+        }
+      }, () => {});
+      unsubs.push(u);
+    }
+
+    if (callbacks.onOrigens) {
+      const u = db.collection('nc_ac2_metadata').doc('cadastros_origens').onSnapshot(snap => {
+        if (snap && snap.exists) {
+          const d = snap.data();
+          if (Array.isArray(d?.origens) && d.origens.length > 0) {
+            saveStoredNcAc2Origens(d.origens, false);
+            callbacks.onOrigens!(d.origens);
+          }
+        }
+      }, () => {});
+      unsubs.push(u);
+    }
+
+    if (callbacks.onDisposicoes) {
+      const u = db.collection('nc_ac2_metadata').doc('cadastros_disposicoes').onSnapshot(snap => {
+        if (snap && snap.exists) {
+          const d = snap.data();
+          if (Array.isArray(d?.disposicoes) && d.disposicoes.length > 0) {
+            saveStoredNcAc2Disposicoes(d.disposicoes, false);
+            callbacks.onDisposicoes!(d.disposicoes);
+          }
+        }
+      }, () => {});
+      unsubs.push(u);
+    }
+  } catch (err) {
+    console.warn('[NCAC 2] Falha ao configurar listener de cadastros:', err);
+  }
+
+  return () => {
+    unsubs.forEach(u => {
+      try { u(); } catch (_) {}
+    });
+  };
+}
+
+export function adicionarLocalSeInedito(novoNome: string, usuario: string = 'Sistema'): NcAc2Local | null {
+  const limpo = novoNome.trim();
+  if (!limpo) return null;
+
+  const locaisAtuais = loadStoredNcAc2Locais();
+  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const existente = locaisAtuais.find(
+    l => l.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+  );
+  if (existente) return existente;
+
+  const nomeFormatado = limpo.replace(/\s+/g, ' ');
+  const novoLocal: NcAc2Local = {
+    id: `local-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    nome: nomeFormatado,
+    descricao: `Cadastrado via formulário por ${usuario}`,
+    ativo: true,
+    criadoEm: getLocalDateStr()
+  };
+
+  const novaLista = [...locaisAtuais, novoLocal];
+  saveStoredNcAc2Locais(novaLista, true);
+  return novoLocal;
+}
+
+export function adicionarSetorSeInedito(novoNome: string, usuario: string = 'Sistema'): NcAc2Setor | null {
+  const limpo = novoNome.trim();
+  if (!limpo) return null;
+
+  const setoresAtuais = loadStoredNcAc2Setores();
+  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const existente = setoresAtuais.find(
+    s => s.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+  );
+  if (existente) return existente;
+
+  const nomeFormatado = limpo.replace(/\s+/g, ' ');
+  const novoSetor: NcAc2Setor = {
+    id: `setor-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    nome: nomeFormatado as any,
+    descricao: `Cadastrado via formulário por ${usuario}`,
+    ativo: true,
+    criadoEm: getLocalDateStr()
+  };
+
+  const novaLista = [...setoresAtuais, novoSetor];
+  saveStoredNcAc2Setores(novaLista, true);
+  return novoSetor;
+}
+
 export function notifyNcAc2CadastrosUpdated(): void {
   if (typeof window !== 'undefined') {
     try {
@@ -494,11 +680,14 @@ export function notifyNcAc2CadastrosUpdated(): void {
   }
 }
 
-export function saveStoredNcAc2Setores(setores: NcAc2Setor[]): void {
+export function saveStoredNcAc2Setores(setores: NcAc2Setor[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_SETORES, JSON.stringify(setores));
   } catch (_) {}
   notifyNcAc2CadastrosUpdated();
+  if (syncRemote) {
+    syncNcAc2CadastrosToFirestore('setores', setores);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -532,11 +721,14 @@ export function loadStoredNcAc2Locais(): NcAc2Local[] {
   return INITIAL_NCAC2_LOCAIS;
 }
 
-export function saveStoredNcAc2Locais(locais: NcAc2Local[]): void {
+export function saveStoredNcAc2Locais(locais: NcAc2Local[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_LOCAIS, JSON.stringify(locais));
   } catch (_) {}
   notifyNcAc2CadastrosUpdated();
+  if (syncRemote) {
+    syncNcAc2CadastrosToFirestore('locais', locais);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -570,11 +762,14 @@ export function loadStoredNcAc2Origens(): NcAc2OrigemItem[] {
   return INITIAL_NCAC2_ORIGENS;
 }
 
-export function saveStoredNcAc2Origens(origens: NcAc2OrigemItem[]): void {
+export function saveStoredNcAc2Origens(origens: NcAc2OrigemItem[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_ORIGENS, JSON.stringify(origens));
   } catch (_) {}
   notifyNcAc2CadastrosUpdated();
+  if (syncRemote) {
+    syncNcAc2CadastrosToFirestore('origens', origens);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -616,11 +811,14 @@ export function loadStoredNcAc2Disposicoes(): NcAc2DisposicaoItem[] {
   return INITIAL_NCAC2_DISPOSICOES;
 }
 
-export function saveStoredNcAc2Disposicoes(disposicoes: NcAc2DisposicaoItem[]): void {
+export function saveStoredNcAc2Disposicoes(disposicoes: NcAc2DisposicaoItem[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_DISPOSICOES, JSON.stringify(disposicoes));
   } catch (_) {}
   notifyNcAc2CadastrosUpdated();
+  if (syncRemote) {
+    syncNcAc2CadastrosToFirestore('disposicoes', disposicoes);
+  }
 }
 
 /**

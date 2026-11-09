@@ -44,6 +44,8 @@ import {
   loadStoredNcAc2Reunioes,
   saveStoredNcAc2Reunioes,
   fetchNcAc2ReunioesFromFirestore,
+  fetchNcAc2CadastrosFromFirestore,
+  subscribeNcAc2Cadastros,
   validateAndEnsureUniqueNcAc2NumRegistro,
   repairAndDeduplicateNcAc2Records,
   validarEncerramentoNc,
@@ -87,7 +89,8 @@ import {
   ClipboardCheck,
   Plus,
   TrendingUp,
-  ShieldAlert
+  ShieldAlert,
+  X
 } from 'lucide-react';
 
 interface NcAc2ModuleViewProps {
@@ -134,7 +137,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         return 'registros';
       }
     } catch (_) {}
-    return 'visao_geral';
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    return isMobile ? 'registros' : 'visao_geral';
   });
 
   // NC em tratamento individual (Página Única da NC)
@@ -189,13 +193,28 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Sincronização em tempo real de cadastros (Setores, Locais, Origens)
   useEffect(() => {
+    fetchNcAc2CadastrosFromFirestore().then((res) => {
+      if (res.locais) setLocais(res.locais);
+      if (res.setores) setSetores(res.setores);
+      if (res.origens) setOrigens(res.origens);
+    });
+
+    const unsub = subscribeNcAc2Cadastros({
+      onLocais: (l) => setLocais(l),
+      onSetores: (s) => setSetores(s),
+      onOrigens: (o) => setOrigens(o)
+    });
+
     const handleCadastrosUpdated = () => {
       setSetores(loadStoredNcAc2Setores());
       setLocais(loadStoredNcAc2Locais());
       setOrigens(loadStoredNcAc2Origens());
     };
     window.addEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
-    return () => window.removeEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
+    return () => {
+      unsub();
+      window.removeEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
+    };
   }, []);
 
   // Deep Link: Abrir ocorrência direta a partir de link compartilhado (?ncId=... ou #/nc_ac2?ncId=...)
@@ -1034,19 +1053,20 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
         {/* =================================================================== */}
         {/* BOTÃO FLUTUANTE DE CRIAÇÃO UNIFICADO (VISÃO GERAL E REGISTROS)     */}
-        {/* Menu Popover: "Não Conformidade" e "Oportunidade de Melhoria" */}
+        {/* Mobile: Pill "+ NOVO REGISTRO" e Bottom Sheet                      */}
+        {/* Desktop: Botão circular com Popover                                 */}
         {/* =================================================================== */}
         {(activeTab === 'visao_geral' || activeTab === 'registros') && !tratamentoRecordId && (
           <div 
             ref={createMenuRef}
             className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden"
           >
-            {/* Popover / Menu Dropdown de Seleção de Tipo */}
+            {/* Popover Desktop de Seleção de Tipo */}
             {isCreateMenuOpen && (
               <div 
                 role="menu"
                 aria-orientation="vertical"
-                className="w-72 sm:w-80 p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-1.5 animate-fadeIn mb-1 backdrop-blur-md"
+                className="hidden sm:block w-72 sm:w-80 p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-1.5 animate-fadeIn mb-1 backdrop-blur-md"
               >
                 <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
@@ -1104,15 +1124,112 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               </div>
             )}
 
-            {/* Botão Flutuante Verde de Ação */}
+            {/* Bottom Sheet Mobile para Iniciar Registro */}
+            {isCreateMenuOpen && (
+              <>
+                <div 
+                  className="sm:hidden fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs animate-fadeIn"
+                  onClick={() => setIsCreateMenuOpen(false)}
+                />
+                <div 
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Selecionar tipo de registro"
+                  className="sm:hidden fixed inset-x-0 bottom-0 z-[70] bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-3xl shadow-2xl p-5 space-y-4 animate-slideUp max-h-[85vh] overflow-y-auto"
+                >
+                  <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto" />
+                  
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                        Novo Registro
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Selecione a modalidade do registro
+                      </p>
+                    </div>
+                    <button 
+                      type="button" 
+                      onClick={() => setIsCreateMenuOpen(false)}
+                      className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      aria-label="Fechar"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalTipoInicial('NC');
+                        setIsCreateMenuOpen(false);
+                        setIsNovaOcorrenciaModalOpen(true);
+                      }}
+                      className="w-full p-4 rounded-2xl border-2 border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15 text-left transition flex items-center gap-3.5 cursor-pointer active:scale-98"
+                    >
+                      <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-600 to-orange-600 text-white shadow-lg shadow-amber-600/30 shrink-0">
+                        <ShieldAlert className="w-6 h-6" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <strong className="block text-sm font-black text-slate-900 dark:text-white">
+                          NÃO CONFORMIDADE
+                        </strong>
+                        <span className="text-xs text-slate-600 dark:text-slate-300 block mt-0.5 font-medium">
+                          O que você encontrou de errado?
+                        </span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalTipoInicial('OM');
+                        setIsCreateMenuOpen(false);
+                        setIsNovaOcorrenciaModalOpen(true);
+                      }}
+                      className="w-full p-4 rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 text-left transition flex items-center gap-3.5 cursor-pointer active:scale-98"
+                    >
+                      <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-600/30 shrink-0">
+                        <TrendingUp className="w-6 h-6" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <strong className="block text-sm font-black text-slate-900 dark:text-white">
+                          OPORTUNIDADE DE MELHORIA
+                        </strong>
+                        <span className="text-xs text-slate-600 dark:text-slate-300 block mt-0.5 font-medium">
+                          O que pode ser melhorado?
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Mobile: Botão em formato Pill "+ NOVO REGISTRO" com alto contraste e área de toque */}
+            <button
+              type="button"
+              onClick={() => setIsCreateMenuOpen(prev => !prev)}
+              aria-haspopup="dialog"
+              aria-expanded={isCreateMenuOpen}
+              aria-label="Novo registro"
+              title="Novo Registro"
+              className="sm:hidden px-4 py-3 min-h-[48px] rounded-full flex items-center gap-2 shadow-2xl transition-all duration-300 active:scale-95 cursor-pointer text-white ring-4 bg-emerald-600 hover:bg-emerald-500 ring-emerald-500/30 shadow-emerald-600/40 text-xs font-black tracking-wider uppercase z-50 focus:outline-hidden"
+            >
+              <Plus size={18} className="stroke-[3]" />
+              <span>+ NOVO REGISTRO</span>
+            </button>
+
+            {/* Desktop: Botão Flutuante Verde Circular de Ação */}
             <button
               type="button"
               onClick={() => setIsCreateMenuOpen(prev => !prev)}
               aria-haspopup="true"
               aria-expanded={isCreateMenuOpen}
-              aria-label="Abrir nova ocorrência ou melhoria"
+              aria-label="Nova ocorrência ou melhoria"
               title="Nova Ocorrência ou Oportunidade de Melhoria"
-              className={`w-14 h-14 rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 z-50 ${
+              className={`hidden sm:flex w-14 h-14 rounded-full items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 z-50 ${
                 isCreateMenuOpen 
                   ? 'bg-emerald-700 ring-emerald-500/40 rotate-45 shadow-emerald-600/50' 
                   : 'bg-emerald-600 hover:bg-emerald-500 ring-emerald-500/20 shadow-emerald-500/30'

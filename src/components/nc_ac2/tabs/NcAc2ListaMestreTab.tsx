@@ -638,6 +638,21 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     return 'Etapa 1 — Ocorrência e Contenção';
   };
 
+  const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
+
+  const activeFiltersCount = useMemo(() => {
+    let count = 0;
+    if (statusFilter !== 'TODOS') count++;
+    if (tipoFilter !== 'TODOS') count++;
+    if (origemFilter !== 'TODAS') count++;
+    if (deptoFilter !== 'TODOS') count++;
+    if (gravidadeFilter !== 'TODAS') count++;
+    if (periodoFilter !== 'TODOS') count++;
+    if (slaFilter !== 'TODOS') count++;
+    if (planoFilter !== null) count++;
+    return count;
+  }, [statusFilter, tipoFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, slaFilter, planoFilter]);
+
   // Modais Homologados de Confirmação (Eliminação de confirm() e prompt() nativos)
   const [modalDeleteConfirm, setModalDeleteConfirm] = useState<{ isOpen: boolean; record: NcAc2Record | null }>({
     isOpen: false,
@@ -851,8 +866,64 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           </div>
         </div>
 
-        {/* Linha 2: Filtros Analíticos Secundários (Status, Setor, Origem, Gravidade, Período) + Pills e Limpar */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+        {/* Linha 2 Mobile: Chips Rápidos + Botão de Filtros */}
+        <div className="flex md:hidden items-center gap-1.5 overflow-x-auto py-1 overscroll-contain no-scrollbar border-t border-slate-100 dark:border-slate-800/80">
+          <button
+            type="button"
+            onClick={() => handleFilterUpdate({ statusFilter: 'TODOS', slaFilter: 'TODOS' })}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition cursor-pointer ${
+              statusFilter === 'TODOS' && slaFilter === 'TODOS'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            Todos ({records.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleFilterUpdate({ statusFilter: 'ABERTA', slaFilter: 'TODOS' })}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition cursor-pointer ${
+              statusFilter === 'ABERTA'
+                ? 'bg-amber-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            Abertos
+          </button>
+          <button
+            type="button"
+            onClick={() => handleFilterUpdate({ slaFilter: 'ATRASADO', statusFilter: 'TODOS' })}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition cursor-pointer ${
+              slaFilter === 'ATRASADO'
+                ? 'bg-rose-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            Atrasados
+          </button>
+          <button
+            type="button"
+            onClick={() => handleFilterUpdate({ statusFilter: 'ENCERRADA', slaFilter: 'TODOS' })}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 transition cursor-pointer ${
+              statusFilter === 'ENCERRADA'
+                ? 'bg-teal-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            Concluídos
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsMobileFilterSheetOpen(true)}
+            className="ml-auto px-3 py-1.5 rounded-full text-xs font-bold shrink-0 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Filter size={12} />
+            <span>Filtros{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}</span>
+          </button>
+        </div>
+
+        {/* Linha 2 Desktop: Filtros Analíticos Secundários (Status, Setor, Origem, Gravidade, Período) + Pills e Limpar */}
+        <div className="hidden md:flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
           <div className="inline-flex items-center gap-1.5 text-slate-400 font-semibold text-[11px] mr-1 shrink-0">
             <Filter className="w-3.5 h-3.5" />
             <span>Filtros:</span>
@@ -1324,99 +1395,123 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 const isConcluido = rec.status === 'ENCERRADA' || rec.statusGeral === 'Concluído';
                 const slaRec = calculateRecordSla(rec);
                 return (
-              <div key={rec.id} className={`p-4 space-y-3 text-xs border-l-4 transition-all ${
-                isConcluido
-                  ? 'border-l-emerald-500 bg-emerald-950/20 dark:bg-emerald-950/30'
-                  : 'border-l-transparent'
-              }`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span 
-                      onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
-                      className="font-mono font-bold text-emerald-600 cursor-pointer hover:underline"
-                    >
-                      {rec.numRegistro}
-                    </span>
-                    {rec.osVinculadaNumero && (
-                      <span className="text-[9px] font-mono font-bold text-sky-700 bg-sky-100 px-1 py-0.2 rounded">
-                        🛠 {rec.osVinculadaNumero}
-                      </span>
-                    )}
-                    {rec.equipamentoTag && (
-                      <span className="text-[9px] font-mono font-bold text-slate-700 bg-slate-100 px-1 py-0.2 rounded">
-                        ⚙️ {rec.equipamentoTag}
-                      </span>
-                    )}
-                    {rec.emRevisao && (
-                      <span className="text-[9px] font-bold bg-amber-100 text-amber-800 px-1 py-0.2 rounded">
-                        Em Revisão
-                      </span>
-                    )}
-                  </div>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                    rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800' :
-                    rec.status === 'ENCERRADA' ? 'bg-emerald-100 text-emerald-800' :
-                    'bg-blue-100 text-blue-800'
-                  }`}>
-                    {rec.status || 'ABERTA'}
-                  </span>
-                </div>
-
-                <p 
-                  onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
-                  className="font-semibold text-slate-900 dark:text-white cursor-pointer"
-                >
-                  {rec.titulo || rec.descricaoDesvio}
-                </p>
-
-                <div className="grid grid-cols-2 gap-2 text-slate-500 text-[11px]">
-                  <span>Setor: <strong>{rec.departamento}{rec.localEspecifico ? ` (${rec.localEspecifico})` : ''}</strong></span>
-                  <span>Gravidade: <strong>{rec.gravidade}</strong></span>
-                  <span>Data: <strong>{rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}</strong></span>
-                  <span>Eficácia: <strong>{rec.eficacia?.status || 'Pendente'}</strong></span>
-                </div>
-
-                {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
-                  <div className="pt-1">
-                    <a
-                      href={formatEvidenceUrl(rec.evidenciasAnexo)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline text-[11px] inline-flex items-center gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      Ver evidências 🔗
-                    </a>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (activeAcoesMenu?.record.id === rec.id) {
-                        setActiveAcoesMenu(null);
-                      } else {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setActiveAcoesMenu({ record: rec, rect });
-                      }
-                    }}
-                    className={`p-1.5 rounded-xl transition-all cursor-pointer inline-flex items-center justify-center ${
-                      activeAcoesMenu?.record.id === rec.id
-                        ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-500/50'
-                        : 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                  <div 
+                    key={rec.id} 
+                    onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
+                    className={`p-4 space-y-2.5 text-xs border-l-4 transition-all cursor-pointer active:scale-[0.99] hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                      isConcluido
+                        ? 'border-l-emerald-500 bg-emerald-950/20 dark:bg-emerald-950/30'
+                        : slaRec.isAtrasado
+                        ? 'border-l-rose-500 bg-rose-50/25 dark:bg-rose-950/20'
+                        : 'border-l-amber-500 bg-white dark:bg-slate-900'
                     }`}
-                    title="Ver opções e ações desta ocorrência"
-                    aria-label={`Ações da ocorrência ${rec.numRegistro}`}
                   >
-                    <AlertCircle size={16} />
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
+                    {/* Linha Superior: Modalidade + Código + Data + SLA + Status */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
+                          rec.tipo === 'OM' 
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' 
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                        }`}>
+                          {rec.tipo === 'OM' ? 'OM' : 'NC'}
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                          {rec.numRegistro}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {/* SLA Clock Badge */}
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isConcluido
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                            : slaRec.isAtrasado
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 animate-pulse'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                        }`}>
+                          <Clock size={10} />
+                          <span>{isConcluido ? 'Concluído' : slaRec.isAtrasado ? `Atrasado (${slaRec.formattedDelay})` : `SLA: ${slaRec.formattedRemaining}`}</span>
+                        </span>
+
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800' :
+                          rec.status === 'ENCERRADA' ? 'bg-emerald-100 text-emerald-800' :
+                          'bg-blue-100 text-blue-800'
+                        }`}>
+                          {rec.status || 'ABERTA'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Título Principal */}
+                    <p className="font-bold text-xs text-slate-900 dark:text-white line-clamp-2 leading-relaxed">
+                      {rec.titulo || rec.descricaoDesvio}
+                    </p>
+
+                    {/* Tags secundárias */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {rec.osVinculadaNumero && (
+                        <span className="text-[9px] font-mono font-bold text-sky-700 bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300 px-1.5 py-0.5 rounded">
+                          🛠 {rec.osVinculadaNumero}
+                        </span>
+                      )}
+                      {rec.equipamentoTag && (
+                        <span className="text-[9px] font-mono font-bold text-slate-700 bg-slate-100 dark:bg-slate-800 dark:text-slate-300 px-1.5 py-0.5 rounded">
+                          ⚙️ {rec.equipamentoTag}
+                        </span>
+                      )}
+                      {rec.emRevisao && (
+                        <span className="text-[9px] font-bold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
+                          Em Revisão
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Grid com dados operacionais */}
+                    <div className="grid grid-cols-2 gap-2 text-slate-500 text-[11px] pt-1">
+                      <span>Setor: <strong className="text-slate-700 dark:text-slate-300">{rec.departamento}{rec.localEspecifico ? ` (${rec.localEspecifico})` : ''}</strong></span>
+                      <span>Gravidade: <strong className="text-slate-700 dark:text-slate-300">{rec.gravidade}</strong></span>
+                      <span>Origem: <strong className="text-slate-700 dark:text-slate-300">{rec.origem || 'Interno'}</strong></span>
+                      <span>Eficácia: <strong className="text-slate-700 dark:text-slate-300">{rec.eficacia?.status || 'Pendente'}</strong></span>
+                    </div>
+
+                    {/* Barra inferior: Link para condução + Ações rápidas */}
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        <span>Ir para tratamento</span>
+                        <ChevronRight size={13} />
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (activeAcoesMenu?.record.id === rec.id) {
+                            setActiveAcoesMenu(null);
+                          } else {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setActiveAcoesMenu({ record: rec, rect });
+                          }
+                        }}
+                        className={`p-2 rounded-xl transition-all cursor-pointer inline-flex items-center justify-center min-w-[36px] min-h-[36px] ${
+                          activeAcoesMenu?.record.id === rec.id
+                            ? 'bg-amber-500 text-slate-950 shadow-md ring-2 ring-amber-500/50'
+                            : 'text-amber-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                        }`}
+                        title="Ver opções e ações desta ocorrência"
+                        aria-label={`Ações da ocorrência ${rec.numRegistro}`}
+                      >
+                        <AlertCircle size={16} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
 
         </div>
@@ -2289,6 +2384,147 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             </>
           );
         })(),
+        document.body
+      )}
+
+      {/* Bottom Sheet Mobile de Filtros Avançados */}
+      {isMobileFilterSheetOpen && typeof document !== 'undefined' && createPortal(
+        <>
+          <div 
+            className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs animate-fadeIn md:hidden"
+            onClick={() => setIsMobileFilterSheetOpen(false)}
+          />
+          <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filtros da Lista"
+            className="fixed inset-x-0 bottom-0 z-[70] bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-3xl shadow-2xl p-5 space-y-4 animate-slideUp max-h-[85vh] overflow-y-auto md:hidden text-xs"
+          >
+            <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto" />
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 text-emerald-600" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                  Filtros da Lista {activeFiltersCount > 0 ? `(${activeFiltersCount})` : ''}
+                </h3>
+              </div>
+              <button 
+                type="button" 
+                onClick={() => setIsMobileFilterSheetOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Fechar filtros"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Status</label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => handleFilterUpdate({ statusFilter: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <option value="TODOS">Todos os Status</option>
+                  <option value="ABERTA">Aberta</option>
+                  <option value="EM INVESTIGAÇÃO">Em Investigação</option>
+                  <option value="Aguardando Plano de Ação">Aguardando Plano de Ação</option>
+                  <option value="PLANO DE AÇÃO">Plano de Ação</option>
+                  <option value="EM EXECUÇÃO">Em Execução</option>
+                  <option value="AGUARDANDO EFICÁCIA">Aguardando Eficácia</option>
+                  <option value="ENCERRADA">Encerrada</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Setor</label>
+                <select
+                  value={deptoFilter}
+                  onChange={(e) => handleFilterUpdate({ deptoFilter: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <option value="TODOS">Todos os Setores</option>
+                  {departamentosDisponiveis.map(dept => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Origem</label>
+                <select
+                  value={origemFilter}
+                  onChange={(e) => handleFilterUpdate({ origemFilter: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <option value="TODAS">Todas as Origens</option>
+                  <option value="Interno">Interno</option>
+                  <option value="Cliente">Cliente</option>
+                  <option value="Fornecedor">Fornecedor</option>
+                  <option value="Auditoria">Auditoria</option>
+                  <option value="Processo de produção">Processo de produção</option>
+                  <option value="Reclamação">Reclamação</option>
+                  <option value="Devolução">Devolução</option>
+                  <option value="Matéria-prima">Matéria-prima</option>
+                  <option value="Insumo">Insumo</option>
+                  <option value="Empresa/Parceiro">Empresa/Parceiro</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Gravidade</label>
+                <select
+                  value={gravidadeFilter}
+                  onChange={(e) => handleFilterUpdate({ gravidadeFilter: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <option value="TODAS">Todas as Gravidades</option>
+                  <option value="Baixa">Baixa</option>
+                  <option value="Média">Média</option>
+                  <option value="Alta">Alta</option>
+                  <option value="Crítica">Crítica</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Status do SLA (48h Úteis)</label>
+                <select
+                  value={slaFilter}
+                  onChange={(e) => handleFilterUpdate({ slaFilter: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <option value="TODOS">Todos os Prazos (SLA)</option>
+                  <option value="DENTRO_DO_PRAZO">Dentro do Prazo</option>
+                  <option value="PROXIMO_DO_VENCIMENTO">Próximo do Vencimento</option>
+                  <option value="ATRASADO">Atrasado</option>
+                  <option value="CONCLUIDO_NO_PRAZO">Concluído no Prazo</option>
+                  <option value="CONCLUIDO_COM_ATRASO">Concluído com Atraso</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  handleLimparFiltros();
+                  setIsMobileFilterSheetOpen(false);
+                }}
+                className="flex-1 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs cursor-pointer active:scale-98"
+              >
+                Limpar Filtros
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMobileFilterSheetOpen(false)}
+                className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer active:scale-98 shadow-md shadow-emerald-600/20"
+              >
+                Aplicar
+              </button>
+            </div>
+          </div>
+        </>,
         document.body
       )}
 

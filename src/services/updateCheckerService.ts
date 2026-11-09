@@ -310,9 +310,15 @@ class UpdateCheckerService {
       this.currentState = 'ATUALIZACAO_CONCLUIDA';
       this.notifyListeners();
 
-      // 4. Aguarda breve intervalo para finalização da escrita e recarrega de forma controlada
+      // 4. Aguarda breve intervalo para finalização da escrita e recarrega de forma controlada com cache-busting
       await new Promise((resolve) => setTimeout(resolve, 350));
-      window.location.reload();
+      try {
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.set('_v', Date.now().toString());
+        window.location.replace(currentUrl.toString());
+      } catch (_) {
+        window.location.reload();
+      }
     } catch (err) {
       console.error('[UpdateChecker] Erro ao aplicar atualização:', err);
       this.currentState = 'ERRO_AO_ATUALIZAR';

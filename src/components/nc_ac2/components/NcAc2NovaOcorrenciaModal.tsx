@@ -60,6 +60,9 @@ import {
   loadStoredNcAc2Origens,
   loadStoredNcAc2Disposicoes,
   adicionarDisposicaoSeInedita,
+  adicionarLocalSeInedito,
+  adicionarSetorSeInedito,
+  notifyNcAc2CadastrosUpdated,
   loadStoredNcAc2TiposFalha,
   addNcAc2Log, 
   criarOsVinculadaNc, 
@@ -114,6 +117,7 @@ interface SearchableSelectBoxProps {
   options: SearchableSelectBoxOption[];
   placeholder?: string;
   required?: boolean;
+  onAddNew?: (newValue: string) => Promise<string | void> | string | void;
 }
 
 const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
@@ -124,7 +128,8 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
   onChange,
   options,
   placeholder = 'Selecione...',
-  required = false
+  required = false,
+  onAddNew
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -277,15 +282,20 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
             {search.trim() && !options.some(o => o.nome.toLowerCase() === search.trim().toLowerCase()) && (
               <button
                 type="button"
-                onClick={() => {
-                  onChange(search.trim());
+                onClick={async () => {
+                  const val = search.trim();
+                  if (onAddNew) {
+                    await onAddNew(val);
+                  } else {
+                    onChange(val);
+                  }
                   setIsOpen(false);
                   setSearch('');
                 }}
-                className="w-full text-left px-3 py-2 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 border-t border-emerald-200/50 cursor-pointer"
+                className="w-full text-left px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 border-t border-emerald-200 dark:border-emerald-800 cursor-pointer"
               >
-                <Plus size={13} />
-                <span>Usar &quot;{search.trim()}&quot; como valor</span>
+                <Plus size={14} className="stroke-[2.5]" />
+                <span>+ Adicionar &quot;{search.trim()}&quot;</span>
               </button>
             )}
           </div>
@@ -1461,6 +1471,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
                     placeholder="Selecione o setor emitente..."
                     required
+                    onAddNew={async (novoValor) => {
+                      const criado = adicionarSetorSeInedito(novoValor, currentUserName);
+                      if (criado) {
+                        setSetorEmitente(criado.nome);
+                        setLiveSetores(loadStoredNcAc2Setores());
+                        notifyNcAc2CadastrosUpdated();
+                        setToastDraftMsg(`Setor "${criado.nome}" cadastrado com sucesso!`);
+                      }
+                    }}
                   />
                 </div>
 
@@ -1475,6 +1494,16 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     }}
                     options={cadastrosLocais.map(l => ({ id: l.id, nome: l.nome, descricao: l.descricao }))}
                     placeholder="Selecione ou digite para filtrar os locais..."
+                    onAddNew={async (novoValor) => {
+                      const criado = adicionarLocalSeInedito(novoValor, currentUserName);
+                      if (criado) {
+                        setLocalOcorrido(criado.nome);
+                        setLocalEspecifico(criado.nome);
+                        setLiveLocais(loadStoredNcAc2Locais());
+                        notifyNcAc2CadastrosUpdated();
+                        setToastDraftMsg(`Local "${criado.nome}" cadastrado com sucesso!`);
+                      }
+                    }}
                   />
 
                   <div>
@@ -1765,6 +1794,16 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
                     placeholder="Selecione o setor destino..."
                     required
+                    onAddNew={async (novoValor) => {
+                      const criado = adicionarSetorSeInedito(novoValor, currentUserName);
+                      if (criado) {
+                        setSetorDestino(criado.nome);
+                        setDepartamento(criado.nome);
+                        setLiveSetores(loadStoredNcAc2Setores());
+                        notifyNcAc2CadastrosUpdated();
+                        setToastDraftMsg(`Setor "${criado.nome}" cadastrado com sucesso!`);
+                      }
+                    }}
                   />
                 </div>
 
@@ -1826,7 +1865,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
 
                 {/* Botões de Ação para Fotos */}
-                <div className="flex items-center gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="file"
                     multiple
@@ -1846,22 +1885,22 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => cameraInputRef.current?.click()}
                     disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[46px] rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-50 active:scale-98"
                   >
-                    <ImageIcon size={14} className="text-emerald-600" />
-                    <span>Selecionar Fotos</span>
+                    <Camera size={16} />
+                    <span>TIRAR FOTO (CÂMERA)</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => cameraInputRef.current?.click()}
+                    onClick={() => fileInputRef.current?.click()}
                     disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-50"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[46px] rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50 active:scale-98"
                   >
-                    <Camera size={14} className="text-emerald-600" />
-                    <span>Tirar Foto (Câmera)</span>
+                    <ImageIcon size={16} className="text-emerald-600" />
+                    <span>ADICIONAR DA GALERIA</span>
                   </button>
                 </div>
 
@@ -2062,13 +2101,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   </div>
                 )}
 
-                <div className="flex items-center justify-end">
-                  <div className="flex items-center space-x-2">
+                <div className="sticky bottom-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md -mx-6 -mb-6 p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-lg">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => salvarRascunho(true)}
                       disabled={isSubmitting}
-                      className="px-3.5 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold transition flex items-center gap-1.5 text-xs cursor-pointer"
+                      className="flex-1 sm:flex-initial px-3.5 py-2.5 min-h-[44px] rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold transition flex items-center justify-center gap-1.5 text-xs cursor-pointer active:scale-98"
                       title="Salvar rascunho para continuar depois a qualquer momento"
                     >
                       <Bookmark size={14} />
@@ -2078,38 +2117,39 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       type="button"
                       onClick={handleCloseModal}
                       disabled={isSubmitting}
-                      className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition disabled:opacity-50 cursor-pointer"
+                      className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition disabled:opacity-50 cursor-pointer active:scale-98"
                     >
                       Cancelar
                     </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className={`px-6 py-2.5 rounded-xl text-white font-bold shadow-lg flex items-center space-x-2 transition disabled:opacity-50 cursor-pointer ${
-                        isOM
-                          ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-500/20'
-                          : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-amber-500/20'
-                      }`}
-                    >
-                      {isSubmitting ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>
-                            {uploadProgressState 
-                              ? (uploadProgressState.stage === 'salvando' 
-                                  ? (isOM ? 'Gravando melhoria...' : 'Gravando ocorrência...') 
-                                  : `Enviando ${uploadProgressState.current}/${uploadProgressState.total}...`)
-                              : (isOM ? 'Registrando melhoria...' : 'Registrando ocorrência...')}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Send className="w-4 h-4" />
-                          <span>{isOM ? 'Registrar Oportunidade de Melhoria' : 'Registrar Não Conformidade'}</span>
-                        </>
-                      )}
-                    </button>
                   </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className={`w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl text-white font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center space-x-2 transition disabled:opacity-50 cursor-pointer active:scale-98 ${
+                      isOM
+                        ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-500/20'
+                        : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-amber-500/20'
+                    }`}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>
+                          {uploadProgressState 
+                            ? (uploadProgressState.stage === 'salvando' 
+                                ? (isOM ? 'Gravando melhoria...' : 'Gravando ocorrência...') 
+                                : `Enviando ${uploadProgressState.current}/${uploadProgressState.total}...`)
+                            : (isOM ? 'Registrando melhoria...' : 'Registrando ocorrência...')}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" />
+                        <span>{isOM ? 'Salvar Oportunidade de Melhoria' : 'Salvar Registro'}</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
 
