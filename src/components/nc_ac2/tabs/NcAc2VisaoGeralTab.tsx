@@ -39,6 +39,7 @@ import {
   Lock
 } from 'lucide-react';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
+import { calculatePareto, ParetoDimension } from '../../../services/paretoService';
 import { 
   getLocalDateStr, 
   addNcAc2Log, 
@@ -289,61 +290,10 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   // PARETO INTELIGENTE E AUTOMÁTICO (Item 3 dos Requisitos)
   // Análise 80/20 com dados 100% reais (Tipo, Causa Raiz, Setor, Equipamento, Origem)
   // ---------------------------------------------------------------------------
-  const [paretoDimensao, setParetoDimensao] = useState<'causa_raiz' | 'tipo' | 'setor' | 'equipamento' | 'origem'>('causa_raiz');
+  const [paretoDimensao, setParetoDimensao] = useState<ParetoDimension>('causa_raiz');
 
   const paretoCalculo = useMemo(() => {
-    const counts: Record<string, number> = {};
-
-    records.forEach(r => {
-      let chave = '';
-      if (paretoDimensao === 'causa_raiz') {
-        chave = isCausaRaizConfirmada(r)
-          ? (r.cincoPorques?.causaRaizFinal?.trim() || 
-             r.ishikawa?.cincoPorques?.causaRaizFinal?.trim() || 
-             r.ishikawa?.causaRaizConclusiva?.trim() || '')
-          : '';
-      } else if (paretoDimensao === 'tipo') {
-        chave = r.tipo || 'NC';
-      } else if (paretoDimensao === 'setor') {
-        chave = r.departamento || '';
-      } else if (paretoDimensao === 'equipamento') {
-        chave = r.equipamentoNome || r.equipamentoTag || '';
-      } else if (paretoDimensao === 'origem') {
-        chave = r.origem || '';
-      }
-
-      if (chave) {
-        counts[chave] = (counts[chave] || 0) + 1;
-      }
-    });
-
-    const entries = Object.entries(counts);
-    const totalItens = entries.reduce((acc, [, qtd]) => acc + qtd, 0);
-
-    // Se houver menos de 2 registros com a dimensão identificada, consideramos dados insuficientes
-    if (entries.length === 0 || totalItens < 2) {
-      return { temVolumeSuficiente: false, items: [], totalItens: 0 };
-    }
-
-    const sorted = entries.map(([item, qtd]) => ({
-      item,
-      qtd
-    })).sort((a, b) => b.qtd - a.qtd);
-
-    let acumulado = 0;
-    const items = sorted.map(s => {
-      acumulado += s.qtd;
-      const perc = Math.round((s.qtd / totalItens) * 100);
-      const percAcumulado = Math.min(100, Math.round((acumulado / totalItens) * 100));
-      return {
-        ...s,
-        perc,
-        percAcumulado,
-        vital: percAcumulado <= 80 || (percAcumulado - perc < 80)
-      };
-    });
-
-    return { temVolumeSuficiente: true, items, totalItens };
+    return calculatePareto(records, paretoDimensao);
   }, [records, paretoDimensao]);
 
   // Distribuição Ishikawa 6M (Contabiliza APENAS causas adicionadas e confirmadas pelo usuário)
@@ -1233,32 +1183,32 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
             </div>
           </div>
 
-          {!paretoCalculo.temVolumeSuficiente ? (
+          {!paretoCalculo.hasSufficientData ? (
             <div className="p-8 text-center text-slate-400 italic text-xs bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-              Dados insuficientes para análise de Pareto.
+              {paretoCalculo.emptyStateMessage || 'Não há ocorrências suficientes para análise neste período.'}
             </div>
           ) : (
             <div className="space-y-2">
               <div className="text-[10px] text-slate-500 flex items-center justify-between">
-                <span>Total analisado: <strong>{paretoCalculo.totalItens}</strong> ocorrências</span>
-                <span className="text-emerald-600 font-bold">80% das ocorrências concentradas nos fatores vitais</span>
+                <span>Total analisado: <strong>{paretoCalculo.totalRecords}</strong> ocorrências</span>
+                <span className="text-emerald-600 font-bold">{paretoCalculo.vitalSummaryText}</span>
               </div>
               <div className="space-y-1.5 max-h-56 overflow-y-auto overscroll-contain pr-1">
-                {paretoCalculo.items.map(p => (
+                {paretoCalculo.groups.map(p => (
                   <div 
-                    key={p.item}
+                    key={p.id}
                     className={`p-2 rounded-xl border text-xs flex items-center justify-between transition ${
-                      p.vital 
+                      p.isVital 
                         ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800' 
                         : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
                     }`}
                   >
                     <div className="space-y-0.5 max-w-[70%]">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-900 dark:text-white truncate" title={p.item}>
-                          {p.item}
+                        <span className="font-bold text-slate-900 dark:text-white truncate" title={p.label}>
+                          {p.label}
                         </span>
-                        {p.vital && (
+                        {p.isVital && (
                           <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-600 text-white">
                             Vital
                           </span>
@@ -1266,18 +1216,18 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                       </div>
                       <div className="w-48 bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
                         <div 
-                          className={`h-full rounded-full ${p.vital ? 'bg-emerald-500' : 'bg-slate-400'}`}
-                          style={{ width: `${p.perc}%` }}
+                          className={`h-full rounded-full ${p.isVital ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                          style={{ width: `${p.percentage}%` }}
                         />
                       </div>
                     </div>
 
                     <div className="text-right">
                       <div className="font-mono font-bold text-slate-900 dark:text-white">
-                        {p.qtd} <span className="text-[10px] font-normal text-slate-400">({p.perc}%)</span>
+                        {p.count} <span className="text-[10px] font-normal text-slate-400">({p.percentage}%)</span>
                       </div>
                       <div className="text-[10px] font-mono text-slate-400">
-                        Acum: {p.percAcumulado}%
+                        Acum: {p.cumulativePercentage}%
                       </div>
                     </div>
                   </div>
