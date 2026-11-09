@@ -446,10 +446,14 @@ export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ succ
 // ---------------------------------------------------------------------------
 // CADASTRO DE SETORES / DEPARTAMENTOS DA EMPRESA COM LOCAIS ASSOCIADOS
 // ---------------------------------------------------------------------------
-export const STORAGE_KEY_NCAC2_SETORES = 'talos_ncac2_setores_v1';
+// CADASTRO DE SETORES / DEPARTAMENTOS DA EMPRESA COM LOCAIS ASSOCIADOS
+// ---------------------------------------------------------------------------
+export const STORAGE_KEY_NCAC2_CADASTROS_REVISION = 'caprinexus_ncac2_cadastros_revision_v2';
+export const CURRENT_NCAC2_CADASTROS_REVISION = 2026110901;
+export const STORAGE_KEY_NCAC2_SETORES = 'caprinexus_ncac2_setores_v2';
 
 export const INITIAL_NCAC2_SETORES: NcAc2Setor[] = NCAC2_SETORES_HOMOLOGADOS.map((nome, idx) => ({
-  id: `setor-${idx + 1}-${nome.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
+  id: `setor-${idx + 1}-${nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '-')}`,
   nome,
   ativo: true,
   descricao: `Setor operacional homologado: ${nome}`,
@@ -458,45 +462,63 @@ export const INITIAL_NCAC2_SETORES: NcAc2Setor[] = NCAC2_SETORES_HOMOLOGADOS.map
   criadoEm: '2026-01-01'
 }));
 
+/**
+ * Valida a revisão local do master data em relação à versão canônica homologada.
+ * Se o cache local for antigo ou contiver dados obsoletos/legados (ex: AAA, BBBB),
+ * ele é higienizado e reinicializado com a base oficial.
+ */
+export function checkAndSanitizeLocalCadastrosRevision(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const storedRev = localStorage.getItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION);
+    if (!storedRev || Number(storedRev) < CURRENT_NCAC2_CADASTROS_REVISION) {
+      localStorage.removeItem('talos_ncac2_setores_v1');
+      localStorage.setItem(STORAGE_KEY_NCAC2_SETORES, JSON.stringify(INITIAL_NCAC2_SETORES));
+      localStorage.setItem(STORAGE_KEY_NCAC2_LOCAIS, JSON.stringify(INITIAL_NCAC2_LOCAIS));
+      localStorage.setItem(STORAGE_KEY_NCAC2_ORIGENS, JSON.stringify(INITIAL_NCAC2_ORIGENS));
+      localStorage.setItem(STORAGE_KEY_NCAC2_DISPOSICOES, JSON.stringify(INITIAL_NCAC2_DISPOSICOES));
+      localStorage.setItem(STORAGE_KEY_NCAC2_TIPOS_FALHA, JSON.stringify(INITIAL_NCAC2_TIPOS_FALHA));
+      localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(CURRENT_NCAC2_CADASTROS_REVISION));
+    }
+  } catch (_) {}
+}
+
 export function loadStoredNcAc2Setores(): NcAc2Setor[] {
+  checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_SETORES);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        // Garantir que todos os 15 setores homologados estao presentes preservando setores personalizados existentes
-        const existingNames = new Set(parsed.map((s: NcAc2Setor) => s.nome));
-        const merged: NcAc2Setor[] = [...parsed];
-        NCAC2_SETORES_HOMOLOGADOS.forEach((nome, idx) => {
-          if (!existingNames.has(nome)) {
-            merged.push({
-              id: `setor-homologado-${idx + 1}`,
-              nome,
-              descricao: `Setor operacional ${nome}`,
-              ativo: true,
-              criadoEm: '2026-01-01'
-            });
-          }
-        });
-        return merged;
+        return parsed;
       }
     }
   } catch (_) {}
   return INITIAL_NCAC2_SETORES;
 }
 
-
-// Sincronização e Governança de Cadastros NCE com Cloud Firestore
+// Sincronização e Governança de Cadastros NCE com Cloud Firestore (Source of Truth Global)
 export async function syncNcAc2CadastrosToFirestore(
   tipo: 'locais' | 'setores' | 'origens' | 'disposicoes' | 'tipos_falha',
   itens: any[]
 ): Promise<void> {
   try {
     const docId = `cadastros_${tipo}`;
+    const now = new Date().toISOString();
+    const newRevision = Date.now();
     await db.collection('nc_ac2_metadata').doc(docId).set({
       [tipo]: itens,
-      atualizadoEm: new Date().toISOString()
+      atualizadoEm: now,
+      revision: newRevision,
+      canonical: true
     }, { merge: true });
+    await db.collection('nc_ac2_metadata').doc('cadastros_config').set({
+      revision: newRevision,
+      lastSync: now
+    }, { merge: true }).catch(() => {});
+    try {
+      localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(newRevision));
+    } catch (_) {}
   } catch (err) {
     console.warn(`[NCAC 2] Falha ao sincronizar cadastros de ${tipo} com Firestore:`, err);
   }
@@ -508,16 +530,24 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
   origens?: NcAc2OrigemItem[];
   disposicoes?: NcAc2DisposicaoItem[];
   tiposFalha?: NcAc2TipoFalhaItem[];
+  revision?: number;
 }> {
   const result: any = {};
   try {
-    const [locaisSnap, setoresSnap, origensSnap, dispSnap, tfSnap] = await Promise.all([
+    const [locaisSnap, setoresSnap, origensSnap, dispSnap, tfSnap, configSnap] = await Promise.all([
       db.collection('nc_ac2_metadata').doc('cadastros_locais').get().catch(() => null),
       db.collection('nc_ac2_metadata').doc('cadastros_setores').get().catch(() => null),
       db.collection('nc_ac2_metadata').doc('cadastros_origens').get().catch(() => null),
       db.collection('nc_ac2_metadata').doc('cadastros_disposicoes').get().catch(() => null),
-      db.collection('nc_ac2_metadata').doc('cadastros_tipos_falha').get().catch(() => null)
+      db.collection('nc_ac2_metadata').doc('cadastros_tipos_falha').get().catch(() => null),
+      db.collection('nc_ac2_metadata').doc('cadastros_config').get().catch(() => null)
     ]);
+
+    let maxRev = CURRENT_NCAC2_CADASTROS_REVISION;
+    if (configSnap && configSnap.exists) {
+      const cr = configSnap.data()?.revision;
+      if (typeof cr === 'number' && cr > maxRev) maxRev = cr;
+    }
 
     if (locaisSnap && locaisSnap.exists) {
       const d = locaisSnap.data();
@@ -525,35 +555,59 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
         result.locais = d.locais;
         saveStoredNcAc2Locais(d.locais, false);
       }
+    } else {
+      await syncNcAc2CadastrosToFirestore('locais', INITIAL_NCAC2_LOCAIS);
+      result.locais = INITIAL_NCAC2_LOCAIS;
     }
+
     if (setoresSnap && setoresSnap.exists) {
       const d = setoresSnap.data();
       if (Array.isArray(d?.setores) && d.setores.length > 0) {
         result.setores = d.setores;
         saveStoredNcAc2Setores(d.setores, false);
       }
+    } else {
+      await syncNcAc2CadastrosToFirestore('setores', INITIAL_NCAC2_SETORES);
+      result.setores = INITIAL_NCAC2_SETORES;
     }
+
     if (origensSnap && origensSnap.exists) {
       const d = origensSnap.data();
       if (Array.isArray(d?.origens) && d.origens.length > 0) {
         result.origens = d.origens;
         saveStoredNcAc2Origens(d.origens, false);
       }
+    } else {
+      await syncNcAc2CadastrosToFirestore('origens', INITIAL_NCAC2_ORIGENS);
+      result.origens = INITIAL_NCAC2_ORIGENS;
     }
+
     if (dispSnap && dispSnap.exists) {
       const d = dispSnap.data();
       if (Array.isArray(d?.disposicoes) && d.disposicoes.length > 0) {
         result.disposicoes = d.disposicoes;
         saveStoredNcAc2Disposicoes(d.disposicoes, false);
       }
+    } else {
+      await syncNcAc2CadastrosToFirestore('disposicoes', INITIAL_NCAC2_DISPOSICOES);
+      result.disposicoes = INITIAL_NCAC2_DISPOSICOES;
     }
+
     if (tfSnap && tfSnap.exists) {
       const d = tfSnap.data();
       if (Array.isArray(d?.tipos_falha) && d.tipos_falha.length > 0) {
         result.tiposFalha = d.tipos_falha;
         saveStoredNcAc2TiposFalha(d.tipos_falha, false);
       }
+    } else {
+      await syncNcAc2CadastrosToFirestore('tipos_falha', INITIAL_NCAC2_TIPOS_FALHA);
+      result.tiposFalha = INITIAL_NCAC2_TIPOS_FALHA;
     }
+
+    result.revision = maxRev;
+    try {
+      localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(maxRev));
+    } catch (_) {}
   } catch (err) {
     console.warn('[NCAC 2] Erro ao buscar cadastros do Firestore:', err);
   }
@@ -746,6 +800,7 @@ export const INITIAL_NCAC2_LOCAIS: NcAc2Local[] = [
 ];
 
 export function loadStoredNcAc2Locais(): NcAc2Local[] {
+  checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_LOCAIS);
     if (raw) {
@@ -787,6 +842,7 @@ export const INITIAL_NCAC2_ORIGENS: NcAc2OrigemItem[] = [
 ];
 
 export function loadStoredNcAc2Origens(): NcAc2OrigemItem[] {
+  checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_ORIGENS);
     if (raw) {
@@ -859,6 +915,7 @@ export const INITIAL_NCAC2_DISPOSICOES: NcAc2DisposicaoItem[] = [
 ];
 
 export function loadStoredNcAc2Disposicoes(): NcAc2DisposicaoItem[] {
+  checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_DISPOSICOES);
     if (raw) {
@@ -939,6 +996,7 @@ export const INITIAL_NCAC2_TIPOS_FALHA: NcAc2TipoFalhaItem[] = [
 ];
 
 export function loadStoredNcAc2TiposFalha(): NcAc2TipoFalhaItem[] {
+  checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_TIPOS_FALHA);
     if (raw) {

@@ -14,7 +14,9 @@ import {
   NcAc2OrigemItem,
   NcAc2Reuniao,
   NcAc2FiltrosState,
-  NcAc2Type
+  NcAc2Type,
+  NcAc2DisposicaoItem,
+  NcAc2TipoFalhaItem
 } from '../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Records, 
@@ -41,6 +43,10 @@ import {
   saveStoredNcAc2Locais,
   loadStoredNcAc2Origens,
   saveStoredNcAc2Origens,
+  loadStoredNcAc2Disposicoes,
+  saveStoredNcAc2Disposicoes,
+  loadStoredNcAc2TiposFalha,
+  saveStoredNcAc2TiposFalha,
   loadStoredNcAc2Reunioes,
   saveStoredNcAc2Reunioes,
   fetchNcAc2ReunioesFromFirestore,
@@ -111,6 +117,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [setores, setSetores] = useState<NcAc2Setor[]>(() => loadStoredNcAc2Setores());
   const [locais, setLocais] = useState<NcAc2Local[]>(() => loadStoredNcAc2Locais());
   const [origens, setOrigens] = useState<NcAc2OrigemItem[]>(() => loadStoredNcAc2Origens());
+  const [disposicoes, setDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => loadStoredNcAc2Disposicoes());
+  const [tiposFalha, setTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => loadStoredNcAc2TiposFalha());
   const [reunioes, setReunioes] = useState<NcAc2Reuniao[]>(() => loadStoredNcAc2Reunioes());
 
   // Aba ativa: visao_geral | registros | sugestoes | cadastros | log
@@ -193,24 +201,30 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   }, []);
 
 
-  // Sincronização em tempo real de cadastros (Setores, Locais, Origens)
+  // Sincronização em tempo real de cadastros oficiais (Setores, Locais, Origens, Disposições, Tipos de Falha)
   useEffect(() => {
     fetchNcAc2CadastrosFromFirestore().then((res) => {
       if (res.locais) setLocais(res.locais);
       if (res.setores) setSetores(res.setores);
       if (res.origens) setOrigens(res.origens);
+      if (res.disposicoes) setDisposicoes(res.disposicoes);
+      if (res.tiposFalha) setTiposFalha(res.tiposFalha);
     });
 
     const unsub = subscribeNcAc2Cadastros({
       onLocais: (l) => setLocais(l),
       onSetores: (s) => setSetores(s),
-      onOrigens: (o) => setOrigens(o)
+      onOrigens: (o) => setOrigens(o),
+      onDisposicoes: (d) => setDisposicoes(d),
+      onTiposFalha: (t) => setTiposFalha(t),
     });
 
     const handleCadastrosUpdated = () => {
       setSetores(loadStoredNcAc2Setores());
       setLocais(loadStoredNcAc2Locais());
       setOrigens(loadStoredNcAc2Origens());
+      setDisposicoes(loadStoredNcAc2Disposicoes());
+      setTiposFalha(loadStoredNcAc2TiposFalha());
     };
     window.addEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
     return () => {
@@ -732,6 +746,20 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     refreshLogs();
   };
 
+  // Handlers de Cadastros de Disposições
+  const handleSaveDisposicoes = (novasDisposicoes: NcAc2DisposicaoItem[]) => {
+    setDisposicoes(novasDisposicoes);
+    saveStoredNcAc2Disposicoes(novasDisposicoes);
+    refreshLogs();
+  };
+
+  // Handlers de Cadastros de Tipos de Falha
+  const handleSaveTiposFalha = (novosTiposFalha: NcAc2TipoFalhaItem[]) => {
+    setTiposFalha(novosTiposFalha);
+    saveStoredNcAc2TiposFalha(novosTiposFalha);
+    refreshLogs();
+  };
+
   // Handler de Limpeza de Logs (Protegido por senha)
   const handleClearLogs = () => {
     clearStoredNcAc2Logs();
@@ -973,6 +1001,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               onSaveLocais={handleSaveLocais}
               origens={origens}
               onSaveOrigens={handleSaveOrigens}
+              disposicoes={disposicoes}
+              onSaveDisposicoes={handleSaveDisposicoes}
+              tiposFalha={tiposFalha}
+              onSaveTiposFalha={handleSaveTiposFalha}
               records={records}
               onSaveSetores={handleSaveSetores}
               currentUser={currentUser}
@@ -995,6 +1027,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           setores={setores}
           locais={locais}
           origens={origens}
+          disposicoes={disposicoes}
+          tiposFalha={tiposFalha}
           onSave={async (novaNC) => {
             const res = await handleSaveRecord(novaNC);
             addNcAc2Log(

@@ -87,6 +87,10 @@ interface NcAc2CadastrosTabProps {
   onSaveLocais?: (locais: NcAc2Local[]) => void;
   origens?: NcAc2OrigemItem[];
   onSaveOrigens?: (origens: NcAc2OrigemItem[]) => void;
+  disposicoes?: NcAc2DisposicaoItem[];
+  onSaveDisposicoes?: (disposicoes: NcAc2DisposicaoItem[]) => void;
+  tiposFalha?: NcAc2TipoFalhaItem[];
+  onSaveTiposFalha?: (tiposFalha: NcAc2TipoFalhaItem[]) => void;
   records: NcAc2Record[];
   onSaveSetores: (setores: NcAc2Setor[]) => void;
   currentUser?: {
@@ -102,6 +106,10 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
   onSaveLocais,
   origens: origensProp,
   onSaveOrigens,
+  disposicoes: disposicoesProp,
+  onSaveDisposicoes,
+  tiposFalha: tiposFalhaProp,
+  onSaveTiposFalha,
   records,
   onSaveSetores,
   currentUser
@@ -124,8 +132,19 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
     }
   }, [origensProp]);
 
-  const [disposicoes, setDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => loadStoredNcAc2Disposicoes());
-  const [tiposFalha, setTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => loadStoredNcAc2TiposFalha());
+  const [disposicoes, setDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => disposicoesProp || loadStoredNcAc2Disposicoes());
+  useEffect(() => {
+    if (disposicoesProp) {
+      setDisposicoes(disposicoesProp);
+    }
+  }, [disposicoesProp]);
+
+  const [tiposFalha, setTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => tiposFalhaProp || loadStoredNcAc2TiposFalha());
+  useEffect(() => {
+    if (tiposFalhaProp) {
+      setTiposFalha(tiposFalhaProp);
+    }
+  }, [tiposFalhaProp]);
 
   // Estado para itens desbloqueados (cadeado aberto individual idêntico ao modelo 5W2H)
   const [unlockedItems, setUnlockedItems] = useState<Set<string>>(new Set());
@@ -298,6 +317,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const updated = [...disposicoes, novo];
       setDisposicoes(updated);
       saveStoredNcAc2Disposicoes(updated);
+      onSaveDisposicoes?.(updated);
     } else if (category === 'tipos_falha') {
       const novo: NcAc2TipoFalhaItem = {
         id: `tf-${ts}`,
@@ -307,6 +327,7 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const updated = [...tiposFalha, novo];
       setTiposFalha(updated);
       saveStoredNcAc2TiposFalha(updated);
+      onSaveTiposFalha?.(updated);
     }
 
     addNcAc2Log(
@@ -374,12 +395,14 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       );
       setDisposicoes(updated);
       saveStoredNcAc2Disposicoes(updated);
+      onSaveDisposicoes?.(updated);
     } else if (category === 'tipos_falha') {
       const updated = tiposFalha.map(t =>
         t.id === id ? { ...t, nome: trimmed } : t
       );
       setTiposFalha(updated);
       saveStoredNcAc2TiposFalha(updated);
+      onSaveTiposFalha?.(updated);
     }
 
     addNcAc2Log(
@@ -435,10 +458,12 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const updated = disposicoes.filter(d => d.id !== id);
       setDisposicoes(updated);
       saveStoredNcAc2Disposicoes(updated);
+      onSaveDisposicoes?.(updated);
     } else if (category === 'tipos_falha') {
       const updated = tiposFalha.filter(t => t.id !== id);
       setTiposFalha(updated);
       saveStoredNcAc2TiposFalha(updated);
+      onSaveTiposFalha?.(updated);
     }
 
     addNcAc2Log(
@@ -485,12 +510,14 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       );
       setDisposicoes(updated);
       saveStoredNcAc2Disposicoes(updated);
+      onSaveDisposicoes?.(updated);
     } else if (category === 'tipos_falha') {
       const updated = tiposFalha.map(t =>
         t.id === id ? { ...t, ativo: novoStatus } : t
       );
       setTiposFalha(updated);
       saveStoredNcAc2TiposFalha(updated);
+      onSaveTiposFalha?.(updated);
     }
 
     addNcAc2Log(

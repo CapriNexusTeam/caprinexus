@@ -56,7 +56,9 @@ import {
   NcAc2FmeaItem,
   NCAC2_SETORES_HOMOLOGADOS,
   NcAc2EvidenciaItem,
-  NcAc2CustomSlaConfig
+  NcAc2CustomSlaConfig,
+  NcAc2DisposicaoItem,
+  NcAc2TipoFalhaItem
 } from '../../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Setores,
@@ -102,6 +104,8 @@ interface NcAc2NovaOcorrenciaModalProps {
   setores?: NcAc2Setor[];
   locais?: NcAc2Local[];
   origens?: NcAc2OrigemItem[];
+  disposicoes?: NcAc2DisposicaoItem[];
+  tiposFalha?: NcAc2TipoFalhaItem[];
   currentUser?: {
     name?: string;
     email?: string;
@@ -355,6 +359,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   setores,
   locais,
   origens,
+  disposicoes,
+  tiposFalha,
   currentUser,
   records,
   totalExistingRecords = 0,
@@ -364,12 +370,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const hojeStr = getLocalDateStr();
   const agoraStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  // Sincronização em tempo real de cadastros (Setores, Locais, Origens, Disposições, Tipos de Falha)
+  // Sincronização em tempo real de cadastros oficiais globais (Setores, Locais, Origens, Disposições, Tipos de Falha)
   const [liveSetores, setLiveSetores] = useState<NcAc2Setor[]>(() => (setores && setores.length > 0 ? setores : loadStoredNcAc2Setores()));
   const [liveLocais, setLiveLocais] = useState<NcAc2Local[]>(() => (locais && locais.length > 0 ? locais : loadStoredNcAc2Locais()));
   const [liveOrigens, setLiveOrigens] = useState<NcAc2OrigemItem[]>(() => (origens && origens.length > 0 ? origens : loadStoredNcAc2Origens()));
-  const [liveDisposicoes, setLiveDisposicoes] = useState(() => loadStoredNcAc2Disposicoes());
-  const [liveTiposFalha, setLiveTiposFalha] = useState(() => loadStoredNcAc2TiposFalha());
+  const [liveDisposicoes, setLiveDisposicoes] = useState<NcAc2DisposicaoItem[]>(() => (disposicoes && disposicoes.length > 0 ? disposicoes : loadStoredNcAc2Disposicoes()));
+  const [liveTiposFalha, setLiveTiposFalha] = useState<NcAc2TipoFalhaItem[]>(() => (tiposFalha && tiposFalha.length > 0 ? tiposFalha : loadStoredNcAc2TiposFalha()));
 
   useEffect(() => {
     if (setores && setores.length > 0) setLiveSetores(setores);
@@ -382,6 +388,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   useEffect(() => {
     if (origens && origens.length > 0) setLiveOrigens(origens);
   }, [origens]);
+
+  useEffect(() => {
+    if (disposicoes && disposicoes.length > 0) setLiveDisposicoes(disposicoes);
+  }, [disposicoes]);
+
+  useEffect(() => {
+    if (tiposFalha && tiposFalha.length > 0) setLiveTiposFalha(tiposFalha);
+  }, [tiposFalha]);
 
   useEffect(() => {
     const handleSync = () => {
