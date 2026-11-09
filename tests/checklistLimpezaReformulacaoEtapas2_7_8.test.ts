@@ -84,26 +84,38 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     // Conclui Etapa 1
     ChecklistLimpezaService.atualizarEtapa(chkHoje.id, 1, { concluida: true, responsavel: 'Operador Hoje' });
 
-    // Responde SIM na Etapa 2 com foto
+    // Responde SIM na Etapa 2 (validação automática por continuidade)
     const res = ChecklistLimpezaService.responderEtapa2DiaAnterior(chkHoje.id, {
       resposta: 'SIM',
-      foto: mockFoto('comprovacao-etapa2'),
       usuario: { id: 'u-hoje', username: 'op.hoje', name: 'Operador Hoje' }
     });
 
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.checklist?.etapas[2].concluida, true);
     assert.strictEqual(res.checklist?.etapas[2].respostaDiaAnterior, 'SIM');
-    assert.strictEqual(res.checklist?.etapaAtualLiberada, 7); // Avança e libera etapa 7 diretamente após validar 3 a 6
-    assert.strictEqual(res.checklist?.etapas[3].concluida, true);
-    assert.strictEqual(res.checklist?.etapas[6].concluida, true);
+    assert.strictEqual(res.checklist?.etapas[2].validadaAutomaticamente, true);
+    assert.strictEqual(res.checklist?.etapas[2].checklistOrigemId, chkAnterior.id);
+    assert.strictEqual(res.checklist?.etapas[2].loteOrigem, chkAnterior.lote);
+
+    // Validação automática de 3 a 6 por continuidade
+    for (let s = 3; s <= 6; s++) {
+      assert.strictEqual(res.checklist?.etapas[s].concluida, true);
+      assert.strictEqual(res.checklist?.etapas[s].validadaAutomaticamente, true);
+      assert.strictEqual(res.checklist?.etapas[s].checklistOrigemId, chkAnterior.id);
+    }
+
+    // Etapa 7 liberada para conferência manual, NÃO pré-aprovada
+    assert.strictEqual(res.checklist?.etapaAtualLiberada, 7);
+    assert.strictEqual(res.checklist?.etapas[7].concluida, false);
+    assert.strictEqual(res.checklist?.etapas[7].statusEtapa, 'EM_ANDAMENTO');
+    assert.strictEqual(res.checklist?.linhaAptaParaRecebimento, false);
   });
 
-  // CENÁRIO 2: Etapa 2 com SIM e sem foto
-  it('Cenário 2: Etapa 2 com SIM e sem foto deve ser rejeitada com aviso de obrigatoriedade', () => {
+  // CENÁRIO 2: Etapa 2 com SIM quando não há checklist anterior válido
+  it('Cenário 2: Etapa 2 com SIM sem checklist anterior concluído deve ser bloqueada com AÇÃO NÃO AUTORIZADA', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
-      linha: 'Rebenefício',
-      lote: 'LOTE-REB-002',
+      linha: 'Linha Inédita Sem Histórico',
+      lote: 'LOTE-NOVO-001',
       responsavel: 'Operador',
       dataExecucao: '2026-11-06',
       horarioInicio: '08:00'
@@ -111,12 +123,11 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
 
     const res = ChecklistLimpezaService.responderEtapa2DiaAnterior(chk.id, {
       resposta: 'SIM',
-      foto: undefined,
       usuario: { id: 'u1', username: 'op', name: 'Operador' }
     });
 
     assert.strictEqual(res.success, false);
-    assert.ok(res.error?.includes('foto'));
+    assert.ok(res.error?.includes('AÇÃO NÃO AUTORIZADA'));
   });
 
   // CENÁRIO 3: Etapa 2 com SIM e última limpeza anterior incompleta

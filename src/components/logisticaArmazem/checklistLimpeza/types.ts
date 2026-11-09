@@ -100,6 +100,11 @@ export interface RegistroEtapaLimpeza {
   motivoReprovacao?: string;
   // Campos específicos Etapa 2
   respostaDiaAnterior?: 'SIM' | 'NAO';
+  // Rastreabilidade de validação automática por continuidade da limpeza anterior (Etapas 2 a 6)
+  validadaAutomaticamente?: boolean;
+  checklistOrigemId?: string;
+  loteOrigem?: string;
+  dataOrigem?: string;
   // Campos específicos Etapa 8
   tipoLimpeza?: 'SUPERFICIAL' | 'COMPLETA';
   itensLimpezaCompleta?: Record<string, ItemLimpezaCompletaEtapa8>;

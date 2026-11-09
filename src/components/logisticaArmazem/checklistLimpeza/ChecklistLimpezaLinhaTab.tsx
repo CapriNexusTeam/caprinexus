@@ -581,21 +581,33 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const handleIniciarEtapa2Sim = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
-    const validacao = ChecklistLimpezaService.validarCondicoesLimpezaDiaAnterior(
-      checklistAtivo.linha,
-      checklistAtivo.id
-    );
-    if (!validacao.pode) {
+
+    const res = ChecklistLimpezaService.responderEtapa2DiaAnterior(checklistAtivo.id, {
+      resposta: 'SIM',
+      usuario: {
+        id: idUsuarioLogado,
+        username: usernameLogado,
+        name: nomeUsuarioLogado,
+        role: user?.role
+      }
+    });
+
+    if (!res.success) {
       setModalNaoAutorizadoEtapa2(
-        validacao.motivo ||
-          'AÇÃO NÃO AUTORIZADA: A última etapa de limpeza do dia anterior não foi devidamente preenchida ou não possui a comprovação fotográfica necessária.'
+        res.error ||
+          'AÇÃO NÃO AUTORIZADA: A etapa 8 da última limpeza do dia anterior não foi devidamente preenchida ou não possui as evidências comprobatórias necessárias.'
       );
       return;
     }
+
+    carregarDados();
     setSucessoOperacao(
-      'Condições do dia anterior validadas! Por favor, tire ou anexe a foto comprobatória da limpeza para validar automaticamente a Etapa 2.'
+      'Limpeza anterior validada com sucesso! Etapas 2 a 6 preenchidas automaticamente por continuidade. Etapa 7 liberada para conferência e aprovação manual.'
     );
-    cameraInputRefs.current[2]?.click();
+    setTimeout(() => {
+      handleAvancarProximaEtapa(7);
+    }, 400);
+    setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
   const handleConfirmarEtapa2Nao = () => {
@@ -645,7 +657,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         pendencias.push('Etapa 2 (Limpeza do dia anterior não realizada — resposta NÃO)');
       } else if (!reg || !reg.concluida) {
         pendencias.push(`Etapa ${num} (${cfg.titulo}) não concluída`);
-      } else if (cfg.fotoObrigatoria && getFotosEtapa(reg).length === 0 && !reg.observacoes?.trim()) {
+      } else if (cfg.fotoObrigatoria && !reg.validadaAutomaticamente && getFotosEtapa(reg).length === 0 && !reg.observacoes?.trim()) {
         pendencias.push(`Etapa ${num} (${cfg.titulo}) sem foto comprobatória`);
       }
     }
@@ -1517,7 +1529,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </span>
                           )}
 
-                          {etapaDef.fotoObrigatoria && (
+                          {reg?.validadaAutomaticamente && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                              <CheckCircle2 size={11} /> Validada por Continuidade
+                            </span>
+                          )}
+
+                          {etapaDef.fotoObrigatoria && !reg?.validadaAutomaticamente && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300">
                               <Camera size={11} /> Foto Obrigatória
                             </span>
@@ -1547,6 +1565,23 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             <span>Concluída por: <strong>{reg.responsavel || checklistAtivo.responsavelLimpeza}</strong></span>
                             <span>•</span>
                             <span className="font-mono">{new Date(reg.dataHoraConclusao).toLocaleString('pt-BR')}</span>
+                          </div>
+                        )}
+
+                        {/* Indicador de Validação Automática por Continuidade da Limpeza Anterior */}
+                        {reg?.validadaAutomaticamente && (
+                          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-2">
+                            <div className="flex items-center gap-2">
+                              <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <span className="font-semibold">
+                                Validada automaticamente por continuidade da limpeza anterior
+                              </span>
+                            </div>
+                            {reg.checklistOrigemId && (
+                              <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-900/60 px-2 py-0.5 rounded-md shrink-0">
+                                Ref: {reg.checklistOrigemId}{reg.loteOrigem ? ` • Lote: ${reg.loteOrigem}` : ''}{reg.dataOrigem ? ` • ${reg.dataOrigem}` : ''}
+                              </span>
+                            )}
                           </div>
                         )}
 
@@ -1596,7 +1631,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                     A limpeza foi realizada após o último recebimento do dia anterior?
                                   </h4>
                                   <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                                    Selecione SIM ou NÃO. A opção SIM exige envio de foto comprobatória e verificação das condições da última limpeza.
+                                    Selecione SIM ou NÃO. A opção SIM verifica as evidências da limpeza anterior e valida automaticamente as etapas 2 a 6 por continuidade.
                                   </p>
                                 </div>
                               </div>
@@ -2188,7 +2223,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700">
-                              <Clock size={14} /> Aguardando SIM e foto
+                              <Clock size={14} /> Aguardando SIM ou NÃO
                             </span>
                           )}
                         </div>

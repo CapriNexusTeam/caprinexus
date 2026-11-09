@@ -582,7 +582,7 @@ export class ChecklistLimpezaService {
 
       if (!registro || !registro.concluida) {
         pendencias.push(`Etapa ${num}: ${etapaConfig.titulo}`);
-      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(registro).length === 0 && !registro.observacoes?.trim()) {
+      } else if (etapaConfig.fotoObrigatoria && !registro.validadaAutomaticamente && getFotosEtapa(registro).length === 0 && !registro.observacoes?.trim()) {
         pendencias.push(`Etapa ${num}: Foto comprobatória ou parecer técnico ausente`);
       } else {
         concluidas++;
@@ -610,7 +610,7 @@ export class ChecklistLimpezaService {
   static validarCondicoesLimpezaDiaAnterior(
     linha: string,
     checklistAtualId?: string
-  ): { pode: boolean; motivo?: string } {
+  ): { pode: boolean; motivo?: string; checklistAnterior?: ChecklistLimpezaLinha } {
     const todos = this.getChecklists();
     const linhaNorm = normalizarLinhaOperacao(linha);
 
@@ -619,42 +619,53 @@ export class ChecklistLimpezaService {
       c => c.id !== checklistAtualId && normalizarLinhaOperacao(c.linha) === linhaNorm
     );
 
-    // Se não há nenhum checklist anterior registrado no sistema, a condição prévia é considerada atendida
+    // Se não há nenhum checklist anterior registrado no sistema, a ação não pode ser autorizada por falta de comprovação
     if (anteriores.length === 0) {
-      return { pode: true };
+      return {
+        pode: false,
+        motivo:
+          'AÇÃO NÃO AUTORIZADA: Não foi localizado nenhum checklist anterior registrado para esta linha com as evidências comprobatórias necessárias.'
+      };
     }
 
     // Pega o checklist anterior mais recente
     const ultimoAnterior = anteriores[0];
 
-    // Verifica se a etapa 8 do checklist de limpeza anterior foi devidamente preenchida com a foto obrigatória
+    // 1. Verificar se o checklist de limpeza anterior possui a etapa 8 devidamente concluída.
     const etapa8 = getRegistroEtapa(ultimoAnterior.etapas, 8);
 
-    let ultimaEtapaValida = false;
-
-    if (etapa8 && etapa8.concluida) {
-      if (etapa8.tipoLimpeza === 'SUPERFICIAL') {
-        ultimaEtapaValida = true;
-      } else if (etapa8.tipoLimpeza === 'COMPLETA') {
-        const itens = Object.values(etapa8.itensLimpezaCompleta || {});
-        const temFotosItens = itens.length >= 5 && itens.every(it => Boolean(it.foto?.url));
-        const fotosEtapa8 = getFotosEtapa(etapa8);
-        ultimaEtapaValida = temFotosItens || fotosEtapa8.length >= 5;
-      } else {
-        // Se tipo de limpeza não especificado (legado), exige ao menos uma foto ou aprovação
-        ultimaEtapaValida = getFotosEtapa(etapa8).length > 0 || Boolean(ultimoAnterior.aprovacaoFinal);
-      }
-    }
-
-    if (!ultimaEtapaValida) {
+    if (!etapa8 || !etapa8.concluida) {
       return {
         pode: false,
         motivo:
-          'AÇÃO NÃO AUTORIZADA: A etapa 8 da última limpeza do dia anterior não foi devidamente preenchida ou não possui a comprovação fotográfica necessária.'
+          'AÇÃO NÃO AUTORIZADA: A etapa 8 do checklist de limpeza anterior não foi devidamente concluída.',
+        checklistAnterior: ultimoAnterior
       };
     }
 
-    return { pode: true };
+    // 2. Verificar se as fotos e evidências obrigatórias da limpeza anterior estão registradas.
+    let evidenciasValidas = false;
+    if (etapa8.tipoLimpeza === 'SUPERFICIAL') {
+      evidenciasValidas = true;
+    } else if (etapa8.tipoLimpeza === 'COMPLETA') {
+      const itens = Object.values(etapa8.itensLimpezaCompleta || {});
+      const temFotosItens = itens.length >= 5 && itens.every(it => Boolean(it.foto?.url));
+      const fotosEtapa8 = getFotosEtapa(etapa8);
+      evidenciasValidas = temFotosItens || fotosEtapa8.length >= 5;
+    } else {
+      evidenciasValidas = getFotosEtapa(etapa8).length > 0 || Boolean(ultimoAnterior.aprovacaoFinal);
+    }
+
+    if (!evidenciasValidas) {
+      return {
+        pode: false,
+        motivo:
+          'AÇÃO NÃO AUTORIZADA: As fotos e evidências obrigatórias da limpeza anterior não estão registradas.',
+        checklistAnterior: ultimoAnterior
+      };
+    }
+
+    return { pode: true, checklistAnterior: ultimoAnterior };
   }
 
   /**
@@ -699,26 +710,28 @@ export class ChecklistLimpezaService {
           success: false,
           error:
             checagemAnterior.motivo ||
-            'AÇÃO NÃO AUTORIZADA: A última etapa de limpeza do dia anterior não foi devidamente preenchida ou não possui a comprovação fotográfica necessária.'
+            'AÇÃO NÃO AUTORIZADA: A etapa 8 do checklist de limpeza anterior não foi devidamente preenchida ou não possui as evidências comprobatórias registradas.'
         };
       }
 
-      // Exigir envio de uma foto como comprovação da limpeza
+      const anterior = checagemAnterior.checklistAnterior;
+      const refOrigem = anterior
+        ? {
+            checklistOrigemId: anterior.id,
+            loteOrigem: anterior.lote,
+            dataOrigem: anterior.dataExecucao
+          }
+        : {};
+
       const fotosAtuais = getFotosEtapa(checklist.etapas[2]);
-      const temFoto = Boolean(params.foto?.url || fotosAtuais.length > 0);
-      if (!temFoto) {
-        return {
-          success: false,
-          error: 'É obrigatório o envio de uma foto como comprovação da limpeza para validar a Etapa 2.'
-        };
-      }
-
       const fotosFinais = params.foto
         ? [params.foto, ...fotosAtuais.filter(f => f.id !== params.foto!.id)]
         : fotosAtuais;
 
-      // Valida automaticamente a etapa 2
+      // Valida automaticamente a etapa 2 por continuidade da limpeza anterior
+      const reg2 = getRegistroEtapa(checklist.etapas, 2);
       checklist.etapas[2] = {
+        ...reg2,
         numero: 2,
         concluida: true,
         statusEtapa: 'CONCLUIDA',
@@ -728,13 +741,16 @@ export class ChecklistLimpezaService {
         responsavelUsername: params.usuario?.username,
         dataHoraConclusao: now.toISOString(),
         respostaDiaAnterior: 'SIM',
+        validadaAutomaticamente: true,
+        ...refOrigem,
         foto: fotosFinais[0],
         fotos: fotosFinais,
         observacoes:
-          params.observacoes || 'Limpeza confirmada após o último recebimento do dia anterior.'
+          params.observacoes ||
+          `Validada automaticamente por continuidade da limpeza anterior (${anterior?.id || 'Ref. Anterior'}${anterior?.lote ? ` - Lote: ${anterior.lote}` : ''}).`
       };
 
-      // Após a validação com SIM, preencher automaticamente como válidas as demais etapas previstas (3 a 6)
+      // Após a validação com SIM, preencher automaticamente como válidas as etapas 3, 4, 5 e 6
       for (let num = 3; num <= 6; num++) {
         const regEtapa = getRegistroEtapa(checklist.etapas, num);
         checklist.etapas[num] = {
@@ -747,27 +763,36 @@ export class ChecklistLimpezaService {
           responsavelId: params.usuario?.id,
           responsavelUsername: params.usuario?.username,
           dataHoraConclusao: now.toISOString(),
-          observacoes: 'Etapa validada automaticamente com base na confirmação da limpeza do dia anterior.'
+          validadaAutomaticamente: true,
+          ...refOrigem,
+          observacoes:
+            regEtapa?.observacoes ||
+            `Etapa validada automaticamente por continuidade da limpeza anterior (${anterior?.id || 'Ref. Anterior'}).`
         };
       }
 
-      // Libera automaticamente a Etapa 7 para conferência e aprovação da linha
+      // 2. ETAPA 7 — APROVAÇÃO OBRIGATÓRIA
+      // A etapa 7 NÃO deverá ser preenchida nem aprovada automaticamente.
+      // Mesmo que as etapas 2 a 6 tenham sido validadas automaticamente:
+      // - A etapa 7 deverá continuar disponível para conferência.
+      // - O responsável deverá realizar a aprovação manualmente.
       checklist.etapaAtualLiberada = Math.max(checklist.etapaAtualLiberada || 1, 7);
       const reg7 = getRegistroEtapa(checklist.etapas, 7);
-      if (reg7 && !reg7.concluida) {
-        checklist.etapas[7] = {
-          ...reg7,
-          statusEtapa: 'EM_ANDAMENTO'
-        };
-      }
+      checklist.etapas[7] = {
+        ...reg7,
+        numero: 7,
+        concluida: false,
+        statusEtapa: 'EM_ANDAMENTO'
+      };
+      checklist.linhaAptaParaRecebimento = false;
 
       checklist.historico.unshift({
         id: `EVT-${Date.now()}-etp2-sim`,
         dataHora: now.toISOString(),
         usuario: nomeUsuario,
-        acao: 'Etapa 2 validada: Limpeza do dia anterior confirmada (SIM) com foto',
+        acao: 'Etapa 2: Limpeza do dia anterior confirmada (SIM) — Etapas 2 a 6 validadas por continuidade',
         detalhes:
-          'Comprovação fotográfica enviada e condições da limpeza anterior atendidas. Etapas 3 a 6 validadas automaticamente. Etapa 7 liberada.',
+          `Validação por continuidade da limpeza anterior (${anterior?.id || 'Checklist Anterior'}${anterior?.lote ? ` - Lote: ${anterior.lote}` : ''}). Etapas 2, 3, 4, 5 e 6 preenchidas automaticamente. Etapa 7 liberada para conferência e aprovação manual.`,
         etapaNumero: 2
       });
     } else {
@@ -864,6 +889,7 @@ export class ChecklistLimpezaService {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) incompleta`);
       } else if (
         etapaConfig.fotoObrigatoria &&
+        !reg.validadaAutomaticamente &&
         getFotosEtapa(reg).length === 0 &&
         !reg.observacoes?.trim()
       ) {
@@ -990,7 +1016,12 @@ export class ChecklistLimpezaService {
         };
       }
 
-      if (etapaAntDef.fotoObrigatoria && getFotosEtapa(etapaAnt).length === 0 && !etapaAnt.observacoes?.trim()) {
+      if (
+        etapaAntDef.fotoObrigatoria &&
+        !etapaAnt.validadaAutomaticamente &&
+        getFotosEtapa(etapaAnt).length === 0 &&
+        !etapaAnt.observacoes?.trim()
+      ) {
         return {
           podeExecutar: false,
           motivoBloqueio: `A Etapa ${i} (${etapaAntDef.titulo}) exige foto ou parecer técnico comprobatório antes de liberar a Etapa ${etapaNumero}.`
@@ -1002,8 +1033,8 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Verifica se o checklist pode ser submetido à aprovação final de Filipe.
-   * Exige que todas as etapas de 1 a 7 estejam rigorosamente concluídas com fotos válidas.
+   * Verifica se o checklist pode ser submetido à aprovação final de liberação da linha.
+   * Exige que as etapas obrigatórias de 1 a 6 estejam devidamente concluídas e válidas.
    */
   static podeSubmeterAprovacao(checklist: ChecklistLimpezaLinha): {
     pode: boolean;
@@ -1012,13 +1043,20 @@ export class ChecklistLimpezaService {
   } {
     const pendencias: string[] = [];
 
-    for (let num = 1; num <= 7; num++) {
+    for (let num = 1; num <= 6; num++) {
       const etapaConfig = ETAPAS_LIMPEZA_CONFIG.find(c => c.numero === num)!;
       const reg = getRegistroEtapa(checklist.etapas, num);
 
-      if (!reg || !reg.concluida) {
+      if (num === 2 && reg?.respostaDiaAnterior === 'NAO') {
+        pendencias.push('Etapa 2 (Limpeza do dia anterior não realizada — resposta NÃO)');
+      } else if (!reg || !reg.concluida) {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) não foi confirmada.`);
-      } else if (etapaConfig.fotoObrigatoria && getFotosEtapa(reg).length === 0 && !reg.observacoes?.trim()) {
+      } else if (
+        etapaConfig.fotoObrigatoria &&
+        !reg.validadaAutomaticamente &&
+        getFotosEtapa(reg).length === 0 &&
+        !reg.observacoes?.trim()
+      ) {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) exige foto comprobatória ou parecer técnico.`);
       }
     }
@@ -1026,7 +1064,7 @@ export class ChecklistLimpezaService {
     if (pendencias.length > 0) {
       return {
         pode: false,
-        motivo: 'Existem pendências operacionais nas etapas de 1 a 7 que impedem a aprovação.',
+        motivo: 'Existem pendências operacionais nas etapas de 1 a 6 que devem ser conferidas antes da aprovação.',
         pendencias
       };
     }
