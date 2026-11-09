@@ -59,7 +59,10 @@ import {
   isCausaRaizConfirmada,
   calcularProximaEntrega,
   loadStoredNcAc2Setores,
-  formatNcAc2DisplayId
+  formatNcAc2DisplayId,
+  compareNcAc2Records,
+  calcularPendenciasDetalhesNcAc2,
+  calcularPendenciasNcAc2
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -277,6 +280,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [slaFilter, setSlaFilter] = useState<string>(() => filtrosAtivos?.slaFilter || 'TODOS');
 
   const [planoFilter, setPlanoFilter] = useState<'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null>(() => filtrosAtivos?.planoFilter || null);
+  const [sortBy, setSortBy] = useState<'data' | 'id'>('data');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [dataOrder, setDataOrder] = useState<'desc' | 'asc'>('desc');
 
   // Consumir atalho disparado por KPI da Visão Geral (execução one-shot)
@@ -510,6 +515,26 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     }
   };
 
+  // Navegação direta para o Fluxo Operacional de Tratamento (Item 7 da solicitação oficial)
+  const handleOpenTratamentoFlow = (rec: NcAc2Record, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (onOpenTratamento) {
+      onOpenTratamento(rec);
+    } else {
+      onSelectRecord(rec.id);
+    }
+  };
+
+  // Navegação direta para o Dossiê da Ocorrência para visualização, conferência e impressão em PDF (Item 7)
+  const handleOpenDossie = (rec: NcAc2Record, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (onOpenDossieModal) {
+      onOpenDossieModal(rec);
+    } else {
+      handleOpenRecordByStatus(rec);
+    }
+  };
+
   // Base unificada oficial de registros
   const recordsDaVisao = records;
 
@@ -598,16 +623,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         (r as any).setorDestinoId === setorDestinoFilter;
 
       return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla && matchSetorEmitente && matchSetorDestino;
-    }).sort((a, b) => {
-      const dateA = a.dataAbertura || a.dataOcorrido || a.criadoEm || '';
-      const dateB = b.dataAbertura || b.dataOcorrido || b.criadoEm || '';
-      if (dataOrder === 'desc') {
-        return dateB.localeCompare(dateA);
-      } else {
-        return dateA.localeCompare(dateB);
-      }
-    });
-  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, planoFilter, dataOrder]);
+    }).sort((a, b) => compareNcAc2Records(a, b, sortBy, sortOrder));
+  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, planoFilter, sortBy, sortOrder]);
 
   // Mover Estágio no Kanban
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
@@ -1147,18 +1164,47 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 <tr className="border-b border-slate-800 text-slate-200 font-bold uppercase text-[10px] tracking-wider divide-x divide-slate-800">
                   <th 
                     className="py-3 px-2 text-center min-w-[90px] w-24 cursor-pointer select-none hover:bg-slate-900 transition-colors group"
-                    onClick={() => setDataOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                    title={`Clique para ordenar por data: atualmente ${dataOrder === 'desc' ? 'mais recente primeiro' : 'mais antiga primeiro'}`}
+                    onClick={() => {
+                      if (sortBy === 'data') {
+                        setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc');
+                      } else {
+                        setSortBy('data');
+                        setSortOrder('desc');
+                      }
+                      setDataOrder(prev => prev === 'desc' ? 'asc' : 'desc');
+                    }}
+                    title={`Clique para ordenar por data: atualmente ${sortBy === 'data' && sortOrder === 'desc' ? 'mais recente primeiro' : 'mais antiga primeiro'}`}
                   >
                     <div className="inline-flex items-center gap-1.5 justify-center">
                       <span>Data</span>
-                      <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs">
-                        {dataOrder === 'desc' ? '▼' : '▲'}
-                      </span>
+                      {sortBy === 'data' && (
+                        <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs">
+                          {sortOrder === 'desc' ? '▼' : '▲'}
+                        </span>
+                      )}
                     </div>
                   </th>
-                  <th className="py-3 px-2 text-center min-w-[70px] w-20">ID</th>
-                  <th className="py-3 px-3 text-center min-w-[220px] max-w-[380px]">Título</th>
+                  <th 
+                    className="py-3 px-3 text-left min-w-[240px] max-w-[420px] cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    onClick={() => {
+                      if (sortBy === 'id') {
+                        setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc');
+                      } else {
+                        setSortBy('id');
+                        setSortOrder('desc');
+                      }
+                    }}
+                    title={`Clique para ordenar numericamente por ID: atualmente ${sortBy === 'id' && sortOrder === 'desc' ? 'maior para menor' : 'menor para maior'}`}
+                  >
+                    <div className="inline-flex items-center gap-1.5">
+                      <span>ID / Título</span>
+                      {sortBy === 'id' && (
+                        <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs">
+                          {sortOrder === 'desc' ? '▼' : '▲'}
+                        </span>
+                      )}
+                    </div>
+                  </th>
                   <th className="py-3 px-2 text-center min-w-[110px] w-28">Emitente</th>
                   <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Destino</th>
                   <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Origem</th>
@@ -1172,7 +1218,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-12 px-4 text-center">
+                    <td colSpan={10} className="py-12 px-4 text-center">
                       {renderEmptyStateContent()}
                     </td>
                   </tr>
@@ -1199,111 +1245,118 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </td>
 
-                        {/* 2. ID */}
-                        <td className="py-3 px-2 text-center min-w-[70px] w-20">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenRecordByStatus(rec)}
-                            className={`font-mono font-bold hover:underline cursor-pointer text-center px-1.5 py-0.5 rounded border text-[11px] whitespace-nowrap inline-block ${
-                              rec.tipo === 'OM'
-                                ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-                                : 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/30'
-                            }`}
-                            title={isConcluido ? "Abrir Dossiê da Ocorrência" : "Abrir fluxo de tratamento"}
-                          >
-                            {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
-                          </button>
-                        </td>
+                        {/* 2. ID / TÍTULO (Duas linhas funcionais: Linha 1 = ID + Pendências; Linha 2 = Título -> Dossiê) */}
+                        <td className="py-3 px-3 min-w-[240px] max-w-[420px] text-left">
+                          {(() => {
+                            const pendencias = calcularPendenciasDetalhesNcAc2(rec);
+                            const totalPendencias = pendencias.total;
+                            const displayId = formatNcAc2DisplayId(rec.numRegistro, rec.tipo);
 
-                        {/* 3. Título */}
-                        <td className="py-3 px-3 min-w-[220px] max-w-[380px] text-left">
-                          <div 
-                            onClick={() => handleOpenRecordByStatus(rec)}
-                            className="flex flex-col space-y-1 cursor-pointer group"
-                            title={rec.titulo || rec.descricaoDesvio}
-                          >
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {rec.osVinculadaNumero && (
-                                <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1 py-0.2 rounded border border-sky-300/40" title="Ordem de Serviço vinculada">
-                                  🛠 {rec.osVinculadaNumero}
-                                </span>
-                              )}
-                              {rec.equipamentoTag && (
-                                <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded border border-slate-300/40" title={`Equipamento: ${rec.equipamentoTag} ${rec.equipamentoNome || ''}`}>
-                                  ⚙️ {rec.equipamentoTag}
-                                </span>
-                              )}
-                              {rec.emRevisao && (
-                                <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.2 rounded border border-amber-300/40" title={`Em Revisão por ${rec.revisaoResponsavel || 'Revisor'}`}>
-                                  <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
-                                  Em Revisão
-                                </span>
-                              )}
-                              
-                              {(() => {
-                                const validacao = validarEncerramentoNc(rec);
-                                const temAtrasos = rec.planos5W2H?.some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < new Date().toISOString().split('T')[0]);
-                                return (
-                                  <>
-                                    {temAtrasos && (
-                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 px-1.5 py-0.2 rounded border border-rose-300/40 animate-pulse" title="Existe ação 5W2H com prazo vencido">
-                                        <Clock className="w-2.5 h-2.5 text-rose-600" />
-                                        Atraso
-                                      </span>
-                                    )}
-                                    {rec.aprovacao?.status === 'Aprovado' && (
-                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/80 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-300/40" title={`Aprovado formalmente por ${rec.aprovacao.aprovador}`}>
-                                        ✓ Aprovado
-                                      </span>
-                                    )}
-                                    {rec.status !== 'ENCERRADA' && !validacao.podeEncerrar && validacao.bloqueios.length > 0 && (
-                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded border border-slate-300/40" title={`Pendências para encerramento: ${validacao.bloqueios.join('; ')}`}>
-                                        {validacao.bloqueios.length} pendência{validacao.bloqueios.length > 1 ? 's' : ''}
-                                      </span>
-                                    )}
-                                  </>
-                                );
-                              })()}
-                            </div>
-                            <span 
-                              className="font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors"
-                            >
-                              {rec.titulo || rec.descricaoDesvio}
-                            </span>
-                            <div className="flex items-center gap-2 text-[10px] text-slate-400 flex-wrap">
-                              {(() => {
-                                const causaHomologada = isCausaRaizConfirmada(rec) 
-                                  ? (rec.causaRaizFinal || rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) 
-                                  : null;
-                                if (!causaHomologada) return null;
-                                return (
-                                  <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
-                                    <Sparkles className="w-2.5 h-2.5 text-purple-500" />
-                                    <span className="truncate max-w-[200px]" title={causaHomologada}>
-                                      Causa: {causaHomologada}
-                                    </span>
-                                  </span>
-                                );
-                              })()}
-                              {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
-                                <>
-                                  <span>•</span>
-                                  <a 
-                                    href={formatEvidenceUrl(rec.evidenciasAnexo)} 
-                                    target="_blank" 
-                                    rel="noopener noreferrer" 
-                                    className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
-                                    onClick={(e) => e.stopPropagation()}
+                            return (
+                              <div className="flex flex-col space-y-1.5">
+                                {/* LINHA 1: ID clicável (Fluxo Operacional) + Badge de Pendências + Tags */}
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {/* Botão de ID -> Abre FLUXO OPERACIONAL DE TRATAMENTO */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenTratamentoFlow(rec, e)}
+                                    className={`font-mono font-bold hover:underline cursor-pointer text-center px-1.5 py-0.5 rounded border text-[11px] whitespace-nowrap transition-transform active:scale-95 ${
+                                      rec.tipo === 'OM'
+                                        ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/40 hover:bg-emerald-500/25'
+                                        : 'text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/40 hover:bg-amber-500/25'
+                                    }`}
+                                    title="Abrir Fluxo Operacional de Tratamento"
                                   >
-                                    Ver evidências 🔗
-                                  </a>
-                                </>
-                              )}
-                            </div>
-                          </div>
+                                    {displayId}
+                                  </button>
+
+                                  {/* Badge / Indicador de Pendências Reais */}
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                      totalPendencias === 0
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300/40'
+                                        : totalPendencias <= 2
+                                        ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300/40'
+                                        : 'bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border-rose-300/40 font-bold'
+                                    }`}
+                                    title={totalPendencias > 0 ? `Pendências ativas: ${pendencias.detalhes.join('; ')}` : 'Nenhuma pendência ativa no fluxo'}
+                                  >
+                                    {totalPendencias === 1 ? '1 pendência' : `${totalPendencias} pendências`}
+                                  </span>
+
+                                  {/* Tags contextuais de OS, Equipamento, Em Revisão */}
+                                  {rec.osVinculadaNumero && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1 py-0.2 rounded border border-sky-300/40" title="Ordem de Serviço vinculada">
+                                      🛠 {rec.osVinculadaNumero}
+                                    </span>
+                                  )}
+                                  {rec.equipamentoTag && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded border border-slate-300/40" title={`Equipamento: ${rec.equipamentoTag} ${rec.equipamentoNome || ''}`}>
+                                      ⚙️ {rec.equipamentoTag}
+                                    </span>
+                                  )}
+                                  {rec.emRevisao && (
+                                    <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.2 rounded border border-amber-300/40" title={`Em Revisão por ${rec.revisaoResponsavel || 'Revisor'}`}>
+                                      <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
+                                      Em Revisão
+                                    </span>
+                                  )}
+                                  {rec.aprovacao?.status === 'Aprovado' && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/80 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-300/40" title={`Aprovado formalmente por ${rec.aprovacao.aprovador}`}>
+                                      ✓ Aprovado
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* LINHA 2: Título clicável -> Abre DOSSIÊ DA OCORRÊNCIA */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleOpenDossie(rec, e)}
+                                  className="text-left font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer group"
+                                  title="Clique no Título para abrir o Dossiê (Visualização, Revisão e Impressão em PDF)"
+                                >
+                                  <span className="group-hover:underline">
+                                    {rec.titulo || rec.descricaoDesvio}
+                                  </span>
+                                </button>
+
+                                {/* Informações complementares: Causa raiz e Link de Evidências */}
+                                <div className="flex items-center gap-2 text-[10px] text-slate-400 flex-wrap">
+                                  {(() => {
+                                    const causaHomologada = isCausaRaizConfirmada(rec) 
+                                      ? (rec.causaRaizFinal || rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) 
+                                      : null;
+                                    if (!causaHomologada) return null;
+                                    return (
+                                      <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
+                                        <Sparkles className="w-2.5 h-2.5 text-purple-500" />
+                                        <span className="truncate max-w-[220px]" title={causaHomologada}>
+                                          Causa: {causaHomologada}
+                                        </span>
+                                      </span>
+                                    );
+                                  })()}
+                                  {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
+                                    <>
+                                      <span>•</span>
+                                      <a 
+                                        href={formatEvidenceUrl(rec.evidenciasAnexo)} 
+                                        target="_blank" 
+                                        rel="noopener noreferrer" 
+                                        className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        Ver evidências 🔗
+                                      </a>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </td>
 
-                        {/* 4. Emitente */}
+                        {/* 3. Emitente */}
                         <td className="py-3 px-2 text-center min-w-[110px] w-28 text-slate-700 dark:text-slate-300">
                           <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorEmitente || 'Não informado'}>
                             {rec.setorEmitente || '-'}
@@ -1510,8 +1563,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 return (
                   <div 
                     key={rec.id} 
-                    onClick={() => handleOpenRecordByStatus(rec)}
-                    className={`p-4 space-y-2.5 text-xs border-l-4 transition-all cursor-pointer active:scale-[0.99] hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                    className={`p-4 space-y-2.5 text-xs border-l-4 transition-all hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
                       isConcluido
                         ? 'border-l-emerald-500 bg-emerald-950/20 dark:bg-emerald-950/30'
                         : slaRec.isAtrasado
@@ -1519,19 +1571,37 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         : 'border-l-amber-500 bg-white dark:bg-slate-900'
                     }`}
                   >
-                    {/* Linha Superior: Modalidade + Código + Data + SLA + Status */}
-                    <div className="flex items-center justify-between gap-2">
+                    {/* Linha Superior: Botão ID (Fluxo) + Badge de Pendências + Data + SLA + Status */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
-                          rec.tipo === 'OM' 
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' 
-                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                        }`}>
-                          {rec.tipo === 'OM' ? 'OM' : 'NC'}
-                        </span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">
+                        {/* Botão de ID -> Abre FLUXO OPERACIONAL */}
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenTratamentoFlow(rec, e)}
+                          className={`px-2 py-0.5 rounded font-mono font-bold text-xs border transition-transform active:scale-95 cursor-pointer ${
+                            rec.tipo === 'OM' 
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25' 
+                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                          }`}
+                          title="Abrir Fluxo Operacional de Tratamento"
+                        >
                           {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
-                        </span>
+                        </button>
+
+                        {/* Badge de Pendências Reais */}
+                        {(() => {
+                          const p = calcularPendenciasNcAc2(rec);
+                          return (
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                              p === 0 
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300/40'
+                                : 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300/40'
+                            }`}>
+                              {p === 1 ? '1 pendência' : `${p} pendências`}
+                            </span>
+                          );
+                        })()}
+
                         <span className="text-[10px] text-slate-400 font-mono">
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </span>
@@ -1560,10 +1630,17 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       </div>
                     </div>
 
-                    {/* Título Principal */}
-                    <p className="font-bold text-xs text-slate-900 dark:text-white line-clamp-2 leading-relaxed">
-                      {rec.titulo || rec.descricaoDesvio}
-                    </p>
+                    {/* Título Principal -> Abre DOSSIÊ */}
+                    <button
+                      type="button"
+                      onClick={(e) => handleOpenDossie(rec, e)}
+                      className="text-left font-bold text-xs text-slate-900 dark:text-white line-clamp-2 leading-relaxed hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer w-full group"
+                      title="Clique no Título para abrir o Dossiê (Visualização, Revisão e Impressão em PDF)"
+                    >
+                      <span className="group-hover:underline">
+                        {rec.titulo || rec.descricaoDesvio}
+                      </span>
+                    </button>
 
                     {/* Tags secundárias */}
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -1592,12 +1669,28 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       <span>Gravidade: <strong className="text-slate-700 dark:text-slate-300">{rec.gravidade}</strong></span>
                     </div>
 
-                    {/* Barra inferior: Link para condução + Ações rápidas */}
+                    {/* Barra inferior: Links diretos de Ação Rápida + Ações */}
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        <span>{isConcluido ? 'Ver Dossiê' : 'Ir para tratamento'}</span>
-                        <ChevronRight size={13} />
-                      </span>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenTratamentoFlow(rec, e)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                          title="Abrir Fluxo Operacional de Tratamento"
+                        >
+                          <span>Tratar Fluxo</span>
+                          <ChevronRight size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenDossie(rec, e)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                          title="Abrir Dossiê da Ocorrência"
+                        >
+                          <span>Ver Dossiê</span>
+                          <FileText size={12} />
+                        </button>
+                      </div>
 
                       <button
                         type="button"
@@ -1722,9 +1815,28 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     {/* Topo do Card: Número da NC + Badges */}
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400 group-hover:underline">
-                          {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={(e) => handleOpenTratamentoFlow(rec, e)}
+                            className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                            title="Abrir Fluxo Operacional de Tratamento"
+                          >
+                            {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
+                          </button>
+                          {(() => {
+                            const p = calcularPendenciasNcAc2(rec);
+                            return (
+                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border ${
+                                p === 0
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300/40'
+                                  : 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300/40'
+                              }`}>
+                                {p === 1 ? '1 pendência' : `${p} pendências`}
+                              </span>
+                            );
+                          })()}
+                        </div>
                         <div className="flex items-center gap-1.5 flex-wrap justify-end">
                           {rec.osVinculadaNumero && (
                             <span className="text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1.5 py-0.5 rounded border border-sky-300/30">
@@ -1769,9 +1881,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       </div>
 
                       {/* Título da NC */}
-                      <h4 className="font-bold text-xs text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                        {rec.titulo || rec.descricaoDesvio}
-                      </h4>
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenDossie(rec, e)}
+                        className="text-left font-bold text-xs text-slate-900 dark:text-white line-clamp-2 leading-snug hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors w-full cursor-pointer group"
+                        title="Clique no Título para abrir o Dossiê (Visualização, Revisão e Impressão em PDF)"
+                      >
+                        <span className="group-hover:underline">
+                          {rec.titulo || rec.descricaoDesvio}
+                        </span>
+                      </button>
 
                       {/* Setor e Link de Evidências */}
                       <div className="mt-2 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1.5 font-medium">
@@ -1960,9 +2079,28 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             title={isConcluido ? "Clique para abrir o Dossiê desta Ocorrência" : "Clique para abrir o tratamento desta Ocorrência"}
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-[11px] group-hover:underline">
-                                {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
-                              </span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleOpenTratamentoFlow(rec, e)}
+                                  className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-[11px] hover:underline cursor-pointer"
+                                  title="Abrir Fluxo Operacional de Tratamento"
+                                >
+                                  {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
+                                </button>
+                                {(() => {
+                                  const p = calcularPendenciasNcAc2(rec);
+                                  return (
+                                    <span className={`px-1 py-0.2 rounded text-[9px] font-semibold border ${
+                                      p === 0
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300/40'
+                                        : 'bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300/40'
+                                    }`}>
+                                      {p} pend.
+                                    </span>
+                                  );
+                                })()}
+                              </div>
                               <div className="flex items-center gap-1">
                                 {rec.osVinculadaNumero && (
                                   <span className="text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/70 px-1 py-0.2 rounded border border-sky-300/30" title="Ordem de Serviço vinculada">
@@ -2011,9 +2149,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               )}
                             </div>
 
-                            <h6 className="font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                              {rec.titulo || rec.descricaoDesvio}
-                            </h6>
+                            <button
+                              type="button"
+                              onClick={(e) => handleOpenDossie(rec, e)}
+                              className="text-left font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors w-full cursor-pointer group"
+                              title="Clique no Título para abrir o Dossiê (Visualização, Revisão e Impressão em PDF)"
+                            >
+                              <span className="group-hover:underline">
+                                {rec.titulo || rec.descricaoDesvio}
+                              </span>
+                            </button>
 
                             {/* Origem e Causa Raiz */}
                             {(() => {

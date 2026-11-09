@@ -1758,8 +1758,8 @@ export function extractNcAc2Seq(
   if (!numRegistro) return null;
   const num = numRegistro.trim();
 
-  // 1. Formato direto padrão: "NC 01", "OM 01", "NC-01", "OM-01" (sem ano ou com barra de ano)
-  const matchCompacto = num.match(/^(NC(?:\/AC)?|OM)[\s-](\d+)(?:\/(\d{4}))?$/i);
+  // 1. Formato direto padrão: "NC01", "OM01", "NC 01", "OM 01", "NC-01", "OM-01" (sem ano ou com barra de ano)
+  const matchCompacto = num.match(/^(NC(?:\/AC)?|OM)[\s-]?(\d+)(?:\/(\d{4}))?$/i);
   if (matchCompacto) {
     const tipoPrefix: 'NC' | 'OM' = matchCompacto[1].toUpperCase().startsWith('OM') ? 'OM' : 'NC';
     const seq = parseInt(matchCompacto[2], 10);
@@ -1815,44 +1815,206 @@ export function extractNcAc2Seq(
 }
 
 /**
- * Formata um código de registro para exibição compacta padronizada ("NC 01" ou "OM 01").
+ * Formata um código de registro para exibição compacta padronizada ("NC01" ou "OM01").
  * Suporta formatos novos e legados mantendo 100% de integridade com deep links e histórico.
  */
 export function formatNcAc2DisplayId(numRegistro?: string, tipo?: NcAc2Type): string {
-  if (!numRegistro) return tipo === 'OM' ? 'OM --' : 'NC --';
+  if (!numRegistro) return tipo === 'OM' ? 'OM--' : 'NC--';
   const clean = numRegistro.trim();
-
-  // Se já estiver no padrão "NC 01" ou "OM 01"
-  const matchExato = clean.match(/^(NC|OM)\s+(\d+)$/i);
-  if (matchExato) {
-    const p = matchExato[1].toUpperCase();
-    const s = String(parseInt(matchExato[2], 10)).padStart(2, '0');
-    return `${p} ${s}`;
-  }
 
   const isOM = tipo === 'OM' || clean.toUpperCase().startsWith('OM');
   const prefix = isOM ? 'OM' : 'NC';
 
-  // Extrai de formatos como "NC/AC-01/2026", "NC/AC-2026-001", "NC-01", etc.
+  // 1. Padrão direto "NC01", "OM01", "NC 01", "OM 01", "NC-01", "OM-01"
+  const matchDireto = clean.match(/^(?:NC(?:\/AC)?|OM)[\s-]?(\d+)(?:\/\d{4})?$/i);
+  if (matchDireto) {
+    const s = String(parseInt(matchDireto[1], 10)).padStart(2, '0');
+    return `${prefix}${s}`;
+  }
+
+  // 2. Formato como "NC/AC-01/2026", "OM-01/2026", "NC/AC-2026-001"
   const matchNovo = clean.match(/^(?:NC\/AC|OM)-(\d+)\/\d{4}$/i);
   if (matchNovo) {
     const s = String(parseInt(matchNovo[1], 10)).padStart(2, '0');
-    return `${prefix} ${s}`;
+    return `${prefix}${s}`;
   }
 
   const matchLegado = clean.match(/^(?:NC(?:\/AC)?|OM)-\d{4}-(\d+)$/i);
   if (matchLegado) {
     const s = String(parseInt(matchLegado[1], 10)).padStart(2, '0');
-    return `${prefix} ${s}`;
+    return `${prefix}${s}`;
   }
 
-  const matchCompacto = clean.match(/^(?:NC(?:\/AC)?|OM)[\s-](\d+)/i);
-  if (matchCompacto) {
-    const s = String(parseInt(matchCompacto[1], 10)).padStart(2, '0');
-    return `${prefix} ${s}`;
+  const matchNum = clean.match(/\d+/);
+  if (matchNum) {
+    const s = String(parseInt(matchNum[0], 10)).padStart(2, '0');
+    return `${prefix}${s}`;
   }
 
   return clean;
+}
+
+/**
+ * Retorna o número sequencial inteiro de uma ocorrência para fins de ordenação numérica estrita.
+ */
+export function getNcAc2SequenceNumber(record: Partial<NcAc2Record> | undefined): number {
+  if (!record) return 0;
+  const num = (record.numRegistro || '').trim();
+  const isOM = record.tipo === 'OM' || num.toUpperCase().startsWith('OM');
+  const seq = extractNcAc2Seq(num, undefined, isOM ? 'OM' : 'NC');
+  if (seq !== null && !isNaN(seq)) return seq;
+  const match = num.match(/\d+/);
+  return match ? parseInt(match[0], 10) : 0;
+}
+
+/**
+ * Compara dois registros respeitando ordenação numérica de ID ou cronológica de Data.
+ * Garante que NC10 nunca apareça antes de NC02.
+ */
+export function compareNcAc2Records(
+  a: NcAc2Record,
+  b: NcAc2Record,
+  sortBy: 'data' | 'id' = 'data',
+  order: 'asc' | 'desc' = 'desc'
+): number {
+  const isDesc = order === 'desc';
+
+  if (sortBy === 'id') {
+    // 1. Tipo: 'NC' vem antes de 'OM'
+    const tipoA = a.tipo === 'OM' ? 'OM' : 'NC';
+    const tipoB = b.tipo === 'OM' ? 'OM' : 'NC';
+    if (tipoA !== tipoB) {
+      return isDesc ? tipoB.localeCompare(tipoA) : tipoA.localeCompare(tipoB);
+    }
+    // 2. Número sequencial numérico
+    const seqA = getNcAc2SequenceNumber(a);
+    const seqB = getNcAc2SequenceNumber(b);
+    if (seqA !== seqB) {
+      return isDesc ? seqB - seqA : seqA - seqB;
+    }
+    return 0;
+  }
+
+  // Ordenação por Data (padrão)
+  const dateA = a.dataAbertura || a.dataOcorrido || a.criadoEm || '';
+  const dateB = b.dataAbertura || b.dataOcorrido || b.criadoEm || '';
+  const dateCmp = isDesc ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
+  if (dateCmp !== 0) return dateCmp;
+
+  // Desempate estável pelo ID numérico
+  const tipoA = a.tipo === 'OM' ? 'OM' : 'NC';
+  const tipoB = b.tipo === 'OM' ? 'OM' : 'NC';
+  if (tipoA !== tipoB) {
+    return tipoA.localeCompare(tipoB);
+  }
+  const seqA = getNcAc2SequenceNumber(a);
+  const seqB = getNcAc2SequenceNumber(b);
+  return isDesc ? seqB - seqA : seqA - seqB;
+}
+
+export interface NcAc2PendenciasInfo {
+  total: number;
+  detalhes: string[];
+}
+
+/**
+ * Calcula a quantidade de pendências reais e obrigatórias de uma ocorrência.
+ * Derivado estritamente do fluxo operacional (atribuição, contenção, causa raiz, FMEA, planos 5W2H e eficácia).
+ * Não contabiliza campos meramente opcionais.
+ */
+export function calcularPendenciasNcAc2(record: Partial<NcAc2Record> | undefined): number {
+  return calcularPendenciasDetalhesNcAc2(record).total;
+}
+
+export function calcularPendenciasDetalhesNcAc2(record: Partial<NcAc2Record> | undefined): NcAc2PendenciasInfo {
+  if (!record) return { total: 0, detalhes: [] };
+
+  // Se o registro já está formalmente concluído ou cancelado, não há pendências
+  const isConcluido = 
+    record.status === 'ENCERRADA' || 
+    (record.status as string) === 'Concluída' || 
+    record.statusGeral === 'Concluído' || 
+    record.status === 'CANCELADA' ||
+    (record.status as string) === 'Cancelada' ||
+    record.statusGeral === 'Cancelado';
+
+  if (isConcluido) {
+    return { total: 0, detalhes: [] };
+  }
+
+  const pendencias: string[] = [];
+
+  // 1. Atribuição de Responsável / Condução
+  const temResponsavel = Boolean(
+    record.responsavelTratamento?.trim() || 
+    record.responsavelEtapaAtual?.trim() ||
+    record.responsavelInicial?.trim()
+  );
+  if (!record.atribuicaoConfirmada && !temResponsavel) {
+    pendencias.push('Definição de responsável pelo tratamento');
+  }
+
+  // 2. Ação de Contenção Imediata (Obrigatória para NC com gravidade Alta ou Crítica)
+  const isNC = record.tipo !== 'OM';
+  const isAltaOuCritica = record.gravidade === 'Alta' || record.gravidade === 'Crítica';
+  if (isNC && isAltaOuCritica && !record.acaoImediataContencao?.trim()) {
+    pendencias.push('Ação imediata de contenção');
+  }
+
+  // 3. Investigação e Causa Raiz
+  const causaApurada = Boolean(
+    record.causaRaizConfirmada || 
+    record.causaRaizFinal?.trim() ||
+    (record as any).causaRaiz?.trim()
+  );
+  if (!causaApurada) {
+    pendencias.push('Investigação e confirmação da causa raiz');
+  }
+
+  // FMEA obrigatório apenas para NCs Críticas
+  if (isNC && record.gravidade === 'Crítica') {
+    const temFmea = Boolean(record.fmea && record.fmea.length > 0);
+    if (!temFmea) {
+      pendencias.push('Matriz FMEA com cálculo de NPR');
+    }
+  }
+
+  // 4. Plano de Ação 5W2H
+  const planos = record.planos5W2H || [];
+  if (planos.length === 0) {
+    pendencias.push('Elaboração do plano de ação');
+  } else {
+    const planosAbertos = planos.filter(p => p.status !== 'Concluído');
+    planosAbertos.forEach(p => {
+      pendencias.push(`Ação 5W2H: ${p.what || 'Ação pendente'}`);
+    });
+  }
+
+  // 5. Eficácia
+  const temDispensa = Boolean(
+    record.dispensaEficacia && 
+    record.justificativaDispensaEficacia && 
+    record.justificativaDispensaEficacia.trim().length >= 15
+  );
+  const temEficaz = Boolean(
+    record.eficacia && 
+    record.eficacia.status === 'Eficaz' && 
+    record.eficacia.parecer?.trim()
+  );
+
+  if (!temEficaz && !temDispensa) {
+    pendencias.push('Avaliação técnica de eficácia');
+  }
+
+  // 6. Encerramento Formal
+  if (pendencias.length === 0) {
+    pendencias.push('Encerramento formal do registro');
+  }
+
+  return {
+    total: pendencias.length,
+    detalhes: pendencias
+  };
 }
 
 /**

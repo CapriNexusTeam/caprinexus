@@ -132,14 +132,14 @@ describe('NC/AC E OM — Cadastros Inline, Numeração Independente e Roteamento
     });
 
     it('formata adequadamente para exibição compacta (formatNcAc2DisplayId)', () => {
-      expect(formatNcAc2DisplayId('NC 01', 'NC')).toBe('NC 01');
-      expect(formatNcAc2DisplayId('OM 05', 'OM')).toBe('OM 05');
-      expect(formatNcAc2DisplayId('NC/AC-01/2026', 'NC')).toBe('NC 01');
-      expect(formatNcAc2DisplayId('OM-03/2026', 'OM')).toBe('OM 03');
-      expect(formatNcAc2DisplayId('NC-2026-009', 'NC')).toBe('NC 09');
-      expect(formatNcAc2DisplayId('OM-2026-012', 'OM')).toBe('OM 12');
-      expect(formatNcAc2DisplayId(undefined, 'NC')).toBe('NC --');
-      expect(formatNcAc2DisplayId(undefined, 'OM')).toBe('OM --');
+      expect(formatNcAc2DisplayId('NC 01', 'NC')).toBe('NC01');
+      expect(formatNcAc2DisplayId('OM 05', 'OM')).toBe('OM05');
+      expect(formatNcAc2DisplayId('NC/AC-01/2026', 'NC')).toBe('NC01');
+      expect(formatNcAc2DisplayId('OM-03/2026', 'OM')).toBe('OM03');
+      expect(formatNcAc2DisplayId('NC-2026-009', 'NC')).toBe('NC09');
+      expect(formatNcAc2DisplayId('OM-2026-012', 'OM')).toBe('OM12');
+      expect(formatNcAc2DisplayId(undefined, 'NC')).toBe('NC--');
+      expect(formatNcAc2DisplayId(undefined, 'OM')).toBe('OM--');
     });
   });
 

@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { calculatePareto, ParetoDimension, extractDimensionValue } from '../src/services/paretoService';
 import { NcAc2Record } from '../src/types/ncAc2Types';
