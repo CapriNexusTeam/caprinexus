@@ -26,6 +26,16 @@ export interface BusinessTimeConfig {
   workingDays: number[];         // [1, 2, 3, 4, 5] (Seg a Sex)
 }
 
+export interface CustomSlaConfig {
+  requiredBusinessHours?: number; // ex: 24, 48, 72h
+  workingDays?: number[];         // [1, 2, 3, 4, 5] (1=Seg, 2=Ter, 3=Qua, 4=Qui, 5=Sex, 6=Sab, 0=Dom)
+  startHour?: number;             // ex: 7
+  startMinute?: number;           // ex: 30
+  endHour?: number;               // ex: 17
+  endMinute?: number;             // ex: 30
+  ignoreHolidays?: boolean;       // default true (feriados não contabilizados)
+}
+
 export const NCE_SLA_CONFIG: BusinessTimeConfig = {
   requiredBusinessHours: 48,
   startHour: 7,
@@ -35,7 +45,7 @@ export const NCE_SLA_CONFIG: BusinessTimeConfig = {
   workingDays: [1, 2, 3, 4, 5]
 };
 
-// Minuto diário de início e fim da janela útil a partir da meia-noite
+// Minuto diário de início e fim da janela útil padrão a partir da meia-noite
 export const DAILY_START_MINUTES = 7 * 60 + 30; // 450 min (07:30)
 export const DAILY_END_MINUTES = 17 * 60 + 30;   // 1050 min (17:30)
 export const DAILY_WORK_MINUTES = DAILY_END_MINUTES - DAILY_START_MINUTES; // 600 min = 10h úteis
@@ -60,6 +70,43 @@ export interface SlaCalculationResult {
   formattedDelay: string;
   formattedTotalBusinessTime: string;
   formattedBusinessTimeElapsed: string;
+  customConfig?: CustomSlaConfig;
+  formattedJornada?: string;
+  formattedHorasUteis?: string;
+}
+
+/**
+ * Formata a descrição textual da jornada de trabalho (ex: "Seg a Sex • 07:30 às 17:30")
+ */
+export function formatCustomSlaJornada(config?: CustomSlaConfig): string {
+  const workingDays = config?.workingDays && config.workingDays.length > 0 
+    ? config.workingDays 
+    : NCE_SLA_CONFIG.workingDays;
+  const startH = String(config?.startHour ?? NCE_SLA_CONFIG.startHour).padStart(2, '0');
+  const startM = String(config?.startMinute ?? NCE_SLA_CONFIG.startMinute).padStart(2, '0');
+  const endH = String(config?.endHour ?? NCE_SLA_CONFIG.endHour).padStart(2, '0');
+  const endM = String(config?.endMinute ?? NCE_SLA_CONFIG.endMinute).padStart(2, '0');
+
+  const dayMap: Record<number, string> = {
+    0: 'Dom',
+    1: 'Seg',
+    2: 'Ter',
+    3: 'Qua',
+    4: 'Qui',
+    5: 'Sex',
+    6: 'Sáb'
+  };
+
+  const sorted = [...workingDays].sort((a, b) => a - b);
+  let diasTxt = '';
+  const isConsecutive = sorted.every((val, i) => i === 0 || val === sorted[i - 1] + 1);
+  if (isConsecutive && sorted.length > 2) {
+    diasTxt = `${dayMap[sorted[0]]} a ${dayMap[sorted[sorted.length - 1]]}`;
+  } else {
+    diasTxt = sorted.map(d => dayMap[d] || String(d)).join(', ');
+  }
+
+  return `${diasTxt} • ${startH}:${startM} às ${endH}:${endM}`;
 }
 
 /**
@@ -159,18 +206,26 @@ export function makeDateInBrazil(year: number, month: number, day: number, minut
 }
 
 /**
- * Verifica se um dia ISO (YYYY-MM-DD) é dia útil produtivo (Segunda a Sexta e NÃO feriado).
+ * Verifica se um dia ISO (YYYY-MM-DD) é dia útil produtivo respeitando a configuração de SLA.
  */
-export function isDiaUtil(dateIso: string): boolean {
+export function isDiaUtil(dateIso: string, customConfig?: CustomSlaConfig): boolean {
   if (!dateIso || dateIso.length < 10) return false;
   const d = new Date(`${dateIso}T12:00:00Z`);
   const dayOfWeek = d.getUTCDay();
-  // Sábado (6) e Domingo (0) nunca são úteis
-  if (dayOfWeek === 0 || dayOfWeek === 6) return false;
+  
+  const allowedDays = customConfig?.workingDays && customConfig.workingDays.length > 0
+    ? customConfig.workingDays
+    : NCE_SLA_CONFIG.workingDays;
 
-  // Consulta o calendário corporativo oficial
-  const info = obterInfoDiaCalendario(dateIso, CONFIGURACAO_CALENDARIO_PADRAO);
-  return info.isProdutivo;
+  if (!allowedDays.includes(dayOfWeek)) return false;
+
+  const ignoreHolidays = customConfig?.ignoreHolidays ?? true;
+  if (ignoreHolidays) {
+    // Consulta o calendário corporativo oficial
+    const info = obterInfoDiaCalendario(dateIso, CONFIGURACAO_CALENDARIO_PADRAO);
+    return info.isProdutivo;
+  }
+  return true;
 }
 
 /**
@@ -189,64 +244,78 @@ export function addDaysToIso(dateIso: string, days: number): string {
  * Localiza o próximo dia útil produtivo a partir de uma data ISO.
  * Se includeCurrent for true e a data fornecida for dia útil, retorna ela mesma.
  */
-export function getNextBusinessDayIso(dateIso: string, includeCurrent = false): string {
+export function getNextBusinessDayIso(
+  dateIso: string, 
+  includeCurrent = false,
+  customConfig?: CustomSlaConfig
+): string {
   let curr = dateIso;
   if (!includeCurrent) {
     curr = addDaysToIso(curr, 1);
   }
-  while (!isDiaUtil(curr)) {
+  let guard = 0;
+  while (!isDiaUtil(curr, customConfig) && guard < 365) {
     curr = addDaysToIso(curr, 1);
+    guard++;
   }
   return curr;
 }
 
 /**
  * Ajusta a data/hora de abertura para o momento de início efetivo da contagem do SLA:
- * - Se aberta em dia útil dentro do expediente (07:30 - 17:30): início imediato no horário exato.
- * - Se aberta em dia útil antes das 07:30: inicia às 07:30 daquele mesmo dia.
- * - Se aberta em dia útil após as 17:30: inicia às 07:30 do próximo dia útil.
- * - Se aberta em sábado, domingo ou feriado: inicia às 07:30 do próximo dia útil.
+ * - Se aberta em dia útil dentro do expediente: início imediato no horário exato.
+ * - Se aberta em dia útil antes do expediente: inicia no horário de início daquele mesmo dia.
+ * - Se aberta em dia útil após o expediente: inicia no horário de início do próximo dia útil.
+ * - Se aberta em dia não útil ou feriado: inicia no horário de início do próximo dia útil.
  */
-export function getEffectiveBusinessStart(openedDate: Date): Date {
+export function getEffectiveBusinessStart(openedDate: Date, customConfig?: CustomSlaConfig): Date {
+  const startMin = (customConfig?.startHour ?? NCE_SLA_CONFIG.startHour) * 60 + (customConfig?.startMinute ?? NCE_SLA_CONFIG.startMinute);
+  const endMin = (customConfig?.endHour ?? NCE_SLA_CONFIG.endHour) * 60 + (customConfig?.endMinute ?? NCE_SLA_CONFIG.endMinute);
+
   const parts = getBrazilDateTimeParts(openedDate);
-  const isWorkingDay = isDiaUtil(parts.isoDateStr);
+  const isWorkingDay = isDiaUtil(parts.isoDateStr, customConfig);
 
   if (isWorkingDay) {
-    if (parts.minuteOfDay < DAILY_START_MINUTES) {
-      // Antes do expediente: começa às 07:30 do mesmo dia
-      return makeDateInBrazil(parts.year, parts.month, parts.day, DAILY_START_MINUTES);
+    if (parts.minuteOfDay < startMin) {
+      // Antes do expediente: começa no horário de início do mesmo dia
+      return makeDateInBrazil(parts.year, parts.month, parts.day, startMin);
     }
-    if (parts.minuteOfDay <= DAILY_END_MINUTES) {
+    if (parts.minuteOfDay <= endMin) {
       // Dentro do expediente: horário exato
       return openedDate;
     }
   }
 
-  // Fora do expediente ou fim de semana/feriado: próximo dia útil às 07:30
-  const nextIso = getNextBusinessDayIso(parts.isoDateStr, false);
+  // Fora do expediente ou fim de semana/feriado/dia não útil: próximo dia útil no horário de início
+  const nextIso = getNextBusinessDayIso(parts.isoDateStr, false, customConfig);
   const [ny, nm, nd] = nextIso.split('-').map(Number);
-  return makeDateInBrazil(ny, nm, nd, DAILY_START_MINUTES);
+  return makeDateInBrazil(ny, nm, nd, startMin);
 }
 
 /**
- * Calcula o Deadline exato do SLA de 48 horas úteis (2880 minutos úteis)
- * a partir da data de abertura.
+ * Calcula o Deadline exato do SLA (em horas úteis)
+ * a partir da data de abertura e da jornada configurada.
  */
 export function calculateBusinessDeadline(
   openedAt: string | Date,
-  requiredHours: number = NCE_SLA_CONFIG.requiredBusinessHours
+  requiredHours?: number,
+  customConfig?: CustomSlaConfig
 ): Date {
+  const reqHours = customConfig?.requiredBusinessHours ?? requiredHours ?? NCE_SLA_CONFIG.requiredBusinessHours;
+  const startMin = (customConfig?.startHour ?? NCE_SLA_CONFIG.startHour) * 60 + (customConfig?.startMinute ?? NCE_SLA_CONFIG.startMinute);
+  const endMin = (customConfig?.endHour ?? NCE_SLA_CONFIG.endHour) * 60 + (customConfig?.endMinute ?? NCE_SLA_CONFIG.endMinute);
+
   const openedDate = parseDateSafe(openedAt);
-  const effectiveStart = getEffectiveBusinessStart(openedDate);
+  const effectiveStart = getEffectiveBusinessStart(openedDate, customConfig);
   const parts = getBrazilDateTimeParts(effectiveStart);
 
-  let minutesNeeded = Math.round(requiredHours * 60); // 2880 min
+  let minutesNeeded = Math.round(reqHours * 60);
   let currentIso = parts.isoDateStr;
   let currentMinuteOfDay = parts.minuteOfDay;
 
   while (minutesNeeded > 0) {
-    if (isDiaUtil(currentIso)) {
-      const minutesAvailableToday = Math.max(0, DAILY_END_MINUTES - currentMinuteOfDay);
+    if (isDiaUtil(currentIso, customConfig)) {
+      const minutesAvailableToday = Math.max(0, endMin - currentMinuteOfDay);
 
       if (minutesNeeded <= minutesAvailableToday) {
         // O prazo termina hoje dentro do expediente
@@ -259,9 +328,9 @@ export function calculateBusinessDeadline(
       minutesNeeded -= minutesAvailableToday;
     }
 
-    // Avança para o próximo dia útil às 07:30
-    currentIso = getNextBusinessDayIso(currentIso, false);
-    currentMinuteOfDay = DAILY_START_MINUTES;
+    // Avança para o próximo dia útil no horário de início
+    currentIso = getNextBusinessDayIso(currentIso, false, customConfig);
+    currentMinuteOfDay = startMin;
   }
 
   const [fy, fm, fd] = currentIso.split('-').map(Number);
@@ -269,20 +338,24 @@ export function calculateBusinessDeadline(
 }
 
 /**
- * Calcula os minutos úteis transcorridos entre duas datas dentro da janela comercial 07:30-17:30,
- * desconsiderando noites, madrugadas, finais de semana e feriados.
+ * Calcula os minutos úteis transcorridos entre duas datas dentro da janela comercial configurada,
+ * desconsiderando noites, madrugadas, dias não úteis e feriados.
  */
 export function calculateBusinessMinutesElapsed(
   startDateInput: string | Date,
-  endDateInput: string | Date
+  endDateInput: string | Date,
+  customConfig?: CustomSlaConfig
 ): number {
   const start = parseDateSafe(startDateInput);
   const end = parseDateSafe(endDateInput);
 
   if (end.getTime() <= start.getTime()) return 0;
 
-  const startEff = getEffectiveBusinessStart(start);
+  const startEff = getEffectiveBusinessStart(start, customConfig);
   if (end.getTime() <= startEff.getTime()) return 0;
+
+  const startMin = (customConfig?.startHour ?? NCE_SLA_CONFIG.startHour) * 60 + (customConfig?.startMinute ?? NCE_SLA_CONFIG.startMinute);
+  const endMin = (customConfig?.endHour ?? NCE_SLA_CONFIG.endHour) * 60 + (customConfig?.endMinute ?? NCE_SLA_CONFIG.endMinute);
 
   const pStart = getBrazilDateTimeParts(startEff);
   const pEnd = getBrazilDateTimeParts(end);
@@ -291,18 +364,18 @@ export function calculateBusinessMinutesElapsed(
   let currentIso = pStart.isoDateStr;
 
   while (currentIso <= pEnd.isoDateStr) {
-    if (isDiaUtil(currentIso)) {
+    if (isDiaUtil(currentIso, customConfig)) {
       const isStartDay = currentIso === pStart.isoDateStr;
       const isEndDay = currentIso === pEnd.isoDateStr;
 
-      let dayStartMin = DAILY_START_MINUTES;
-      let dayEndMin = DAILY_END_MINUTES;
+      let dayStartMin = startMin;
+      let dayEndMin = endMin;
 
       if (isStartDay) {
-        dayStartMin = Math.max(DAILY_START_MINUTES, pStart.minuteOfDay);
+        dayStartMin = Math.max(startMin, pStart.minuteOfDay);
       }
       if (isEndDay) {
-        dayEndMin = Math.min(DAILY_END_MINUTES, pEnd.minuteOfDay);
+        dayEndMin = Math.min(endMin, pEnd.minuteOfDay);
       }
 
       if (dayEndMin > dayStartMin) {
@@ -347,7 +420,7 @@ export function formatBusinessHoursAndMinutes(totalMinutes: number): string {
 
 /**
  * Executa o cálculo completo e oficial do SLA para um registro de Não Conformidade ou
- * Oportunidade de Melhoria.
+ * Oportunidade de Melhoria, respeitando personalizações por registro.
  */
 export function calculateRecordSla(
   record: {
@@ -358,16 +431,21 @@ export function calculateRecordSla(
     dataEncerramento?: string;
     status?: string;
     statusGeral?: string;
+    slaCustomConfig?: CustomSlaConfig;
   },
   referenceNow: Date = new Date(),
-  requiredHours: number = NCE_SLA_CONFIG.requiredBusinessHours
+  requiredHours?: number,
+  customConfigOverride?: CustomSlaConfig
 ): SlaCalculationResult {
+  const activeConfig = record.slaCustomConfig || customConfigOverride;
+  const activeHours = activeConfig?.requiredBusinessHours ?? requiredHours ?? NCE_SLA_CONFIG.requiredBusinessHours;
+
   // Determina a data/hora oficial de abertura
   const rawOpened = record.opened_at || record.criadoEm || record.dataAbertura || new Date().toISOString();
   const openedAt = parseDateSafe(rawOpened);
 
-  // Calcula o deadline oficial
-  const deadline = calculateBusinessDeadline(openedAt, requiredHours);
+  // Calcula o deadline oficial com a configuração ativa
+  const deadline = calculateBusinessDeadline(openedAt, activeHours, activeConfig);
 
   // Verifica se o registro já está fechado/concluído
   const isClosed = Boolean(
@@ -387,8 +465,8 @@ export function calculateRecordSla(
   const calculationEndpoint = isClosed && closedAt ? closedAt : referenceNow;
 
   // Minutos úteis decorridos desde a abertura até o ponto de corte
-  const tempoUtilMinutos = calculateBusinessMinutesElapsed(openedAt, calculationEndpoint);
-  const totalLimitMinutes = Math.round(requiredHours * 60); // 2880 min
+  const tempoUtilMinutos = calculateBusinessMinutesElapsed(openedAt, calculationEndpoint, activeConfig);
+  const totalLimitMinutes = Math.round(activeHours * 60);
 
   const isAtrasado = tempoUtilMinutos > totalLimitMinutes;
   const atrasoMinutos = isAtrasado ? tempoUtilMinutos - totalLimitMinutes : 0;
@@ -430,7 +508,7 @@ export function calculateRecordSla(
     ? 'Prazo esgotado'
     : `${formatBusinessHoursAndMinutes(tempoRestanteMinutos)} restantes`;
 
-  const formatElapsedTime = `${formatBusinessHoursAndMinutes(tempoUtilMinutos)} / ${requiredHours}h úteis`;
+  const formatElapsedTime = `${formatBusinessHoursAndMinutes(tempoUtilMinutos)} / ${activeHours}h úteis`;
 
   const formatDelayTime = isAtrasado
     ? `+${formatBusinessHoursAndMinutes(atrasoMinutos)} de atraso`
@@ -455,6 +533,9 @@ export function calculateRecordSla(
     formattedRemaining: formatRemainingTime,
     formattedDelay: formatDelayTime,
     formattedTotalBusinessTime: formatBusinessHoursAndMinutes(tempoUtilMinutos),
-    formattedBusinessTimeElapsed: formatBusinessHoursAndMinutes(tempoUtilMinutos)
+    formattedBusinessTimeElapsed: formatBusinessHoursAndMinutes(tempoUtilMinutos),
+    customConfig: activeConfig,
+    formattedJornada: formatCustomSlaJornada(activeConfig),
+    formattedHorasUteis: `${activeHours} horas úteis`
   };
 }

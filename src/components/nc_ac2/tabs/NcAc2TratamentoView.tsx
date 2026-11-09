@@ -18,7 +18,8 @@ import {
   NcAc2RetificacaoItem,
   NcAc2EvidenciaItem,
   NcAc2Reuniao,
-  NcAc2HistoricoAlteracaoItem
+  NcAc2HistoricoAlteracaoItem,
+  NcAc2CustomSlaConfig
 } from '../../../types/ncAc2Types';
 import { isWilianUser } from '../../../context/UIContext';
 import {
@@ -64,7 +65,8 @@ import {
   Loader2,
   ArrowRightLeft,
   Edit3,
-  Search
+  Search,
+  Settings
 } from 'lucide-react';
 import {
   addNcAc2Log,
@@ -87,11 +89,15 @@ import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
 import { NcAc2RetificacaoModal } from '../components/NcAc2RetificacaoModal';
 import { NcAc2EditarAutorModal } from '../components/NcAc2EditarAutorModal';
+import { NcAc2EditarSlaModal } from '../components/NcAc2EditarSlaModal';
 import { AppUser } from '../../../types';
 import {
   calculateRecordSla,
+  calculateBusinessDeadline,
+  formatCustomSlaJornada,
   formatBusinessHoursAndMinutes,
   formatDateTimeBR,
+  parseDateSafe,
   SlaCalculationResult
 } from '../../../services/businessTimeService';
 
@@ -199,6 +205,42 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // Histórico auditado de alterações da ocorrência
   const [isHistoricoExpanded, setIsHistoricoExpanded] = useState(false);
   const [isModalEditarAutorOpen, setIsModalEditarAutorOpen] = useState(false);
+  const [isModalEditarSlaOpen, setIsModalEditarSlaOpen] = useState(false);
+
+  const handleConfirmarAlteracaoSla = (novoConfig: NcAc2CustomSlaConfig) => {
+    const slaAnterior = slaCalc.formattedHorasUteis || '48 horas úteis';
+    const novaJornada = formatCustomSlaJornada(novoConfig);
+    const novoSlaStr = `${novoConfig.requiredBusinessHours} horas úteis (${novaJornada})`;
+
+    const startDt = record.opened_at ? parseDateSafe(record.opened_at) : new Date(record.criadoEm || Date.now());
+    const novaDataLimite = calculateBusinessDeadline(startDt, novoConfig.requiredBusinessHours, novoConfig);
+
+    const updated: NcAc2Record = {
+      ...record,
+      slaCustomConfig: novoConfig,
+      sla_deadline: novaDataLimite.toISOString(),
+      // PRESERVAÇÃO ESTRITA: data e hora originais de abertura inalteradas
+      opened_at: record.opened_at,
+      criadoEm: record.criadoEm,
+      atualizadoEm: new Date().toISOString(),
+      atualizadoPor: currentUserName
+    };
+
+    const detalhes = `SLA alterado de "${slaAnterior}" para "${novoSlaStr}". Novo prazo limite calculado: ${formatDateTimeBR(novaDataLimite)}. Ação administrativa por ${currentUserName}. Data de abertura original preservada.`;
+    const recordComHist = registrarHistoricoAlteracao('Configuração de SLA', detalhes, updated);
+
+    addNcAc2Log(
+      'Configuração de SLA',
+      `SLA do registro ${record.numRegistro} alterado para ${novoSlaStr}`,
+      detalhes,
+      currentUserName,
+      record.id
+    );
+
+    onSaveRecord(recordComHist, true);
+    setIsModalEditarSlaOpen(false);
+    showMsg(`SLA do registro ajustado com sucesso para ${novoConfig.requiredBusinessHours}h úteis.`, 'ok');
+  };
 
   const handleConfirmarAlteracaoAutor = (novoUsuario: AppUser) => {
     const autorAnterior = record.opened_by_name || record.emitente || 'Não informado';
@@ -2081,7 +2123,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 {isEncerrada ? 'Processo Concluído — Governança e Rastreabilidade SGQ' : 'Governança do Processo — Rastreabilidade e SLA'}
               </h4>
               <p className="text-[11px] text-slate-400">
-                SLA Oficial de 48 Horas Úteis • Expediente: Segunda a Sexta, 07:30 às 17:30
+                {slaCalc.formattedHorasUteis || '48 horas úteis'} • Expediente: {slaCalc.formattedJornada || 'Segunda a Sexta, 07:30 às 17:30'}
               </p>
             </div>
           </div>
@@ -2158,12 +2200,24 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
           {/* Card 3: Prazo de Tratamento e Prazo Limite */}
           <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/60 space-y-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5 text-purple-400" />
-              Prazo de Tratamento
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-purple-400" />
+                Prazo de Tratamento
+              </span>
+              {isAdmin && !isEncerrada && (
+                <button
+                  type="button"
+                  onClick={() => setIsModalEditarSlaOpen(true)}
+                  className="p-0.5 text-slate-400 hover:text-purple-400 transition cursor-pointer"
+                  title="Configurar SLA deste registro (Administrador)"
+                >
+                  <Settings className="w-3 h-3" />
+                </button>
+              )}
+            </div>
             <div className="font-bold text-white truncate text-xs sm:text-sm">
-              48 horas úteis
+              {slaCalc.formattedHorasUteis || '48 horas úteis'}
             </div>
             <div className="text-[11px] text-slate-400 truncate">
               Limite: <span className="text-slate-200 font-medium">{slaCalc.deadline ? formatDateTimeBR(slaCalc.deadline).replace(' ', ' às ') : '48h úteis'}</span>
@@ -4660,6 +4714,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         record={record}
         isAdmin={isAdmin}
         onConfirm={handleConfirmarAlteracaoAutor}
+      />
+
+      {/* Modal de Edição Administrativa de SLA */}
+      <NcAc2EditarSlaModal
+        isOpen={isModalEditarSlaOpen}
+        onClose={() => setIsModalEditarSlaOpen(false)}
+        record={record}
+        isAdmin={isAdmin}
+        onConfirm={handleConfirmarAlteracaoSla}
       />
 
       {/* Modal de Ampliação de Foto de Evidência (Item 16) */}

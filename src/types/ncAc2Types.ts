@@ -384,6 +384,7 @@ export interface NcAc2Record {
   sla_atraso_minutos?: number;
   sla_situacao_final?: 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO';
   sla_deadline?: string;
+  slaCustomConfig?: NcAc2CustomSlaConfig;
 
   // Metadados
   criadoEm: string;
@@ -391,6 +392,17 @@ export interface NcAc2Record {
   criadoPor?: string;
   atualizadoPor?: string;
   updatedBy?: string;
+}
+
+// Configuração Personalizada de SLA por Registro (NCE Melhorias)
+export interface NcAc2CustomSlaConfig {
+  requiredBusinessHours: number; // ex: 24, 48, 72h
+  workingDays: number[];         // [1, 2, 3, 4, 5] (1=Seg, 2=Ter, 3=Qua, 4=Qui, 5=Sex, 6=Sab, 0=Dom)
+  startHour: number;             // ex: 7
+  startMinute: number;           // ex: 30
+  endHour: number;               // ex: 17
+  endMinute: number;             // ex: 30
+  ignoreHolidays?: boolean;       // padrão true (feriados pausados)
 }
 
 // 6 Abas Oficiais da Melhoria (NC e OM) Reestruturada

@@ -36,7 +36,11 @@ import {
   Bookmark,
   Save,
   Search,
-  Plus
+  Plus,
+  Tag,
+  Package,
+  Settings,
+  Sliders
 } from 'lucide-react';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { 
@@ -51,7 +55,8 @@ import {
   NcAc2NotificacaoItem,
   NcAc2FmeaItem,
   NCAC2_SETORES_HOMOLOGADOS,
-  NcAc2EvidenciaItem
+  NcAc2EvidenciaItem,
+  NcAc2CustomSlaConfig
 } from '../../../types/ncAc2Types';
 import { 
   loadStoredNcAc2Setores,
@@ -62,6 +67,8 @@ import {
   adicionarDisposicaoSeInedita,
   adicionarLocalSeInedito,
   adicionarSetorSeInedito,
+  adicionarOrigemSeInedita,
+  adicionarTipoFalhaSeInedito,
   notifyNcAc2CadastrosUpdated,
   loadStoredNcAc2TiposFalha,
   addNcAc2Log, 
@@ -80,7 +87,12 @@ import {
   uploadNcAc2FotoEvidencia,
   deleteNcAc2FotoEvidencia
 } from '../../../services/ncAc2Data';
-import { calculateBusinessDeadline } from '../../../services/businessTimeService';
+import { 
+  calculateBusinessDeadline,
+  parseDateSafe,
+  formatCustomSlaJornada,
+  CustomSlaConfig
+} from '../../../services/businessTimeService';
 
 interface NcAc2NovaOcorrenciaModalProps {
   isOpen: boolean;
@@ -149,6 +161,13 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
     };
   }, [isOpen]);
 
+  const normalizedSearch = search.trim().toLowerCase().replace(/\s+/g, ' ');
+  const hasExactMatch = useMemo(() => {
+    if (!normalizedSearch) return false;
+    return options.some(o => o.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedSearch);
+  }, [options, normalizedSearch]);
+  const showAddNew = Boolean(normalizedSearch && !hasExactMatch);
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return options;
@@ -199,6 +218,7 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
           <ChevronDown 
             size={16} 
             className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-emerald-500' : ''}`} 
+            aria-hidden="true"
           />
         </div>
       </div>
@@ -234,6 +254,27 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
 
           {/* Lista com rolagem suave no quadrado */}
           <div className="max-h-56 overflow-y-auto overscroll-contain py-1">
+            {/* Opção prioritária "+ Adicionar" no TOPO da lista quando o termo ainda não existe */}
+            {showAddNew && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const val = search.trim();
+                  if (onAddNew) {
+                    await onAddNew(val);
+                  } else {
+                    onChange(val);
+                  }
+                  setIsOpen(false);
+                  setSearch('');
+                }}
+                className="w-full text-left px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 border-b border-emerald-200 dark:border-emerald-800/80 cursor-pointer sticky top-0 z-10 shadow-sm"
+              >
+                <Plus size={14} className="stroke-[2.5] text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="truncate">+ Adicionar &quot;{search.trim()}&quot;</span>
+              </button>
+            )}
+
             {filtered.length > 0 ? (
               filtered.map((item) => {
                 const isSelected = item.nome === value;
@@ -273,31 +314,11 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
                   </button>
                 );
               })
-            ) : (
+            ) : !showAddNew ? (
               <div className="p-3 text-center text-xs text-slate-500">
                 Nenhum item encontrado com &quot;{search}&quot;.
               </div>
-            )}
-
-            {search.trim() && !options.some(o => o.nome.toLowerCase() === search.trim().toLowerCase()) && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const val = search.trim();
-                  if (onAddNew) {
-                    await onAddNew(val);
-                  } else {
-                    onChange(val);
-                  }
-                  setIsOpen(false);
-                  setSearch('');
-                }}
-                className="w-full text-left px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 border-t border-emerald-200 dark:border-emerald-800 cursor-pointer"
-              >
-                <Plus size={14} className="stroke-[2.5]" />
-                <span>+ Adicionar &quot;{search.trim()}&quot;</span>
-              </button>
-            )}
+            ) : null}
           </div>
         </div>
       )}
@@ -322,10 +343,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const hojeStr = getLocalDateStr();
   const agoraStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-  // Sincronização em tempo real de cadastros (Setores, Locais, Origens)
+  // Sincronização em tempo real de cadastros (Setores, Locais, Origens, Disposições, Tipos de Falha)
   const [liveSetores, setLiveSetores] = useState<NcAc2Setor[]>(() => (setores && setores.length > 0 ? setores : loadStoredNcAc2Setores()));
   const [liveLocais, setLiveLocais] = useState<NcAc2Local[]>(() => (locais && locais.length > 0 ? locais : loadStoredNcAc2Locais()));
   const [liveOrigens, setLiveOrigens] = useState<NcAc2OrigemItem[]>(() => (origens && origens.length > 0 ? origens : loadStoredNcAc2Origens()));
+  const [liveDisposicoes, setLiveDisposicoes] = useState(() => loadStoredNcAc2Disposicoes());
+  const [liveTiposFalha, setLiveTiposFalha] = useState(() => loadStoredNcAc2TiposFalha());
 
   useEffect(() => {
     if (setores && setores.length > 0) setLiveSetores(setores);
@@ -344,6 +367,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       setLiveSetores(loadStoredNcAc2Setores());
       setLiveLocais(loadStoredNcAc2Locais());
       setLiveOrigens(loadStoredNcAc2Origens());
+      setLiveDisposicoes(loadStoredNcAc2Disposicoes());
+      setLiveTiposFalha(loadStoredNcAc2TiposFalha());
     };
     window.addEventListener('capri_ncac2_cadastros_updated', handleSync);
     return () => window.removeEventListener('capri_ncac2_cadastros_updated', handleSync);
@@ -442,6 +467,39 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [prazoInicio, setPrazoInicio] = useState('');
   const [prazoInicial, setPrazoInicial] = useState('');
   const [tipoFalha, setTipoFalha] = useState('');
+
+  // Configuração Personalizada de SLA no Item 4 (Padrão: 48h úteis, Seg-Sex, 07:30 às 17:30, ignora feriados)
+  const [isConfigSlaExpanded, setIsConfigSlaExpanded] = useState(false);
+  const [slaCustomAtivo, setSlaCustomAtivo] = useState(false);
+  const [slaHorasUteis, setSlaHorasUteis] = useState<number>(48);
+  const [slaDiasUteis, setSlaDiasUteis] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [slaHoraInicio, setSlaHoraInicio] = useState<string>('07:30');
+  const [slaHoraFim, setSlaHoraFim] = useState<string>('17:30');
+  const [slaIgnoraFeriados, setSlaIgnoraFeriados] = useState<boolean>(true);
+
+  // Cálculo da prévia de prazo do SLA em tempo real
+  const slaPreviewResult = useMemo(() => {
+    try {
+      const startDt = prazoInicio ? parseDateSafe(prazoInicio) : new Date();
+      const cfg: CustomSlaConfig | undefined = slaCustomAtivo ? {
+        requiredBusinessHours: slaHorasUteis,
+        workingDays: slaDiasUteis,
+        startHour: parseInt(slaHoraInicio.split(':')[0], 10) || 7,
+        startMinute: parseInt(slaHoraInicio.split(':')[1], 10) || 30,
+        endHour: parseInt(slaHoraFim.split(':')[0], 10) || 17,
+        endMinute: parseInt(slaHoraFim.split(':')[1], 10) || 30,
+        ignoreHolidays: slaIgnoraFeriados
+      } : undefined;
+      const deadline = calculateBusinessDeadline(startDt, cfg?.requiredBusinessHours ?? 48, cfg);
+      return {
+        deadline,
+        jornadaTxt: formatCustomSlaJornada(cfg),
+        horasUteis: cfg?.requiredBusinessHours ?? 48
+      };
+    } catch {
+      return null;
+    }
+  }, [prazoInicio, slaCustomAtivo, slaHorasUteis, slaDiasUteis, slaHoraInicio, slaHoraFim, slaIgnoraFeriados]);
   const [fotosEvidencias, setFotosEvidencias] = useState<Array<{
     id: string;
     file: File;
@@ -578,12 +636,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   }, [liveOrigens, isOpen]);
 
   const cadastrosDisposicoes = useMemo(() => {
-    return loadStoredNcAc2Disposicoes().filter(d => d.ativo);
-  }, [isOpen]);
+    const base = (liveDisposicoes && liveDisposicoes.length > 0) ? liveDisposicoes : loadStoredNcAc2Disposicoes();
+    return base.filter(d => d.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  }, [liveDisposicoes, isOpen]);
 
   const cadastrosTiposFalha = useMemo(() => {
-    return loadStoredNcAc2TiposFalha().filter(t => t.ativo);
-  }, [isOpen]);
+    const base = (liveTiposFalha && liveTiposFalha.length > 0) ? liveTiposFalha : loadStoredNcAc2TiposFalha();
+    return base.filter(t => t.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  }, [liveTiposFalha, isOpen]);
 
   // Setor atual selecionado
   const setorAtual = useMemo(() => {
@@ -775,6 +835,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setDescricaoFalhaMaquina('');
     setGerarOsSimultanea(false);
         setShowAvancado(false);
+    setIsConfigSlaExpanded(false);
+    setSlaCustomAtivo(false);
+    setSlaHorasUteis(48);
+    setSlaDiasUteis([1, 2, 3, 4, 5]);
+    setSlaHoraInicio('07:30');
+    setSlaHoraFim('17:30');
+    setSlaIgnoraFeriados(true);
     setErro(null);
     setIsSubmitting(false);
     setUploadProgressState(null);
@@ -1018,6 +1085,25 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       const deptoFinal = setorDestino || departamento || setorAtual?.nome || 'Produção';
       const localFinal = localOcorrido.trim() || localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined);
 
+      // Configuração de SLA (Personalizada ou Padrão de 48h úteis)
+      const customSlaCfg: NcAc2CustomSlaConfig | undefined = slaCustomAtivo ? {
+        requiredBusinessHours: slaHorasUteis,
+        workingDays: slaDiasUteis,
+        startHour: parseInt(slaHoraInicio.split(':')[0], 10) || 7,
+        startMinute: parseInt(slaHoraInicio.split(':')[1], 10) || 30,
+        endHour: parseInt(slaHoraFim.split(':')[0], 10) || 17,
+        endMinute: parseInt(slaHoraFim.split(':')[1], 10) || 30,
+        ignoreHolidays: slaIgnoraFeriados
+      } : undefined;
+
+      const effectiveStart = prazoInicio ? parseDateSafe(prazoInicio) : new Date(nowIso);
+      const computedDeadline = calculateBusinessDeadline(
+        effectiveStart,
+        customSlaCfg?.requiredBusinessHours ?? 48,
+        customSlaCfg
+      );
+      const prazoFinalCalculadoIso = prazoInicial || computedDeadline.toISOString().split('T')[0];
+
       const newRecord: NcAc2Record = {
         id,
         numRegistro,
@@ -1027,7 +1113,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         dataOcorrido: dataOcorrido || hojeStr,
         emitente: currentUserName,
 
-        // SLA de 48 Horas Úteis e Rastreabilidade de Autoria / Destino (NCE Melhorias)
+        // SLA (48 Horas Úteis ou Personalizado) e Rastreabilidade de Autoria / Destino (NCE Melhorias)
         opened_by_user_id: (currentUser as any)?.id || currentUser?.email || currentUserName,
         opened_by_name: currentUserName,
         opened_at: nowIso,
@@ -1036,9 +1122,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         assigned_user_name: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
         assigned_at: nowIso,
         sla_status: 'DENTRO_DO_PRAZO',
-        sla_deadline: calculateBusinessDeadline(nowIso).toISOString(),
+        sla_deadline: computedDeadline.toISOString(),
         sla_tempo_util_minutos: 0,
         sla_atraso_minutos: 0,
+        slaCustomConfig: customSlaCfg,
 
         setorEmitente: setorEmitente.trim() || undefined,
         setorDestino: deptoFinal,
@@ -1061,9 +1148,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         responsavelInicial: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
         responsavelEtapaAtual: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
         prazoInicio: prazoInicio || undefined,
-        prazoInicial: prazoInicial || undefined,
+        prazoInicial: prazoFinalCalculadoIso,
         tipoFalha: tipoFalha.trim() || undefined,
-        prazoEtapaAtual: prazoInicial || undefined,
+        prazoEtapaAtual: prazoFinalCalculadoIso,
         proximaEntrega: 'Atribuição da condução e investigação',
         evidenciasAnexo: evidenciasAnexo.trim() || undefined,
         nivel: recomendarNivelNc(gravidade, false, envolveMaquina),
@@ -1531,6 +1618,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       options={cadastrosOrigens.map(o => ({ id: o.id, nome: o.nome, descricao: o.descricao, badge: o.tipo }))}
                       placeholder="Selecione a origem do desvio..."
                       required
+                      onAddNew={async (novoValor) => {
+                        const criado = adicionarOrigemSeInedita(novoValor, currentUserName);
+                        if (criado) {
+                          setOrigem(criado.nome as NcAc2Origin);
+                          setLiveOrigens(loadStoredNcAc2Origens());
+                          notifyNcAc2CadastrosUpdated();
+                          setToastDraftMsg(`Origem "${criado.nome}" cadastrada com sucesso!`);
+                        }
+                      }}
                     />
 
                     {/* Campos condicionais de Origem (somente quando aplicável: Cliente, Fornecedor ou Auditoria) */}
@@ -1733,21 +1829,23 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Tipo de Falha (Opcional)
-                    </label>
-                    <select
-                      value={tipoFalha}
-                      onChange={(e) => setTipoFalha(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-semibold text-slate-800 dark:text-slate-200"
-                    >
-                      <option value="">Selecione (quando aplicável)...</option>
-                      {cadastrosTiposFalha.map((tf) => (
-                        <option key={tf.id} value={tf.nome}>{tf.nome}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <SearchableSelectBox
+                    label="Tipo de Falha"
+                    icon={<Tag size={13} className="text-emerald-600" />}
+                    value={tipoFalha}
+                    onChange={setTipoFalha}
+                    options={cadastrosTiposFalha.map((tf) => ({ id: tf.id, nome: tf.nome, descricao: tf.descricao }))}
+                    placeholder="Selecione ou digite..."
+                    onAddNew={async (novoValor) => {
+                      const criado = adicionarTipoFalhaSeInedito(novoValor, currentUserName);
+                      if (criado) {
+                        setTipoFalha(criado.nome);
+                        setLiveTiposFalha(loadStoredNcAc2TiposFalha());
+                        notifyNcAc2CadastrosUpdated();
+                        setToastDraftMsg(`Tipo de falha "${criado.nome}" cadastrado com sucesso!`);
+                      }
+                    }}
+                  />
                 </div>
               </div>
 
@@ -1762,26 +1860,24 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Disposição do Produto / Lote Afetado *
-                    </label>
-                    <select
-                      value={disposicao}
-                      onChange={(e) => setDisposicao(e.target.value as NcAc2Disposicao)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-slate-800 dark:text-slate-200"
-                    >
-                      {cadastrosDisposicoes.map((dispItem) => (
-                        <option key={dispItem.id} value={dispItem.nome}>
-                          {dispItem.nome}
-                        </option>
-                      ))}
-                      {!cadastrosDisposicoes.some(d => d.nome === disposicao) && disposicao !== 'Outro' && (
-                        <option value={disposicao}>{disposicao}</option>
-                      )}
-                      <option value="Outro">Outro (especificar)</option>
-                    </select>
-                  </div>
+                  <SearchableSelectBox
+                    label="Disposição do Produto / Lote Afetado"
+                    icon={<Package size={13} className="text-emerald-600" />}
+                    value={disposicao}
+                    onChange={(val) => setDisposicao(val as NcAc2Disposicao)}
+                    options={cadastrosDisposicoes.map((dispItem) => ({ id: dispItem.id, nome: dispItem.nome, descricao: dispItem.descricao }))}
+                    placeholder="Selecione ou adicione..."
+                    required
+                    onAddNew={async (novoValor) => {
+                      const criado = adicionarDisposicaoSeInedita(novoValor, currentUserName);
+                      if (criado) {
+                        setDisposicao(criado.nome as NcAc2Disposicao);
+                        setLiveDisposicoes(loadStoredNcAc2Disposicoes());
+                        notifyNcAc2CadastrosUpdated();
+                        setToastDraftMsg(`Disposição "${criado.nome}" cadastrada com sucesso!`);
+                      }
+                    }}
+                  />
 
                   <SearchableSelectBox
                     label="Setor Destino (Tratamento)"
@@ -1849,6 +1945,213 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
                     />
                   </div>
+                </div>
+
+                {/* CONFIGURAÇÃO PERSONALIZADA DE SLA (ITEM 4) */}
+                <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsConfigSlaExpanded(prev => !prev);
+                        if (!slaCustomAtivo) setSlaCustomAtivo(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-bold transition shadow-sm cursor-pointer"
+                    >
+                      <Settings size={13} className={slaCustomAtivo ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"} />
+                      <span>{isConfigSlaExpanded ? 'Recolher Configuração de SLA' : (slaCustomAtivo ? '⚙ SLA Personalizado (Configurado)' : '⚙ Configurar SLA')}</span>
+                    </button>
+
+                    {slaCustomAtivo && (
+                      <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        {slaHorasUteis}h úteis • {slaPreviewResult?.jornadaTxt}
+                      </span>
+                    )}
+                  </div>
+
+                  {isConfigSlaExpanded && (
+                    <div className="mt-3 p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-3 animate-fadeIn">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h5 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                            <Sliders size={13} className="text-emerald-600" />
+                            <span>Configuração de SLA Específica deste Registro</span>
+                          </h5>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Padrão corporativo oficial: 48 horas úteis • Segunda a sexta-feira, 07:30 às 17:30.
+                          </p>
+                        </div>
+                        {slaCustomAtivo && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSlaCustomAtivo(false);
+                              setSlaHorasUteis(48);
+                              setSlaDiasUteis([1, 2, 3, 4, 5]);
+                              setSlaHoraInicio('07:30');
+                              setSlaHoraFim('17:30');
+                              setSlaIgnoraFeriados(true);
+                            }}
+                            className="text-[11px] text-slate-500 hover:text-rose-600 font-semibold underline cursor-pointer"
+                          >
+                            Restaurar padrão (48h)
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Horas úteis necessárias */}
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                          Horas Úteis Necessárias
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {[24, 48, 72, 120].map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => {
+                                setSlaHorasUteis(h);
+                                setSlaCustomAtivo(true);
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                slaHorasUteis === h
+                                  ? 'bg-emerald-600 text-white shadow-sm'
+                                  : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
+                              }`}
+                            >
+                              {h}h {h === 48 ? '(Padrão)' : ''}
+                            </button>
+                          ))}
+                          <div className="flex items-center gap-1.5 ml-2">
+                            <input
+                              type="number"
+                              min={1}
+                              max={720}
+                              value={slaHorasUteis}
+                              onChange={(e) => {
+                                setSlaHorasUteis(Math.max(1, parseInt(e.target.value, 10) || 1));
+                                setSlaCustomAtivo(true);
+                              }}
+                              className="w-16 px-2 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-bold font-mono outline-none focus:ring-1 focus:ring-emerald-500"
+                            />
+                            <span className="text-xs text-slate-500">horas úteis</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Dias úteis */}
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                          Dias Úteis da Jornada
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { id: 1, label: 'Seg' },
+                            { id: 2, label: 'Ter' },
+                            { id: 3, label: 'Qua' },
+                            { id: 4, label: 'Qui' },
+                            { id: 5, label: 'Sex' },
+                            { id: 6, label: 'Sáb' },
+                            { id: 0, label: 'Dom' },
+                          ].map((d) => {
+                            const isChecked = slaDiasUteis.includes(d.id);
+                            return (
+                              <button
+                                key={d.id}
+                                type="button"
+                                onClick={() => {
+                                  setSlaCustomAtivo(true);
+                                  setSlaDiasUteis(prev => 
+                                    isChecked 
+                                      ? (prev.length > 1 ? prev.filter(x => x !== d.id) : prev) 
+                                      : [...prev, d.id]
+                                  );
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                  isChecked
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                                }`}
+                              >
+                                {d.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Horário diário e Feriados */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Início do Expediente
+                          </label>
+                          <input
+                            type="time"
+                            value={slaHoraInicio}
+                            onChange={(e) => {
+                              setSlaHoraInicio(e.target.value);
+                              setSlaCustomAtivo(true);
+                            }}
+                            className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Fim do Expediente
+                          </label>
+                          <input
+                            type="time"
+                            value={slaHoraFim}
+                            onChange={(e) => {
+                              setSlaHoraFim(e.target.value);
+                              setSlaCustomAtivo(true);
+                            }}
+                            className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono outline-none"
+                          />
+                        </div>
+                        <div className="flex items-center pb-1">
+                          <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={slaIgnoraFeriados}
+                              onChange={(e) => {
+                                setSlaIgnoraFeriados(e.target.checked);
+                                setSlaCustomAtivo(true);
+                              }}
+                              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span>Pausar em Feriados</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Prévia em tempo real do SLA */}
+                      {slaPreviewResult && (
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Prazo Limite Estimado ({slaPreviewResult.horasUteis}h úteis):
+                            </div>
+                            <div className="font-bold text-emerald-700 dark:text-emerald-400">
+                              {slaPreviewResult.deadline.toLocaleDateString('pt-BR')} às {slaPreviewResult.deadline.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const iso = slaPreviewResult.deadline.toISOString().split('T')[0];
+                              setPrazoInicial(iso);
+                              setToastDraftMsg(`Prazo de conclusão preenchido com ${slaPreviewResult.deadline.toLocaleDateString('pt-BR')}!`);
+                            }}
+                            className="px-2.5 py-1 rounded-md bg-emerald-100 dark:bg-emerald-900/60 hover:bg-emerald-200 text-emerald-800 dark:text-emerald-200 font-bold text-[11px] transition self-start sm:self-auto cursor-pointer"
+                          >
+                            Aplicar como Prazo de Conclusão
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

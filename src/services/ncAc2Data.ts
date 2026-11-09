@@ -488,7 +488,7 @@ export function loadStoredNcAc2Setores(): NcAc2Setor[] {
 
 // Sincronização e Governança de Cadastros NCE com Cloud Firestore
 export async function syncNcAc2CadastrosToFirestore(
-  tipo: 'locais' | 'setores' | 'origens' | 'disposicoes',
+  tipo: 'locais' | 'setores' | 'origens' | 'disposicoes' | 'tipos_falha',
   itens: any[]
 ): Promise<void> {
   try {
@@ -507,14 +507,16 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
   setores?: NcAc2Setor[];
   origens?: NcAc2OrigemItem[];
   disposicoes?: NcAc2DisposicaoItem[];
+  tiposFalha?: NcAc2TipoFalhaItem[];
 }> {
   const result: any = {};
   try {
-    const [locaisSnap, setoresSnap, origensSnap, dispSnap] = await Promise.all([
+    const [locaisSnap, setoresSnap, origensSnap, dispSnap, tfSnap] = await Promise.all([
       db.collection('nc_ac2_metadata').doc('cadastros_locais').get().catch(() => null),
       db.collection('nc_ac2_metadata').doc('cadastros_setores').get().catch(() => null),
       db.collection('nc_ac2_metadata').doc('cadastros_origens').get().catch(() => null),
-      db.collection('nc_ac2_metadata').doc('cadastros_disposicoes').get().catch(() => null)
+      db.collection('nc_ac2_metadata').doc('cadastros_disposicoes').get().catch(() => null),
+      db.collection('nc_ac2_metadata').doc('cadastros_tipos_falha').get().catch(() => null)
     ]);
 
     if (locaisSnap && locaisSnap.exists) {
@@ -545,6 +547,13 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
         saveStoredNcAc2Disposicoes(d.disposicoes, false);
       }
     }
+    if (tfSnap && tfSnap.exists) {
+      const d = tfSnap.data();
+      if (Array.isArray(d?.tipos_falha) && d.tipos_falha.length > 0) {
+        result.tiposFalha = d.tipos_falha;
+        saveStoredNcAc2TiposFalha(d.tipos_falha, false);
+      }
+    }
   } catch (err) {
     console.warn('[NCAC 2] Erro ao buscar cadastros do Firestore:', err);
   }
@@ -556,6 +565,7 @@ export function subscribeNcAc2Cadastros(callbacks: {
   onSetores?: (setores: NcAc2Setor[]) => void;
   onOrigens?: (origens: NcAc2OrigemItem[]) => void;
   onDisposicoes?: (disposicoes: NcAc2DisposicaoItem[]) => void;
+  onTiposFalha?: (tiposFalha: NcAc2TipoFalhaItem[]) => void;
 }): () => void {
   const unsubs: Array<() => void> = [];
 
@@ -606,6 +616,19 @@ export function subscribeNcAc2Cadastros(callbacks: {
           if (Array.isArray(d?.disposicoes) && d.disposicoes.length > 0) {
             saveStoredNcAc2Disposicoes(d.disposicoes, false);
             callbacks.onDisposicoes!(d.disposicoes);
+          }
+        }
+      }, () => {});
+      unsubs.push(u);
+    }
+
+    if (callbacks.onTiposFalha) {
+      const u = db.collection('nc_ac2_metadata').doc('cadastros_tipos_falha').onSnapshot(snap => {
+        if (snap && snap.exists) {
+          const d = snap.data();
+          if (Array.isArray(d?.tipos_falha) && d.tipos_falha.length > 0) {
+            saveStoredNcAc2TiposFalha(d.tipos_falha, false);
+            callbacks.onTiposFalha!(d.tipos_falha);
           }
         }
       }, () => {});
@@ -772,6 +795,39 @@ export function saveStoredNcAc2Origens(origens: NcAc2OrigemItem[], syncRemote: b
   }
 }
 
+export function adicionarOrigemSeInedita(novaOrigem: string, usuario: string = 'Sistema'): NcAc2OrigemItem | null {
+  const limpo = novaOrigem.trim();
+  if (!limpo) return null;
+
+  const atuais = loadStoredNcAc2Origens();
+  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const existente = atuais.find(
+    o => o.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+  );
+  if (existente) return existente;
+
+  const nomeFormatado = limpo.replace(/\s+/g, ' ');
+  const novoItem: NcAc2OrigemItem = {
+    id: `orig-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    nome: nomeFormatado as any,
+    tipo: 'Interno',
+    descricao: `Cadastrado via formulário por ${usuario}`,
+    requerDetalhe: false,
+    ativo: true,
+    criadoEm: getLocalDateStr()
+  };
+
+  const novaLista = [...atuais, novoItem];
+  saveStoredNcAc2Origens(novaLista, true);
+  addNcAc2Log(
+    'Cadastro de Origem',
+    `Nova Origem cadastrada: "${nomeFormatado}"`,
+    `A opção "${nomeFormatado}" foi cadastrada no catálogo oficial de origens por ${usuario}.`,
+    usuario
+  );
+  return novoItem;
+}
+
 // ---------------------------------------------------------------------------
 // CADASTRO DE DISPOSIÇÕES DO LOTE / PRODUTO (Item 12.4)
 // ---------------------------------------------------------------------------
@@ -822,7 +878,7 @@ export function saveStoredNcAc2Disposicoes(disposicoes: NcAc2DisposicaoItem[], s
 }
 
 /**
- * Cadastra automaticamente uma nova disposição caso seja informada em "Outro" e ainda não exista (Item 12.4).
+ * Cadastra uma nova disposição no cadastro oficial caso ainda não exista (Item 12.4).
  * Evita duplicatas por espaços em excesso ou diferenças entre maiúsculas e minúsculas.
  */
 export function adicionarDisposicaoSeInedita(novaDisposicao: string, usuario: string = 'Sistema'): NcAc2DisposicaoItem | null {
@@ -830,23 +886,25 @@ export function adicionarDisposicaoSeInedita(novaDisposicao: string, usuario: st
   if (!limpo || limpo.toLowerCase() === 'outro' || limpo.toLowerCase() === 'outra') return null;
 
   const atuais = loadStoredNcAc2Disposicoes();
-  const jaExiste = atuais.some(d => d.nome.trim().toLowerCase() === limpo.toLowerCase());
-  if (jaExiste) return null;
+  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const existente = atuais.find(d => d.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado);
+  if (existente) return existente;
 
+  const nomeFormatado = limpo.replace(/\s+/g, ' ');
   const novoItem: NcAc2DisposicaoItem = {
     id: `disp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    nome: limpo,
-    descricao: `Cadastrado automaticamente a partir do formulário de ocorrência por ${usuario}`,
+    nome: nomeFormatado,
+    descricao: `Cadastrado via formulário por ${usuario}`,
     ativo: true,
     criadoEm: getLocalDateStr()
   };
 
   const atualizados = [...atuais, novoItem];
-  saveStoredNcAc2Disposicoes(atualizados);
+  saveStoredNcAc2Disposicoes(atualizados, true);
   addNcAc2Log(
     'Cadastro de Disposição',
-    `Nova disposição cadastrada automaticamente: "${limpo}"`,
-    `A opção "${limpo}" foi incluída automaticamente no catálogo de disposições ao registrar ocorrência.`,
+    `Nova disposição cadastrada: "${nomeFormatado}"`,
+    `A opção "${nomeFormatado}" foi incluída no catálogo de disposições ao registrar ocorrência por ${usuario}.`,
     usuario
   );
   return novoItem;
@@ -879,11 +937,45 @@ export function loadStoredNcAc2TiposFalha(): NcAc2TipoFalhaItem[] {
   return INITIAL_NCAC2_TIPOS_FALHA;
 }
 
-export function saveStoredNcAc2TiposFalha(tiposFalha: NcAc2TipoFalhaItem[]): void {
+export function saveStoredNcAc2TiposFalha(tiposFalha: NcAc2TipoFalhaItem[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_TIPOS_FALHA, JSON.stringify(tiposFalha));
   } catch (_) {}
   notifyNcAc2CadastrosUpdated();
+  if (syncRemote) {
+    syncNcAc2CadastrosToFirestore('tipos_falha', tiposFalha);
+  }
+}
+
+export function adicionarTipoFalhaSeInedito(novoNome: string, usuario: string = 'Sistema'): NcAc2TipoFalhaItem | null {
+  const limpo = novoNome.trim();
+  if (!limpo) return null;
+
+  const atuais = loadStoredNcAc2TiposFalha();
+  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const existente = atuais.find(
+    tf => tf.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+  );
+  if (existente) return existente;
+
+  const nomeFormatado = limpo.replace(/\s+/g, ' ');
+  const novoItem: NcAc2TipoFalhaItem = {
+    id: `tf-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    nome: nomeFormatado,
+    descricao: `Cadastrado via formulário por ${usuario}`,
+    ativo: true,
+    criadoEm: getLocalDateStr()
+  };
+
+  const atualizados = [...atuais, novoItem];
+  saveStoredNcAc2TiposFalha(atualizados, true);
+  addNcAc2Log(
+    'Cadastro de Tipo de Falha',
+    `Novo Tipo de Falha cadastrado: "${nomeFormatado}"`,
+    `A opção "${nomeFormatado}" foi cadastrada no catálogo oficial de tipos de falha por ${usuario}.`,
+    usuario
+  );
+  return novoItem;
 }
 
 // ---------------------------------------------------------------------------
