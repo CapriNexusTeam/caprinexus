@@ -97,6 +97,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [isGerandoPdf, setIsGerandoPdf] = useState(false);
   const [isProcessandoFotoEtapa, setIsProcessandoFotoEtapa] = useState<number | null>(null);
   const [checklistParaExcluir, setChecklistParaExcluir] = useState<ChecklistLimpezaLinha | null>(null);
+  const [fotoParaExcluir, setFotoParaExcluir] = useState<{
+    etapaNumero: number;
+    fotoId: string;
+    itemKeyEtapa8?: string;
+    url?: string;
+  } | null>(null);
 
   // Formulário de Novo Checklist
   const [novoLinha, setNovoLinha] = useState<string>(LINHAS_ARMAZEM_PRESET[0]);
@@ -503,10 +509,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const handleExcluirChecklist = (id: string, linha?: string) => {
     const chk = checklists.find(c => c.id === id);
     if (!chk) return;
-    if (chk.status === 'APROVADO') {
-      setErroOperacao('Operação não permitida: Não é permitido excluir processos de limpeza já finalizados ou aprovados.');
-      return;
-    }
     setChecklistParaExcluir(chk);
   };
 
@@ -520,7 +522,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         isMaster: user.isMaster,
         permissions: (user as any).permissions
       } : null,
-      apenasEmAndamento: true
+      permitirAprovados: true
     });
 
     if (!res.success) {
@@ -532,7 +534,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (selectedChecklistId === id) {
       setSelectedChecklistId(null);
     }
-    setSucessoOperacao(`Limpeza em andamento da ${linha} excluída com sucesso. Linha liberada para novo processo.`);
+    setSucessoOperacao(`Checklist da linha ${linha} excluído com sucesso.`);
     setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
@@ -548,15 +550,51 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
-  const handleRemoverFoto = (numero: number, fotoId: string) => {
+  const handleRemoverFoto = (numero: number, fotoId: string, url?: string, itemKeyEtapa8?: string) => {
+    setFotoParaExcluir({ etapaNumero: numero, fotoId, url, itemKeyEtapa8 });
+  };
+
+  const executarExclusaoFoto = (alvo: {
+    etapaNumero: number;
+    fotoId: string;
+    itemKeyEtapa8?: string;
+  }) => {
     if (!checklistAtivo) return;
-    const res = ChecklistLimpezaService.removerFotoEtapa(checklistAtivo.id, numero, fotoId);
+    setErroOperacao(null);
+
+    if (alvo.itemKeyEtapa8) {
+      const res = ChecklistLimpezaService.removerFotoItemLimpezaCompletaEtapa8(
+        checklistAtivo.id,
+        alvo.itemKeyEtapa8
+      );
+      if (!res.success) {
+        setErroOperacao(res.error || 'Erro ao remover foto do item da Etapa 8.');
+        return;
+      }
+      setItensLimpezaCompletaDraft(prev => {
+        const copy = { ...prev };
+        if (copy[alvo.itemKeyEtapa8!]) {
+          copy[alvo.itemKeyEtapa8!] = {
+            ...copy[alvo.itemKeyEtapa8!],
+            foto: undefined,
+            concluido: false
+          };
+        }
+        return copy;
+      });
+      carregarDados();
+      setSucessoOperacao('Foto do item excluída com sucesso. Evidência pendente.');
+      setTimeout(() => setSucessoOperacao(null), 3000);
+      return;
+    }
+
+    const res = ChecklistLimpezaService.removerFotoEtapa(checklistAtivo.id, alvo.etapaNumero, alvo.fotoId);
     if (!res.success) {
       setErroOperacao(res.error || 'Erro ao remover foto da etapa.');
       return;
     }
     carregarDados();
-    setSucessoOperacao('Foto removida com sucesso.');
+    setSucessoOperacao('Foto excluída com sucesso. Situação da etapa atualizada.');
     setTimeout(() => setSucessoOperacao(null), 3000);
   };
 
@@ -1299,17 +1337,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   <span className="font-mono font-bold text-teal-700 dark:text-teal-300">{checklistAtivo.lote || '—'}</span>
                 </div>
 
-                {checklistAtivo.status !== 'APROVADO' && (
-                  <button
-                    type="button"
-                    onClick={() => setChecklistParaExcluir(checklistAtivo)}
-                    className="inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
-                    title="Excluir esta limpeza em andamento"
-                  >
-                    <Trash2 size={15} className="shrink-0" />
-                    <span>Excluir Limpeza</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setChecklistParaExcluir(checklistAtivo)}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 shrink-0"
+                  title="Excluir este checklist"
+                >
+                  <Trash2 size={15} className="shrink-0" />
+                  <span>Excluir Checklist</span>
+                </button>
               </div>
             </div>
 
@@ -1707,6 +1743,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                           >
                                             <img src={f.url} alt="Comprovante Etapa 2" className="w-full h-full object-cover" />
                                           </button>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleRemoverFoto(2, f.id, f.url);
+                                            }}
+                                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition z-10"
+                                            title="Excluir esta foto"
+                                          >
+                                            <Trash2 size={11} />
+                                          </button>
                                         </div>
                                       ))}
                                     </div>
@@ -2083,18 +2130,31 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                               <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                                                 {/* Miniatura se já possuir foto */}
                                                 {temFotoItem && itemDraft?.foto?.url && (
-                                                  <button
-                                                    type="button"
-                                                    onClick={() => setFotoVisualizando({
-                                                      url: itemDraft.foto!.url,
-                                                      titulo: itemCfg.titulo,
-                                                      dataHora: itemDraft.dataHora
-                                                    })}
-                                                    className="w-11 h-11 rounded-lg overflow-hidden border-2 border-emerald-500 bg-slate-100 dark:bg-slate-800 shrink-0 cursor-pointer hover:ring-2 hover:ring-teal-400 transition"
-                                                    title="Visualizar foto ampliada"
-                                                  >
-                                                    <img src={itemDraft.foto.url} alt={itemCfg.titulo} className="w-full h-full object-cover" />
-                                                  </button>
+                                                  <div className="relative group shrink-0">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => setFotoVisualizando({
+                                                        url: itemDraft.foto!.url,
+                                                        titulo: itemCfg.titulo,
+                                                        dataHora: itemDraft.dataHora
+                                                      })}
+                                                      className="w-11 h-11 rounded-lg overflow-hidden border-2 border-emerald-500 bg-slate-100 dark:bg-slate-800 shrink-0 cursor-pointer hover:ring-2 hover:ring-teal-400 transition"
+                                                      title="Visualizar foto ampliada"
+                                                    >
+                                                      <img src={itemDraft.foto.url} alt={itemCfg.titulo} className="w-full h-full object-cover" />
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleRemoverFoto(8, itemDraft.foto!.id, itemDraft.foto!.url, itemCfg.id);
+                                                      }}
+                                                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition z-10"
+                                                      title="Excluir esta foto"
+                                                    >
+                                                      <Trash2 size={11} />
+                                                    </button>
+                                                  </div>
                                                 )}
 
                                                 {/* Botões de foto para o item */}
@@ -2292,20 +2352,18 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                     </div>
                                   </button>
 
-                                  {/* PROTEÇÃO DE EVIDÊNCIAS: Não permitir excluir foto se a linha estiver aprovada ou finalizada */}
-                                  {!(checklistAtivo.linhaAptaParaRecebimento || checklistAtivo.liberacaoRecebimento?.aprovada || checklistAtivo.status === 'APROVADO') && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleRemoverFoto(etapaDef.numero, f.id);
-                                      }}
-                                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition"
-                                      title="Excluir esta foto"
-                                    >
-                                      <Trash2 size={11} />
-                                    </button>
-                                  )}
+                                  {/* Botão de Excluir Foto individual */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoverFoto(etapaDef.numero, f.id, f.url);
+                                    }}
+                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition z-10"
+                                    title="Excluir esta foto"
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
                                 </div>
                               ))}
                             </div>
@@ -3253,19 +3311,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {renderStatusBadge(chk.status, chk.linhaAptaParaRecebimento)}
-                          {chk.status !== 'APROVADO' && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleExcluirChecklist(chk.id, chk.linha);
-                              }}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                              title="Excluir este checklist de limpeza em andamento"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleExcluirChecklist(chk.id, chk.linha);
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                            title="Excluir este checklist"
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </div>
                       </div>
 
@@ -3309,10 +3365,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </div>
               <div className="space-y-1">
                 <h3 id="modal-excluir-limpeza-titulo" className="text-base font-black text-slate-900 dark:text-slate-100">
-                  Excluir Limpeza em Andamento
+                  Excluir Checklist
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Tem certeza de que deseja excluir esta limpeza em andamento? Essa ação não poderá ser desfeita.
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-semibold">
+                  Tem certeza de que deseja excluir este checklist? Essa ação não poderá ser desfeita.
                 </p>
               </div>
             </div>
@@ -3346,9 +3402,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setChecklistParaExcluir(null)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 uppercase"
               >
-                Cancelar
+                CANCELAR
               </button>
 
               <button
@@ -3358,10 +3414,63 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   setChecklistParaExcluir(null);
                   executarExclusaoChecklist(alvo.id, alvo.linha);
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-md shadow-rose-600/20 transition-all cursor-pointer active:scale-95"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-md shadow-rose-600/20 transition-all cursor-pointer active:scale-95 uppercase"
               >
                 <Trash2 size={16} className="shrink-0" />
-                <span>Confirmar exclusão</span>
+                <span>CONFIRMAR EXCLUSÃO</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EXCLUIR FOTO INDIVIDUAL */}
+      {fotoParaExcluir && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-excluir-foto-titulo"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 space-y-4 text-center"
+          >
+            <div className="w-14 h-14 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto shadow-xs">
+              <Trash2 size={26} />
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 id="modal-excluir-foto-titulo" className="text-base font-black text-slate-900 dark:text-slate-100">
+                Excluir Foto
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 font-semibold leading-relaxed">
+                Tem certeza de que deseja excluir esta foto?
+              </p>
+            </div>
+
+            {fotoParaExcluir.url && (
+              <div className="w-24 h-24 mx-auto rounded-xl overflow-hidden border-2 border-slate-200 dark:border-slate-700 shadow-xs">
+                <img src={fotoParaExcluir.url} alt="Foto a excluir" className="w-full h-full object-cover" />
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setFotoParaExcluir(null)}
+                className="w-full sm:w-auto flex-1 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-xs uppercase"
+              >
+                CANCELAR
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const alvo = fotoParaExcluir;
+                  setFotoParaExcluir(null);
+                  executarExclusaoFoto(alvo);
+                }}
+                className="w-full sm:w-auto flex-1 h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition-all cursor-pointer active:scale-95 shadow-md shadow-rose-600/20 uppercase whitespace-nowrap"
+              >
+                SIM, EXCLUIR FOTO
               </button>
             </div>
           </div>

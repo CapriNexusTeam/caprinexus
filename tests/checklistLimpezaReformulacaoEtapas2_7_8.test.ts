@@ -430,8 +430,8 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     assert.ok(res.error?.includes('5 fotos obrigatórias'));
   });
 
-  // CENÁRIO 12: Tentativa de excluir fotos após aprovação
-  it('Cenário 12: Tentativa de excluir fotos após aprovação da linha deve ser bloqueada', () => {
+  // CENÁRIO 12: Exclusão de fotos permitida inclusive após a aprovação da etapa 7
+  it('Cenário 12: Exclusão de foto individual permitida mesmo após a aprovação da etapa 7 e atualização da etapa para pendente', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
       lote: 'LOTE-FOTOS-012',
@@ -453,11 +453,21 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       usuario: { id: 'ap1', username: 'aprovador', name: 'Aprovador' }
     });
 
-    // Tentativa de remover foto da etapa 3
+    const chkAprovado = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id)!;
+    assert.strictEqual(chkAprovado.linhaAptaParaRecebimento, true);
+
+    // Exclusão da foto individual da etapa 3 permitida conforme nova regra
     const resRemocao = ChecklistLimpezaService.removerFotoEtapa(chk.id, 3, fotoEtapa3.id);
-    assert.strictEqual(resRemocao.success, false);
-    assert.ok(resRemocao.error?.includes('AÇÃO NÃO PERMITIDA'));
-    assert.ok(resRemocao.error?.includes('após a aprovação'));
+    assert.strictEqual(resRemocao.success, true);
+
+    // Como etapa 3 tem foto obrigatória e ficou sem fotos, volta a indicar evidência pendente
+    assert.strictEqual(resRemocao.checklist?.etapas[3].concluida, false);
+    assert.strictEqual(resRemocao.checklist?.etapas[3].statusEtapa, 'EM_ANDAMENTO');
+    assert.strictEqual(resRemocao.checklist?.etapas[3].fotos?.length, 0);
+
+    // As demais etapas permanecem intactas
+    assert.strictEqual(resRemocao.checklist?.etapas[4].concluida, true);
+    assert.strictEqual(resRemocao.checklist?.etapas[7].concluida, true);
   });
 
   // CENÁRIO 13: Finalização da etapa 8 por diferentes usuários
@@ -564,5 +574,47 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     assert.strictEqual(resFinal.checklist?.status, 'APROVADO');
     assert.strictEqual(resFinal.checklist?.etapas[8].concluida, true);
     assert.strictEqual(resFinal.checklist?.etapas[8].fotos?.length, 5);
+  });
+
+  // CENÁRIO 15: Exclusão de checklist por usuário com permissão e exclusão de foto individual
+  it('Cenário 15: Exclusão de checklist e exclusão individual de foto de item da Limpeza Completa', () => {
+    const chk = ChecklistLimpezaService.criarNovoChecklist({
+      linha: 'Expedição',
+      lote: 'LOTE-EXCLUSAO-015',
+      responsavel: 'Operador',
+      dataExecucao: '2026-11-06',
+      horarioInicio: '08:00'
+    });
+
+    // Salva foto de item na etapa 8
+    ChecklistLimpezaService.salvarFotoItemEtapa8(chk.id, 'moega', mockFoto('foto-moega'), {
+      id: 'op1',
+      username: 'op.joao',
+      name: 'João Operador'
+    });
+
+    const chkComFoto = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id)!;
+    assert.strictEqual(chkComFoto.etapas[8].itensLimpezaCompleta?.['moega']?.concluido, true);
+
+    // Remove foto do item
+    const resRemItem = ChecklistLimpezaService.removerFotoItemLimpezaCompletaEtapa8(chk.id, 'moega');
+    assert.strictEqual(resRemItem.success, true);
+    assert.strictEqual(resRemItem.checklist?.etapas[8].itensLimpezaCompleta?.['moega']?.concluido, false);
+    assert.strictEqual(resRemItem.checklist?.etapas[8].itensLimpezaCompleta?.['moega']?.foto, undefined);
+
+    // Exclusão do checklist por usuário com acesso ao módulo
+    const usuarioAutorizado = {
+      id: 'usr-1',
+      username: 'op.joao',
+      role: 'operator',
+      permissions: {
+        'logistica_armazem:subtab:limpeza_linha': ['view', 'edit']
+      }
+    };
+    const resExc = ChecklistLimpezaService.excluirChecklist(chk.id, { usuario: usuarioAutorizado });
+    assert.strictEqual(resExc.success, true);
+
+    const chkExcluido = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id);
+    assert.strictEqual(chkExcluido, undefined);
   });
 });

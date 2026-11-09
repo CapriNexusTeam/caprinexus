@@ -1763,6 +1763,7 @@ export class ChecklistLimpezaService {
    */
   /**
    * Remove uma foto específica anexada à etapa e sincroniza o estado do checklist.
+   * A exclusão de fotos é permitida em todas as etapas, inclusive após a aprovação da Etapa 7.
    */
   static removerFotoEtapa(
     checklistId: string,
@@ -1777,19 +1778,6 @@ export class ChecklistLimpezaService {
 
     const checklist = { ...todos[idx] };
 
-    // Proteção rigorosa de evidências: não permitir excluir fotos após aprovação da linha ou finalização
-    if (
-      checklist.linhaAptaParaRecebimento ||
-      checklist.status === 'LINHA_APTA_RECEBIMENTO' ||
-      checklist.liberacaoRecebimento?.aprovada ||
-      checklist.status === 'APROVADO'
-    ) {
-      return {
-        success: false,
-        error: 'AÇÃO NÃO PERMITIDA: As fotos e evidências não podem ser removidas após a aprovação e liberação da linha.'
-      };
-    }
-
     const reg = checklist.etapas[etapaNumero];
     if (!reg) {
       return { success: false, error: 'Etapa não encontrada.' };
@@ -1799,9 +1787,9 @@ export class ChecklistLimpezaService {
     const fotosRestantes = fotosAtuais.filter(f => f.id !== fotoId);
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero)!;
 
-    // Se a etapa exigia foto e agora ficou sem fotos, mantém concluída caso haja parecer técnico registrado
+    // Regra: Caso uma foto obrigatória seja removida, a etapa deverá voltar a indicar que existe uma evidência pendente
     const continuaConcluida = etapaDef.fotoObrigatoria
-      ? (fotosRestantes.length > 0 || Boolean(reg.observacoes?.trim()))
+      ? fotosRestantes.length > 0
       : reg.concluida;
 
     checklist.etapas[etapaNumero] = {
@@ -1816,7 +1804,66 @@ export class ChecklistLimpezaService {
       checklist.status = 'EM_ANDAMENTO';
     }
 
-    checklist.atualizadoEm = new Date().toISOString();
+    const now = new Date();
+    checklist.atualizadoEm = now.toISOString();
+    checklist.historico.unshift({
+      id: `EVT-${Date.now()}-foto-del-${etapaNumero}`,
+      dataHora: now.toISOString(),
+      usuario: checklist.responsavelLimpeza,
+      acao: `Foto removida da Etapa ${etapaNumero}`,
+      detalhes: `Foto ${fotoId} excluída. Situação da Etapa ${etapaNumero}: ${continuaConcluida ? 'Concluída' : 'Pendente (evidência fotográfica obrigatória ausente)'}`,
+      etapaNumero
+    });
+
+    todos[idx] = checklist;
+    this.salvarChecklists(todos);
+    this.salvarChecklistNoFirestore(checklist);
+
+    return { success: true, checklist };
+  }
+
+  /**
+   * Remove a foto de um item individual da Limpeza Completa da Etapa 8.
+   */
+  static removerFotoItemLimpezaCompletaEtapa8(
+    checklistId: string,
+    itemId: string
+  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
+    const todos = this.getChecklists();
+    const idx = todos.findIndex(c => c.id === checklistId);
+    if (idx === -1) {
+      return { success: false, error: 'Checklist não encontrado.' };
+    }
+
+    const checklist = { ...todos[idx] };
+    const reg8 = getRegistroEtapa(checklist.etapas, 8);
+    if (!reg8 || !reg8.itensLimpezaCompleta) {
+      return { success: false, error: 'Registro da Etapa 8 não encontrado.' };
+    }
+
+    const itensAtuais = { ...reg8.itensLimpezaCompleta };
+    if (itensAtuais[itemId]) {
+      itensAtuais[itemId] = {
+        ...itensAtuais[itemId],
+        foto: undefined,
+        concluido: false
+      };
+    }
+
+    const todasFotos = Object.values(itensAtuais)
+      .map(it => it.foto)
+      .filter((f): f is FotoAnexo => Boolean(f?.url));
+
+    checklist.etapas[8] = {
+      ...reg8,
+      itensLimpezaCompleta: itensAtuais,
+      fotos: todasFotos,
+      foto: todasFotos.length > 0 ? todasFotos[0] : undefined,
+      concluida: todasFotos.length >= 5
+    };
+
+    const now = new Date();
+    checklist.atualizadoEm = now.toISOString();
     todos[idx] = checklist;
     this.salvarChecklists(todos);
     this.salvarChecklistNoFirestore(checklist);
@@ -1923,6 +1970,7 @@ export class ChecklistLimpezaService {
         permissions?: Record<string, any>;
       } | null;
       apenasEmAndamento?: boolean;
+      permitirAprovados?: boolean;
     }
   ): { success: boolean; error?: string } {
     const todos = this.getChecklists();
@@ -1941,8 +1989,8 @@ export class ChecklistLimpezaService {
       };
     }
 
-    // Processos finalizados/aprovados não podem ser excluídos
-    if (item.status === 'APROVADO') {
+    // Processos finalizados/aprovados exigem confirmação expressa (permitirAprovados) ou não são permitidos se apenasEmAndamento
+    if (item.status === 'APROVADO' && (!options?.permitirAprovados || options?.apenasEmAndamento)) {
       return {
         success: false,
         error: 'Operação não permitida: Não é permitido excluir processos de limpeza já finalizados ou aprovados.'
