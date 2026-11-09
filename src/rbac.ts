@@ -274,7 +274,7 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'nc_ac2',
-    label: 'NC e Melhorias',
+    label: 'NC/AC E OM',
     category: 'Operações Manutenção',
     description: 'Gestão Integrada de Desvios, Ishikawa 6Ms, Pareto, Matriz FMEA e Plano de Ação 5W2H',
     defaultActions: ['view', 'create', 'edit', 'delete']

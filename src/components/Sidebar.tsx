@@ -422,7 +422,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'ordens_servico', label: 'Ordem de Serviço', icon: <Wrench size={18} />, group: 'manutencao' },
   { view: 'inventario_patrimonial', label: 'Registro Patrimonial', icon: <Building2 size={18} />, group: 'manutencao' },
   { view: 'fog', label: 'Termonebulização', icon: <Bug size={18} />, group: 'manutencao' },
-  { view: 'nc_ac2', label: 'NCE Melhorias', icon: <ClipboardCheck size={18} />, group: 'manutencao' },
+  { view: 'nc_ac2', label: 'NC/AC E OM', icon: <ClipboardCheck size={18} />, group: 'manutencao' },
   { view: 'controle_goteiras', label: 'Pluviometria e Goteiras', icon: <CloudRain size={18} />, group: 'manutencao' },
   { view: 'rdv', label: 'RDV — Relatório de Viagem', icon: <Car size={18} />, group: 'manutencao' },
 

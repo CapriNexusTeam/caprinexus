@@ -12,15 +12,15 @@ import { db } from '../src/services/firebaseConfig';
 try {
   (db as any).collection = ((name: string) => ({
     doc: (id: string) => ({
-      set: async () => {},
+      set: async () => { },
       get: async () => ({ exists: false, data: () => ({}) }),
-      onSnapshot: () => () => {}
+      onSnapshot: () => () => { }
     })
   })) as any;
-} catch (_) {}
+} catch (_) { }
 
-import { 
-  adicionarLocalSeInedito, 
+import {
+  adicionarLocalSeInedito,
   adicionarSetorSeInedito,
   adicionarOrigemSeInedita,
   adicionarTipoFalhaSeInedito,
@@ -28,7 +28,7 @@ import {
   loadStoredNcAc2Locais,
   loadStoredNcAc2Setores
 } from '../src/services/ncAc2Data';
-import { 
+import {
   calculateRecordSla,
   calculateBusinessDeadline,
   formatCustomSlaJornada
@@ -40,7 +40,7 @@ test('NCE Melhorias — Mobile-First, Cadastros Dinâmicos, SLA e Sincronizaçã
   await t.test('1. Cadastros Dinâmicos e Prevenção de Duplicidade (Locais e Setores)', () => {
     const nomeUnico = `Galpão de Teste ${Date.now()}`;
     const criado = adicionarLocalSeInedito(nomeUnico, 'Operador Teste');
-    
+
     assert.ok(criado, 'O local criado deve ser retornado');
     assert.equal(criado.nome, nomeUnico);
     assert.equal(criado.ativo, true);
@@ -304,6 +304,38 @@ test('NCE Melhorias — Mobile-First, Cadastros Dinâmicos, SLA e Sincronizaçã
     assert.match(editSlaCode, /NcAc2EditarSlaModal/);
     assert.match(editSlaCode, /calculateBusinessDeadline/);
     assert.match(editSlaCode, /Preservação Estrita e Auditoria SGQ/);
+  });
+
+  await t.test('10. Renomeação Visual do Módulo para "NC/AC E OM", Novos Filtros e Otimização das Colunas', () => {
+    const sidebarCode = fs.readFileSync(path.resolve('src/components/Sidebar.tsx'), 'utf-8');
+    const navCode = fs.readFileSync(path.resolve('src/constants/navigationConfig.ts'), 'utf-8');
+    const rbacCode = fs.readFileSync(path.resolve('src/rbac.ts'), 'utf-8');
+    const moduleCode = fs.readFileSync(path.resolve('src/components/nc_ac2/NcAc2ModuleView.tsx'), 'utf-8');
+    const listaTabCode = fs.readFileSync(path.resolve('src/components/nc_ac2/tabs/NcAc2ListaMestreTab.tsx'), 'utf-8');
+
+    // 1. Renomeação visual
+    assert.match(sidebarCode, /view:\s*'nc_ac2',\s*label:\s*'NC\/AC E OM'/);
+    assert.match(navCode, /id:\s*'nc_ac2'[\s\S]*?label:\s*'NC\/AC E OM'/);
+    assert.match(rbacCode, /id:\s*'nc_ac2'[\s\S]*?label:\s*'NC\/AC E OM'/);
+    assert.match(moduleCode, /title="NC\/AC E OM"/);
+
+    // 2. Filtros de Setor Emitente e Destino
+    assert.match(listaTabCode, /setorEmitenteFilter/);
+    assert.match(listaTabCode, /setorDestinoFilter/);
+    assert.match(listaTabCode, /TODOS OS SETORES EMITENTES/);
+    assert.match(listaTabCode, /TODOS OS SETORES DE DESTINO/);
+    assert.match(listaTabCode, /matchSetorEmitente/);
+    assert.match(listaTabCode, /matchSetorDestino/);
+
+    // 3. Ordem e otimização das colunas da tabela Desktop
+    assert.match(listaTabCode, /min-w-\[90px\]\s+w-24/); // Data compacta
+    assert.match(listaTabCode, /w-14\s+min-w-\[56px\]/); // Ações compacta
+    assert.match(listaTabCode, /<th[^>]*>Emitente<\/th>/);
+    assert.match(listaTabCode, /<th[^>]*>Destino<\/th>/);
+
+    // 4. Cards mobile exibindo Emitente e Destino
+    assert.match(listaTabCode, /Emitente:[\s\S]*?rec\.setorEmitente/);
+    assert.match(listaTabCode, /Destino:[\s\S]*?rec\.setorDestino/);
   });
 
   // Finalização limpa para Node.js

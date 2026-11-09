@@ -374,7 +374,7 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   {
     id: 'nc_ac2',
     aliases: ['nc_ac', 'plano_acao', '5w2h'],
-    label: 'NC e Melhorias',
+    label: 'NC/AC E OM',
     group: 'manutencao',
     groupLabel: 'Operações Manutenção',
     route: '/nc_ac2',

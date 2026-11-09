@@ -11,7 +11,8 @@ import {
   NcAc2ListaView,
   NcAc2SubTab,
   NcAc2WorkflowStage,
-  NcAc2FiltrosState
+  NcAc2FiltrosState,
+  NCAC2_SETORES_HOMOLOGADOS
 } from '../../../types/ncAc2Types';
 import { calculateRecordSla } from '../../../services/businessTimeService';
 import { 
@@ -56,7 +57,8 @@ import {
   getEficaciaEAprovacaoStatus,
   isNcAc2TestRecord,
   isCausaRaizConfirmada,
-  calcularProximaEntrega
+  calcularProximaEntrega,
+  loadStoredNcAc2Setores
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -267,6 +269,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [tipoFilter, setTipoFilter] = useState<'TODOS' | 'NC' | 'OM'>(() => filtrosAtivos?.tipoFilter || 'TODOS');
   const [origemFilter, setOrigemFilter] = useState<string>(() => filtrosAtivos?.origemFilter || initialFilterOrigem || 'TODAS');
   const [deptoFilter, setDeptoFilter] = useState<string>(() => filtrosAtivos?.deptoFilter || initialFilterDepto || 'TODOS');
+  const [setorEmitenteFilter, setSetorEmitenteFilter] = useState<string>(() => filtrosAtivos?.setorEmitenteFilter || 'TODOS');
+  const [setorDestinoFilter, setSetorDestinoFilter] = useState<string>(() => filtrosAtivos?.setorDestinoFilter || 'TODOS');
   const [gravidadeFilter, setGravidadeFilter] = useState<string>(() => filtrosAtivos?.gravidadeFilter || 'TODAS');
   const [periodoFilter, setPeriodoFilter] = useState<string>(() => filtrosAtivos?.periodoFilter || 'TODOS');
   const [slaFilter, setSlaFilter] = useState<string>(() => filtrosAtivos?.slaFilter || 'TODOS');
@@ -281,6 +285,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       if (kpiNavigationIntent.tipoFilter !== undefined) setTipoFilter(kpiNavigationIntent.tipoFilter);
       if (kpiNavigationIntent.origemFilter !== undefined) setOrigemFilter(kpiNavigationIntent.origemFilter);
       if (kpiNavigationIntent.deptoFilter !== undefined) setDeptoFilter(kpiNavigationIntent.deptoFilter);
+      if (kpiNavigationIntent.setorEmitenteFilter !== undefined) setSetorEmitenteFilter(kpiNavigationIntent.setorEmitenteFilter);
+      if (kpiNavigationIntent.setorDestinoFilter !== undefined) setSetorDestinoFilter(kpiNavigationIntent.setorDestinoFilter);
       if (kpiNavigationIntent.gravidadeFilter !== undefined) setGravidadeFilter(kpiNavigationIntent.gravidadeFilter);
       if (kpiNavigationIntent.periodoFilter !== undefined) setPeriodoFilter(kpiNavigationIntent.periodoFilter);
       if (kpiNavigationIntent.searchTerm !== undefined) setSearchTerm(kpiNavigationIntent.searchTerm);
@@ -300,6 +306,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const nextTipo = patch.tipoFilter !== undefined ? patch.tipoFilter : tipoFilter;
     const nextOrigem = patch.origemFilter !== undefined ? patch.origemFilter : origemFilter;
     const nextDepto = patch.deptoFilter !== undefined ? patch.deptoFilter : deptoFilter;
+    const nextSetorEmitente = patch.setorEmitenteFilter !== undefined ? patch.setorEmitenteFilter : setorEmitenteFilter;
+    const nextSetorDestino = patch.setorDestinoFilter !== undefined ? patch.setorDestinoFilter : setorDestinoFilter;
     const nextGravidade = patch.gravidadeFilter !== undefined ? patch.gravidadeFilter : gravidadeFilter;
     const nextPeriodo = patch.periodoFilter !== undefined ? patch.periodoFilter : periodoFilter;
     const nextSla = patch.slaFilter !== undefined ? patch.slaFilter : slaFilter;
@@ -310,6 +318,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (patch.tipoFilter !== undefined) setTipoFilter(patch.tipoFilter);
     if (patch.origemFilter !== undefined) setOrigemFilter(patch.origemFilter);
     if (patch.deptoFilter !== undefined) setDeptoFilter(patch.deptoFilter);
+    if (patch.setorEmitenteFilter !== undefined) setSetorEmitenteFilter(patch.setorEmitenteFilter);
+    if (patch.setorDestinoFilter !== undefined) setSetorDestinoFilter(patch.setorDestinoFilter);
     if (patch.gravidadeFilter !== undefined) setGravidadeFilter(patch.gravidadeFilter);
     if (patch.periodoFilter !== undefined) setPeriodoFilter(patch.periodoFilter);
     if (patch.slaFilter !== undefined) setSlaFilter(patch.slaFilter);
@@ -322,6 +332,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         tipoFilter: nextTipo,
         origemFilter: nextOrigem,
         deptoFilter: nextDepto,
+        setorEmitenteFilter: nextSetorEmitente,
+        setorDestinoFilter: nextSetorDestino,
         gravidadeFilter: nextGravidade,
         periodoFilter: nextPeriodo,
         slaFilter: nextSla,
@@ -338,6 +350,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       tipoFilter: 'TODOS',
       origemFilter: 'TODAS',
       deptoFilter: 'TODOS',
+      setorEmitenteFilter: 'TODOS',
+      setorDestinoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
       planoFilter: null
@@ -347,12 +361,27 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     setTipoFilter('TODOS');
     setOrigemFilter('TODAS');
     setDeptoFilter('TODOS');
+    setSetorEmitenteFilter('TODOS');
+    setSetorDestinoFilter('TODOS');
     setGravidadeFilter('TODAS');
     setPeriodoFilter('TODOS');
     setSlaFilter('TODOS');
     setPlanoFilter(null);
     if (onFiltrosChange) onFiltrosChange(limpos);
   };
+
+  // Setores oficiais e disponíveis (cadastro unificado + registros)
+  const setoresDisponiveis = useMemo(() => {
+    const nomesCadastrados = loadStoredNcAc2Setores().map(s => s.nome.trim()).filter(Boolean);
+    const set = new Set<string>(nomesCadastrados);
+    NCAC2_SETORES_HOMOLOGADOS.forEach(s => set.add(s.trim()));
+    records.forEach(r => {
+      if (r.setorEmitente) set.add(r.setorEmitente.trim());
+      if (r.setorDestino) set.add(r.setorDestino.trim());
+      if (r.departamento) set.add(r.departamento.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [records]);
 
   // Departamentos disponíveis
   const departamentosDisponiveis = useMemo(() => {
@@ -528,7 +557,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         matchSla = sla.slaStatus === slaFilter;
       }
 
-      return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla;
+      // Filtro por Setor Emitente
+      const matchSetorEmitente = !setorEmitenteFilter || setorEmitenteFilter === 'TODOS' ||
+        r.setorEmitente === setorEmitenteFilter ||
+        (r as any).setor_emitente_id === setorEmitenteFilter ||
+        (r as any).setorEmitenteId === setorEmitenteFilter;
+
+      // Filtro por Setor de Destino / Tratamento
+      const matchSetorDestino = !setorDestinoFilter || setorDestinoFilter === 'TODOS' ||
+        r.setorDestino === setorDestinoFilter ||
+        r.departamento === setorDestinoFilter ||
+        (r as any).assigned_sector_id === setorDestinoFilter ||
+        (r as any).setorDestinoId === setorDestinoFilter;
+
+      return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla && matchSetorEmitente && matchSetorDestino;
     }).sort((a, b) => {
       const dateA = a.dataAbertura || a.dataOcorrido || a.criadoEm || '';
       const dateB = b.dataAbertura || b.dataOcorrido || b.criadoEm || '';
@@ -538,7 +580,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         return dateA.localeCompare(dateB);
       }
     });
-  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, planoFilter, dataOrder]);
+  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, planoFilter, dataOrder]);
 
   // Mover Estágio no Kanban
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
@@ -646,12 +688,14 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (tipoFilter !== 'TODOS') count++;
     if (origemFilter !== 'TODAS') count++;
     if (deptoFilter !== 'TODOS') count++;
+    if (setorEmitenteFilter !== 'TODOS') count++;
+    if (setorDestinoFilter !== 'TODOS') count++;
     if (gravidadeFilter !== 'TODAS') count++;
     if (periodoFilter !== 'TODOS') count++;
     if (slaFilter !== 'TODOS') count++;
     if (planoFilter !== null) count++;
     return count;
-  }, [statusFilter, tipoFilter, origemFilter, deptoFilter, gravidadeFilter, periodoFilter, slaFilter, planoFilter]);
+  }, [statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, slaFilter, planoFilter]);
 
   // Modais Homologados de Confirmação (Eliminação de confirm() e prompt() nativos)
   const [modalDeleteConfirm, setModalDeleteConfirm] = useState<{ isOpen: boolean; record: NcAc2Record | null }>({
@@ -945,15 +989,29 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="ENCERRADA">Encerrada</option>
           </select>
 
-          {/* Setor */}
+          {/* Setor Emitente */}
           <select
-            value={deptoFilter}
-            onChange={(e) => handleFilterUpdate({ deptoFilter: e.target.value })}
+            value={setorEmitenteFilter}
+            onChange={(e) => handleFilterUpdate({ setorEmitenteFilter: e.target.value })}
             className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+            title="Filtrar por Setor Emitente"
           >
-            <option value="TODOS">Todos os Setores</option>
-            {departamentosDisponiveis.map(dept => (
-              <option key={dept} value={dept}>{dept}</option>
+            <option value="TODOS">TODOS OS SETORES EMITENTES</option>
+            {setoresDisponiveis.map(setor => (
+              <option key={`emitente-${setor}`} value={setor}>{setor}</option>
+            ))}
+          </select>
+
+          {/* Setor de Destino */}
+          <select
+            value={setorDestinoFilter}
+            onChange={(e) => handleFilterUpdate({ setorDestinoFilter: e.target.value })}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium outline-none cursor-pointer text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+            title="Filtrar por Setor de Destino"
+          >
+            <option value="TODOS">TODOS OS SETORES DE DESTINO</option>
+            {setoresDisponiveis.map(setor => (
+              <option key={`destino-${setor}`} value={setor}>{setor}</option>
             ))}
           </select>
 
@@ -1035,7 +1093,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           )}
 
           {/* Botão Limpar Filtros quando houver qualquer filtro diferente do padrão */}
-          {(searchTerm || statusFilter !== 'TODOS' || tipoFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || planoFilter !== null) && (
+          {(searchTerm || statusFilter !== 'TODOS' || tipoFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || setorEmitenteFilter !== 'TODOS' || setorDestinoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || slaFilter !== 'TODOS' || planoFilter !== null) && (
             <button
               type="button"
               onClick={handleLimparFiltros}
@@ -1061,7 +1119,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               <thead className="sticky top-0 z-10 bg-slate-950 text-white shadow-xs">
                 <tr className="border-b border-slate-800 text-slate-200 font-bold uppercase text-[10px] tracking-wider divide-x divide-slate-800">
                   <th 
-                    className="py-3 px-3 text-center min-w-[110px] w-28 cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    className="py-3 px-2 text-center min-w-[90px] w-24 cursor-pointer select-none hover:bg-slate-900 transition-colors group"
                     onClick={() => setDataOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
                     title={`Clique para ordenar por data: atualmente ${dataOrder === 'desc' ? 'mais recente primeiro' : 'mais antiga primeiro'}`}
                   >
@@ -1072,20 +1130,21 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       </span>
                     </div>
                   </th>
-                  <th className="py-3 px-3 min-w-[280px] max-w-[480px]">Registro / Título</th>
-                  <th className="py-3 px-3 min-w-[160px]">Setor</th>
-                  <th className="py-3 px-3 min-w-[160px]">Origem</th>
-                  <th className="py-3 px-3 text-center min-w-[95px] w-24">Gravidade</th>
-                  <th className="py-3 px-3 text-center min-w-[150px] w-36">Status</th>
-                  <th className="py-3 px-3 text-center min-w-[95px] w-24">Plano 5W2H</th>
-                  <th className="py-3 px-3 text-center min-w-[160px]">Eficácia</th>
-                  <th className="py-3 px-3 text-center min-w-[110px] w-28">Ações</th>
+                  <th className="py-3 px-3 text-center min-w-[240px] max-w-[420px]">Registro / Título</th>
+                  <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Emitente</th>
+                  <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Destino</th>
+                  <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Origem</th>
+                  <th className="py-3 px-2 text-center min-w-[85px] w-20">Gravidade</th>
+                  <th className="py-3 px-2 text-center min-w-[130px] w-32">Status</th>
+                  <th className="py-3 px-2 text-center min-w-[85px] w-20">Plano</th>
+                  <th className="py-3 px-2 text-center min-w-[130px] w-32">Eficácia</th>
+                  <th className="py-3 px-2 text-center w-14 min-w-[56px]">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 px-4 text-center">
+                    <td colSpan={10} className="py-12 px-4 text-center">
                       {renderEmptyStateContent()}
                     </td>
                   </tr>
@@ -1108,11 +1167,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                         }`}
                       >
-                        <td className="py-3 px-3 text-center min-w-[110px] w-28 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]">
+                        <td className="py-3 px-2 text-center min-w-[90px] w-24 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]">
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </td>
 
-                        <td className="py-3 px-3 min-w-[280px] max-w-[480px]">
+                        <td className="py-3 px-3 min-w-[240px] max-w-[420px] text-left">
                           <div className="flex flex-col space-y-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <button
@@ -1177,22 +1236,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               {rec.titulo || rec.descricaoDesvio}
                             </span>
                             <div className="flex items-center gap-2 text-[10px] text-slate-400 flex-wrap">
-                              <span>Emitente: {rec.emitente}</span>
                               {(() => {
                                 const causaHomologada = isCausaRaizConfirmada(rec) 
                                   ? (rec.causaRaizFinal || rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) 
                                   : null;
                                 if (!causaHomologada) return null;
                                 return (
-                                  <>
-                                    <span>•</span>
-                                    <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
-                                      <Sparkles className="w-2.5 h-2.5 text-purple-500" />
-                                      <span className="truncate max-w-[200px]" title={causaHomologada}>
-                                        Causa: {causaHomologada}
-                                      </span>
+                                  <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
+                                    <Sparkles className="w-2.5 h-2.5 text-purple-500" />
+                                    <span className="truncate max-w-[200px]" title={causaHomologada}>
+                                      Causa: {causaHomologada}
                                     </span>
-                                  </>
+                                  </span>
                                 );
                               })()}
                               {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
@@ -1213,14 +1268,32 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           </div>
                         </td>
 
-                        <td className="py-3 px-3 min-w-[160px] text-slate-700 dark:text-slate-300 font-medium">
-                          <div className="font-semibold">{rec.departamento}</div>
-                          {rec.localEspecifico && (
-                            <div className="text-[10px] text-slate-400 font-normal truncate max-w-[160px]" title={rec.localEspecifico}>📍 {rec.localEspecifico}</div>
+                        {/* 3. Emitente */}
+                        <td className="py-3 px-2.5 text-center min-w-[130px] w-36 text-slate-700 dark:text-slate-300">
+                          <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorEmitente || 'Não informado'}>
+                            {rec.setorEmitente || '-'}
+                          </div>
+                          {rec.emitente && (
+                            <div className="text-[10px] text-slate-400 font-normal truncate" title={`Aberto por: ${rec.emitente}`}>
+                              {rec.emitente}
+                            </div>
                           )}
                         </td>
 
-                        <td className="py-3 px-3 min-w-[160px]">
+                        {/* 4. Destino */}
+                        <td className="py-3 px-2.5 text-center min-w-[130px] w-36 text-slate-700 dark:text-slate-300 font-medium">
+                          <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorDestino || rec.departamento || 'Não informado'}>
+                            {rec.setorDestino || rec.departamento || '-'}
+                          </div>
+                          {rec.localEspecifico && (
+                            <div className="text-[10px] text-slate-400 font-normal truncate" title={rec.localEspecifico}>
+                              📍 {rec.localEspecifico}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* 5. Origem */}
+                        <td className="py-3 px-2.5 text-center min-w-[130px] w-36">
                           {(() => {
                             const ob = getOrigemBadge(rec.origem);
                             const emp = rec.empresaOrigem || rec.origemEmpresa;
@@ -1230,7 +1303,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   {ob.label}
                                 </span>
                                 {emp && (
-                                  <div className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[160px]" title={emp}>
+                                  <div className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[140px] mx-auto" title={emp}>
                                     {emp}
                                   </div>
                                 )}
@@ -1244,7 +1317,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           })()}
                         </td>
 
-                        <td className="py-3 px-3 text-center min-w-[95px] w-24 whitespace-nowrap">
+                        {/* 6. Gravidade */}
+                        <td className="py-3 px-2 text-center min-w-[85px] w-20 whitespace-nowrap">
                           <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
                             rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
                             rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300' :
@@ -1255,7 +1329,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           </span>
                         </td>
 
-                        <td className="py-3 px-3 text-center min-w-[150px] w-36 whitespace-nowrap">
+                        {/* 7. Status */}
+                        <td className="py-3 px-2 text-center min-w-[130px] w-32 whitespace-nowrap">
                           {(() => {
                             const stReal = getStatusReal(rec);
                             return (
@@ -1299,14 +1374,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           })()}
                         </td>
 
-                        <td className="py-3 px-3 text-center min-w-[95px] w-24 whitespace-nowrap">
+                        {/* 8. Plano */}
+                        <td className="py-3 px-2 text-center min-w-[85px] w-20 whitespace-nowrap">
                           <span className="font-semibold text-slate-700 dark:text-slate-300">
                             {concluidosPlanos}/{totalPlanos}
                           </span>
                           <span className="text-[10px] text-slate-400 block">ações</span>
                         </td>
 
-                        <td className="py-3 px-3 text-center min-w-[160px] whitespace-nowrap">
+                        {/* 9. Eficácia */}
+                        <td className="py-3 px-2 text-center min-w-[130px] w-32 whitespace-nowrap">
                           {(() => {
                             const efSt = getEficaciaEAprovacaoStatus(rec);
 
@@ -1340,7 +1417,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           })()}
                         </td>
 
-                        <td className="py-3 px-3 text-center min-w-[110px] w-28 whitespace-nowrap">
+                        {/* 10. Ações */}
+                        <td className="py-3 px-2 text-center w-14 min-w-[56px] whitespace-nowrap">
                           {/* Botão Oficial Exclamação (!) com Popover de Ações */}
                           <div className="flex items-center justify-center">
                             <button
@@ -1473,10 +1551,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                     {/* Grid com dados operacionais */}
                     <div className="grid grid-cols-2 gap-2 text-slate-500 text-[11px] pt-1">
-                      <span>Setor: <strong className="text-slate-700 dark:text-slate-300">{rec.departamento}{rec.localEspecifico ? ` (${rec.localEspecifico})` : ''}</strong></span>
-                      <span>Gravidade: <strong className="text-slate-700 dark:text-slate-300">{rec.gravidade}</strong></span>
+                      <span>Emitente: <strong className="text-slate-700 dark:text-slate-300">{rec.setorEmitente || '-'}</strong></span>
+                      <span>Destino: <strong className="text-slate-700 dark:text-slate-300">{rec.setorDestino || rec.departamento || '-'}{rec.localEspecifico ? ` (${rec.localEspecifico})` : ''}</strong></span>
                       <span>Origem: <strong className="text-slate-700 dark:text-slate-300">{rec.origem || 'Interno'}</strong></span>
-                      <span>Eficácia: <strong className="text-slate-700 dark:text-slate-300">{rec.eficacia?.status || 'Pendente'}</strong></span>
+                      <span>Gravidade: <strong className="text-slate-700 dark:text-slate-300">{rec.gravidade}</strong></span>
                     </div>
 
                     {/* Barra inferior: Link para condução + Ações rápidas */}
@@ -2438,15 +2516,29 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Setor</label>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Setor Emitente</label>
                 <select
-                  value={deptoFilter}
-                  onChange={(e) => handleFilterUpdate({ deptoFilter: e.target.value })}
+                  value={setorEmitenteFilter}
+                  onChange={(e) => handleFilterUpdate({ setorEmitenteFilter: e.target.value })}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
-                  <option value="TODOS">Todos os Setores</option>
-                  {departamentosDisponiveis.map(dept => (
-                    <option key={dept} value={dept}>{dept}</option>
+                  <option value="TODOS">TODOS OS SETORES EMITENTES</option>
+                  {setoresDisponiveis.map(setor => (
+                    <option key={`mob-emitente-${setor}`} value={setor}>{setor}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Setor de Destino</label>
+                <select
+                  value={setorDestinoFilter}
+                  onChange={(e) => handleFilterUpdate({ setorDestinoFilter: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <option value="TODOS">TODOS OS SETORES DE DESTINO</option>
+                  {setoresDisponiveis.map(setor => (
+                    <option key={`mob-destino-${setor}`} value={setor}>{setor}</option>
                   ))}
                 </select>
               </div>

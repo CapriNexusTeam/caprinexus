@@ -172,7 +172,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       deptoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
-      planoFilter: null
+      planoFilter: null,
+      setorEmitenteFilter: 'TODOS',
+      setorDestinoFilter: 'TODOS'
     };
   });
 
@@ -786,8 +788,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       <ModuleContainer className="relative z-10">
         {/* Banner Temático Oficial */}
         <ModuleBanner
-          title="Não Conformidade e Oportunidades de Melhoria"
-          subtitle="Registro, análise, planejamento, execução, verificação de eficácia e encerramento."
+          title="NC/AC E OM"
+          subtitle="Não Conformidade e Oportunidades de Melhoria: Registro, análise, planejamento, execução, verificação de eficácia e encerramento."
           themeColor="emerald"
           icon={<ClipboardCheck className="w-8 h-8 text-white" />}
           backgroundImage="/nc_ac_bg.jpg?v=1"

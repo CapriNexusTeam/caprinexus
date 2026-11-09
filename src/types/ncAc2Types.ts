@@ -555,6 +555,8 @@ export interface NcAc2FiltrosState {
   tipoDadoFilter?: NcAc2FiltroTipoDado;
   planoFilter?: 'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null;
   slaFilter?: string;
+  setorEmitenteFilter?: string;
+  setorDestinoFilter?: string;
 }
 
 // ---------------------------------------------------------------------------
