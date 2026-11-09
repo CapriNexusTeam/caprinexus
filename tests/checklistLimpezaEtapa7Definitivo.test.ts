@@ -202,4 +202,11 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
       assert.strictEqual(atual.etapaAtualLiberada, 8);
     }
   });
+
+  it('5. A Etapa 7 deve possuir o texto descritivo oficial de aprovação e liberação da linha', () => {
+    const etapa7Def = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === 7);
+    assert.ok(etapa7Def, 'Etapa 7 deve existir na configuração');
+    assert.strictEqual(etapa7Def.titulo, 'Aprovação e liberação da linha para recebimento de grãos');
+    assert.strictEqual(etapa7Def.descricao, 'Aprovação e liberação da linha para recebimento de grãos.');
+  });
 });

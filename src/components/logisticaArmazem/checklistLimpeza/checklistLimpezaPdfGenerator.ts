@@ -263,7 +263,11 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(15, 23, 42);
-    const tituloEtapa = etapaDef.numero === 8 ? 'Etapa 8' : `Etapa ${etapaDef.numero}: ${etapaDef.titulo}`;
+    const tituloEtapa = etapaDef.numero === 7
+      ? 'Etapa 7 – Aprovação e liberação da linha para recebimento de grãos.'
+      : etapaDef.numero === 8
+      ? 'Etapa 8'
+      : `Etapa ${etapaDef.numero}: ${etapaDef.titulo}`;
     doc.text(tituloEtapa, margin + 3, currentY + 5.5);
 
     // Badge Situação
@@ -277,12 +281,14 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
     currentY += 10;
 
     // Descrição da Etapa
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(71, 85, 105);
-    const splitDesc = doc.splitTextToSize(etapaDef.descricao, contentWidth - 6);
-    doc.text(splitDesc, margin + 2, currentY + 2);
-    currentY += splitDesc.length * 3.5 + 2;
+    if (etapaDef.numero !== 7) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(71, 85, 105);
+      const splitDesc = doc.splitTextToSize(etapaDef.descricao, contentWidth - 6);
+      doc.text(splitDesc, margin + 2, currentY + 2);
+      currentY += splitDesc.length * 3.5 + 2;
+    }
 
     // Informações de conclusão / responsável
     if (isConcluida && reg?.dataHoraConclusao) {

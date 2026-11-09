@@ -237,8 +237,8 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
   },
   {
     numero: 7,
-    titulo: 'Limpeza dos ímãs e Liberação da Linha',
-    descricao: 'Descontaminar os ímãs de segurança da balança/embegadeira e aprovação autorizada para liberação da linha para recebimento.',
+    titulo: 'Aprovação e liberação da linha para recebimento de grãos',
+    descricao: 'Aprovação e liberação da linha para recebimento de grãos.',
     tipo: 'foto',
     fotoObrigatoria: true,
     orientacaoFoto: 'Foto comprovando a limpeza e desimpregnação dos ímãs'

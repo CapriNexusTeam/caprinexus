@@ -1532,7 +1532,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       <div className="space-y-1.5 flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words">
-                            {etapaDef.numero === 8 ? 'Etapa 8' : `${etapaDef.numero}. ${etapaDef.titulo}`}
+                            {etapaDef.numero === 7
+                              ? 'Etapa 7 – Aprovação e liberação da linha para recebimento de grãos.'
+                              : etapaDef.numero === 8
+                              ? 'Etapa 8'
+                              : `${etapaDef.numero}. ${etapaDef.titulo}`}
                           </h5>
 
                           {/* Identificação Permanente do Lote da Limpeza */}
@@ -1584,9 +1588,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           )}
                         </div>
 
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                          {etapaDef.descricao}
-                        </p>
+                        {etapaDef.numero !== 7 && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {etapaDef.descricao}
+                          </p>
+                        )}
 
                         {/* Motivo de Reprovação (se houver) */}
                         {isReprovada && reg?.motivoReprovacao && (
