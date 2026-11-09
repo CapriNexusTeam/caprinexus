@@ -645,14 +645,28 @@ export function subscribeNcAc2Cadastros(callbacks: {
   };
 }
 
+/**
+ * Normaliza textos cadastrais para deduplicação semântica estrita:
+ * Remove acentos, padroniza minúsculas e colapsa múltiplos espaços.
+ */
+export function normalizeCadastralText(text: string): string {
+  if (!text) return '';
+  return text
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
 export function adicionarLocalSeInedito(novoNome: string, usuario: string = 'Sistema'): NcAc2Local | null {
   const limpo = novoNome.trim();
   if (!limpo) return null;
 
   const locaisAtuais = loadStoredNcAc2Locais();
-  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const normalizado = normalizeCadastralText(limpo);
   const existente = locaisAtuais.find(
-    l => l.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+    l => normalizeCadastralText(l.nome) === normalizado
   );
   if (existente) return existente;
 
@@ -675,9 +689,9 @@ export function adicionarSetorSeInedito(novoNome: string, usuario: string = 'Sis
   if (!limpo) return null;
 
   const setoresAtuais = loadStoredNcAc2Setores();
-  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const normalizado = normalizeCadastralText(limpo);
   const existente = setoresAtuais.find(
-    s => s.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+    s => normalizeCadastralText(s.nome) === normalizado
   );
   if (existente) return existente;
 
@@ -800,9 +814,9 @@ export function adicionarOrigemSeInedita(novaOrigem: string, usuario: string = '
   if (!limpo) return null;
 
   const atuais = loadStoredNcAc2Origens();
-  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const normalizado = normalizeCadastralText(limpo);
   const existente = atuais.find(
-    o => o.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+    o => normalizeCadastralText(o.nome) === normalizado
   );
   if (existente) return existente;
 
@@ -886,8 +900,8 @@ export function adicionarDisposicaoSeInedita(novaDisposicao: string, usuario: st
   if (!limpo || limpo.toLowerCase() === 'outro' || limpo.toLowerCase() === 'outra') return null;
 
   const atuais = loadStoredNcAc2Disposicoes();
-  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
-  const existente = atuais.find(d => d.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado);
+  const normalizado = normalizeCadastralText(limpo);
+  const existente = atuais.find(d => normalizeCadastralText(d.nome) === normalizado);
   if (existente) return existente;
 
   const nomeFormatado = limpo.replace(/\s+/g, ' ');
@@ -952,9 +966,9 @@ export function adicionarTipoFalhaSeInedito(novoNome: string, usuario: string = 
   if (!limpo) return null;
 
   const atuais = loadStoredNcAc2TiposFalha();
-  const normalizado = limpo.toLowerCase().replace(/\s+/g, ' ');
+  const normalizado = normalizeCadastralText(limpo);
   const existente = atuais.find(
-    tf => tf.nome.trim().toLowerCase().replace(/\s+/g, ' ') === normalizado
+    tf => normalizeCadastralText(tf.nome) === normalizado
   );
   if (existente) return existente;
 
@@ -1676,7 +1690,7 @@ export function updateStoredNcAc2SeqCursor(year: number, seq: number, tipo: 'NC'
 
 /**
  * Extrai o número sequencial de uma ocorrência para o ano e tipo especificados.
- * Suporta formatos oficiais novos (NC/AC-01/2026, OM-01/2026) e legados (NC/AC-2026-001, NC-2026-001, OM-2026-001).
+ * Suporta formatos oficiais novos ("NC 01", "OM 01", "NC-01", "OM-01") e legados ("NC/AC-01/2026", "NC/AC-2026-001", "OM-2026-001").
  */
 export function extractNcAc2Seq(
   numRegistro?: string, 
@@ -1686,7 +1700,20 @@ export function extractNcAc2Seq(
   if (!numRegistro) return null;
   const num = numRegistro.trim();
 
-  // 1. Novo formato oficial: NC/AC-01/2026 ou OM-01/2026
+  // 1. Formato direto padrão: "NC 01", "OM 01", "NC-01", "OM-01" (sem ano ou com barra de ano)
+  const matchCompacto = num.match(/^(NC(?:\/AC)?|OM)[\s-](\d+)(?:\/(\d{4}))?$/i);
+  if (matchCompacto) {
+    const tipoPrefix: 'NC' | 'OM' = matchCompacto[1].toUpperCase().startsWith('OM') ? 'OM' : 'NC';
+    const seq = parseInt(matchCompacto[2], 10);
+    const yr = matchCompacto[3] ? parseInt(matchCompacto[3], 10) : year;
+    if (yr === year || !matchCompacto[3]) {
+      if (!targetTipo || targetTipo === tipoPrefix) {
+        return isNaN(seq) ? null : seq;
+      }
+    }
+  }
+
+  // 2. Formato oficial anterior: NC/AC-01/2026 ou OM-01/2026
   const matchNovo = num.match(/^(NC\/AC|OM)-(\d+)\/(\d{4})$/i);
   if (matchNovo) {
     const tipoPrefix: 'NC' | 'OM' = matchNovo[1].toUpperCase() === 'OM' ? 'OM' : 'NC';
@@ -1700,7 +1727,7 @@ export function extractNcAc2Seq(
     return null;
   }
 
-  // 2. Formato legado NC: NC/AC-2026-001 ou NC-2026-001
+  // 3. Formato legado NC: NC/AC-2026-001 ou NC-2026-001
   const matchLegadoNc = num.match(/^NC(?:\/AC)?-(\d{4})-(\d+)$/i);
   if (matchLegadoNc) {
     const yr = parseInt(matchLegadoNc[1], 10);
@@ -1713,7 +1740,7 @@ export function extractNcAc2Seq(
     return null;
   }
 
-  // 3. Formato legado OM: OM-2026-001
+  // 4. Formato legado OM: OM-2026-001
   const matchLegadoOm = num.match(/^OM-(\d{4})-(\d+)$/i);
   if (matchLegadoOm) {
     const yr = parseInt(matchLegadoOm[1], 10);
@@ -1727,6 +1754,47 @@ export function extractNcAc2Seq(
   }
 
   return null;
+}
+
+/**
+ * Formata um código de registro para exibição compacta padronizada ("NC 01" ou "OM 01").
+ * Suporta formatos novos e legados mantendo 100% de integridade com deep links e histórico.
+ */
+export function formatNcAc2DisplayId(numRegistro?: string, tipo?: NcAc2Type): string {
+  if (!numRegistro) return tipo === 'OM' ? 'OM --' : 'NC --';
+  const clean = numRegistro.trim();
+
+  // Se já estiver no padrão "NC 01" ou "OM 01"
+  const matchExato = clean.match(/^(NC|OM)\s+(\d+)$/i);
+  if (matchExato) {
+    const p = matchExato[1].toUpperCase();
+    const s = String(parseInt(matchExato[2], 10)).padStart(2, '0');
+    return `${p} ${s}`;
+  }
+
+  const isOM = tipo === 'OM' || clean.toUpperCase().startsWith('OM');
+  const prefix = isOM ? 'OM' : 'NC';
+
+  // Extrai de formatos como "NC/AC-01/2026", "NC/AC-2026-001", "NC-01", etc.
+  const matchNovo = clean.match(/^(?:NC\/AC|OM)-(\d+)\/\d{4}$/i);
+  if (matchNovo) {
+    const s = String(parseInt(matchNovo[1], 10)).padStart(2, '0');
+    return `${prefix} ${s}`;
+  }
+
+  const matchLegado = clean.match(/^(?:NC(?:\/AC)?|OM)-\d{4}-(\d+)$/i);
+  if (matchLegado) {
+    const s = String(parseInt(matchLegado[1], 10)).padStart(2, '0');
+    return `${prefix} ${s}`;
+  }
+
+  const matchCompacto = clean.match(/^(?:NC(?:\/AC)?|OM)[\s-](\d+)/i);
+  if (matchCompacto) {
+    const s = String(parseInt(matchCompacto[1], 10)).padStart(2, '0');
+    return `${prefix} ${s}`;
+  }
+
+  return clean;
 }
 
 /**
@@ -1777,7 +1845,7 @@ export function reconcileNcAc2SeqCursor(
 }
 
 /**
- * Executa o reinício formal e imediato da sequência anual da NCAC para NC/AC-01/{ano} ou OM-01/{ano}.
+ * Executa o reinício formal e imediato da sequência anual da NCAC para NC 01 ou OM 01.
  */
 export async function resetNcAc2SequenceNow(
   year: number = new Date().getFullYear(),
@@ -1792,18 +1860,17 @@ export async function resetNcAc2SequenceNow(
       maxSeq: 0,
       resetEm: new Date().toISOString(),
       resetPor: usuario,
-      motivo: `Reinício oficial da sequência anual para ${tipo === 'OM' ? 'OM-01' : 'NC/AC-01'}/${year}`
+      motivo: `Reinício oficial da sequência para ${tipo === 'OM' ? 'OM 01' : 'NC 01'}`
     }, { merge: true });
   } catch (_) {}
 }
 
 /**
  * Gera atomicamente o próximo número de registro oficial para o tipo (NC vs OM).
- * Regras do Item 4:
- * - NC/AC-01/2026 para Não Conformidades.
- * - OM-01/2026 para Oportunidades de Melhoria.
+ * Regras:
+ * - Sequências 100% independentes para NC e OM.
+ * - Formato: "NC 01", "NC 02" e "OM 01", "OM 02".
  * - Mínimo 2 dígitos (01, 02.. 99, 100), sem limite em 99.
- * - Sequências independentes por tipo e ano.
  * - Monotonicidade estrita: identificadores NUNCA são reutilizados após exclusão na operação normal.
  * - Preservação intacta de registros existentes.
  */
@@ -1813,7 +1880,7 @@ export function generateNextNcAc2NumRegistro(
   year: number = new Date().getFullYear()
 ): string {
   const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
-  const prefix = normTipo === 'OM' ? 'OM' : 'NC/AC';
+  const prefix = normTipo;
 
   // 1. Identifica a maior sequência entre os registros ativos existentes do ano para este tipo
   const maxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
@@ -1828,9 +1895,19 @@ export function generateNextNcAc2NumRegistro(
   // 4. Registra o novo cursor (sempre crescente)
   setStoredNcAc2SeqCursor(year, nextSeq, normTipo);
 
-  // 5. Formata com no mínimo 2 dígitos sem limitar a 99 (01, 02.. 99, 100)
+  // Sincronização segura assíncrona do cursor com o Firestore (se disponível)
+  try {
+    setDoc(doc(db, 'nc_ac2_metadata', `cursor_${normTipo}_${year}`), {
+      maxSeq: nextSeq,
+      year,
+      tipo: normTipo,
+      updatedAt: new Date().toISOString()
+    }, { merge: true }).catch(() => {});
+  } catch (_) {}
+
+  // 5. Formata no padrão solicitado: "NC 01" ou "OM 01" (com no mínimo 2 dígitos: 01, 02.. 99, 100)
   const seqPadded = String(nextSeq).padStart(2, '0');
-  return `${prefix}-${seqPadded}/${year}`;
+  return `${prefix} ${seqPadded}`;
 }
 
 export const gerarProximoNumeroNcAc2 = generateNextNcAc2NumRegistro;
@@ -1930,7 +2007,7 @@ export function validateAndEnsureUniqueNcAc2NumRegistro(
     return { numRegistro: candidateNum, wasCollided: false };
   }
 
-  const resolvedTipo: NcAc2Type = tipo || (candidateNum.toUpperCase().startsWith('OM-') ? 'OM' : 'NC');
+  const resolvedTipo: NcAc2Type = tipo || (candidateNum.toUpperCase().startsWith('OM') ? 'OM' : 'NC');
   const nextUnique = generateNextNcAc2NumRegistro(records, resolvedTipo);
   console.warn(`[NC/AC] Colisão detectada para "${candidateNum}". Gerado identificador único: "${nextUnique}".`);
   return { numRegistro: nextUnique, wasCollided: true };

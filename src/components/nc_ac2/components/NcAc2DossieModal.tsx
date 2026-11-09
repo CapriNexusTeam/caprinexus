@@ -35,7 +35,8 @@ import {
   getExigenciasCriticidade,
   obterIdentificacaoAnalisePorques,
   carregarNcAc2FotoFullData,
-  isCausaRaizConfirmada
+  isCausaRaizConfirmada,
+  formatNcAc2DisplayId
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 import { downloadNcAc2DossiePdf } from '../../../services/ncAc2PdfGenerator';
@@ -152,7 +153,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <span>Dossiê da Ocorrência</span>
                 <span className="font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-xs border border-emerald-500/20">
-                  {record.numRegistro}
+                  {formatNcAc2DisplayId(record.numRegistro, record.tipo)}
                 </span>
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -217,7 +218,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
 
             <div className="text-right sm:shrink-0 space-y-1">
               <div className="font-mono font-black text-lg text-emerald-600 dark:text-emerald-400">
-                {record.numRegistro}
+                {formatNcAc2DisplayId(record.numRegistro, record.tipo)}
               </div>
               <div className="flex items-center justify-end gap-1.5 text-xs">
                 <span className="font-semibold text-slate-500">Status:</span>

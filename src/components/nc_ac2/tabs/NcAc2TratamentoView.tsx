@@ -83,7 +83,8 @@ import {
   isCausaRaizConfirmada,
   loadStoredNcAc2Reunioes,
   saveNcAc2Reuniao,
-  loadStoredNcAc2Origens
+  loadStoredNcAc2Origens,
+  formatNcAc2DisplayId
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
@@ -601,8 +602,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     return { concluidasCount, percentual, e1, e2, e3, e4, e5, e6 };
   }, [record, isCausaConfirmada, statusAtual]);
 
-  // Aba / Etapa aberta para visualização/edição interna
+  // Aba / Etapa aberta para visualização/edição interna (posicionada na etapa operacional ativa do registro)
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
+
+  useEffect(() => {
+    setEtapaVisualizacao(determinacaoEtapa.etapa);
+  }, [record.id]);
 
   // Item solicitado (NCE Melhorias): Liberação progressiva para preenchimento
   // O usuário pode navegar livremente para visualizar qualquer etapa futura,
@@ -2055,7 +2060,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         {/* Linha Inferior do Cabeçalho: Badges Organizados com Respiro */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
           <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shrink-0">
-            {record.numRegistro}
+            {formatNcAc2DisplayId(record.numRegistro, record.tipo)}
           </span>
 
           <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 ${

@@ -58,7 +58,8 @@ import {
   isNcAc2TestRecord,
   isCausaRaizConfirmada,
   calcularProximaEntrega,
-  loadStoredNcAc2Setores
+  loadStoredNcAc2Setores,
+  formatNcAc2DisplayId
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -481,6 +482,32 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         </div>
       </div>
     );
+  };
+
+  // Determinação de encerramento do registro
+  const isRecordClosed = (rec: NcAc2Record): boolean => {
+    return rec.status === 'ENCERRADA' || rec.statusGeral === 'Concluído';
+  };
+
+  // Roteamento inteligente unificado: Registro ativo abre Tratamento, registro concluído abre Dossiê
+  const handleOpenRecordByStatus = (rec: NcAc2Record) => {
+    if (isRecordClosed(rec)) {
+      if (onOpenDossieModal) {
+        onOpenDossieModal(rec);
+      } else if (onOpenTratamento) {
+        onOpenTratamento(rec);
+      } else {
+        onSelectRecord(rec.id);
+      }
+    } else {
+      if (onOpenTratamento) {
+        onOpenTratamento(rec);
+      } else if (onOpenDossieModal) {
+        onOpenDossieModal(rec);
+      } else {
+        onSelectRecord(rec.id);
+      }
+    }
   };
 
   // Base unificada oficial de registros
@@ -1130,8 +1157,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       </span>
                     </div>
                   </th>
-                  <th className="py-3 px-3 text-center min-w-[240px] max-w-[420px]">Registro / Título</th>
-                  <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Emitente</th>
+                  <th className="py-3 px-2 text-center min-w-[70px] w-20">ID</th>
+                  <th className="py-3 px-3 text-center min-w-[220px] max-w-[380px]">Título</th>
+                  <th className="py-3 px-2 text-center min-w-[110px] w-28">Emitente</th>
                   <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Destino</th>
                   <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Origem</th>
                   <th className="py-3 px-2 text-center min-w-[85px] w-20">Gravidade</th>
@@ -1144,7 +1172,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-12 px-4 text-center">
+                    <td colSpan={11} className="py-12 px-4 text-center">
                       {renderEmptyStateContent()}
                     </td>
                   </tr>
@@ -1171,21 +1199,30 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </td>
 
-                        <td className="py-3 px-3 min-w-[240px] max-w-[420px] text-left">
-                          <div className="flex flex-col space-y-1">
+                        {/* 2. ID */}
+                        <td className="py-3 px-2 text-center min-w-[70px] w-20">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRecordByStatus(rec)}
+                            className={`font-mono font-bold hover:underline cursor-pointer text-center px-1.5 py-0.5 rounded border text-[11px] whitespace-nowrap inline-block ${
+                              rec.tipo === 'OM'
+                                ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+                                : 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/30'
+                            }`}
+                            title={isConcluido ? "Abrir Dossiê da Ocorrência" : "Abrir fluxo de tratamento"}
+                          >
+                            {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
+                          </button>
+                        </td>
+
+                        {/* 3. Título */}
+                        <td className="py-3 px-3 min-w-[220px] max-w-[380px] text-left">
+                          <div 
+                            onClick={() => handleOpenRecordByStatus(rec)}
+                            className="flex flex-col space-y-1 cursor-pointer group"
+                            title={rec.titulo || rec.descricaoDesvio}
+                          >
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
-                                className={`font-mono font-bold hover:underline cursor-pointer text-left px-1.5 py-0.5 rounded border text-[11px] ${
-                                  rec.tipo === 'OM'
-                                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-                                    : 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/30'
-                                }`}
-                                title="Abrir página de tratamento"
-                              >
-                                {rec.numRegistro}
-                              </button>
                               {rec.osVinculadaNumero && (
                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1 py-0.2 rounded border border-sky-300/40" title="Ordem de Serviço vinculada">
                                   🛠 {rec.osVinculadaNumero}
@@ -1229,9 +1266,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               })()}
                             </div>
                             <span 
-                              onClick={() => onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id)}
-                              className="font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer transition-colors"
-                              title={rec.titulo || rec.descricaoDesvio}
+                              className="font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors"
                             >
                               {rec.titulo || rec.descricaoDesvio}
                             </span>
@@ -1268,8 +1303,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           </div>
                         </td>
 
-                        {/* 3. Emitente */}
-                        <td className="py-3 px-2.5 text-center min-w-[130px] w-36 text-slate-700 dark:text-slate-300">
+                        {/* 4. Emitente */}
+                        <td className="py-3 px-2 text-center min-w-[110px] w-28 text-slate-700 dark:text-slate-300">
                           <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorEmitente || 'Não informado'}>
                             {rec.setorEmitente || '-'}
                           </div>
@@ -1475,7 +1510,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 return (
                   <div 
                     key={rec.id} 
-                    onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
+                    onClick={() => handleOpenRecordByStatus(rec)}
                     className={`p-4 space-y-2.5 text-xs border-l-4 transition-all cursor-pointer active:scale-[0.99] hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
                       isConcluido
                         ? 'border-l-emerald-500 bg-emerald-950/20 dark:bg-emerald-950/30'
@@ -1495,7 +1530,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           {rec.tipo === 'OM' ? 'OM' : 'NC'}
                         </span>
                         <span className="font-mono font-bold text-slate-900 dark:text-white">
-                          {rec.numRegistro}
+                          {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
@@ -1560,7 +1595,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     {/* Barra inferior: Link para condução + Ações rápidas */}
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        <span>Ir para tratamento</span>
+                        <span>{isConcluido ? 'Ver Dossiê' : 'Ir para tratamento'}</span>
                         <ChevronRight size={13} />
                       </span>
 
@@ -1676,19 +1711,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 return (
                   <div
                     key={rec.id}
-                    onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
+                    onClick={() => handleOpenRecordByStatus(rec)}
                     className={`group p-4 rounded-2xl border transition-all duration-200 flex flex-col justify-between cursor-pointer space-y-3 relative overflow-hidden text-xs ${
                       isConcluido
                         ? 'bg-emerald-950/20 dark:bg-emerald-950/30 border-emerald-500/40 ring-1 ring-emerald-500/30 shadow-xs hover:shadow-lg'
                         : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 hover:border-emerald-500/60 shadow-xs hover:shadow-lg'
                     }`}
-                    title="Clique para abrir a página de tratamento desta Não Conformidade"
+                    title={isConcluido ? "Clique para abrir o Dossiê desta Ocorrência" : "Clique para abrir a página de tratamento"}
                   >
                     {/* Topo do Card: Número da NC + Badges */}
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400 group-hover:underline">
-                          {rec.numRegistro}
+                          {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
                         </span>
                         <div className="flex items-center gap-1.5 flex-wrap justify-end">
                           {rec.osVinculadaNumero && (
@@ -1916,17 +1951,17 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         return (
                           <div 
                             key={rec.id}
-                            onClick={() => onOpenTratamento ? onOpenTratamento(rec) : (onOpenDossieModal ? onOpenDossieModal(rec) : onSelectRecord(rec.id))}
+                            onClick={() => handleOpenRecordByStatus(rec)}
                             className={`p-3 rounded-xl border shadow-sm space-y-2.5 text-xs transition-all cursor-pointer group ${
                               isConcluido
                                 ? 'bg-emerald-950/25 dark:bg-emerald-950/35 border-emerald-500/40 text-emerald-950 dark:text-emerald-100 hover:border-emerald-500'
                                 : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-emerald-500/50 hover:shadow-md'
                             }`}
-                            title="Clique para abrir o tratamento desta Não Conformidade"
+                            title={isConcluido ? "Clique para abrir o Dossiê desta Ocorrência" : "Clique para abrir o tratamento desta Ocorrência"}
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-[11px] group-hover:underline">
-                                {rec.numRegistro}
+                                {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
                               </span>
                               <div className="flex items-center gap-1">
                                 {rec.osVinculadaNumero && (
@@ -2372,7 +2407,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                 <div className="pb-2">
                   <div className="flex items-center justify-between font-mono font-bold text-slate-200">
                     <span className={rec.tipo === 'OM' ? 'text-emerald-400' : 'text-amber-400'}>
-                      {rec.numRegistro}
+                      {formatNcAc2DisplayId(rec.numRegistro, rec.tipo)}
                     </span>
                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 font-normal">
                       {rec.tipo === 'OM' ? 'Melhoria' : 'Não Conf.'}

@@ -129,6 +129,7 @@ interface SearchableSelectBoxProps {
   options: SearchableSelectBoxOption[];
   placeholder?: string;
   required?: boolean;
+  emptyNotFoundMessage?: string;
   onAddNew?: (newValue: string) => Promise<string | void> | string | void;
 }
 
@@ -141,6 +142,7 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
   options,
   placeholder = 'Selecione...',
   required = false,
+  emptyNotFoundMessage,
   onAddNew
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -172,9 +174,7 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
     const term = search.trim().toLowerCase();
     if (!term) return options;
     return options.filter(o => 
-      o.nome.toLowerCase().includes(term) || 
-      (o.descricao && o.descricao.toLowerCase().includes(term)) ||
-      (o.badge && o.badge.toLowerCase().includes(term))
+      o.nome.toLowerCase().includes(term)
     );
   }, [options, search]);
 
@@ -254,71 +254,92 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
 
           {/* Lista com rolagem suave no quadrado */}
           <div className="max-h-56 overflow-y-auto overscroll-contain py-1">
-            {/* Opção prioritária "+ Adicionar" no TOPO da lista quando o termo ainda não existe */}
-            {showAddNew && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const val = search.trim();
-                  if (onAddNew) {
-                    await onAddNew(val);
-                  } else {
-                    onChange(val);
-                  }
-                  setIsOpen(false);
-                  setSearch('');
-                }}
-                className="w-full text-left px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 border-b border-emerald-200 dark:border-emerald-800/80 cursor-pointer sticky top-0 z-10 shadow-sm"
-              >
-                <Plus size={14} className="stroke-[2.5] text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="truncate">+ Adicionar &quot;{search.trim()}&quot;</span>
-              </button>
-            )}
-
-            {filtered.length > 0 ? (
-              filtered.map((item) => {
-                const isSelected = item.nome === value;
-                return (
+            {filtered.length === 0 ? (
+              <div className="p-3 text-center space-y-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {search.trim() ? (emptyNotFoundMessage || 'Nenhum resultado encontrado') : 'Nenhum item cadastrado'}
+                </p>
+                {showAddNew && (
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => {
-                      onChange(item.nome);
+                    onClick={async () => {
+                      const val = search.trim();
+                      if (onAddNew) {
+                        await onAddNew(val);
+                      } else {
+                        onChange(val);
+                      }
                       setIsOpen(false);
                       setSearch('');
                     }}
-                    className={`w-full text-left px-3 py-2 transition-colors flex items-center justify-between gap-2 border-b border-slate-100/50 dark:border-slate-800/50 last:border-b-0 cursor-pointer ${
-                      isSelected
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-bold'
-                        : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300'
-                    }`}
+                    className="w-full text-center px-3 py-2 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-300 text-xs font-bold rounded-lg border border-emerald-200 dark:border-emerald-800/80 cursor-pointer transition-colors shadow-sm"
                   >
-                    <div className="truncate">
-                      <div className="text-xs flex items-center gap-1.5 truncate">
-                        <span>{item.nome}</span>
-                        {item.badge && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-normal">
-                            {item.badge}
-                          </span>
+                    Adicionar &quot;{search.trim()}&quot;
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* Opção prioritária "Adicionar" no TOPO da lista quando o termo ainda não existe */}
+                {showAddNew && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const val = search.trim();
+                      if (onAddNew) {
+                        await onAddNew(val);
+                      } else {
+                        onChange(val);
+                      }
+                      setIsOpen(false);
+                      setSearch('');
+                    }}
+                    className="w-full text-left px-3 py-2.5 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center justify-between border-b border-emerald-200 dark:border-emerald-800/80 cursor-pointer sticky top-0 z-10 shadow-sm"
+                  >
+                    <span className="truncate">Adicionar &quot;{search.trim()}&quot;</span>
+                  </button>
+                )}
+
+                {filtered.map((item) => {
+                  const isSelected = item.nome === value;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onChange(item.nome);
+                        setIsOpen(false);
+                        setSearch('');
+                      }}
+                      className={`w-full text-left px-3 py-2 transition-colors flex items-center justify-between gap-2 border-b border-slate-100/50 dark:border-slate-800/50 last:border-b-0 cursor-pointer ${
+                        isSelected
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-bold'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <div className="truncate">
+                        <div className="text-xs flex items-center gap-1.5 truncate">
+                          <span>{item.nome}</span>
+                          {item.badge && (
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-normal">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        {item.descricao && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 font-normal">
+                            {item.descricao}
+                          </div>
                         )}
                       </div>
-                      {item.descricao && (
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 font-normal">
-                          {item.descricao}
-                        </div>
+                      {isSelected && (
+                        <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                       )}
-                    </div>
-                    {isSelected && (
-                      <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    )}
-                  </button>
-                );
-              })
-            ) : !showAddNew ? (
-              <div className="p-3 text-center text-xs text-slate-500">
-                Nenhum item encontrado com &quot;{search}&quot;.
-              </div>
-            ) : null}
+                    </button>
+                  );
+                })}
+              </>
+            )}
           </div>
         </div>
       )}
@@ -517,8 +538,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [lote, setLote] = useState('');
   const [quantidade, setQuantidade] = useState('');
 
-  // 1.3 Disposição do Lote / Produto com seleção predefinida
-  const [disposicao, setDisposicao] = useState<NcAc2Disposicao>(initialTipo === 'OM' ? 'Não aplicável' : 'Não aplicável');
+  // 1.3 Disposição do Lote / Produto com seleção predefinida (inicia vazio para escolha consciente)
+  const [disposicao, setDisposicao] = useState<NcAc2Disposicao>('' as any);
   const [disposicaoDescricaoOutro, setDisposicaoDescricaoOutro] = useState('');
 
   // 1.4 Origem do Desvio consolidada e condicionais (inicia vazio conforme homologação)
@@ -824,7 +845,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setAcaoImediataTexto('');
     setLote('');
     setQuantidade('');
-    setDisposicao(initialTipo === 'OM' ? 'Não aplicável' : 'Não aplicável');
+    setDisposicao('' as any);
     setDisposicaoDescricaoOutro('');
     setOrigem('' as any);
     setOrigemEmpresa('');
@@ -987,6 +1008,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
     if (!setorDestino.trim()) {
       setErro('Por favor, selecione o Setor Destino (Tratamento).');
+      return;
+    }
+
+    if (!disposicao || !disposicao.trim()) {
+      setErro('Por favor, selecione ou informe a Disposição.');
       return;
     }
 
@@ -1557,6 +1583,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     onChange={setSetorEmitente}
                     options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
                     placeholder="Selecione o setor emitente..."
+                    emptyNotFoundMessage="Nenhum setor encontrado"
                     required
                     onAddNew={async (novoValor) => {
                       const criado = adicionarSetorSeInedito(novoValor, currentUserName);
@@ -1581,6 +1608,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     }}
                     options={cadastrosLocais.map(l => ({ id: l.id, nome: l.nome, descricao: l.descricao }))}
                     placeholder="Selecione ou digite para filtrar os locais..."
+                    emptyNotFoundMessage="Nenhum local encontrado"
                     onAddNew={async (novoValor) => {
                       const criado = adicionarLocalSeInedito(novoValor, currentUserName);
                       if (criado) {
@@ -1617,6 +1645,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       onChange={(val) => setOrigem(val as NcAc2Origin)}
                       options={cadastrosOrigens.map(o => ({ id: o.id, nome: o.nome, descricao: o.descricao, badge: o.tipo }))}
                       placeholder="Selecione a origem do desvio..."
+                      emptyNotFoundMessage="Nenhuma origem encontrada"
                       required
                       onAddNew={async (novoValor) => {
                         const criado = adicionarOrigemSeInedita(novoValor, currentUserName);
@@ -1836,6 +1865,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     onChange={setTipoFalha}
                     options={cadastrosTiposFalha.map((tf) => ({ id: tf.id, nome: tf.nome, descricao: tf.descricao }))}
                     placeholder="Selecione ou digite..."
+                    emptyNotFoundMessage="Nenhum tipo de falha encontrado"
                     onAddNew={async (novoValor) => {
                       const criado = adicionarTipoFalhaSeInedito(novoValor, currentUserName);
                       if (criado) {
@@ -1867,6 +1897,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     onChange={(val) => setDisposicao(val as NcAc2Disposicao)}
                     options={cadastrosDisposicoes.map((dispItem) => ({ id: dispItem.id, nome: dispItem.nome, descricao: dispItem.descricao }))}
                     placeholder="Selecione ou adicione..."
+                    emptyNotFoundMessage="Nenhuma disposição encontrada"
                     required
                     onAddNew={async (novoValor) => {
                       const criado = adicionarDisposicaoSeInedita(novoValor, currentUserName);
@@ -1889,6 +1920,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     }}
                     options={setoresDisponiveis.map(s => ({ id: s.id, nome: s.nome, descricao: s.descricao }))}
                     placeholder="Selecione o setor destino..."
+                    emptyNotFoundMessage="Nenhum setor encontrado"
                     required
                     onAddNew={async (novoValor) => {
                       const criado = adicionarSetorSeInedito(novoValor, currentUserName);
