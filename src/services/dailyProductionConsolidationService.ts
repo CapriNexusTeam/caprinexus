@@ -1,10 +1,13 @@
-import { ProductionEntry, WarehouseActivity, WarehouseSector } from '../types';
+import { ProductionEntry, WarehouseActivity, WarehouseSector, ProductionStopItem, ProductionStopType } from '../types';
 import {
   timeToHours,
   hoursToTime,
   parseDateSafe,
   loadRebeneficioTarget,
   ACTIVITY_SECTOR_MAP,
+  formatStopDuration,
+  stopMinutesToHHMM,
+  calculateStopDurationMinutes,
 } from './warehouseData';
 
 export interface DailyShiftSummary {
@@ -18,6 +21,12 @@ export interface DailyShiftSummary {
   horasProdStr: string;
   horasSemProdDec: number;
   horasSemProdStr: string;
+  tempoParadaMinutos: number;
+  tempoParadaStr: string;
+  paradasNaoPlanejadasMinutos: number;
+  paradasNaoPlanejadasStr: string;
+  paradasCount: number;
+  motivosParadas: string[];
   ritmoMedio: number;
   colaboradoresCount: number;
   apontamentosCount: number;
@@ -31,6 +40,12 @@ export interface ActivityShiftDetail {
   horasProdStr: string;
   horasSemProdDec: number;
   horasSemProdStr: string;
+  tempoParadaMinutos: number;
+  tempoParadaStr: string;
+  paradasNaoPlanejadasMinutos: number;
+  paradasNaoPlanejadasStr: string;
+  paradasCount: number;
+  motivosParadas: string[];
   ritmo: number;
   colaboradores: number;
   numGuias: number;
@@ -48,6 +63,12 @@ export interface ConsolidatedActivity {
   horasProdStr: string;
   horasSemProdDec: number;
   horasSemProdStr: string;
+  tempoParadaMinutos: number;
+  tempoParadaStr: string;
+  paradasNaoPlanejadasMinutos: number;
+  paradasNaoPlanejadasStr: string;
+  paradas: ProductionStopItem[];
+  motivosParadas: string[];
   ritmoConsolidado: number;
   colaboradoresTotal: number;
   apontamentosCount: number;
@@ -95,6 +116,10 @@ export interface RealStoppageItem {
   atividade: string;
   tempo: string;
   tempoDec: number;
+  durationMinutes?: number;
+  startTime?: string;
+  endTime?: string;
+  type?: ProductionStopType;
   motivo: string;
   isRealStoppage: boolean;
   tipo: 'PARADA_REAL' | 'SEM_PROGRAMACAO' | 'SEM_MOVIMENTACAO';
@@ -192,9 +217,15 @@ export interface DailyProductionConsolidated {
   stoppages: {
     all: RealStoppageItem[];
     realStoppages: RealStoppageItem[];
+    unplannedStoppages: RealStoppageItem[];
+    plannedStoppages: RealStoppageItem[];
     unprogrammed: RealStoppageItem[];
     totalTempoRealStr: string;
     totalTempoRealDec: number;
+    totalParadasMinutos: number;
+    totalParadasStr: string;
+    totalParadasNaoPlanejadasMinutos: number;
+    totalParadasNaoPlanejadasStr: string;
   };
 
   weeklyRanking: Array<{
@@ -263,9 +294,9 @@ export function formatNumberBR(num?: number | null): string {
 }
 
 export const CANONICAL_ACTIVITIES_CONFIG = [
-  { key: 'RECEBIMENTO', title: 'RECEBIMENTO', category: 'RECEBIMENTO', themeColor: 'emerald', match: ['RECEBIMENTO'] },
-  { key: 'REBENEFICIO_PRODUCAO', title: 'REBENEFÍCIO (PRODUÇÃO)', category: 'REBENEFÍCIO', themeColor: 'amber', match: ['REBENEFÍCIO (PRODUÇÃO)'] },
-  { key: 'REBENEFICIO_REPASSE', title: 'REBENEFÍCIO (REPASSE)', category: 'REBENEFÍCIO', themeColor: 'rose', match: ['REBENEFÍCIO (REPASSE)'] },
+  { key: 'RECEBIMENTO', title: 'RECEBIMENTO', category: 'RECEBIMENTO', themeColor: 'emerald', match: ['RECEBIMENTO', 'DESCARGA'] },
+  { key: 'REBENEFICIO_PRODUCAO', title: 'REBENEFÍCIO (PRODUÇÃO)', category: 'REBENEFÍCIO', themeColor: 'amber', match: ['REBENEFÍCIO (PRODUÇÃO)', 'REBENEFICIO (PRODUCAO)', 'REBENEFÍCIO', 'REBENEFICIO', 'MAQUINAÇÃO', 'MAQUINACAO'] },
+  { key: 'REBENEFICIO_REPASSE', title: 'REBENEFÍCIO (REPASSE)', category: 'REBENEFÍCIO', themeColor: 'rose', match: ['REBENEFÍCIO (REPASSE)', 'REBENEFICIO (REPASSE)', 'REPASSE'] },
   { key: 'EMBALAGEM_STICKERS', title: 'EMBALAGEM (STICKERS / VDP)', category: 'EMBALAGEM', themeColor: 'purple', match: ['EMBALAGEM (STICKERS / VDP)', 'APLICAÇÃO DE STICKERS', 'APLICAÇÃO DE VDP', 'STICKERS', 'VDP', 'TICKER BPP'] },
   { key: 'EXPEDICAO_PILHA', title: 'EXPEDIÇÃO (PILHA SIMPLES)', category: 'EXPEDIÇÃO', themeColor: 'teal', match: ['EXPEDIÇÃO (PILHA SIMPLES)', 'PILHA SIMPLES', 'PILHA SIMPLES (LIGA)'] },
   { key: 'EXPEDICAO_ENSAQUE', title: 'EXPEDIÇÃO (ENSAQUE)', category: 'EXPEDIÇÃO', themeColor: 'teal', match: ['EXPEDIÇÃO (ENSAQUE)', 'ENSAQUE', 'EXPEDIÇÃO DO PACKING', 'PACKING'] },
@@ -360,6 +391,35 @@ export function getDailyProductionSummary(
     const colab = sEntries.length > 0 ? Math.max(...sEntries.map(e => e.numColab || 0), 0) : 0;
     const ritmo = hProd > 0 ? Math.round(vol / hProd) : 0;
 
+    // Consolidação de paradas estruturadas do turno
+    const sReasonsSet = new Set<string>();
+    let sTempoParadaMinutos = 0;
+    let sParadasNaoPlanejadasMinutos = 0;
+    let sParadasCount = 0;
+
+    sEntries.forEach(e => {
+      if (e.paradas && Array.isArray(e.paradas) && e.paradas.length > 0) {
+        e.paradas.forEach(p => {
+          sParadasCount += 1;
+          const dur = p.durationMinutes || calculateStopDurationMinutes(p.startTime, p.endTime);
+          sTempoParadaMinutos += dur;
+          if (p.type === 'Não Planejada') {
+            sParadasNaoPlanejadasMinutos += dur;
+          }
+          if (p.reason) sReasonsSet.add(p.reason.trim());
+        });
+      } else {
+        const hSem = timeToHours(e.horasSemProducao || '00:00');
+        const mins = Math.round(hSem * 60);
+        if (mins > 0 && e.motivoParada) {
+          sParadasCount += 1;
+          sTempoParadaMinutos += mins;
+          sParadasNaoPlanejadasMinutos += mins;
+          sReasonsSet.add(e.motivoParada.trim());
+        }
+      }
+    });
+
     return {
       shiftId: sName,
       shiftName: sName,
@@ -371,6 +431,12 @@ export function getDailyProductionSummary(
       horasProdStr: hoursToTime(hProd),
       horasSemProdDec: hSemProd,
       horasSemProdStr: hoursToTime(hSemProd),
+      tempoParadaMinutos: sTempoParadaMinutos,
+      tempoParadaStr: formatStopDuration(sTempoParadaMinutos),
+      paradasNaoPlanejadasMinutos: sParadasNaoPlanejadasMinutos,
+      paradasNaoPlanejadasStr: formatStopDuration(sParadasNaoPlanejadasMinutos),
+      paradasCount: sParadasCount,
+      motivosParadas: Array.from(sReasonsSet),
       ritmoMedio: ritmo,
       colaboradoresCount: colab,
       apontamentosCount: sEntries.length,
@@ -383,6 +449,9 @@ export function getDailyProductionSummary(
   const activities: ConsolidatedActivity[] = CANONICAL_ACTIVITIES_CONFIG.map(cfg => {
     const matched = activeEntries.filter(e => {
       const actUpper = (e.atividade || '').toUpperCase();
+      if (cfg.key === 'REBENEFICIO_PRODUCAO' && actUpper.includes('REPASSE')) {
+        return false;
+      }
       return cfg.match.some(m => actUpper.includes(m.toUpperCase()));
     });
 
@@ -415,6 +484,34 @@ export function getDailyProductionSummary(
     // REGRA CRÍTICA: Ritmo médio ponderado = volume_total / horas_produtivas_totais (NUNCA média simples)
     const ritmoConsolidado = horasProdDec > 0 ? Math.round(totalVolume / horasProdDec) : 0;
 
+    // Agregação de paradas da atividade no dia
+    const actStops: ProductionStopItem[] = [];
+    const actReasonsSet = new Set<string>();
+    let actTempoParadaMinutos = 0;
+    let actParadasNaoPlanejadasMinutos = 0;
+
+    matched.forEach(e => {
+      if (e.paradas && Array.isArray(e.paradas) && e.paradas.length > 0) {
+        e.paradas.forEach(p => {
+          actStops.push(p);
+          const dur = p.durationMinutes || calculateStopDurationMinutes(p.startTime, p.endTime);
+          actTempoParadaMinutos += dur;
+          if (p.type === 'Não Planejada') {
+            actParadasNaoPlanejadasMinutos += dur;
+          }
+          if (p.reason) actReasonsSet.add(p.reason.trim());
+        });
+      } else {
+        const hSem = timeToHours(e.horasSemProducao || '00:00');
+        const mins = Math.round(hSem * 60);
+        if (mins > 0 && e.motivoParada) {
+          actTempoParadaMinutos += mins;
+          actParadasNaoPlanejadasMinutos += mins;
+          actReasonsSet.add(e.motivoParada.trim());
+        }
+      }
+    });
+
     // Breakdown por turno desta atividade
     const byShift: Record<string, ActivityShiftDetail> = {};
     const shiftBreakdown: ActivityShiftDetail[] = availableShifts.map(sName => {
@@ -426,6 +523,35 @@ export function getDailyProductionSummary(
       const sRitmo = sHProd > 0 ? Math.round(sVol / sHProd) : 0;
       const guiasCount = new Set(sMatched.map(c => c.numGuia).filter(Boolean)).size;
 
+      // Paradas desta atividade neste turno
+      const sShiftReasonsSet = new Set<string>();
+      let sShiftTempoParadaMinutos = 0;
+      let sShiftParadasNaoPlanejadasMinutos = 0;
+      let sShiftParadasCount = 0;
+
+      sMatched.forEach(e => {
+        if (e.paradas && Array.isArray(e.paradas) && e.paradas.length > 0) {
+          e.paradas.forEach(p => {
+            sShiftParadasCount += 1;
+            const dur = p.durationMinutes || calculateStopDurationMinutes(p.startTime, p.endTime);
+            sShiftTempoParadaMinutos += dur;
+            if (p.type === 'Não Planejada') {
+              sShiftParadasNaoPlanejadasMinutos += dur;
+            }
+            if (p.reason) sShiftReasonsSet.add(p.reason.trim());
+          });
+        } else {
+          const hSem = timeToHours(e.horasSemProducao || '00:00');
+          const mins = Math.round(hSem * 60);
+          if (mins > 0 && e.motivoParada) {
+            sShiftParadasCount += 1;
+            sShiftTempoParadaMinutos += mins;
+            sShiftParadasNaoPlanejadasMinutos += mins;
+            sShiftReasonsSet.add(e.motivoParada.trim());
+          }
+        }
+      });
+
       const detail: ActivityShiftDetail = {
         shiftName: sName,
         volume: sVol,
@@ -434,6 +560,12 @@ export function getDailyProductionSummary(
         horasProdStr: hoursToTime(sHProd),
         horasSemProdDec: sHSem,
         horasSemProdStr: hoursToTime(sHSem),
+        tempoParadaMinutos: sShiftTempoParadaMinutos,
+        tempoParadaStr: formatStopDuration(sShiftTempoParadaMinutos),
+        paradasNaoPlanejadasMinutos: sShiftParadasNaoPlanejadasMinutos,
+        paradasNaoPlanejadasStr: formatStopDuration(sShiftParadasNaoPlanejadasMinutos),
+        paradasCount: sShiftParadasCount,
+        motivosParadas: Array.from(sShiftReasonsSet),
         ritmo: sRitmo,
         colaboradores: sColab,
         numGuias: guiasCount,
@@ -500,6 +632,12 @@ export function getDailyProductionSummary(
       horasProdStr: hoursToTime(horasProdDec),
       horasSemProdDec,
       horasSemProdStr: hoursToTime(horasSemProdDec),
+      tempoParadaMinutos: actTempoParadaMinutos,
+      tempoParadaStr: formatStopDuration(actTempoParadaMinutos),
+      paradasNaoPlanejadasMinutos: actParadasNaoPlanejadasMinutos,
+      paradasNaoPlanejadasStr: formatStopDuration(actParadasNaoPlanejadasMinutos),
+      paradas: actStops,
+      motivosParadas: Array.from(actReasonsSet),
       ritmoConsolidado,
       colaboradoresTotal,
       apontamentosCount: matched.length,
@@ -544,29 +682,35 @@ export function getDailyProductionSummary(
 
   // Processa apontamentos do dia
   activeEntries.filter(e => isTerceiro(e)).forEach(e => {
-    const cli = (e.clienteTerceiro || '').trim().toUpperCase() || 'TERCEIRO NÃO ESPECIFICADO';
+    const rawCli = (e.clienteTerceiro || '').trim();
+    const cliKey = rawCli.toUpperCase() || 'TERCEIRO NÃO ESPECIFICADO';
+    const displayName = rawCli || 'Terceiro Não Especificado';
     const sc = getCleanSacas(e);
-    const item = tercClientsMap.get(cli) || { cliente: cli, dia: 0, mes: 0, ano: 0, apontamentosDia: 0 };
+    const item = tercClientsMap.get(cliKey) || { cliente: displayName, dia: 0, mes: 0, ano: 0, apontamentosDia: 0 };
     item.dia += sc;
     item.apontamentosDia += 1;
-    tercClientsMap.set(cli, item);
+    tercClientsMap.set(cliKey, item);
   });
 
   // Processa acumulados de mês e ano para terceiros
   monthEntries.filter(e => isTerceiro(e)).forEach(e => {
-    const cli = (e.clienteTerceiro || '').trim().toUpperCase() || 'TERCEIRO NÃO ESPECIFICADO';
+    const rawCli = (e.clienteTerceiro || '').trim();
+    const cliKey = rawCli.toUpperCase() || 'TERCEIRO NÃO ESPECIFICADO';
+    const displayName = rawCli || 'Terceiro Não Especificado';
     const sc = getCleanSacas(e);
-    const item = tercClientsMap.get(cli) || { cliente: cli, dia: 0, mes: 0, ano: 0, apontamentosDia: 0 };
+    const item = tercClientsMap.get(cliKey) || { cliente: displayName, dia: 0, mes: 0, ano: 0, apontamentosDia: 0 };
     item.mes += sc;
-    tercClientsMap.set(cli, item);
+    tercClientsMap.set(cliKey, item);
   });
 
   yearEntries.filter(e => isTerceiro(e)).forEach(e => {
-    const cli = (e.clienteTerceiro || '').trim().toUpperCase() || 'TERCEIRO NÃO ESPECIFICADO';
+    const rawCli = (e.clienteTerceiro || '').trim();
+    const cliKey = rawCli.toUpperCase() || 'TERCEIRO NÃO ESPECIFICADO';
+    const displayName = rawCli || 'Terceiro Não Especificado';
     const sc = getCleanSacas(e);
-    const item = tercClientsMap.get(cli) || { cliente: cli, dia: 0, mes: 0, ano: 0, apontamentosDia: 0 };
+    const item = tercClientsMap.get(cliKey) || { cliente: displayName, dia: 0, mes: 0, ano: 0, apontamentosDia: 0 };
     item.ano += sc;
-    tercClientsMap.set(cli, item);
+    tercClientsMap.set(cliKey, item);
   });
 
   const thirdPartyClients: ThirdPartyClientSummary[] = Array.from(tercClientsMap.values())
@@ -654,40 +798,75 @@ export function getDailyProductionSummary(
   // 9. Ocorrências e Paradas Reais
   const stoppagesList: RealStoppageItem[] = [];
   activeEntries.forEach(e => {
-    const hSemDec = timeToHours(e.horasSemProducao || '00:00');
-    const mot = (e.motivoParada || '').trim();
-    const det = (e.detalhes || '').trim().toUpperCase();
+    const sShiftName = normalizeShiftName(e.turno);
+    const sSetor = e.setor || ACTIVITY_SECTOR_MAP[e.atividade] || 'OPERACIONAL';
+    const sAtividade = e.atividade;
 
-    if (hSemDec > 0 || mot.length > 0) {
-      const isSemMov = det.includes('SEM MOVIMENTAÇÕES NO DIA') || (getCleanSacas(e) === 0 && !mot);
-      let tipo: 'PARADA_REAL' | 'SEM_PROGRAMACAO' | 'SEM_MOVIMENTACAO' = 'PARADA_REAL';
-      let isRealStoppage = true;
-
-      if (isSemMov) {
-        tipo = 'SEM_MOVIMENTACAO';
-        isRealStoppage = false;
-      } else if (!mot && hSemDec > 0) {
-        tipo = 'SEM_PROGRAMACAO';
-        isRealStoppage = false;
-      }
-
-      stoppagesList.push({
-        id: e.id,
-        shiftName: normalizeShiftName(e.turno),
-        setor: e.setor || ACTIVITY_SECTOR_MAP[e.atividade] || 'GERAL',
-        atividade: e.atividade,
-        tempo: e.horasSemProducao || '00:00',
-        tempoDec: hSemDec,
-        motivo: mot || (tipo === 'SEM_MOVIMENTACAO' ? 'Sem Movimentação no Dia' : 'Tempo sem Programação'),
-        isRealStoppage,
-        tipo,
+    if (e.paradas && Array.isArray(e.paradas) && e.paradas.length > 0) {
+      e.paradas.forEach(p => {
+        const dur = p.durationMinutes || calculateStopDurationMinutes(p.startTime, p.endTime);
+        const tempoStr = formatStopDuration(dur);
+        const tempoDec = dur / 60;
+        stoppagesList.push({
+          id: p.id || `stop-${Math.random()}`,
+          shiftName: sShiftName,
+          setor: sSetor,
+          atividade: sAtividade,
+          tempo: tempoStr,
+          tempoDec,
+          durationMinutes: dur,
+          startTime: p.startTime,
+          endTime: p.endTime,
+          type: p.type,
+          motivo: p.reason || 'Parada Operacional',
+          isRealStoppage: true,
+          tipo: 'PARADA_REAL',
+        });
       });
+    } else {
+      const hSemDec = timeToHours(e.horasSemProducao || '00:00');
+      const mot = (e.motivoParada || '').trim();
+      const det = (e.detalhes || '').trim().toUpperCase();
+
+      if (hSemDec > 0 || mot.length > 0) {
+        const isSemMov = det.includes('SEM MOVIMENTAÇÕES NO DIA') || (getCleanSacas(e) === 0 && !mot);
+        let tipo: 'PARADA_REAL' | 'SEM_PROGRAMACAO' | 'SEM_MOVIMENTACAO' = 'PARADA_REAL';
+        let isRealStoppage = true;
+
+        if (isSemMov) {
+          tipo = 'SEM_MOVIMENTACAO';
+          isRealStoppage = false;
+        } else if (!mot && hSemDec > 0) {
+          tipo = 'SEM_PROGRAMACAO';
+          isRealStoppage = false;
+        }
+
+        const durMins = Math.round(hSemDec * 60);
+
+        stoppagesList.push({
+          id: e.id,
+          shiftName: sShiftName,
+          setor: sSetor,
+          atividade: sAtividade,
+          tempo: isRealStoppage ? formatStopDuration(durMins) : (e.horasSemProducao || '00:00'),
+          tempoDec: hSemDec,
+          durationMinutes: durMins,
+          type: 'Não Planejada',
+          motivo: mot || (tipo === 'SEM_MOVIMENTACAO' ? 'Sem Movimentação no Dia' : 'Tempo sem Programação'),
+          isRealStoppage,
+          tipo,
+        });
+      }
     }
   });
 
   const realStoppages = stoppagesList.filter(s => s.isRealStoppage);
+  const unplannedStoppages = realStoppages.filter(s => s.type === 'Não Planejada' || !s.type);
+  const plannedStoppages = realStoppages.filter(s => s.type === 'Planejada');
   const unprogrammed = stoppagesList.filter(s => !s.isRealStoppage);
   const totalTempoRealDec = realStoppages.reduce((acc, c) => acc + c.tempoDec, 0);
+  const totalParadasMinutos = realStoppages.reduce((acc, c) => acc + (c.durationMinutes || Math.round(c.tempoDec * 60)), 0);
+  const totalParadasNaoPlanejadasMinutos = unplannedStoppages.reduce((acc, c) => acc + (c.durationMinutes || Math.round(c.tempoDec * 60)), 0);
 
   // 10. Ranking Semanal (Domingo a Sábado da data de referência)
   const dateObj = parseDateSafe(currentDate);
@@ -715,6 +894,9 @@ export function getDailyProductionSummary(
   const weeklyRanking = CANONICAL_ACTIVITIES_CONFIG.map(cfg => {
     const wMatched = weekEntries.filter(e => {
       const aUpper = (e.atividade || '').toUpperCase();
+      if (cfg.key === 'REBENEFICIO_PRODUCAO' && aUpper.includes('REPASSE')) {
+        return false;
+      }
       return cfg.match.some(m => aUpper.includes(m.toUpperCase()));
     });
     const vol = wMatched.reduce((acc, c) => acc + getCleanSacas(c), 0);
@@ -861,9 +1043,15 @@ export function getDailyProductionSummary(
     stoppages: {
       all: stoppagesList,
       realStoppages,
+      unplannedStoppages,
+      plannedStoppages,
       unprogrammed,
       totalTempoRealStr: hoursToTime(totalTempoRealDec),
       totalTempoRealDec,
+      totalParadasMinutos,
+      totalParadasStr: formatStopDuration(totalParadasMinutos),
+      totalParadasNaoPlanejadasMinutos,
+      totalParadasNaoPlanejadasStr: formatStopDuration(totalParadasNaoPlanejadasMinutos),
     },
     weeklyRanking,
     semanaPeriodoStr,

@@ -91,6 +91,18 @@ export type WarehouseActivity =
   | 'ENSAQUE'
   | 'EMBARQUE';
 
+export type ProductionStopType = 'Planejada' | 'Não Planejada';
+
+export interface ProductionStopItem {
+  id: string;
+  startTime: string; // HH:mm
+  endTime: string;   // HH:mm
+  durationMinutes: number;
+  type: ProductionStopType;
+  reason: string;
+  createdAt?: string;
+}
+
 export interface ProductionEntry {
   id: string;
   data: string; // YYYY-MM-DD
@@ -106,6 +118,7 @@ export interface ProductionEntry {
   horasProducao: string; // "05:33"
   horasSemProducao: string; // "03:19"
   motivoParada?: string;
+  paradas?: ProductionStopItem[];
   rendimentoInfo?: {
     bicaCorridaSacas?: number;
     cafePreparadoSacas?: number;

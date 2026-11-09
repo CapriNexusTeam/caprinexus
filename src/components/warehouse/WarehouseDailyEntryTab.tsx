@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ProductionEntry, WarehouseActivity, WarehouseSector } from '../../types';
+import { ProductionEntry, WarehouseActivity, WarehouseSector, ProductionStopItem } from '../../types';
+import { ProductionStopsManager } from './ProductionStopsManager';
 import { 
   ACTIVITY_SECTOR_MAP, 
   ALL_ACTIVITIES, 
@@ -524,6 +525,7 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
   const [numColab, setNumColab] = useState<string>('');
   const [detalhes, setDetalhes] = useState<string>('');
   const [motivoParada, setMotivoParada] = useState<string>('');
+  const [paradas, setParadas] = useState<ProductionStopItem[]>([]);
   const [showStoppageSection, setShowStoppageSection] = useState<boolean>(false);
 
   // Empilhadeira & Consumo de GLP
@@ -1123,6 +1125,7 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
       horasProducao: horasProducao || '00:00',
       horasSemProducao: dynamicAutoHorasSemProducao,
       motivoParada: dynamicAutoHorasSemProducao !== '00:00' ? (motivoParada || undefined) : undefined,
+      paradas: paradas.length > 0 ? paradas : undefined,
       rendimentoInfo,
       numColab: colab,
       empilhadeiraTag: empilhadeiraTag || undefined,
@@ -1157,6 +1160,7 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
       setHorasProducao('');
       setDetalhes('');
       setMotivoParada('');
+      setParadas([]);
       setShowStoppageSection(false);
       setYieldEntrada('');
       setYieldSaida('');
@@ -1736,82 +1740,13 @@ const NewEntryModal: React.FC<NewEntryModalProps> = ({
                 </div>
               </div>
 
-              {/* Caixinha de Parada Operacional */}
-              <div className="p-3 bg-slate-100 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={showStoppageSection}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setShowStoppageSection(checked);
-                        if (!checked) {
-                          setMotivoParada('');
-                        }
-                      }}
-                      className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer border-slate-300 dark:border-slate-600"
-                    />
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                      <span>⏸️</span>
-                      <span>Registrar Parada Operacional</span>
-                    </span>
-                  </label>
-
-                  {motivoParada && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMotivoParada('');
-                        setShowStoppageSection(false);
-                      }}
-                      className="text-[10px] text-red-500 hover:underline font-bold cursor-pointer"
-                    >
-                      Limpar Parada
-                    </button>
-                  )}
-                </div>
-
-                {showStoppageSection && (
-                  <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 rounded-xl space-y-2.5 animate-in fade-in duration-150">
-                    <div className="text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                      <AlertTriangle size={13} className="text-amber-600 dark:text-amber-400" />
-                      <span>Selecione o motivo comum ou descreva no campo abaixo:</span>
-                    </div>
-
-                    {/* Chips de seleção rápida */}
-                    <div className="flex flex-wrap gap-1.5">
-                      {STOPPAGE_REASONS.map(r => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => setMotivoParada(r)}
-                          className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer border ${
-                            motivoParada === r
-                              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100/50'
-                          }`}
-                        >
-                          {r}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Descrição livre da parada */}
-                    <div className="pt-1">
-                      <input
-                        type="text"
-                        ref={motivoParadaSelectRef as any}
-                        placeholder="Ou descreva o motivo da parada detalhadamente (ex: Manutenção na correia do elevador 02)..."
-                        value={motivoParada}
-                        onChange={e => setMotivoParada(e.target.value.toUpperCase())}
-                        onKeyDown={e => handleFieldKeyDown(e, 'motivoParada')}
-                        className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs font-medium uppercase text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
+              {/* Registro Estruturado de Paradas Operacionais */}
+              <ProductionStopsManager
+                stops={paradas}
+                onChange={setParadas}
+                legacyReason={motivoParada}
+                onLegacyReasonChange={setMotivoParada}
+              />
 
               {/* Seção Opcional: Integração com Empilhadeira & Consumo de GLP */}
               <div className="p-3 bg-slate-100 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5">
@@ -2908,8 +2843,9 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
   const [numColab, setNumColab] = useState(String(entry.numColab || '1'));
   const [detalhes, setDetalhes] = useState(entry.detalhes || '');
   const [motivoParada, setMotivoParada] = useState<string>(entry.motivoParada || '');
+  const [paradas, setParadas] = useState<ProductionStopItem[]>(() => entry.paradas || []);
   const [showStoppageSection, setShowStoppageSection] = useState<boolean>(
-    Boolean(entry.motivoParada || (entry.horasSemProducao && entry.horasSemProducao !== '00:00'))
+    Boolean(entry.motivoParada || (entry.horasSemProducao && entry.horasSemProducao !== '00:00') || (entry.paradas && entry.paradas.length > 0))
   );
 
   // Empilhadeira & Consumo de GLP
@@ -3045,6 +2981,7 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
       horasProducao,
       horasSemProducao: horasSemProducao || '00:00',
       motivoParada: horasSemProducao !== '00:00' ? (motivoParada || undefined) : undefined,
+      paradas: paradas.length > 0 ? paradas : undefined,
       numColab: colab,
       empilhadeiraTag: empilhadeiraTag || undefined,
       empilhadeiraNome: empilhadeiraNome || undefined,
@@ -3265,77 +3202,14 @@ const EditEntryModal: React.FC<EditEntryModalProps> = ({
               />
             </div>
 
-            {/* Caixinha de Parada Operacional */}
-            <div className="sm:col-span-2 p-3 bg-slate-100 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={showStoppageSection}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setShowStoppageSection(checked);
-                      if (!checked) {
-                        setMotivoParada('');
-                      }
-                    }}
-                    className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer border-slate-300 dark:border-slate-600"
-                  />
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <span>⏸️</span>
-                    <span>Registrar Parada Operacional</span>
-                  </span>
-                </label>
-
-                {motivoParada && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMotivoParada('');
-                      setShowStoppageSection(false);
-                    }}
-                    className="text-[10px] text-red-500 hover:underline font-bold cursor-pointer"
-                  >
-                    Limpar Parada
-                  </button>
-                )}
-              </div>
-
-              {showStoppageSection && (
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 rounded-xl space-y-2.5 animate-in fade-in duration-150">
-                  <div className="text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                    <AlertTriangle size={13} className="text-amber-600 dark:text-amber-400" />
-                    <span>Selecione o motivo comum ou descreva abaixo:</span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {STOPPAGE_REASONS.map(r => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setMotivoParada(r)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer border ${
-                          motivoParada === r
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100/50'
-                        }`}
-                      >
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="pt-1">
-                    <input
-                      type="text"
-                      placeholder="Ou descreva o motivo detalhado da parada..."
-                      value={motivoParada}
-                      onChange={e => setMotivoParada(e.target.value.toUpperCase())}
-                      className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-lg text-xs font-medium uppercase text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-              )}
+            {/* Registro Estruturado de Paradas Operacionais */}
+            <div className="sm:col-span-2">
+              <ProductionStopsManager
+                stops={paradas}
+                onChange={setParadas}
+                legacyReason={motivoParada}
+                onLegacyReasonChange={setMotivoParada}
+              />
             </div>
 
             {/* Nº Colaboradores */}

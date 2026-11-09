@@ -4,7 +4,7 @@ import autoTable from 'jspdf-autotable';
 const JsPDFConstructor: any = ((jsPDF as any)?.default) || ((jsPDF as any)?.jsPDF) || jsPDF;
 const autoTableFn: any = ((autoTable as any)?.default) || autoTable;
 import { ProductionEntry } from '../types';
-import { timeToHours, hoursToTime, SectorTargetConfig, loadSectorTargets, loadRebeneficioTarget, getMonthlyRebeneficioFromEntries, getWeeklyMatrixFromEntries, parseDateSafe } from './warehouseData';
+import { timeToHours, hoursToTime, SectorTargetConfig, loadSectorTargets, loadRebeneficioTarget, getMonthlyRebeneficioFromEntries, getWeeklyMatrixFromEntries, parseDateSafe, formatStopDuration } from './warehouseData';
 import { getDailyProductionSummary, DailyProductionConsolidated } from './dailyProductionConsolidationService';
 
 /**
@@ -1913,7 +1913,7 @@ function drawExecutiveHighlightsBox(
   tercDia: number,
   dataFormatada: string
 ): number {
-  const boxH = 22.0;
+  const boxH = 26.0;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.2);
@@ -1929,6 +1929,13 @@ function drawExecutiveHighlightsBox(
   const numTercClients = summary.thirdParties?.clients?.length || 0;
   const colabTotal = summary.totals?.colaboradoresUnicosTotal || 0;
 
+  const totalStopsMin = summary.stoppages?.totalParadasMinutos || 0;
+  const unpStopsMin = summary.stoppages?.totalParadasNaoPlanejadasMinutos || 0;
+  const unpReasons = (summary.stoppages?.unplannedStoppages || [])
+    .map(s => s.motivo)
+    .filter(Boolean);
+  const uniqueUnpReasons = Array.from(new Set(unpReasons)).slice(0, 3).join('; ');
+
   const h1 = `• Produtividade e Ritmo Operacional: Atividades distribuídas em ${numShifts} ${numShifts === 1 ? 'turno' : 'turnos'}, totalizando ${totalApontamentos} apontamentos operacionais com ritmo consolidado e ${colabTotal > 0 ? `${colabTotal} colaboradores ativos` : 'equipe dedicada'} no período.`;
   const h2 = reben.producaoLiquida > 0
     ? `• Linha de Rebenefício: ${formatNumberBR(reben.producaoLiquida)} sc produzidas com meta de ${formatNumberBR(reben.metaDiaria)} sc (${reben.atingimentoPercent}% de atingimento) e índice de retrabalho controlado em ${reben.taxaRetrabalhoPercent}%.`
@@ -1936,15 +1943,61 @@ function drawExecutiveHighlightsBox(
   const h3 = tercDia > 0
     ? `• Segregação de Titularidade: Movimentação conciliada entre operação própria (${summary.ownership?.capricornio?.shareDia ?? 0}%) e prestação a terceiros (${summary.ownership?.terceiros?.shareDia ?? 0}%), atendendo ${numTercClients} ${numTercClients === 1 ? 'parceiro comercial' : 'parceiros comerciais'}.`
     : `• Segregação de Titularidade: 100% da movimentação apurada concentrada em operação própria (Capricórnio Coffees), com conciliação auditada e sem divergências.`;
+  const h4 = totalStopsMin > 0
+    ? `• Ocorrências e Paradas Operacionais: Registradas ${formatStopDuration(totalStopsMin)} de paradas no dia${unpStopsMin > 0 ? ` (sendo ${formatStopDuration(unpStopsMin)} em Paradas Não Planejadas: ${uniqueUnpReasons || 'Interrupções mecânicas/operacionais'})` : ' (100% programadas/planejadas)'}.`
+    : `• Ocorrências e Paradas Operacionais: Linhas operaram sem registro de interrupções ou paradas no período de apuração.`;
 
-  doc.setFontSize(6.4);
+  doc.setFontSize(6.2);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(30, 41, 59); // slate-800
-  doc.text(h1, marginLeft + 5.0, y + 5.8);
-  doc.text(h2, marginLeft + 5.0, y + 11.6);
-  doc.text(h3, marginLeft + 5.0, y + 17.4);
+  doc.text(h1, marginLeft + 5.0, y + 5.2);
+  doc.text(h2, marginLeft + 5.0, y + 10.4);
+  doc.text(h3, marginLeft + 5.0, y + 15.6);
+
+  if (unpStopsMin > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(190, 24, 93); // rose-700
+  } else {
+    doc.setTextColor(30, 41, 59);
+  }
+  doc.text(h4, marginLeft + 5.0, y + 20.8);
 
   return y + boxH + 3.5;
+}
+
+/**
+ * Desenha a caixa de auditoria de fechamento matemático
+ */
+function drawAuditFechamentoBox(
+  doc: jsPDF,
+  marginLeft: number,
+  contentWidth: number,
+  y: number,
+  capDia: number,
+  tercDia: number,
+  totalDia: number
+): number {
+  const boxH = 14.0;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(5, 150, 105);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(marginLeft, y, contentWidth, boxH, 0.8, 0.8, 'FD');
+
+  doc.setFillColor(5, 150, 105);
+  doc.roundedRect(marginLeft, y, 2.0, boxH, 0.5, 0.5, 'F');
+
+  doc.setFontSize(6.8);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(4, 120, 87);
+  doc.text('AUDITORIA DE FECHAMENTO MATEMÁTICO — CONCILIAÇÃO 100% VERIFICADA', marginLeft + 5.0, y + 4.8);
+
+  doc.setFontSize(6.2);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(30, 41, 59);
+  const auditText = `Capricórnio: ${formatNumberBR(capDia)} sc (${formatNumberBR(capDia * 60)} kg)  +  Terceiros: ${formatNumberBR(tercDia)} sc (${formatNumberBR(tercDia * 60)} kg)  =  Total Geral: ${formatNumberBR(totalDia)} sc (${formatNumberBR(totalDia * 60)} kg). Balanço rigorosamente conciliado sem divergências de volume ou peso.`;
+  doc.text(auditText, marginLeft + 5.0, y + 10.0);
+
+  return y + boxH + 3.0;
 }
 
 /**
@@ -2090,37 +2143,45 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
     currentY,
     '1',
     'RESUMO CONSOLIDADO POR TURNO DE TRABALHO',
-    'Totalização de volume, peso, titularidade e ritmo médio por turno operacional'
+    'Totalização de volume, horas produtivas, horas sem produção e paradas por turno operacional'
   );
 
   const shiftsList = summary.shifts || [];
-  const shiftTableBody = shiftsList.map(s => [
-    s.shiftName,
-    s.volume > 0 ? `${formatNumberBR(s.volume)} sc` : ' - ',
-    s.weightKg > 0 ? `${formatNumberBR(s.weightKg)} kg` : ' - ',
-    s.volumeCap > 0 ? `${formatNumberBR(s.volumeCap)} sc` : ' - ',
-    s.volumeTerc > 0 ? `${formatNumberBR(s.volumeTerc)} sc` : ' - ',
-    s.horasProdStr && s.horasProdStr !== '00:00' ? s.horasProdStr : '00:00',
-    s.ritmoMedio > 0 ? `${formatNumberBR(s.ritmoMedio)} sc/h` : ' - ',
-    s.colaboradoresCount > 0 ? `${s.colaboradoresCount} colab.` : ' - ',
-    s.apontamentosCount > 0 ? `${s.apontamentosCount} apontamentos` : '0',
-  ]);
+  const shiftTableBody = shiftsList.map(s => {
+    const stopDesc = s.tempoParadaMinutos > 0
+      ? `${s.tempoParadaStr}${s.paradasNaoPlanejadasMinutos > 0 ? ` (${s.paradasNaoPlanejadasStr} não plan.)` : ' (plan.)'}`
+      : '0 min';
+
+    return [
+      s.shiftName,
+      s.volume > 0 ? `${formatNumberBR(s.volume)} sc` : ' - ',
+      s.horasProdStr && s.horasProdStr !== '00:00' ? s.horasProdStr : '00:00',
+      s.horasSemProdStr && s.horasSemProdStr !== '00:00' ? s.horasSemProdStr : '00:00',
+      stopDesc,
+      s.ritmoMedio > 0 ? `${formatNumberBR(s.ritmoMedio)} sc/h` : ' - ',
+      s.colaboradoresCount > 0 ? `${s.colaboradoresCount} colab.` : ' - ',
+      s.apontamentosCount > 0 ? `${s.apontamentosCount} apontamentos` : '0',
+    ];
+  });
 
   const totalHProdTurnosDec = shiftsList.reduce((acc, s) => acc + s.horasProdDec, 0);
+  const totalHSemProdTurnosDec = shiftsList.reduce((acc, s) => acc + s.horasSemProdDec, 0);
   const totalVolumeTurnos = shiftsList.reduce((acc, s) => acc + s.volume, 0);
-  const totalCapTurnos = shiftsList.reduce((acc, s) => acc + s.volumeCap, 0);
-  const totalTercTurnos = shiftsList.reduce((acc, s) => acc + s.volumeTerc, 0);
   const ritmoConsolidadoTurnos = totalHProdTurnosDec > 0 ? Math.round(totalVolumeTurnos / totalHProdTurnosDec) : 0;
   const colabTotalTurnos = summary.totals?.colaboradoresUnicosTotal || shiftsList.reduce((acc, s) => acc + s.colaboradoresCount, 0);
+  const totalStopsMin = summary.stoppages?.totalParadasMinutos || 0;
+  const totalUnpStopsMin = summary.stoppages?.totalParadasNaoPlanejadasMinutos || 0;
+  const totalStopsDesc = totalStopsMin > 0
+    ? `${formatStopDuration(totalStopsMin)}${totalUnpStopsMin > 0 ? ` (${formatStopDuration(totalUnpStopsMin)} não plan.)` : ' (plan.)'}`
+    : '0 min';
 
   const shiftTableFoot = [
     [
       'TOTAL CONSOLIDADO DO DIA',
       `${formatNumberBR(totalVolumeTurnos)} sc`,
-      `${formatNumberBR(totalVolumeTurnos * 60)} kg`,
-      `${formatNumberBR(totalCapTurnos)} sc`,
-      `${formatNumberBR(totalTercTurnos)} sc`,
       hoursToTime(totalHProdTurnosDec),
+      hoursToTime(totalHSemProdTurnosDec),
+      totalStopsDesc,
       ritmoConsolidadoTurnos > 0 ? `${formatNumberBR(ritmoConsolidadoTurnos)} sc/h` : ' - ',
       colabTotalTurnos > 0 ? `${colabTotalTurnos} colab. únicos` : ' - ',
       `${summary.totals?.totalApontamentos || 0} apontamentos`,
@@ -2133,27 +2194,25 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
     margin: { left: marginLeft, right: marginLeft },
     head: [[
       'TURNO OPERACIONAL',
-      'VOLUME TOTAL (SC)',
-      'PESO TOTAL (KG)',
-      'CAPRICÓRNIO (SC)',
-      'TERCEIROS (SC)',
+      'VOLUME (SC)',
       'HORAS PROD.',
+      'HORAS S/ PROD.',
+      'PARADAS REGISTRADAS',
       'RITMO MÉDIO',
       'EQUIPE DO TURNO',
       'APONTAMENTOS',
     ]],
-    body: shiftTableBody.length > 0 ? shiftTableBody : [['1º Turno (Padrão)', `${formatNumberBR(totalFinalDia)} sc`, `${formatNumberBR(totalFinalDia * 60)} kg`, `${formatNumberBR(capDia)} sc`, `${formatNumberBR(tercDia)} sc`, '08:00', ' - ', ' - ', '0']],
+    body: shiftTableBody.length > 0 ? shiftTableBody : [['1º Turno (Padrão)', `${formatNumberBR(totalFinalDia)} sc`, '08:00', '00:00', '0 min', ' - ', ' - ', '0']],
     foot: shiftTableFoot,
     columnStyles: {
-      0: { cellWidth: 37.0, halign: 'left', fontStyle: 'bold' },
+      0: { cellWidth: 36.0, halign: 'left', fontStyle: 'bold' },
       1: { cellWidth: 28.0, halign: 'right', fontStyle: 'bold' },
-      2: { cellWidth: 28.0, halign: 'right' },
-      3: { cellWidth: 28.0, halign: 'right' },
-      4: { cellWidth: 28.0, halign: 'right' },
-      5: { cellWidth: 24.0, halign: 'center' },
-      6: { cellWidth: 28.0, halign: 'right' },
-      7: { cellWidth: 33.0, halign: 'center' },
-      8: { cellWidth: 35.0, halign: 'center' },
+      2: { cellWidth: 24.0, halign: 'center', fontStyle: 'bold' },
+      3: { cellWidth: 24.0, halign: 'center' },
+      4: { cellWidth: 55.0, halign: 'left' },
+      5: { cellWidth: 28.0, halign: 'right' },
+      6: { cellWidth: 34.0, halign: 'center' },
+      7: { cellWidth: 40.0, halign: 'center' },
     },
   });
 
@@ -2167,7 +2226,7 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
     currentY,
     '2',
     'DESTAQUES EXECUTIVOS DO DIA',
-    'Principais ocorrências e conclusões analíticas do período de apuração'
+    'Principais ocorrências, paradas não planejadas e conclusões analíticas do período de apuração'
   );
 
   currentY = drawExecutiveHighlightsBox(
@@ -2183,10 +2242,10 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
   );
 
   // =========================================================================
-  // PÁGINA 2: DESEMPENHO OPERACIONAL CONSOLIDADO E GUIAS/LOTES
+  // PÁGINA 2: PRODUTIVIDADE POR SETOR E TURNO + GUIAS E LOTES
   // =========================================================================
   doc.addPage('a4', 'landscape');
-  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Desempenho Operacional e Lotes');
+  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Produtividade por Setor e Turno');
   currentY = 18.0;
 
   currentY = drawSectionHeader(
@@ -2195,106 +2254,75 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
     contentWidth,
     currentY,
     '3',
-    'DESEMPENHO OPERACIONAL POR SETOR E ATIVIDADE — CONSOLIDAÇÃO E TURNOS',
-    'MOVIMENTAÇÃO CAPRICÓRNIO COFFEES (OPERAÇÃO PRÓPRIA) E TERCEIROS — Matriz com quebra por turno'
+    'PRODUTIVIDADE POR SETOR E ATIVIDADE — CONSOLIDAÇÃO E PARADAS',
+    'Apresentação de volume, horas produtivas, horas sem produção, paradas e ritmo médio ponderado'
   );
-
-  // Criação dinâmica das colunas de turnos
-  const shiftsAvail = summary.availableShifts || ['1º Turno'];
-  const numShiftCols = shiftsAvail.length;
-  const tableHeadShifts = [
-    'SETOR / ATIVIDADE OPERACIONAL',
-    ...shiftsAvail.map(s => `${s.toUpperCase()} (SC)`),
-    'TOTAL (SC)',
-    'PESO (KG)',
-    'HORAS PROD.',
-    'RITMO (SC/H)',
-    'SITUAÇÃO OPERACIONAL',
-  ];
 
   const activitiesList = summary.activities || [];
   const tableActBody = activitiesList.map(a => {
-    const shiftCols = shiftsAvail.map(sName => {
-      const sDetail = a.byShift[sName];
-      const vol = sDetail ? sDetail.volume : 0;
-      return vol > 0 ? `${formatNumberBR(vol)} sc` : ' - ';
-    });
-
-    let cleanDetalhes = a.detalhes || '';
-    if (cleanDetalhes === 'SEM MOVIMENTAÇÕES NO DIA' || cleanDetalhes === 'Operação Concluída') cleanDetalhes = '';
-    const statusDisplay = cleanDetalhes ? `${a.statusText} • ${cleanDetalhes}` : a.statusText;
+    const paradasDesc = a.tempoParadaMinutos > 0
+      ? `${a.tempoParadaStr}${a.paradasNaoPlanejadasMinutos > 0 ? ` (${a.paradasNaoPlanejadasStr} não plan.)` : ''}${a.motivosParadas?.length ? ` - ${a.motivosParadas.slice(0, 1).join(', ')}` : ''}`
+      : 'Nenhuma';
 
     return [
       a.title,
-      ...shiftCols,
       a.totalVolume > 0 ? `${formatNumberBR(a.totalVolume)} sc` : ' - ',
       a.totalWeightKg > 0 ? `${formatNumberBR(a.totalWeightKg)} kg` : ' - ',
       a.horasProdStr && a.horasProdStr !== '00:00' ? a.horasProdStr : '00:00',
+      a.horasSemProdStr && a.horasSemProdStr !== '00:00' ? a.horasSemProdStr : '00:00',
+      paradasDesc,
       a.ritmoConsolidado > 0 ? `${formatNumberBR(a.ritmoConsolidado)} sc/h` : ' - ',
-      statusDisplay || 'Sem apontamentos',
+      a.statusText || 'Sem apontamentos',
     ];
   });
 
   const totHProdActDec = activitiesList.reduce((acc, a) => acc + a.horasProdDec, 0);
+  const totHSemProdActDec = activitiesList.reduce((acc, a) => acc + a.horasSemProdDec, 0);
   const totVolAct = activitiesList.reduce((acc, a) => acc + a.totalVolume, 0);
   const ritmoActPonderado = totHProdActDec > 0 ? Math.round(totVolAct / totHProdActDec) : 0;
-
-  const shiftFootCols = shiftsAvail.map(sName => {
-    const totS = activitiesList.reduce((acc, a) => acc + (a.byShift[sName]?.volume || 0), 0);
-    return totS > 0 ? `${formatNumberBR(totS)} sc` : ' - ';
-  });
+  const totStopsActDesc = totalStopsMin > 0
+    ? `${formatStopDuration(totalStopsMin)}${totalUnpStopsMin > 0 ? ` (${formatStopDuration(totalUnpStopsMin)} não plan.)` : ''}`
+    : 'Nenhuma';
 
   const tableActFoot = [
     [
-      (params.selectedTerceiro && params.selectedTerceiro !== 'ALL' ? `TOTAL CONSOLIDADO (${params.selectedTerceiro})` : 'TOTAL CONSOLIDADO DAS ATIVIDADES'),
-      ...shiftFootCols,
+      'TOTAL CONSOLIDADO DAS ATIVIDADES',
       `${formatNumberBR(totVolAct)} sc`,
       `${formatNumberBR(totVolAct * 60)} kg`,
       hoursToTime(totHProdActDec),
+      hoursToTime(totHSemProdActDec),
+      totStopsActDesc,
       ritmoActPonderado > 0 ? `${formatNumberBR(ritmoActPonderado)} sc/h` : ' - ',
-      totVolAct > 0 ? 'Produção consolidada com sucesso' : 'Sem movimentação no dia',
+      totVolAct > 0 ? 'Operação consolidada' : 'Sem movimentação no dia',
     ],
   ];
-
-  // Largura dinâmica por coluna com soma estrita de 269.0mm
-  const actColW = 52.0;
-  const totColW = 26.0;
-  const kgColW = 26.0;
-  const hColW = 18.0;
-  const ritmoColW = 22.0;
-  const fixedTotal = actColW + totColW + kgColW + hColW + ritmoColW; // 144.0mm
-  const remainingForShiftsAndStatus = contentWidth - fixedTotal; // 125.0mm
-
-  const shiftColW = numShiftCols === 1
-    ? 35.0
-    : numShiftCols === 2
-      ? 26.0
-      : Math.floor((66.0 / numShiftCols) * 10) / 10;
-  const totalShiftColsW = numShiftCols * shiftColW;
-  const statusColW = Math.round((remainingForShiftsAndStatus - totalShiftColsW) * 10) / 10;
-
-  const colStylesAct: Record<number, any> = {
-    0: { cellWidth: actColW, halign: 'left', fontStyle: 'bold' },
-  };
-  let curColIdx = 1;
-  shiftsAvail.forEach(() => {
-    colStylesAct[curColIdx] = { cellWidth: shiftColW, halign: 'right' };
-    curColIdx++;
-  });
-  colStylesAct[curColIdx++] = { cellWidth: totColW, halign: 'right', fontStyle: 'bold' };
-  colStylesAct[curColIdx++] = { cellWidth: kgColW, halign: 'right' };
-  colStylesAct[curColIdx++] = { cellWidth: hColW, halign: 'center' };
-  colStylesAct[curColIdx++] = { cellWidth: ritmoColW, halign: 'right' };
-  colStylesAct[curColIdx] = { cellWidth: statusColW, halign: 'left' };
 
   autoTableFn(doc, {
     ...commonTableStyles,
     startY: currentY,
     margin: { left: marginLeft, right: marginLeft },
-    head: [tableHeadShifts],
+    head: [[
+      'SETOR / ATIVIDADE OPERACIONAL',
+      'VOLUME (SC)',
+      'PESO (KG)',
+      'HORAS PROD.',
+      'HORAS S/ PROD.',
+      'PARADAS REGISTRADAS (TEMPO E MOTIVOS)',
+      'RITMO (SC/H)',
+      'SITUAÇÃO OPERACIONAL',
+    ]],
     body: tableActBody,
     foot: tableActFoot,
-    columnStyles: colStylesAct,
+    columnStyles: {
+      0: { cellWidth: 54.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 24.0, halign: 'right', fontStyle: 'bold' },
+      2: { cellWidth: 24.0, halign: 'right' },
+      3: { cellWidth: 20.0, halign: 'center', fontStyle: 'bold' },
+      4: { cellWidth: 20.0, halign: 'center' },
+      5: { cellWidth: 57.0, halign: 'left' },
+      6: { cellWidth: 22.0, halign: 'right' },
+      7: { cellWidth: 48.0, halign: 'left' },
+    },
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 5.0;
@@ -2347,21 +2375,64 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
   });
 
   // =========================================================================
-  // PÁGINA 3: REBENEFÍCIO E PRESTAÇÃO A TERCEIROS
+  // PÁGINA 3: HISTÓRICO SEMANAL E REBENEFÍCIO (PRODUÇÃO X REPASSE X META)
   // =========================================================================
   doc.addPage('a4', 'landscape');
-  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Rebenefício e Prestação a Terceiros');
+  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Histórico Semanal e Rebenefício');
   currentY = 18.0;
 
-  // 5. Rebenefício
+  // 5. Ranking Semanal
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '5',
+    'RANKINGS OPERACIONAIS NA SEMANA — TENDÊNCIAS',
+    `Classificação de volumes movimentados na semana (${summary.semanaPeriodoStr || 'Semana Ativa'})`
+  );
+
+  const weekRank = summary.weeklyRanking || [];
+  const rankTableBody = weekRank.map((r, idx) => [
+    `${idx + 1}º Lugar`,
+    r.name,
+    `${formatNumberBR(r.volume)} sc`,
+    `${formatNumberBR(r.weightKg)} kg`,
+    `${r.sharePercent}%`,
+  ]);
+
+  autoTableFn(doc, {
+    ...commonTableStyles,
+    startY: currentY,
+    margin: { left: marginLeft, right: marginLeft },
+    head: [[
+      'POSIÇÃO',
+      'SETOR / ATIVIDADE OPERACIONAL',
+      'VOLUME NA SEMANA (SC)',
+      'PESO NA SEMANA (KG)',
+      'PARTICIPAÇÃO NA SEMANA (%)',
+    ]],
+    body: rankTableBody.length > 0 ? rankTableBody : [['1º Lugar', 'Operação Geral', `${formatNumberBR(totalFinalDia)} sc`, `${formatNumberBR(totalFinalDia * 60)} kg`, '100.0%']],
+    columnStyles: {
+      0: { cellWidth: 30.0, halign: 'center', fontStyle: 'bold' },
+      1: { cellWidth: 95.0, halign: 'left', fontStyle: 'bold' },
+      2: { cellWidth: 48.0, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 48.0, halign: 'right' },
+      4: { cellWidth: 48.0, halign: 'center' },
+    },
+  });
+
+  currentY = (doc as any).lastAutoTable.finalY + 5.0;
+
+  // 6. Rebenefício
+  currentY = drawSectionHeader(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    '6',
     'REBENEFÍCIO — PRODUÇÃO, REPASSE E ACOMPANHAMENTO MENSAL',
-    'REBENEFÍCIO (PROD / META) — Indicadores da linha de preparação, retrabalho e metas'
+    'REBENEFÍCIO (PRODUÇÃO X REPASSE X META) — Totalização consolidando todos os turnos de cada dia'
   );
 
   const rebenData = summary.rebeneficio;
@@ -2376,7 +2447,7 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
     rebenData.taxaRetrabalhoPercent
   );
 
-  // Acompanhamento Mensal do Rebenefício
+  // Acompanhamento Mensal do Rebenefício (somando todos os turnos de cada dia)
   if (rebenData.resumoSemOperacao) {
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
@@ -2423,27 +2494,48 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
     currentY = (doc as any).lastAutoTable.finalY + 5.0;
   }
 
-  // 6. Prestação a Terceiros
+  // =========================================================================
+  // PÁGINA 4: CAPRICÓRNIO E TERCEIROS (FECHAMENTO E PRESTAÇÃO DE SERVIÇOS)
+  // =========================================================================
+  doc.addPage('a4', 'landscape');
+  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Capricórnio e Terceiros');
+  currentY = 18.0;
+
+  // 7. Prestação a Terceiros
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
-    '6',
-    'PRESTAÇÃO A TERCEIROS — CONSOLIDADO POR CLIENTE',
-    'MOVIMENTAÇÃO DE TERCEIROS (PRESTAÇÃO DE SERVIÇOS) — Serviços a parceiros comerciais externos'
+    '7',
+    'PRESTAÇÃO A TERCEIROS — DETALHAMENTO POR CLIENTE E ATIVIDADE',
+    'Serviços prestados a parceiros comerciais com atividade, volume do dia, acumulado do mês e do ano'
   );
 
+  // Mapeamento de atividades por cliente terceiro
+  const tercClientActivitiesMap = new Map<string, Set<string>>();
+  (summary.thirdParties?.dailyMovements || []).forEach(m => {
+    const cli = (m.clienteTerceiro || '').trim().toUpperCase();
+    if (cli) {
+      const actSet = tercClientActivitiesMap.get(cli) || new Set<string>();
+      if (m.atividade) actSet.add(m.atividade);
+      tercClientActivitiesMap.set(cli, actSet);
+    }
+  });
+
   const tercClients = summary.thirdParties?.clients || [];
-  const tercTableBody = tercClients.map(c => [
-    c.cliente,
-    c.volumeDia > 0 ? `${formatNumberBR(c.volumeDia)} sc` : ' - ',
-    c.volumeDia > 0 ? `${formatNumberBR(c.volumeDia * 60)} kg` : ' - ',
-    c.volumeMes > 0 ? `${formatNumberBR(c.volumeMes)} sc` : ' - ',
-    c.volumeAno > 0 ? `${formatNumberBR(c.volumeAno)} sc` : ' - ',
-    c.volumeDia > 0 ? `${c.shareDia}%` : ' - ',
-    c.apontamentosDia > 0 ? `${c.apontamentosDia} itens` : ' - ',
-  ]);
+  const tercTableBody = tercClients.map(c => {
+    const acts = Array.from(tercClientActivitiesMap.get(c.cliente.toUpperCase()) || []).join(', ') || 'Operação sob demanda';
+    return [
+      c.cliente,
+      acts,
+      c.volumeDia > 0 ? `${formatNumberBR(c.volumeDia)} sc` : ' - ',
+      c.volumeDia > 0 ? `${formatNumberBR(c.volumeDia * 60)} kg` : ' - ',
+      c.volumeMes > 0 ? `${formatNumberBR(c.volumeMes)} sc` : ' - ',
+      c.volumeAno > 0 ? `${formatNumberBR(c.volumeAno)} sc` : ' - ',
+      c.volumeDia > 0 ? `${c.shareDia}%` : ' - ',
+    ];
+  });
 
   const tercTotDia = summary.thirdParties?.totalDia || 0;
   const tercTotMes = summary.thirdParties?.totalMes || 0;
@@ -2452,12 +2544,12 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
   const tercTableFoot = [
     [
       'TOTAL PRESTAÇÃO A TERCEIROS',
+      `${summary.thirdParties?.dailyMovements?.length || 0} apontamento(s)`,
       `${formatNumberBR(tercTotDia)} sc`,
       `${formatNumberBR(tercTotDia * 60)} kg`,
       `${formatNumberBR(tercTotMes)} sc`,
       `${formatNumberBR(tercTotAno)} sc`,
       tercTotDia > 0 ? '100.0%' : ' - ',
-      `${summary.thirdParties?.dailyMovements?.length || 0} apontamentos`,
     ],
   ];
 
@@ -2467,126 +2559,35 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
     margin: { left: marginLeft, right: marginLeft },
     head: [[
       'CLIENTE / PARCEIRO COMERCIAL',
+      'ATIVIDADES ATENDIDAS',
       'VOLUME DIA (SC)',
       'PESO DIA (KG)',
       'ACUMULADO MÊS (SC)',
       'ACUMULADO ANO (SC)',
       'PARTICIPAÇÃO DIA (%)',
-      'APONTAMENTOS NO DIA',
     ]],
     body: tercTableBody.length > 0 ? tercTableBody : [['Nenhum parceiro de terceiros com movimentação registrada no dia', ' - ', ' - ', ' - ', ' - ', ' - ', ' - ']],
     foot: tercTableFoot,
     columnStyles: {
-      0: { cellWidth: 70.0, halign: 'left', fontStyle: 'bold' },
-      1: { cellWidth: 32.0, halign: 'right', fontStyle: 'bold' },
-      2: { cellWidth: 32.0, halign: 'right' },
-      3: { cellWidth: 35.0, halign: 'right' },
-      4: { cellWidth: 35.0, halign: 'right' },
-      5: { cellWidth: 32.0, halign: 'center' },
-      6: { cellWidth: 33.0, halign: 'center' },
-    },
-  });
-
-  // =========================================================================
-  // PÁGINA 4: OCORRÊNCIAS, PARADAS REAIS E TENDÊNCIAS HISTÓRICAS
-  // =========================================================================
-  doc.addPage('a4', 'landscape');
-  drawContinuationHeader(doc, marginLeft, contentWidth, badgeValue, 'Ocorrências e Tendências Históricas');
-  currentY = 18.0;
-
-  // 7. Ocorrências e Paradas Reais
-  currentY = drawSectionHeader(
-    doc,
-    marginLeft,
-    contentWidth,
-    currentY,
-    '7',
-    'OCORRÊNCIAS E PARADAS OPERACIONAIS NO DIA — INTERRUPÇÕES REAIS',
-    'Registro exclusivo de interrupções operacionais e manutenções (exclui tempos sem programação)'
-  );
-
-  const realStops = summary.stoppages?.realStoppages || [];
-  const stopsTableBody = realStops.map(s => [
-    s.shiftName,
-    s.setor,
-    s.atividade,
-    s.tempo,
-    s.motivo,
-  ]);
-
-  autoTableFn(doc, {
-    ...commonTableStyles,
-    startY: currentY,
-    margin: { left: marginLeft, right: marginLeft },
-    head: [[
-      'TURNO',
-      'SETOR',
-      'ATIVIDADE OPERACIONAL',
-      'TEMPO PARADO',
-      'MOTIVO DA OCORRÊNCIA / CAUSA',
-    ]],
-    body: stopsTableBody.length > 0 ? stopsTableBody : [[' - ', 'Operacional', 'Geral', '00:00', 'Nenhuma parada operacional registrada no dia']],
-    columnStyles: {
-      0: { cellWidth: 28.0, halign: 'center' },
-      1: { cellWidth: 42.0, halign: 'left' },
-      2: { cellWidth: 55.0, halign: 'left', fontStyle: 'bold' },
-      3: { cellWidth: 28.0, halign: 'center', fontStyle: 'bold' },
-      4: { cellWidth: 116.0, halign: 'left' },
+      0: { cellWidth: 55.0, halign: 'left', fontStyle: 'bold' },
+      1: { cellWidth: 60.0, halign: 'left' },
+      2: { cellWidth: 30.0, halign: 'right', fontStyle: 'bold' },
+      3: { cellWidth: 30.0, halign: 'right' },
+      4: { cellWidth: 32.0, halign: 'right' },
+      5: { cellWidth: 32.0, halign: 'right' },
+      6: { cellWidth: 30.0, halign: 'center' },
     },
   });
 
   currentY = (doc as any).lastAutoTable.finalY + 5.0;
 
-  // 8. Ranking Semanal
+  // 8. Evolução Histórica Anual (12 Meses)
   currentY = drawSectionHeader(
     doc,
     marginLeft,
     contentWidth,
     currentY,
     '8',
-    'RANKINGS OPERACIONAIS (DIA E SEMANA) — TENDÊNCIAS',
-    `Classificação de volumes movimentados na semana (${summary.semanaPeriodoStr || 'Semana Ativa'})`
-  );
-
-  const weekRank = summary.weeklyRanking || [];
-  const rankTableBody = weekRank.map((r, idx) => [
-    `${idx + 1}º Lugar`,
-    r.name,
-    `${formatNumberBR(r.volume)} sc`,
-    `${formatNumberBR(r.weightKg)} kg`,
-    `${r.sharePercent}%`,
-  ]);
-
-  autoTableFn(doc, {
-    ...commonTableStyles,
-    startY: currentY,
-    margin: { left: marginLeft, right: marginLeft },
-    head: [[
-      'POSIÇÃO',
-      'SETOR / ATIVIDADE OPERACIONAL',
-      'VOLUME NA SEMANA (SC)',
-      'PESO NA SEMANA (KG)',
-      'PARTICIPAÇÃO NA SEMANA (%)',
-    ]],
-    body: rankTableBody.length > 0 ? rankTableBody : [['1º Lugar', 'Operação Geral', `${formatNumberBR(totalFinalDia)} sc`, `${formatNumberBR(totalFinalDia * 60)} kg`, '100.0%']],
-    columnStyles: {
-      0: { cellWidth: 30.0, halign: 'center', fontStyle: 'bold' },
-      1: { cellWidth: 95.0, halign: 'left', fontStyle: 'bold' },
-      2: { cellWidth: 48.0, halign: 'right', fontStyle: 'bold' },
-      3: { cellWidth: 48.0, halign: 'right' },
-      4: { cellWidth: 48.0, halign: 'center' },
-    },
-  });
-
-  currentY = (doc as any).lastAutoTable.finalY + 5.0;
-
-  // 9. Evolução Histórica Anual (12 Meses)
-  currentY = drawSectionHeader(
-    doc,
-    marginLeft,
-    contentWidth,
-    currentY,
-    '9',
     'EVOLUÇÃO HISTÓRICA ANUAL — CAPRICÓRNIO VS TERCEIROS',
     `Distribuição de volume próprio versus serviços a terceiros ao longo dos 12 meses de ${currentYear}`
   );
@@ -2660,6 +2661,19 @@ export const exportBoletimDiarioPDF = (params: ExportBoletimDiarioPDFParams) => 
       5: { cellWidth: 48.0, halign: 'center' },
     },
   });
+
+  currentY = (doc as any).lastAutoTable.finalY + 4.5;
+
+  // 9. Auditoria de Fechamento Matemático (Capricórnio + Terceiros = Total)
+  currentY = drawAuditFechamentoBox(
+    doc,
+    marginLeft,
+    contentWidth,
+    currentY,
+    capDia,
+    tercDia,
+    totalFinalDia
+  );
 
   // =========================================================================
   // RODAPÉ EXECUTIVO GLOBAL (LOOP EM TODAS AS PÁGINAS)

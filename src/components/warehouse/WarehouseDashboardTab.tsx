@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { ProductionEntry } from '../../types';
+import { ProductionEntry, ProductionStopItem } from '../../types';
 import { WarehouseVolumeBreakdownModal } from './WarehouseVolumeBreakdownModal';
 import { InteractiveRangeCalendarModal } from './InteractiveRangeCalendarModal';
 import { 
@@ -12,7 +12,9 @@ import {
   RebeneficioTargetConfig,
   loadSectorTargets,
   SectorTargetConfig,
-  parseDateSafe
+  parseDateSafe,
+  formatStopDuration,
+  calculateStopDurationMinutes,
 } from '../../services/warehouseData';
 import { exportBoletimDiarioPDF, prepareBoletimDiarioData } from '../../services/pdfExportService';
 import { getDailyProductionSummary, DailyProductionConsolidated, normalizeShiftName } from '../../services/dailyProductionConsolidationService';
@@ -99,6 +101,18 @@ interface SectorCardData {
   qtddSacaHora: number;
   horasComProd: string;
   horasSemProd: string;
+  tempoParadaMinutos: number;
+  tempoParadaStr: string;
+  paradasNaoPlanejadasMinutos: number;
+  paradasNaoPlanejadasStr: string;
+  paradasCount: number;
+  motivosParadas: string[];
+  paradasPorTurno: Array<{
+    shiftName: string;
+    totalMinutos: number;
+    naoPlanejadasMinutos: number;
+    motivos: string[];
+  }>;
   colaboradores: number;
   eficiencia: number;
   hasTarget: boolean;
@@ -711,6 +725,13 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
         qtddSacaHora: 0,
         horasComProd: '00:00',
         horasSemProd: '00:00',
+        tempoParadaMinutos: 0,
+        tempoParadaStr: '0 min',
+        paradasNaoPlanejadasMinutos: 0,
+        paradasNaoPlanejadasStr: '0 min',
+        paradasCount: 0,
+        motivosParadas: [],
+        paradasPorTurno: [],
         colaboradores: 0,
         eficiencia: 0,
         hasTarget,
@@ -867,6 +888,61 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       }
     }
 
+    // Consolidação de Paradas do Setor / Atividade
+    const stopsList: ProductionStopItem[] = [];
+    const reasonsSet = new Set<string>();
+    let tempoParadaMinutos = 0;
+    let paradasNaoPlanejadasMinutos = 0;
+
+    // Agrupamento de paradas por turno
+    const shiftStopMap = new Map<string, { totalMins: number; unpMins: number; reasons: Set<string> }>();
+
+    matched.forEach(e => {
+      const sName = normalizeShiftName(e.turno);
+      let shiftData = shiftStopMap.get(sName);
+      if (!shiftData) {
+        shiftData = { totalMins: 0, unpMins: 0, reasons: new Set<string>() };
+        shiftStopMap.set(sName, shiftData);
+      }
+
+      if (e.paradas && Array.isArray(e.paradas) && e.paradas.length > 0) {
+        e.paradas.forEach(p => {
+          stopsList.push(p);
+          const dur = p.durationMinutes || calculateStopDurationMinutes(p.startTime, p.endTime);
+          tempoParadaMinutos += dur;
+          shiftData!.totalMins += dur;
+          if (p.type === 'Não Planejada') {
+            paradasNaoPlanejadasMinutos += dur;
+            shiftData!.unpMins += dur;
+          }
+          if (p.reason) {
+            reasonsSet.add(p.reason.trim());
+            shiftData!.reasons.add(p.reason.trim());
+          }
+        });
+      } else {
+        const hSem = timeToHours(e.horasSemProducao || '00:00');
+        const mins = Math.round(hSem * 60);
+        if (mins > 0 && e.motivoParada) {
+          tempoParadaMinutos += mins;
+          paradasNaoPlanejadasMinutos += mins;
+          shiftData!.totalMins += mins;
+          shiftData!.unpMins += mins;
+          reasonsSet.add(e.motivoParada.trim());
+          shiftData!.reasons.add(e.motivoParada.trim());
+        }
+      }
+    });
+
+    const paradasPorTurno = Array.from(shiftStopMap.entries())
+      .filter(([_, data]) => data.totalMins > 0)
+      .map(([sName, data]) => ({
+        shiftName: sName,
+        totalMinutos: data.totalMins,
+        naoPlanejadasMinutos: data.unpMins,
+        motivos: Array.from(data.reasons),
+      }));
+
     const apontamentosCount = matched.length;
     const clientesList = Array.from(new Set(matched.map(m => m.clienteTerceiro).filter(Boolean))) as string[];
     const progressoMeta = (isRebeneficioProd && metaDiariaToUse > 0)
@@ -881,6 +957,13 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
       qtddSacaHora,
       horasComProd: hoursToTime(horasProdDec),
       horasSemProd: hoursToTime(horasSemProdDec),
+      tempoParadaMinutos,
+      tempoParadaStr: formatStopDuration(tempoParadaMinutos),
+      paradasNaoPlanejadasMinutos,
+      paradasNaoPlanejadasStr: formatStopDuration(paradasNaoPlanejadasMinutos),
+      paradasCount: stopsList.length,
+      motivosParadas: Array.from(reasonsSet),
+      paradasPorTurno,
       colaboradores,
       eficiencia,
       hasTarget,
@@ -2028,38 +2111,44 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
       {/* 4. SEÇÃO MOVIMENTAÇÃO CAPRICÓRNIO (OPERAÇÃO PRÓPRIA) */}
       <div className="p-4 sm:p-6 rounded-2xl bg-slate-900/90 border-2 border-sky-500/50 shadow-xl space-y-5">
-        {/* Banner do Módulo Capricórnio */}
+        {/* Banner do Módulo Capricórnio / Consolidado */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-sky-500/30">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-500/40">
-              <Building2 size={22} />
+              {dashboardOperacaoFilter === 'ALL' ? <Layers size={22} /> : <Building2 size={22} />}
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
-                Movimentação Capricórnio Coffees
+                {dashboardOperacaoFilter === 'ALL' ? 'Atividades Operacionais (Geral Consolidado)' : 'Movimentação Capricórnio Coffees'}
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-950 text-sky-300 border border-sky-700">
-                  Operação Própria
+                  {dashboardOperacaoFilter === 'ALL' ? 'Total Consolidado' : 'Operação Própria'}
                 </span>
               </h3>
               <p className="text-xs text-sky-200/70">
-                Atividades operacionais e lotes de titularidade própria da empresa
+                {dashboardOperacaoFilter === 'ALL'
+                  ? 'Consolidação de todos os turnos e atividades operacionais no período'
+                  : 'Atividades operacionais e lotes de titularidade própria da empresa'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 text-right">
             <div className="bg-slate-950/80 px-3 py-1.5 rounded-xl border border-sky-500/40 font-mono">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Próprio</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                {dashboardOperacaoFilter === 'ALL' ? 'Volume Consolidado' : 'Total Próprio'}
+              </span>
               <span className="text-sm font-black text-sky-300">
-                {capPeriodSacas.toLocaleString('pt-BR')} sc • {capPeriodKg.toLocaleString('pt-BR')} kg
+                {dashboardOperacaoFilter === 'ALL'
+                  ? `${totalConsolidadoPeriodSacas.toLocaleString('pt-BR')} sc • ${totalConsolidadoPeriodKg.toLocaleString('pt-BR')} kg`
+                  : `${capPeriodSacas.toLocaleString('pt-BR')} sc • ${capPeriodKg.toLocaleString('pt-BR')} kg`}
               </span>
             </div>
           </div>
         </div>
 
-        {/* 8 Cards de Atividades da Capricórnio */}
+        {/* 8 Cards de Atividades */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {sectorCardsCap.map((card, idx) => {
+          {(dashboardOperacaoFilter === 'ALL' ? sectorCards : sectorCardsCap).map((card, idx) => {
             const isRepasseCard = card.title.toUpperCase().includes('REPASSE');
             const isRecebimentoCard = card.title.toUpperCase().includes('RECEBIMENTO');
             const theme = getSectorThemeStyles(card.themeColor, card.title);
@@ -2096,7 +2185,7 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                   <div className="bg-slate-950/60 rounded-xl p-3 border border-slate-800/80 flex items-center justify-between gap-3">
                     <div>
                       <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
-                        {isRepasseCard ? 'Repasse Próprio' : isRecebimentoCard ? 'Recebimento Próprio' : 'Produção Própria'}
+                        {isRepasseCard ? 'Repasse' : isRecebimentoCard ? 'Recebimento' : 'Produção'}
                       </span>
                       <div className="flex items-baseline gap-1 mt-0.5">
                         <span className={`text-2xl font-black font-mono tracking-tight ${card.producaoTotal > 0 ? theme.primaryText : 'text-slate-400'}`}>
@@ -2131,6 +2220,45 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
                       <span className="text-sm font-black font-mono mt-1 text-slate-300">{card.horasSemProd}</span>
                     </div>
                   </div>
+
+                  {/* Bloco de Paradas Operacionais Registradas */}
+                  {card.tempoParadaMinutos > 0 && (
+                    <div className="p-2 rounded-xl bg-amber-950/40 border border-amber-600/40 space-y-1 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-bold uppercase text-amber-300 flex items-center gap-1">
+                          <PauseCircle size={11} className="text-amber-400" />
+                          <span>Paradas ({card.tempoParadaStr})</span>
+                        </span>
+                        {card.paradasNaoPlanejadasMinutos > 0 ? (
+                          <span className="text-[8.5px] font-mono font-bold px-1.5 py-0.2 rounded bg-rose-900/80 text-rose-200 border border-rose-700/80">
+                            🚨 Não Planejada: {card.paradasNaoPlanejadasStr}
+                          </span>
+                        ) : (
+                          <span className="text-[8.5px] font-mono text-slate-400">
+                            Planejada
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Detalhamento por Turno se houver mais de um turno com parada */}
+                      {card.paradasPorTurno && card.paradasPorTurno.length > 1 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5 text-[8.5px] font-mono text-slate-300">
+                          {card.paradasPorTurno.map(st => (
+                            <span key={st.shiftName} className="px-1.5 py-0.2 rounded bg-slate-900/90 border border-slate-800">
+                              {st.shiftName}: {formatStopDuration(st.totalMinutos)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Principais Motivos */}
+                      {card.motivosParadas && card.motivosParadas.length > 0 && (
+                        <p className="text-[9px] text-amber-200/90 font-medium truncate" title={card.motivosParadas.join('; ')}>
+                          Motivo: {card.motivosParadas.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between text-[10px]">
                     <span className="text-slate-400 font-bold uppercase">Status</span>

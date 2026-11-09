@@ -75,6 +75,51 @@ export function calculateDuration(start: string, end: string): string {
   return hoursToTime(Math.max(0, endH - startH));
 }
 
+/**
+ * Calcula a duração de uma parada em minutos entre startTime e endTime (HH:mm)
+ * Trata passagem pela meia-noite (ex: 23:30 até 00:15 = 45 min)
+ */
+export function calculateStopDurationMinutes(start: string, end: string): number {
+  if (!start || !end) return 0;
+  const startParts = start.split(':').map(Number);
+  const endParts = end.split(':').map(Number);
+  if (startParts.length < 2 || endParts.length < 2 || isNaN(startParts[0]) || isNaN(startParts[1]) || isNaN(endParts[0]) || isNaN(endParts[1])) return 0;
+  
+  const startMins = startParts[0] * 60 + startParts[1];
+  const endMins = endParts[0] * 60 + endParts[1];
+  
+  if (endMins < startMins) {
+    // Cruzou a meia-noite
+    return (24 * 60 - startMins) + endMins;
+  }
+  return endMins - startMins;
+}
+
+/**
+ * Formata minutos em formato amigável operacional
+ * Ex: 32 -> "32 min"
+ * Ex: 75 -> "1h 15min"
+ * Ex: 125 -> "2h 05min"
+ */
+export function formatStopDuration(minutes: number): string {
+  if (!minutes || minutes <= 0 || isNaN(minutes)) return '0 min';
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${String(m).padStart(2, '0')}min`;
+}
+
+/**
+ * Converte minutos para string HH:mm
+ */
+export function stopMinutesToHHMM(minutes: number): string {
+  if (!minutes || minutes <= 0 || isNaN(minutes)) return '00:00';
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 // LocalStorage Keys
 const STORAGE_KEY_PROD = 'talos_warehouse_entries_v3';
 const STORAGE_KEY_ENERGY = 'talos_warehouse_energy_v3';
