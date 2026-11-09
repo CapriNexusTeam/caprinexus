@@ -55,6 +55,7 @@ export interface SlaCalculationResult {
   formatElapsedTime: string;
   formatDelayTime: string;
   badgeVariant: 'success' | 'warning' | 'danger';
+  slaColor: 'verde' | 'laranja' | 'vermelho';
   formattedRemaining: string;
   formattedDelay: string;
   formattedTotalBusinessTime: string;
@@ -396,16 +397,24 @@ export function calculateRecordSla(
   // Determinação do status do SLA
   let slaStatus: 'DENTRO_DO_PRAZO' | 'PROXIMO_DO_VENCIMENTO' | 'ATRASADO' | 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO';
   let badgeVariant: 'success' | 'warning' | 'danger';
+  let slaColor: 'verde' | 'laranja' | 'vermelho';
 
   if (isAtrasado) {
     slaStatus = 'ATRASADO';
     badgeVariant = 'danger';
-  } else if (tempoRestanteMinutos <= 12 * 60) { // Menos de 12h úteis restantes
+    slaColor = 'vermelho';
+  } else if (tempoRestanteMinutos <= 12 * 60) { // <= 12h úteis restantes: vermelho
+    slaStatus = 'PROXIMO_DO_VENCIMENTO';
+    badgeVariant = 'danger';
+    slaColor = 'vermelho';
+  } else if (tempoRestanteMinutos <= 24 * 60) { // > 12h e <= 24h úteis: laranja
     slaStatus = 'PROXIMO_DO_VENCIMENTO';
     badgeVariant = 'warning';
-  } else {
+    slaColor = 'laranja';
+  } else { // > 24h úteis: verde
     slaStatus = 'DENTRO_DO_PRAZO';
     badgeVariant = 'success';
+    slaColor = 'verde';
   }
 
   let situacaoFinal: 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO' | undefined = undefined;
@@ -413,6 +422,7 @@ export function calculateRecordSla(
     situacaoFinal = isAtrasado ? 'CONCLUIDO_COM_ATRASO' : 'CONCLUIDO_NO_PRAZO';
     slaStatus = situacaoFinal;
     badgeVariant = isAtrasado ? 'danger' : 'success';
+    slaColor = isAtrasado ? 'vermelho' : 'verde';
   }
 
   // Strings formatadas
@@ -441,6 +451,7 @@ export function calculateRecordSla(
     formatElapsedTime,
     formatDelayTime,
     badgeVariant,
+    slaColor,
     formattedRemaining: formatRemainingTime,
     formattedDelay: formatDelayTime,
     formattedTotalBusinessTime: formatBusinessHoursAndMinutes(tempoUtilMinutos),
