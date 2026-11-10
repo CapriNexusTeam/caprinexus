@@ -2,7 +2,7 @@
 // Modal de Abertura Oficial e Integrada da NCAC 2 (Não Conformidade)
 // Totalmente integrado com Cadastros, Registro Patrimonial, O.S. e Lista Mestre
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { 
   X, 
   AlertTriangle, 
@@ -28,6 +28,8 @@ import {
   Cpu,
   Camera,
   Image as ImageIcon,
+  ClipboardPaste,
+  Clipboard,
   Trash2,
   Loader2,
   TrendingUp,
@@ -532,6 +534,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const formScrollRef = useRef<HTMLFormElement>(null);
+  const dropZoneRef = useRef<HTMLDivElement>(null);
+  const [isDraggingOverEvidencias, setIsDraggingOverEvidencias] = useState(false);
+  const [pasteFeedbackMsg, setPasteFeedbackMsg] = useState<string | null>(null);
 
   // Ação imediata livre ("O que você fez imediatamente?")
   const [acaoImediataTexto, setAcaoImediataTexto] = useState('');
@@ -630,6 +635,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
     if (novasFotos.length > 0) {
       setFotosEvidencias(prev => [...prev, ...novasFotos]);
+      setPasteFeedbackMsg(novasFotos.length === 1 ? 'Foto adicionada com sucesso!' : `${novasFotos.length} fotos adicionadas com sucesso!`);
+      setTimeout(() => setPasteFeedbackMsg(null), 3000);
     }
   };
 
@@ -645,6 +652,120 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   const handleUpdateDescricaoFoto = (id: string, descricao: string) => {
     setFotosEvidencias(prev => prev.map(p => p.id === id ? { ...p, descricao } : p));
+  };
+
+  // Processar itens de imagem vindos do clipboard (Ctrl+V ou menu de contexto "Colar")
+  const processarClipboardParaFotos = useCallback((clipboardData: DataTransfer | null): boolean => {
+    if (!clipboardData) return false;
+
+    // 1. Verificar files diretamente no clipboardData
+    const directFiles = Array.from(clipboardData.files || []).filter(f => f.type.startsWith('image/'));
+    if (directFiles.length > 0) {
+      adicionarArquivosFotos(directFiles);
+      return true;
+    }
+
+    // 2. Verificar items do clipboard (captura prints/recortes do Windows, WhatsApp, navegadores)
+    const items = Array.from(clipboardData.items || []);
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          const ext = item.type.includes('png') ? 'png' : item.type.includes('webp') ? 'webp' : 'jpg';
+          const namedFile = new File([file], `evidencia_colada_${Date.now()}_${i + 1}.${ext}`, { type: item.type });
+          imageFiles.push(namedFile);
+        }
+      }
+    }
+
+    if (imageFiles.length > 0) {
+      adicionarArquivosFotos(imageFiles);
+      return true;
+    }
+
+    return false;
+  }, [fotosEvidencias.length]);
+
+  // Listener global de Ctrl + V quando o modal está aberto
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleGlobalPaste = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+
+      const items = Array.from(e.clipboardData.items || []);
+      const temImagem = items.some(it => it.type.startsWith('image/')) || 
+                        Array.from(e.clipboardData.files || []).some(f => f.type.startsWith('image/'));
+
+      // Se há imagem no clipboard, intercepta e adiciona como foto de evidência
+      if (temImagem) {
+        const capturou = processarClipboardParaFotos(e.clipboardData);
+        if (capturou) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    };
+
+    window.addEventListener('paste', handleGlobalPaste);
+    return () => window.removeEventListener('paste', handleGlobalPaste);
+  }, [isOpen, processarClipboardParaFotos]);
+
+  const handlePasteOnDropZone = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget) {
+      e.currentTarget.innerHTML = '';
+    }
+    const capturou = processarClipboardParaFotos(e.clipboardData);
+    if (!capturou) {
+      setErro('Nenhuma imagem encontrada na área de transferência. Copie uma imagem antes de colar.');
+    }
+  };
+
+  const handleDropOnDropZone = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOverEvidencias(false);
+    if (e.dataTransfer && e.dataTransfer.files) {
+      const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+      if (files.length > 0) {
+        adicionarArquivosFotos(files);
+      } else {
+        setErro('O arquivo arrastado não é uma imagem suportada.');
+      }
+    }
+  };
+
+  const handleColarDoClipboardClick = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.read) {
+        const items = await navigator.clipboard.read();
+        const imageFiles: File[] = [];
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const imageType = item.types.find(t => t.startsWith('image/'));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            const ext = imageType.includes('png') ? 'png' : imageType.includes('webp') ? 'webp' : 'jpg';
+            const f = new File([blob], `evidencia_colada_${Date.now()}_${i + 1}.${ext}`, { type: imageType });
+            imageFiles.push(f);
+          }
+        }
+        if (imageFiles.length > 0) {
+          adicionarArquivosFotos(imageFiles);
+          return;
+        }
+      }
+      dropZoneRef.current?.focus();
+      setErro('Nenhuma imagem encontrada na área de transferência. Copie uma foto e pressione Ctrl + V.');
+    } catch (_) {
+      dropZoneRef.current?.focus();
+      setPasteFeedbackMsg('Clique na área pontilhada e pressione Ctrl + V para colar a imagem.');
+      setTimeout(() => setPasteFeedbackMsg(null), 4000);
+    }
   };
 
   // Cadastros centralizados homologados (Item 12): Locais ativos da aba Cadastro de Locais
@@ -2347,7 +2468,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
 
                 {/* Botões de Ação para Fotos */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="file"
                     multiple
@@ -2369,7 +2490,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
                     disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[46px] rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-50 active:scale-98"
+                    className="w-full inline-flex items-center justify-center gap-2 px-3 py-3 min-h-[46px] rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition cursor-pointer disabled:opacity-50 active:scale-98"
                   >
                     <Camera size={16} />
                     <span>TIRAR FOTO (CÂMERA)</span>
@@ -2379,12 +2500,76 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[46px] rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50 active:scale-98"
+                    className="w-full inline-flex items-center justify-center gap-2 px-3 py-3 min-h-[46px] rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50 active:scale-98"
                   >
                     <ImageIcon size={16} className="text-emerald-600" />
                     <span>ADICIONAR DA GALERIA</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={handleColarDoClipboardClick}
+                    disabled={fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS || isSubmitting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-3 py-3 min-h-[46px] rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer disabled:opacity-50 active:scale-98 shadow-sm"
+                    title="Colar imagem copiada da área de transferência (Ctrl+V)"
+                  >
+                    <ClipboardPaste size={16} className="text-emerald-600 dark:text-emerald-400" />
+                    <span>COLAR IMAGEM (CTRL+V)</span>
+                  </button>
                 </div>
+
+                {/* Área Interativa para Colar (Ctrl+V ou Botão Direito) e Arrastar */}
+                <div
+                  ref={dropZoneRef}
+                  contentEditable={fotosEvidencias.length < NCAC2_FOTOS_CONFIG.MAX_FOTOS && !isSubmitting}
+                  suppressContentEditableWarning
+                  onPaste={handlePasteOnDropZone}
+                  onDrop={handleDropOnDropZone}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (fotosEvidencias.length < NCAC2_FOTOS_CONFIG.MAX_FOTOS) {
+                      setIsDraggingOverEvidencias(true);
+                    }
+                  }}
+                  onDragLeave={() => setIsDraggingOverEvidencias(false)}
+                  onClick={() => dropZoneRef.current?.focus()}
+                  tabIndex={0}
+                  className={`relative p-3.5 rounded-xl border-2 border-dashed transition-all cursor-pointer outline-none select-none ${
+                    isDraggingOverEvidencias
+                      ? 'border-emerald-500 bg-emerald-500/10 scale-[1.01]'
+                      : 'border-slate-300 dark:border-slate-700 hover:border-emerald-500/70 bg-white/70 dark:bg-slate-900/60'
+                  } ${fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  title="Clique aqui e pressione Ctrl + V ou clique com botão direito e escolha Colar para adicionar imagem copiada"
+                >
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 text-center sm:text-left pointer-events-none">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <ClipboardPaste size={20} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center sm:justify-start gap-1.5 flex-wrap">
+                        <span>Cole qualquer imagem copiada aqui</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono">
+                          Ctrl + V
+                        </span>
+                        <span className="text-slate-400 dark:text-slate-500 font-normal">ou</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          Botão direito → Colar
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                        Copie de capturas de tela (Print Screen), WhatsApp, navegadores ou pastas e cole diretamente nesta área.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Feedback temporário de colagem */}
+                {pasteFeedbackMsg && (
+                  <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
+                    <Sparkles size={14} className="shrink-0 text-emerald-600" />
+                    <span>{pasteFeedbackMsg}</span>
+                  </div>
+                )}
 
                 {/* Grade de Miniaturas das Fotos Selecionadas */}
                 {fotosEvidencias.length > 0 && (

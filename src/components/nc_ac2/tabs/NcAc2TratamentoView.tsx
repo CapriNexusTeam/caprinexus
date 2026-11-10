@@ -67,6 +67,7 @@ import {
   FileSignature,
   Camera,
   Image as ImageIcon,
+  ClipboardPaste,
   Loader2,
   ArrowRightLeft,
   Edit3,
@@ -986,6 +987,53 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       setFotosEficaciaArquivos(prev => [...prev, ...novos].slice(0, 5));
     }
     e.target.value = '';
+  };
+
+  const handleAdicionarArquivosFotosLocais = (
+    files: File[],
+    destino: 'acao' | 'eficacia'
+  ) => {
+    if (!files || files.length === 0) return;
+    const lista = files.filter(f => f.type.startsWith('image/')).slice(0, 5);
+    const novos = lista.map(file => ({
+      file,
+      previewUrl: URL.createObjectURL(file),
+      descricao: ''
+    }));
+    if (destino === 'acao') {
+      setFotosAcaoArquivos(prev => [...prev, ...novos].slice(0, 5));
+    } else {
+      setFotosEficaciaArquivos(prev => [...prev, ...novos].slice(0, 5));
+    }
+  };
+
+  const handleColarFotosTratamento = (
+    e: React.ClipboardEvent<HTMLDivElement>,
+    destino: 'acao' | 'eficacia'
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget) e.currentTarget.innerHTML = '';
+    const files = Array.from(e.clipboardData.files || []).filter(f => f.type.startsWith('image/'));
+    if (files.length > 0) {
+      handleAdicionarArquivosFotosLocais(files, destino);
+      return;
+    }
+    const items = Array.from(e.clipboardData.items || []);
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.type.startsWith('image/')) {
+        const f = it.getAsFile();
+        if (f) {
+          const ext = it.type.includes('png') ? 'png' : 'jpg';
+          imageFiles.push(new File([f], `evidencia_${destino}_${Date.now()}_${i + 1}.${ext}`, { type: it.type }));
+        }
+      }
+    }
+    if (imageFiles.length > 0) {
+      handleAdicionarArquivosFotosLocais(imageFiles, destino);
+    }
   };
 
   const handleRemoverFotoLocal = (index: number, destino: 'acao' | 'eficacia') => {
@@ -4075,6 +4123,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                             </label>
                           </div>
 
+                          {/* Área de Colar / Arrastar Imagens (Ctrl+V ou Botão Direito) */}
+                          <div
+                            contentEditable={fotosAcaoArquivos.length < 5}
+                            suppressContentEditableWarning
+                            onPaste={(e) => handleColarFotosTratamento(e, 'acao')}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              if (e.dataTransfer?.files) {
+                                handleAdicionarArquivosFotosLocais(Array.from(e.dataTransfer.files), 'acao');
+                              }
+                            }}
+                            onDragOver={(e) => e.preventDefault()}
+                            tabIndex={0}
+                            className="p-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-900/40 text-center cursor-pointer outline-none select-none text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2"
+                            title="Cole fotos com Ctrl+V ou Botão direito -> Colar"
+                          >
+                            <ClipboardPaste size={14} className="text-emerald-600 shrink-0" />
+                            <span>Cole aqui imagens copiadas (<kbd className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[9px]">Ctrl + V</kbd> ou botão direito) ou arraste</span>
+                          </div>
+
                           {fotosAcaoArquivos.length > 0 && (
                             <div className="space-y-2">
                               {fotosAcaoArquivos.map((foto, fIdx) => (
@@ -4354,6 +4423,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       onChange={(e) => handleAdicionarFotosLocais(e, 'eficacia')}
                     />
                   </label>
+                </div>
+
+                {/* Área de Colar / Arrastar Imagens (Ctrl+V ou Botão Direito) */}
+                <div
+                  contentEditable={fotosEficaciaArquivos.length < 5}
+                  suppressContentEditableWarning
+                  onPaste={(e) => handleColarFotosTratamento(e, 'eficacia')}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.dataTransfer?.files) {
+                      handleAdicionarArquivosFotosLocais(Array.from(e.dataTransfer.files), 'eficacia');
+                    }
+                  }}
+                  onDragOver={(e) => e.preventDefault()}
+                  tabIndex={0}
+                  className="p-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-900/40 text-center cursor-pointer outline-none select-none text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2"
+                  title="Cole fotos com Ctrl+V ou Botão direito -> Colar"
+                >
+                  <ClipboardPaste size={14} className="text-emerald-600 shrink-0" />
+                  <span>Cole aqui fotos comprobatórias (<kbd className="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[9px]">Ctrl + V</kbd> ou botão direito) ou arraste</span>
                 </div>
 
                 {fotosEficaciaArquivos.length > 0 && (
