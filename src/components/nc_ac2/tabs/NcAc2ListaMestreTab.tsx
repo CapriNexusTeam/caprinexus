@@ -45,14 +45,8 @@ import {
   Lock,
   AlertCircle,
   Share2,
-  Link2,
-  UserCheck
+  Link2
 } from 'lucide-react';
-import { AppUser } from '../../../types';
-import { isWilianUser } from '../../../context/UIContext';
-import { useData } from '../../../context/DataContext';
-import { db } from '../../../services/firebaseConfig';
-import { NcAc2InlineAutorEditor } from '../components/NcAc2InlineAutorEditor';
 import { 
   addNcAc2Log, 
   isValidEvidenceUrl, 
@@ -238,104 +232,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 }) => {
 
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
-
-  // Permissões de administrador para edição direta de autoria ("Aberto por:")
-  const isAdmin = Boolean(
-    currentUser?.role?.toLowerCase() === 'admin' ||
-    currentUser?.role?.toUpperCase() === 'ADM' ||
-    (currentUser as any)?.role === 'administrador' ||
-    (currentUser as any)?.role === 'master' ||
-    (currentUser as any)?.isAdmin === true ||
-    (currentUser as any)?.isMaster === true ||
-    isWilianUser(currentUser?.email)
-  );
-
-  // Usuários cadastrados para edição inline do autor
-  const { users } = useData();
-  const [dbUsers, setDbUsers] = useState<AppUser[]>([]);
-
-  useEffect(() => {
-    let isMounted = true;
-    db.collection('users').get().then(snap => {
-      if (!isMounted) return;
-      const list: AppUser[] = [];
-      snap.forEach(doc => {
-        const d = doc.data() as any;
-        list.push({
-          id: doc.id,
-          name: d.name || d.nome || d.displayName || d.username || 'Colaborador',
-          displayName: d.displayName || d.name || d.nome || d.username || 'Colaborador',
-          username: d.username || doc.id,
-          email: d.email || '',
-          role: d.role || 'requester',
-          status: d.status || 'Ativo',
-          cargo: d.cargo || ''
-        } as AppUser);
-      });
-      setDbUsers(list);
-    }).catch(err => {
-      console.warn('[NcAc2ListaMestreTab] Falha ao listar usuários do Firestore:', err);
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const usuariosValidos = useMemo<AppUser[]>(() => {
-    const map = new Map<string, AppUser>();
-    (users || []).forEach(u => {
-      if (u && u.id) map.set(u.id, u);
-    });
-    dbUsers.forEach(u => {
-      if (u && u.id) map.set(u.id, u);
-    });
-    return Array.from(map.values())
-      .filter(u => {
-        const s = (u.status || '').toLowerCase();
-        return s !== 'inativo' && s !== 'pending' && s !== 'aguardando_liberacao';
-      })
-      .sort((a, b) => {
-        const nameA = a.name || a.displayName || a.username || '';
-        const nameB = b.name || b.displayName || b.username || '';
-        return nameA.localeCompare(nameB);
-      });
-  }, [users, dbUsers]);
-
-  const handleSalvarAutorInlineLista = (targetRec: NcAc2Record, novoNome: string, novoUsuarioId?: string) => {
-    const nomeLimpo = novoNome.trim();
-    if (!nomeLimpo) return;
-    const autorAnterior = targetRec.opened_by_name || targetRec.emitente || 'Não informado';
-    if (nomeLimpo === autorAnterior) return;
-
-    const updated: NcAc2Record = {
-      ...targetRec,
-      opened_by_user_id: novoUsuarioId || targetRec.opened_by_user_id,
-      opened_by_name: nomeLimpo,
-      emitente: nomeLimpo,
-      opened_at: targetRec.opened_at,
-      criadoEm: targetRec.criadoEm,
-      dataAbertura: targetRec.dataAbertura,
-      prazoEtapaAtual: targetRec.prazoEtapaAtual,
-      status: targetRec.status,
-      closed_at: targetRec.closed_at,
-      closed_by_name: targetRec.closed_by_name,
-      closed_by_user_id: targetRec.closed_by_user_id,
-      atualizadoPor: currentUserName,
-      atualizadoEm: new Date().toISOString(),
-      historicoAlteracoes: [
-        {
-          id: `alt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          dataHora: new Date().toISOString(),
-          usuario: currentUserName,
-          campoOuEtapa: 'Aberto por',
-          detalhes: `Aberto por alterado de "${autorAnterior}" para "${nomeLimpo}". Ação administrativa executada por ${currentUserName}. Data de abertura e SLA preservados.`
-        },
-        ...(targetRec.historicoAlteracoes || [])
-      ]
-    };
-
-    onSaveRecord(updated);
-  };
 
   // Alternador de Visualização: 'LISTA' | 'KANBAN'
   const [viewMode, setViewMode] = useState<NcAc2ListaView>(initialView);
@@ -1465,16 +1361,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorEmitente || 'Não informado'}>
                             {rec.setorEmitente || '-'}
                           </div>
-                          <div className="mt-0.5" onClick={(e) => e.stopPropagation()}>
-                            <NcAc2InlineAutorEditor
-                              currentAutor={rec.opened_by_name || rec.emitente || '-'}
-                              isAdmin={isAdmin && rec.status !== 'ENCERRADA'}
-                              usuarios={usuariosValidos}
-                              onSave={(novoNome, novoUsuarioId) => handleSalvarAutorInlineLista(rec, novoNome, novoUsuarioId)}
-                              labelPrefix="Aberto por:"
-                              className="text-[10px] justify-center"
-                            />
-                          </div>
+                          {rec.emitente && (
+                            <div className="text-[10px] text-slate-400 font-normal truncate" title={`Aberto por: ${rec.emitente}`}>
+                              {rec.emitente}
+                            </div>
+                          )}
                         </td>
 
                         {/* 4. Destino */}
@@ -1482,11 +1373,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorDestino || rec.departamento || 'Não informado'}>
                             {rec.setorDestino || rec.departamento || '-'}
                           </div>
-                          {rec.localEspecifico && (
-                            <div className="text-[10px] text-slate-400 font-normal truncate" title={rec.localEspecifico}>
-                              📍 {rec.localEspecifico}
-                            </div>
-                          )}
                         </td>
 
                         {/* 5. Origem */}
@@ -2072,22 +1958,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           </span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                        <span className="flex items-center gap-1">
-                          <UserCheck className="w-3 h-3 text-emerald-500" />
-                          Aberto por:
-                        </span>
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <NcAc2InlineAutorEditor
-                            currentAutor={rec.opened_by_name || rec.emitente || 'Não informado'}
-                            isAdmin={isAdmin && rec.status !== 'ENCERRADA'}
-                            usuarios={usuariosValidos}
-                            onSave={(novoNome, novoUsuarioId) => handleSalvarAutorInlineLista(rec, novoNome, novoUsuarioId)}
-                            className="text-right"
-                          />
-                        </div>
-                      </div>
-
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span className="flex items-center gap-1">
                           <User className="w-3 h-3 text-slate-400" />

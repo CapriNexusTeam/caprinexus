@@ -220,4 +220,23 @@ describe('NC/AC E OM — Ordenação Numérica de IDs, Badge de Pendências e Ro
       expect(flowOpenedId).toBeNull();
     });
   });
+
+  describe('5. Coluna Destino na Tabela de Registros', () => {
+    it('garante que a coluna Destino na tabela exibe apenas o setor e não a legenda de localEspecifico com pin', () => {
+      // Leitura estática do arquivo da tabela para validação de regressão
+      const fs = require('fs');
+      const path = require('path');
+      const tableFilePath = path.resolve(__dirname, '../src/components/nc_ac2/tabs/NcAc2ListaMestreTab.tsx');
+      const tableContent = fs.readFileSync(tableFilePath, 'utf-8');
+
+      // Verifica que na seção {/* 4. Destino */} não há mais "📍 {rec.localEspecifico}"
+      const destinoSectionMatch = tableContent.match(/\{\/\* 4\. Destino \*\/\}[\s\S]*?<\/td>/);
+      expect(destinoSectionMatch).not.toBeNull();
+      const destinoSection = destinoSectionMatch ? destinoSectionMatch[0] : '';
+      
+      expect(destinoSection).toContain('rec.setorDestino || rec.departamento');
+      expect(destinoSection).not.toContain('rec.localEspecifico');
+      expect(destinoSection).not.toContain('📍');
+    });
+  });
 });

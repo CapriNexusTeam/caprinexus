@@ -91,9 +91,6 @@ import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal
 import { NcAc2RetificacaoModal } from '../components/NcAc2RetificacaoModal';
 import { NcAc2EditarAutorModal } from '../components/NcAc2EditarAutorModal';
 import { NcAc2EditarSlaModal } from '../components/NcAc2EditarSlaModal';
-import { NcAc2InlineAutorEditor } from '../components/NcAc2InlineAutorEditor';
-import { useData } from '../../../context/DataContext';
-import { db } from '../../../services/firebaseConfig';
 import { AppUser } from '../../../types';
 import {
   calculateRecordSla,
@@ -151,65 +148,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [lastAutosavedAt, setLastAutosavedAt] = useState<string | null>(null);
   const autosaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Usuários do sistema para governança e alteração administrativa de autoria
-  const { users } = useData();
-  const [dbUsers, setDbUsers] = useState<AppUser[]>([]);
-
-  useEffect(() => {
-    let isMounted = true;
-    db.collection('users').get().then(snap => {
-      if (!isMounted) return;
-      const list: AppUser[] = [];
-      snap.forEach(doc => {
-        const d = doc.data() as any;
-        list.push({
-          id: doc.id,
-          name: d.name || d.nome || d.displayName || d.username || 'Colaborador',
-          displayName: d.displayName || d.name || d.nome || d.username || 'Colaborador',
-          username: d.username || doc.id,
-          email: d.email || '',
-          role: d.role || 'requester',
-          status: d.status || 'Ativo',
-          cargo: d.cargo || ''
-        } as AppUser);
-      });
-      setDbUsers(list);
-    }).catch(err => {
-      console.warn('[NcAc2TratamentoView] Falha ao listar usuários do Firestore:', err);
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const usuariosValidos = useMemo<AppUser[]>(() => {
-    const map = new Map<string, AppUser>();
-    (users || []).forEach(u => {
-      if (u && u.id) map.set(u.id, u);
-    });
-    dbUsers.forEach(u => {
-      if (u && u.id) map.set(u.id, u);
-    });
-    return Array.from(map.values())
-      .filter(u => {
-        const s = (u.status || '').toLowerCase();
-        return s !== 'inativo' && s !== 'pending' && s !== 'aguardando_liberacao';
-      })
-      .sort((a, b) => {
-        const nameA = a.name || a.displayName || a.username || '';
-        const nameB = b.name || b.displayName || b.username || '';
-        return nameA.localeCompare(nameB);
-      });
-  }, [users, dbUsers]);
-
   // Permissões de edição e governança (Requisito Oficial)
   const isAdmin = Boolean(
-    currentUser?.role?.toLowerCase() === 'admin' ||
-    currentUser?.role?.toUpperCase() === 'ADM' ||
+    currentUser?.role === 'admin' ||
     (currentUser as any)?.role === 'administrador' ||
     (currentUser as any)?.role === 'master' ||
     (currentUser as any)?.isAdmin === true ||
-    (currentUser as any)?.isMaster === true ||
     isWilianUser(currentUser?.email)
   );
   const isEmitente = Boolean(
@@ -299,22 +243,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     showMsg(`SLA do registro ajustado com sucesso para ${novoConfig.requiredBusinessHours}h úteis.`, 'ok');
   };
 
-  const handleSalvarAutorInline = (novoNome: string, novoUsuarioId?: string) => {
+  const handleConfirmarAlteracaoAutor = (novoUsuario: AppUser) => {
     const autorAnterior = record.opened_by_name || record.emitente || 'Não informado';
-    const nomeLimpo = novoNome.trim();
-    if (!nomeLimpo) {
-      showMsg('O nome do autor não pode ficar em branco.', 'erro');
-      return;
-    }
-    if (nomeLimpo === autorAnterior) {
-      return;
-    }
+    const novoNome = novoUsuario.name || novoUsuario.displayName || novoUsuario.username || 'Colaborador';
 
     const updated: NcAc2Record = {
       ...record,
-      opened_by_user_id: novoUsuarioId || record.opened_by_user_id,
-      opened_by_name: nomeLimpo,
-      emitente: nomeLimpo,
+      opened_by_user_id: novoUsuario.id,
+      opened_by_name: novoNome,
+      emitente: novoNome,
       // PRESERVAÇÃO ESTRITA: data e hora originais inalteradas, SLA inalterado
       opened_at: record.opened_at,
       criadoEm: record.criadoEm,
@@ -326,16 +263,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       closed_by_user_id: record.closed_by_user_id
     };
 
-    const detalhes = `Aberto por alterado de "${autorAnterior}" para "${nomeLimpo}". Ação administrativa executada por ${currentUserName}. Data de abertura e SLA preservados.`;
+    const detalhes = `Aberto por alterado de "${autorAnterior}" para "${novoNome}". Ação administrativa executada por ${currentUserName}. Data de abertura e SLA preservados.`;
     const recordComHist = registrarHistoricoAlteracao('Aberto por', detalhes, updated);
 
     onSaveRecord(recordComHist, true);
-    showMsg(`Autor da ocorrência alterado com sucesso para ${nomeLimpo}.`, 'ok');
-  };
-
-  const handleConfirmarAlteracaoAutor = (novoUsuario: AppUser) => {
-    const novoNome = novoUsuario.name || novoUsuario.displayName || novoUsuario.username || 'Colaborador';
-    handleSalvarAutorInline(novoNome, novoUsuario.id);
+    showMsg(`Autor do registro alterado com sucesso para ${novoNome}.`, 'ok');
   };
 
   const registrarHistoricoAlteracao = (campoOuEtapa: string, detalhes: string, baseRecord: NcAc2Record): NcAc2Record => {
@@ -2250,13 +2182,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               )}
             </div>
             <div className="font-bold text-white truncate text-xs sm:text-sm">
-              <NcAc2InlineAutorEditor
-                currentAutor={record.opened_by_name || record.emitente || 'Não informado'}
-                isAdmin={isAdmin}
-                usuarios={usuariosValidos}
-                onSave={handleSalvarAutorInline}
-                className="text-white"
-              />
+              {record.opened_by_name || record.emitente || 'Não informado'}
             </div>
             <div className="text-[11px] text-slate-400">
               {formatDateTimeBR(record.opened_at || record.criadoEm)}
@@ -2754,15 +2680,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>Aberto por:</span>
-                <NcAc2InlineAutorEditor
-                  currentAutor={record.opened_by_name || record.emitente || 'Colaborador'}
-                  isAdmin={isAdmin}
-                  usuarios={usuariosValidos}
-                  onSave={handleSalvarAutorInline}
-                />
+                <span className="font-bold text-slate-800 dark:text-slate-200">{record.emitente || 'Colaborador'}</span>
                 {record.dataAbertura && (
                   <span className="text-[11px] font-mono text-slate-400 font-medium">
                     em {formatLocalDateBr(record.dataAbertura)}
@@ -4364,14 +4285,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <p className="font-semibold text-slate-900 dark:text-white truncate">
                 Condutor: {record.assigned_user_name || record.responsavelTratamento || record.responsavelEtapaAtual || 'Pendente de atribuição'}
               </p>
-              <div className="text-xs text-slate-500 pt-0.5 truncate flex items-center gap-1">
-                <NcAc2InlineAutorEditor
-                  currentAutor={record.opened_by_name || record.emitente || 'Não informado'}
-                  isAdmin={isAdmin}
-                  usuarios={usuariosValidos}
-                  onSave={handleSalvarAutorInline}
-                  labelPrefix="Aberto por:"
-                />
+              <div className="text-xs text-slate-500 pt-0.5 truncate">
+                Aberto por: {record.opened_by_name || record.emitente || 'Não informado'}
               </div>
               <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">
                 SLA 48h: {slaCalc.isClosed ? (slaCalc.isAtrasado ? 'Concluído com Atraso' : 'Concluído no Prazo') : (slaCalc.isAtrasado ? `Atrasado: +${slaCalc.formattedDelay}` : `${slaCalc.formattedRemaining}`)}
