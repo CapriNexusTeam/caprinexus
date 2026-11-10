@@ -14,7 +14,6 @@ import { WarehouseDashboardTab } from './WarehouseDashboardTab';
 import { WarehouseGlpIntegrationTab } from './WarehouseGlpIntegrationTab';
 import { WarehouseSugestoesTab } from './tabs/WarehouseSugestoesTab';
 import { WarehouseLogsTab } from './tabs/WarehouseLogsTab';
-import { ChecklistLimpezaLinhaTab } from '../logisticaArmazem/checklistLimpeza/ChecklistLimpezaLinhaTab';
 import { WarehouseFechamentoDiarioModal } from './WarehouseFechamentoDiarioModal';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useAuth } from '../../context/AuthContext';
@@ -32,15 +31,14 @@ import {
   Flame,
   Lightbulb,
   History,
-  CalendarCheck,
-  Sparkles
+  CalendarCheck
 } from 'lucide-react';
 
 interface WarehouseModuleViewProps {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
-export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'limpeza_linha' | 'indicadores_glp' | 'sugestoes' | 'logs';
+export type WarehouseSubTab = 'dashboard' | 'daily_entry' | 'indicadores_glp' | 'sugestoes' | 'logs';
 
 export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNotification }) => {
   // Get today's local date YYYY-MM-DD
@@ -569,7 +567,6 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
   const tabs: TabItem[] = [
     { id: 'dashboard', label: 'Dashboard de Produção', icon: LayoutDashboard },
     { id: 'daily_entry', label: 'Registros Diários', icon: ClipboardList, badge: entries.length },
-    { id: 'limpeza_linha', label: 'Limpeza da Linha', icon: Sparkles },
     { id: 'indicadores_glp', label: 'Produtividade & GLP', icon: Flame },
     { id: 'sugestoes', label: 'Sugestões', icon: Lightbulb, badge: sugestoes.filter(s => s.status === 'PENDENTE' || s.status === 'Pendente').length || undefined },
     { id: 'logs', label: 'Logs', icon: History, badge: logs.length || undefined },
@@ -626,10 +623,6 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           setIsNewEntryModalOpen={setIsNewEntryModalOpen}
           initialModalTab={newEntryModalInitialTab}
         />
-      )}
-
-      {activeSubTab === 'limpeza_linha' && (
-        <ChecklistLimpezaLinhaTab />
       )}
 
       {activeSubTab === 'indicadores_glp' && (
