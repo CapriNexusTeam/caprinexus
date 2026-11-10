@@ -531,6 +531,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   }>>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const formScrollRef = useRef<HTMLFormElement>(null);
 
   // Ação imediata livre ("O que você fez imediatamente?")
   const [acaoImediataTexto, setAcaoImediataTexto] = useState('');
@@ -710,14 +711,16 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   }, [isLocalDropdownOpen]);
 
 
-  // Carregar rascunho salvo ao abrir o modal
+  // Carregar rascunho salvo ao abrir o modal (para NC e OM)
   useEffect(() => {
     if (!isOpen) return;
     try {
-      const raw = localStorage.getItem(draftKey);
+      const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
+      const raw = localStorage.getItem(currentDraftKey);
       if (raw) {
         const d = JSON.parse(raw);
         if (d && typeof d === 'object') {
+          if (d.tipo) setTipo(d.tipo);
           if (d.descricaoDesvio) setDescricaoDesvio(d.descricaoDesvio);
           if (d.titulo) setTitulo(d.titulo);
           if (d.acaoImediataTexto) setAcaoImediataTexto(d.acaoImediataTexto);
@@ -727,84 +730,210 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             setSetorDestino(d.setorDestino);
             setDepartamento(d.setorDestino);
           }
-          if (d.localOcorrido) {
-            setLocalOcorrido(d.localOcorrido);
-            setLocalEspecifico(d.localOcorrido);
-          }
+          if (d.localOcorrido) setLocalOcorrido(d.localOcorrido);
+          if (d.localEspecifico) setLocalEspecifico(d.localEspecifico);
           if (d.atividade) setAtividade(d.atividade);
           if (d.origem) setOrigem(d.origem);
           if (d.origemEmpresa) setOrigemEmpresa(d.origemEmpresa);
           if (d.origemContexto) setOrigemContexto(d.origemContexto);
           if (d.disposicao) setDisposicao(d.disposicao);
+          if (d.disposicaoDescricaoOutro) setDisposicaoDescricaoOutro(d.disposicaoDescricaoOutro);
+          if (d.lote) setLote(d.lote);
+          if (d.quantidade) setQuantidade(d.quantidade);
           if (d.prazoInicio) setPrazoInicio(d.prazoInicio);
           if (d.prazoInicial) setPrazoInicial(d.prazoInicial);
           if (d.tipoFalha) setTipoFalha(d.tipoFalha);
           if (d.gravidade) setGravidade(d.gravidade);
           if (d.responsavelInicial) setResponsavelInicial(d.responsavelInicial);
+          if (d.envolveMaquina !== undefined) setEnvolveMaquina(Boolean(d.envolveMaquina));
+          if (d.selectedEquipamentoTag) setSelectedEquipamentoTag(d.selectedEquipamentoTag);
+          if (d.tipoFalhaMaquina) setTipoFalhaMaquina(d.tipoFalhaMaquina);
+          if (d.descricaoFalhaMaquina) setDescricaoFalhaMaquina(d.descricaoFalhaMaquina);
+          if (d.gerarOsSimultanea !== undefined) setGerarOsSimultanea(Boolean(d.gerarOsSimultanea));
+          if (d.evidenciasAnexo) setEvidenciasAnexo(d.evidenciasAnexo);
+          if (d.showAvancado !== undefined) setShowAvancado(Boolean(d.showAvancado));
+          if (d.isConfigSlaExpanded !== undefined) setIsConfigSlaExpanded(Boolean(d.isConfigSlaExpanded));
+          if (d.slaCustomAtivo !== undefined) setSlaCustomAtivo(Boolean(d.slaCustomAtivo));
+          if (typeof d.slaHorasUteis === 'number') setSlaHorasUteis(d.slaHorasUteis);
+          if (Array.isArray(d.slaDiasUteis)) setSlaDiasUteis(d.slaDiasUteis);
+          if (d.slaHoraInicio) setSlaHoraInicio(d.slaHoraInicio);
+          if (d.slaHoraFim) setSlaHoraFim(d.slaHoraFim);
+          if (d.slaIgnoraFeriados !== undefined) setSlaIgnoraFeriados(Boolean(d.slaIgnoraFeriados));
+
           setHasDraft(true);
-          setDraftSavedAt(d.salvoEm ? new Date(d.salvoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null);
+          const dataHoraSalva = d.salvoEm ? new Date(d.salvoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
+          setDraftSavedAt(dataHoraSalva);
+
+          if (typeof d.scrollPosition === 'number' && d.scrollPosition > 0) {
+            setTimeout(() => {
+              if (formScrollRef.current) {
+                formScrollRef.current.scrollTop = d.scrollPosition;
+              }
+            }, 100);
+          }
           return;
         }
       }
     } catch (_) {}
     setHasDraft(false);
     setDraftSavedAt(null);
-  }, [isOpen, draftKey]);
+  }, [isOpen, initialTipo, tipo]);
 
-  // Salvar rascunho manualmente ou no auto-save
-  const salvarRascunho = (manual = false) => {
+  // Salvar rascunho manualmente ou no auto-save (com suporte a fechar e sair)
+  const salvarRascunho = (manual = false, fecharAposSalvar = false) => {
     try {
+      const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
       const temDados = Boolean(
-        descricaoDesvio.trim() ||
         titulo.trim() ||
+        descricaoDesvio.trim() ||
         acaoImediataTexto.trim() ||
         localOcorrido.trim() ||
         localEspecifico.trim() ||
         atividade.trim() ||
         origemEmpresa.trim() ||
-        origemContexto.trim()
+        origemContexto.trim() ||
+        setorEmitente.trim() ||
+        setorDestino.trim() ||
+        departamento.trim() ||
+        lote.trim() ||
+        quantidade.trim() ||
+        disposicao ||
+        disposicaoDescricaoOutro.trim() ||
+        origem ||
+        prazoInicio ||
+        prazoInicial ||
+        tipoFalha.trim() ||
+        envolveMaquina ||
+        selectedEquipamentoTag ||
+        descricaoFalhaMaquina.trim() ||
+        evidenciasAnexo.trim() ||
+        fotosEvidencias.length > 0 ||
+        slaCustomAtivo
       );
-      if (!temDados) return;
+
+      if (!temDados) {
+        if (fecharAposSalvar) {
+          setShowConfirmDiscard(false);
+          onClose();
+        }
+        return;
+      }
 
       const draftObj = {
-        tipo: initialTipo || 'NC',
+        tipo: tipo || initialTipo || 'NC',
         descricaoDesvio,
         titulo,
         acaoImediataTexto,
         dataOcorrido,
         setorEmitente,
         setorDestino,
+        departamento: setorDestino || departamento,
         localOcorrido: localOcorrido || localEspecifico,
+        localEspecifico: localEspecifico || localOcorrido,
         atividade,
         origem,
         origemEmpresa,
         origemContexto,
         disposicao,
+        disposicaoDescricaoOutro,
+        lote,
+        quantidade,
         prazoInicio,
         prazoInicial,
         tipoFalha,
         gravidade,
         responsavelInicial,
+        envolveMaquina,
+        selectedEquipamentoTag,
+        tipoFalhaMaquina,
+        descricaoFalhaMaquina,
+        gerarOsSimultanea,
+        evidenciasAnexo,
+        showAvancado,
+        isConfigSlaExpanded,
+        slaCustomAtivo,
+        slaHorasUteis,
+        slaDiasUteis,
+        slaHoraInicio,
+        slaHoraFim,
+        slaIgnoraFeriados,
+        scrollPosition: formScrollRef.current ? formScrollRef.current.scrollTop : 0,
         salvoEm: new Date().toISOString()
       };
-      localStorage.setItem(draftKey, JSON.stringify(draftObj));
+
+      try {
+        localStorage.setItem(currentDraftKey, JSON.stringify(draftObj));
+      } catch (storageErr) {
+        console.warn('Falha ao salvar rascunho no localStorage:', storageErr);
+      }
+
       setHasDraft(true);
       const horario = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       setDraftSavedAt(horario);
-      if (manual) {
-        setToastDraftMsg('Rascunho salvo com sucesso! Você pode fechar e continuar de onde parou a qualquer momento.');
+
+      if (fecharAposSalvar) {
+        setShowConfirmDiscard(false);
+        onClose();
+      } else if (manual) {
+        setToastDraftMsg('Progresso salvo com sucesso! Você pode fechar e continuar de onde parou a qualquer momento.');
         setTimeout(() => setToastDraftMsg(null), 3500);
       }
     } catch (_) {}
   };
 
+  // Auto-save inteligente a cada 1.2 segundos após alterações
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = setTimeout(() => {
+      salvarRascunho(false, false);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [
+    isOpen,
+    titulo,
+    descricaoDesvio,
+    acaoImediataTexto,
+    dataOcorrido,
+    setorEmitente,
+    setorDestino,
+    localOcorrido,
+    localEspecifico,
+    atividade,
+    origem,
+    origemEmpresa,
+    origemContexto,
+    disposicao,
+    disposicaoDescricaoOutro,
+    lote,
+    quantidade,
+    prazoInicio,
+    prazoInicial,
+    tipoFalha,
+    gravidade,
+    responsavelInicial,
+    envolveMaquina,
+    selectedEquipamentoTag,
+    tipoFalhaMaquina,
+    descricaoFalhaMaquina,
+    gerarOsSimultanea,
+    evidenciasAnexo,
+    showAvancado,
+    slaCustomAtivo,
+    slaHorasUteis,
+    slaDiasUteis,
+    slaHoraInicio,
+    slaHoraFim,
+    slaIgnoraFeriados
+  ]);
+
   const descartarRascunho = () => {
     try {
-      localStorage.removeItem(draftKey);
+      const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
+      localStorage.removeItem(currentDraftKey);
       setHasDraft(false);
       setDraftSavedAt(null);
       resetFormState();
-      setToastDraftMsg('Rascunho descartado. O formulário foi restaurado.');
+      setToastDraftMsg('Rascunho descartado com sucesso. O formulário foi reiniciado do zero.');
       setTimeout(() => setToastDraftMsg(null), 3000);
     } catch (_) {}
   };
@@ -1303,6 +1432,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         newRecord.id
       );
 
+      // Limpeza do rascunho persistente após o registro ser concluído com sucesso
+      try {
+        const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
+        localStorage.removeItem(currentDraftKey);
+        setHasDraft(false);
+        setDraftSavedAt(null);
+      } catch (_) {}
+
       // Exibe a tela de confirmação de registro com feedback honesto
       setRegistroSucesso({
         numRegistro,
@@ -1498,7 +1635,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             </div>
 
             {/* Formulário */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+            <form ref={formScrollRef} onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
 
               {/* Toast de notificação de rascunho */}
               {toastDraftMsg && (
@@ -1519,18 +1656,27 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   <div className="flex items-center gap-2">
                     <Bookmark size={15} className="text-amber-600 shrink-0" />
                     <span>
-                      <strong>Rascunho recuperado</strong> {draftSavedAt ? `(salvo às ${draftSavedAt})` : ''} • Você pode continuar de onde parou ou salvar e fazer outra coisa no sistema.
+                      <strong>Rascunho recuperado</strong> {draftSavedAt ? `(salvo às ${draftSavedAt})` : ''} • Você está continuando exatamente de onde parou.
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => salvarRascunho(true)}
+                      onClick={() => salvarRascunho(true, false)}
                       className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
-                      title="Salvar rascunho imediatamente"
+                      title="Salvar rascunho imediatamente e continuar editando"
+                    >
+                      <Bookmark size={12} />
+                      <span>Salvar rascunho</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => salvarRascunho(true, true)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition cursor-pointer flex items-center gap-1 shadow-sm"
+                      title="Salvar progresso e fechar o formulário com segurança"
                     >
                       <Save size={12} />
-                      <span>Salvar agora</span>
+                      <span>Salvar e Sair</span>
                     </button>
                     <button
                       type="button"
@@ -2438,13 +2584,23 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 )}
 
                 <div className="sticky bottom-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md -mx-6 -mb-6 p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-lg">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => salvarRascunho(true)}
+                      onClick={() => salvarRascunho(true, true)}
+                      disabled={isSubmitting}
+                      className="flex-1 sm:flex-initial px-3.5 py-2.5 min-h-[44px] rounded-xl border border-emerald-500/50 bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center justify-center gap-1.5 text-xs cursor-pointer active:scale-98 shadow-sm"
+                      title="Salvar o progresso e fechar para continuar depois de onde parou exatamente"
+                    >
+                      <Save size={14} className="text-white" />
+                      <span>Salvar e Sair</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => salvarRascunho(true, false)}
                       disabled={isSubmitting}
                       className="flex-1 sm:flex-initial px-3.5 py-2.5 min-h-[44px] rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold transition flex items-center justify-center gap-1.5 text-xs cursor-pointer active:scale-98"
-                      title="Salvar rascunho para continuar depois a qualquer momento"
+                      title="Salvar rascunho e continuar preenchendo nesta tela"
                     >
                       <Bookmark size={14} />
                       <span>Salvar Rascunho</span>
@@ -2501,26 +2657,40 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
                 <AlertTriangle className="w-6 h-6 shrink-0" />
                 <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
-                  Descartar alterações?
+                  Salvar progresso antes de sair?
                 </h3>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Você possui dados preenchidos neste formulário de {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'} que ainda não foram salvos. Deseja realmente descartar e fechar?
+                Você possui dados preenchidos no formulário de {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}. Deseja salvar seu progresso para continuar exatamente de onde parou depois?
               </p>
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowConfirmDiscard(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition cursor-pointer text-xs"
                 >
                   Continuar Preenchendo
                 </button>
                 <button
                   type="button"
-                  onClick={handleForceCloseModal}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition cursor-pointer shadow-lg shadow-rose-600/20"
+                  onClick={() => {
+                    descartarRascunho();
+                    setShowConfirmDiscard(false);
+                    onClose();
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition cursor-pointer shadow-lg shadow-rose-600/20 text-xs"
                 >
-                  Descartar e Fechar
+                  Descartar e Sair
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    salvarRascunho(true, true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition cursor-pointer shadow-lg shadow-emerald-600/20 text-xs flex items-center gap-1.5"
+                >
+                  <Save size={13} />
+                  <span>Salvar e Sair</span>
                 </button>
               </div>
             </div>

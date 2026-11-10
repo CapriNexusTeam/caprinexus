@@ -151,10 +151,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return isMobile ? 'registros' : 'visao_geral';
   });
 
-  // NC em tratamento individual (Página Única da NC) - com persistência de navegação entre abas
+  // NC/OM em tratamento individual (Página Única da NC/OM) - com persistência contínua entre abas e sessões
   const [tratamentoRecordId, setTratamentoRecordId] = useState<string | null>(() => {
     try {
-      const savedTratamentoId = sessionStorage.getItem('capri_ncac2_tratamento_record_id');
+      const savedTratamentoId = 
+        sessionStorage.getItem('capri_ncac2_tratamento_record_id') ||
+        localStorage.getItem('capri_ncac2_tratamento_record_id');
       if (savedTratamentoId) {
         const initial = loadStoredNcAc2Records();
         if (initial.some(r => r.id === savedTratamentoId)) return savedTratamentoId;
@@ -163,13 +165,15 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return null;
   });
 
-  // Sincronizar persistência do registro em tratamento ativo no sessionStorage
+  // Sincronizar persistência do registro em tratamento ativo no sessionStorage e localStorage
   useEffect(() => {
     try {
       if (tratamentoRecordId) {
         sessionStorage.setItem('capri_ncac2_tratamento_record_id', tratamentoRecordId);
+        localStorage.setItem('capri_ncac2_tratamento_record_id', tratamentoRecordId);
       } else {
         sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
+        localStorage.removeItem('capri_ncac2_tratamento_record_id');
       }
     } catch (_) {}
   }, [tratamentoRecordId]);
@@ -182,6 +186,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         setTratamentoRecordId(null);
         try {
           sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
+          localStorage.removeItem('capri_ncac2_tratamento_record_id');
         } catch (_) {}
       }
     }

@@ -381,10 +381,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const nivelAtual: NcAc2Nivel = record.nivel || recomendarNivelNc(record.gravidade, semelhantes.length > 0, record.envolveMaquina);
   const exigencias = useMemo(() => getExigenciasCriticidade(record.gravidade || 'Média'), [record.gravidade]);
 
-  // Estados de controle das opções expansíveis da Etapa 3 (Investigação em Accordion Exclusivo) com persistência
+  // Estados de controle das opções expansíveis da Etapa 3 (Investigação em Accordion Exclusivo) com persistência contínua
   const [activeInvestigacaoAccordion, setActiveInvestigacaoAccordion] = useState<'6m' | 'porques' | 'fmea' | null>(() => {
     try {
-      const saved = sessionStorage.getItem(`capri_ncac2_accordion_${record.id}`);
+      const saved = sessionStorage.getItem(`capri_ncac2_accordion_${record.id}`) || localStorage.getItem(`capri_ncac2_accordion_${record.id}`);
       if (saved && ['6m', 'porques', 'fmea'].includes(saved)) {
         return saved as '6m' | 'porques' | 'fmea';
       }
@@ -396,8 +396,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     try {
       if (activeInvestigacaoAccordion) {
         sessionStorage.setItem(`capri_ncac2_accordion_${record.id}`, activeInvestigacaoAccordion);
+        localStorage.setItem(`capri_ncac2_accordion_${record.id}`, activeInvestigacaoAccordion);
       } else {
         sessionStorage.removeItem(`capri_ncac2_accordion_${record.id}`);
+        localStorage.removeItem(`capri_ncac2_accordion_${record.id}`);
       }
     } catch (_) {}
   }, [record.id, activeInvestigacaoAccordion]);
@@ -641,7 +643,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // Aba / Etapa aberta para visualização/edição interna (posicionada na etapa operacional salva ou ativa do registro)
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(() => {
     try {
-      const savedEtapa = sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`) || sessionStorage.getItem('capri_ncac2_tratamento_etapa');
+      const savedEtapa = 
+        sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`) || 
+        localStorage.getItem(`capri_ncac2_etapa_${record.id}`) ||
+        sessionStorage.getItem('capri_ncac2_tratamento_etapa') ||
+        localStorage.getItem('capri_ncac2_tratamento_etapa');
       if (savedEtapa) {
         const num = parseInt(savedEtapa, 10);
         if (num >= 1 && num <= 6) return num;
@@ -653,13 +659,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   useEffect(() => {
     try {
       sessionStorage.setItem(`capri_ncac2_etapa_${record.id}`, String(etapaVisualizacao));
+      localStorage.setItem(`capri_ncac2_etapa_${record.id}`, String(etapaVisualizacao));
       sessionStorage.setItem('capri_ncac2_tratamento_etapa', String(etapaVisualizacao));
+      localStorage.setItem('capri_ncac2_tratamento_etapa', String(etapaVisualizacao));
     } catch (_) {}
   }, [record.id, etapaVisualizacao]);
 
   useEffect(() => {
     try {
-      const savedEtapa = sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`);
+      const savedEtapa = 
+        sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`) ||
+        localStorage.getItem(`capri_ncac2_etapa_${record.id}`);
       if (savedEtapa) {
         const num = parseInt(savedEtapa, 10);
         if (num >= 1 && num <= 6) {
@@ -682,6 +692,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           const currentY = mainEl ? mainEl.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
           if (currentY > 0) {
             sessionStorage.setItem(`capri_ncac2_scroll_${record.id}`, String(currentY));
+            localStorage.setItem(`capri_ncac2_scroll_${record.id}`, String(currentY));
           }
         } catch (_) {}
       }, 100);
@@ -689,7 +700,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     const restoreScroll = () => {
       try {
-        const savedScroll = sessionStorage.getItem(`capri_ncac2_scroll_${record.id}`);
+        const savedScroll = 
+          sessionStorage.getItem(`capri_ncac2_scroll_${record.id}`) ||
+          localStorage.getItem(`capri_ncac2_scroll_${record.id}`);
         if (savedScroll) {
           const top = parseInt(savedScroll, 10);
           if (top > 0) {
