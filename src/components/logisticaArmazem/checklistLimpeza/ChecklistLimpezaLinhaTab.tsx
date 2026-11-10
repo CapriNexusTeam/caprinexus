@@ -759,35 +759,40 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const renderStatusBadge = (status: ChecklistLimpezaStatus, linhaApta?: boolean) => {
     if (linhaApta || status === 'LINHA_APTA_RECEBIMENTO') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-          <CheckCircle2 size={13} /> LINHA APTA PARA O RECEBIMENTO
+        <span className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 max-w-full text-center leading-tight">
+          <CheckCircle2 size={13} className="shrink-0" />
+          <span>LINHA APTA PARA O RECEBIMENTO</span>
         </span>
       );
     }
     switch (status) {
       case 'APROVADO':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
-            <CheckCircle2 size={13} /> Aprovado
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 max-w-full text-center leading-tight">
+            <CheckCircle2 size={13} className="shrink-0" />
+            <span>Aprovado</span>
           </span>
         );
       case 'AGUARDANDO_APROVACAO':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse">
-            <Clock size={13} /> Aguardando Aprovação
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse max-w-full text-center leading-tight">
+            <Clock size={13} className="shrink-0" />
+            <span>Aguardando Aprovação</span>
           </span>
         );
       case 'REPROVADO':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
-            <XCircle size={13} /> Correção Solicitada
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-700 max-w-full text-center leading-tight">
+            <XCircle size={13} className="shrink-0" />
+            <span>Correção Solicitada</span>
           </span>
         );
       case 'EM_ANDAMENTO':
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700">
-            <RefreshCw size={13} className="animate-spin" /> Em Andamento
+          <span className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border border-blue-300 dark:border-blue-700 max-w-full text-center leading-tight">
+            <RefreshCw size={13} className="animate-spin shrink-0" />
+            <span>Em Andamento</span>
           </span>
         );
     }
@@ -812,17 +817,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   }
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto space-y-5 px-2 sm:px-4 pb-12">
+    <div className="w-full max-w-[1600px] mx-auto space-y-4 sm:space-y-5 px-2 sm:px-4 pb-12 overflow-x-hidden">
       {/* 1. TOPO CENTRALIZADO: TÍTULO, IDENTIFICAÇÃO E AÇÃO */}
-      <div className="p-4 sm:p-5 rounded-2xl border border-teal-200/90 bg-gradient-to-br from-teal-50/90 via-white to-slate-50 dark:border-teal-900/60 dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 shadow-xs overflow-hidden">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="p-3 rounded-2xl bg-teal-600 text-white shadow-md shadow-teal-600/20 shrink-0">
-              <Sparkles size={22} />
+      <div className="p-3.5 sm:p-5 rounded-2xl border border-teal-200/90 bg-gradient-to-br from-teal-50/90 via-white to-slate-50 dark:border-teal-900/60 dark:from-teal-950/40 dark:via-slate-900 dark:to-slate-900 shadow-xs overflow-hidden">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 sm:gap-4">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-teal-600 text-white shadow-md shadow-teal-600/20 shrink-0">
+              <Sparkles size={20} className="sm:w-[22px] sm:h-[22px]" />
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight leading-tight">
                   Checklist de Limpeza da Linha
                 </h2>
                 <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800 shrink-0">
@@ -840,11 +845,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsSeletorModalOpen(true)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
+              className="w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-2.5 sm:px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 text-center"
               title="Trocar checklist ativo ou consultar histórico"
             >
               <History size={16} className="text-teal-600 shrink-0" />
-              <span>Registros ({checklists.length})</span>
+              <span className="truncate">Registros ({checklists.length})</span>
             </button>
 
             {/* Botão de Relatório em PDF */}
@@ -853,11 +858,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 type="button"
                 onClick={handleGerarPdf}
                 disabled={isGerandoPdf}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                className="w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-2.5 sm:px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 text-center"
                 title="Gerar e baixar relatório em PDF do checklist atual"
               >
                 <FileDown size={16} className="shrink-0" />
-                <span>{isGerandoPdf ? 'Gerando...' : 'Relatório PDF'}</span>
+                <span className="truncate">{isGerandoPdf ? 'Gerando...' : 'Relatório PDF'}</span>
               </button>
             )}
 
@@ -865,7 +870,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsSugestaoModalOpen(true)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-4 rounded-xl border border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+              className="w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-2.5 sm:px-4 rounded-xl border border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 text-center"
               title="Enviar sugestão de melhoria para o Checklist de Limpeza da Linha"
             >
               <Lightbulb size={16} className="text-amber-500 shrink-0" />
@@ -877,11 +882,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               type="button"
               onClick={() => setIsNovoModalOpen(true)}
               className={`${
-                checklistAtivo ? 'col-span-2 sm:col-span-1' : ''
-              } w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95`}
+                !checklistAtivo ? 'col-span-2 sm:col-span-1' : ''
+              } w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-3 sm:px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 text-center`}
             >
               <Plus size={16} className="shrink-0" />
-              <span>Novo Checklist</span>
+              <span className="truncate">Novo Checklist</span>
             </button>
           </div>
         </div>
@@ -889,20 +894,20 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* Alertas de Operação (Feedback) */}
       {erroOperacao && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold animate-in fade-in">
-          <AlertTriangle size={17} className="shrink-0" />
-          <span className="flex-1">{erroOperacao}</span>
-          <button type="button" onClick={() => setErroOperacao(null)} className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900/40 rounded-lg">
+        <div className="flex items-start sm:items-center gap-2.5 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-semibold animate-in fade-in">
+          <AlertTriangle size={17} className="shrink-0 mt-0.5 sm:mt-0" />
+          <span className="flex-1 min-w-0 break-words">{erroOperacao}</span>
+          <button type="button" onClick={() => setErroOperacao(null)} className="p-1 hover:bg-rose-100 dark:hover:bg-rose-900/40 rounded-lg shrink-0">
             <X size={14} />
           </button>
         </div>
       )}
 
       {sucessoOperacao && (
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold animate-in fade-in">
-          <CheckCircle2 size={17} className="shrink-0" />
-          <span className="flex-1">{sucessoOperacao}</span>
-          <button type="button" onClick={() => setSucessoOperacao(null)} className="p-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 rounded-lg">
+        <div className="flex items-start sm:items-center gap-2.5 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold animate-in fade-in">
+          <CheckCircle2 size={17} className="shrink-0 mt-0.5 sm:mt-0" />
+          <span className="flex-1 min-w-0 break-words">{sucessoOperacao}</span>
+          <button type="button" onClick={() => setSucessoOperacao(null)} className="p-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 rounded-lg shrink-0">
             <X size={14} />
           </button>
         </div>
@@ -915,14 +920,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           onClick={() => {
             setAbaAtiva('EM_ANDAMENTO');
           }}
-          className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 ${
+          className={`w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] py-2 px-2 sm:px-5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 text-center leading-tight ${
             abaAtiva === 'EM_ANDAMENTO'
               ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
           }`}
         >
-          <Layers size={17} className="shrink-0" />
-          <span>
+          <Layers size={16} className="shrink-0" />
+          <span className="truncate">
             <span className="hidden sm:inline">Linhas e </span>Em Andamento ({checklistsEmAndamento.length})
           </span>
         </button>
@@ -932,14 +937,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           onClick={() => {
             setAbaAtiva('FINALIZADOS');
           }}
-          className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 ${
+          className={`w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] py-2 px-2 sm:px-5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 text-center leading-tight ${
             abaAtiva === 'FINALIZADOS'
               ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20'
               : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
           }`}
         >
-          <CheckCircle2 size={17} className="shrink-0" />
-          <span>
+          <CheckCircle2 size={16} className="shrink-0" />
+          <span className="truncate">
             <span className="hidden sm:inline">Salvos e </span>Finalizados ({checklistsFinalizados.length})
           </span>
         </button>
@@ -972,13 +977,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-semibold text-slate-500">Linha:</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-100">{checklistAtivo.linha}</span>
+              <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs min-w-0">
+                  <span className="font-semibold text-slate-500 shrink-0">Linha:</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-100 break-words">{checklistAtivo.linha}</span>
                   <span className="text-slate-300 dark:text-slate-600">•</span>
-                  <span className="font-semibold text-slate-500">Lote:</span>
-                  <span className="font-mono font-bold text-teal-700 dark:text-teal-300">{checklistAtivo.lote || '—'}</span>
+                  <span className="font-semibold text-slate-500 shrink-0">Lote:</span>
+                  <span className="font-mono font-bold text-teal-700 dark:text-teal-300 break-all">{checklistAtivo.lote || '—'}</span>
                 </div>
 
                 <button
@@ -994,53 +999,53 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
 
             {/* 2. CARD PRINCIPAL CENTRALIZADO: IDENTIFICAÇÃO E PROGRESSO DAS 8 ETAPAS */}
-          <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4">
+          <div className="p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-4 overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400">
+                  <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400 break-all">
                     {checklistAtivo.id}
                   </span>
                   {renderStatusBadge(checklistAtivo.status, checklistAtivo.linhaAptaParaRecebimento)}
                 </div>
-                <h3 className="text-base sm:text-xl font-black text-slate-900 dark:text-slate-100">
+                <h3 className="text-base sm:text-xl font-black text-slate-900 dark:text-slate-100 break-words">
                   {checklistAtivo.linha}
                 </h3>
               </div>
 
               {/* Informações Resumidas */}
-              <div className="grid grid-cols-2 sm:flex sm:items-center gap-3 sm:gap-4 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                <div>
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2.5 sm:gap-4 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-2.5 sm:p-3 rounded-xl border border-slate-100 dark:border-slate-800 min-w-0">
+                <div className="min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Lote</span>
-                  <strong className="font-mono text-teal-700 dark:text-teal-300 truncate block max-w-[130px]" title={checklistAtivo.lote || '—'}>
+                  <strong className="font-mono text-teal-700 dark:text-teal-300 truncate block" title={checklistAtivo.lote || '—'}>
                     {checklistAtivo.lote || '—'}
                   </strong>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
-                  <strong className="font-mono">{checklistAtivo.dataExecucao.split('-').reverse().join('/')}</strong>
+                  <strong className="font-mono block">{checklistAtivo.dataExecucao.split('-').reverse().join('/')}</strong>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Início</span>
-                  <strong className="font-mono">{checklistAtivo.horarioInicio}</strong>
+                  <strong className="font-mono block">{checklistAtivo.horarioInicio}</strong>
                 </div>
                 {checklistAtivo.horarioConclusao && (
-                  <div>
+                  <div className="min-w-0">
                     <span className="block text-[10px] uppercase font-bold text-slate-400">Conclusão</span>
-                    <strong className="font-mono text-emerald-600 dark:text-emerald-400">{checklistAtivo.horarioConclusao}</strong>
+                    <strong className="font-mono text-emerald-600 dark:text-emerald-400 block">{checklistAtivo.horarioConclusao}</strong>
                   </div>
                 )}
                 {temposChecklistAtivo?.tempoTotalMs !== undefined && (
-                  <div>
+                  <div className="col-span-2 sm:col-span-1 min-w-0">
                     <span className="block text-[10px] uppercase font-bold text-slate-400">Tempo Total</span>
-                    <strong className="font-mono text-teal-700 dark:text-teal-300">
+                    <strong className="font-mono text-teal-700 dark:text-teal-300 block break-words">
                       {formatarDuracaoLimpeza(temposChecklistAtivo.tempoTotalMs, 'total')}
                     </strong>
                   </div>
                 )}
-                <div className="col-span-2 sm:col-span-1">
+                <div className="col-span-2 sm:col-span-1 min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Criado Por</span>
-                  <strong className="font-semibold truncate block max-w-[150px]" title={checklistAtivo.criadoPor || checklistAtivo.responsavelLimpeza}>
+                  <strong className="font-semibold truncate block" title={checklistAtivo.criadoPor || checklistAtivo.responsavelLimpeza}>
                     {checklistAtivo.criadoPor || checklistAtivo.responsavelLimpeza}
                   </strong>
                 </div>
@@ -1049,12 +1054,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
             {/* Barra de Progresso Visual e Contagem */}
             <div>
-              <div className="flex items-center justify-between text-xs mb-1.5 font-bold">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px] sm:text-xs mb-1.5 font-bold">
                 <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <ClipboardCheck size={15} className="text-teal-600" />
-                  Progresso da Limpeza:
+                  <ClipboardCheck size={15} className="text-teal-600 shrink-0" />
+                  <span>Progresso da Limpeza:</span>
                 </span>
-                <span className="font-mono text-teal-700 dark:text-teal-400 text-sm">
+                <span className="font-mono text-teal-700 dark:text-teal-400 text-xs sm:text-sm">
                   {progresso?.concluidas} de 8 concluídas ({progresso?.porcentagem}%)
                 </span>
               </div>
@@ -1091,7 +1096,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
                     title={`Ir para a Etapa ${et.numero}`}
-                    className={`flex flex-col items-center justify-center p-2 rounded-xl text-center border transition-all cursor-pointer active:scale-95 ${
+                    className={`min-w-0 min-h-[44px] flex flex-col items-center justify-center p-1.5 sm:p-2 rounded-xl text-center border transition-all cursor-pointer active:scale-95 ${
                       isConcluida
                         ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
                         : isLiberada
@@ -1114,10 +1119,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
             {/* Pendências de liberação */}
             {progresso && progresso.pendencias.length > 0 && checklistAtivo.status !== 'APROVADO' && (
-              <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200 text-xs space-y-1">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200 text-xs space-y-1">
                 <div className="font-bold flex items-center gap-1.5">
                   <AlertTriangle size={15} className="text-amber-600 shrink-0" />
-                  Próxima ação requerida:
+                  <span>Próxima ação requerida:</span>
                 </div>
                 <p className="text-[11px] font-medium pl-5">
                   Execute e confirme a <strong>Etapa {checklistAtivo.etapaAtualLiberada}</strong> para desbloquear a sequência.
@@ -1128,10 +1133,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
           {/* 3. LISTAGEM CENTRALIZADA DAS 8 ETAPAS BLOQUEANTES */}
           <div className="space-y-3.5">
-            <div className="flex items-center justify-between px-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-1">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <Layers size={15} />
-                Etapas Operacionais em Sequência (1 a 8)
+                <Layers size={15} className="shrink-0" />
+                <span>Etapas Operacionais em Sequência (1 a 8)</span>
               </h4>
               <span className="text-[11px] text-slate-400">
                 Cada etapa só é liberada após a conclusão da anterior
@@ -1154,7 +1159,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <React.Fragment key={etapaDef.numero}>
                   <div
                     id={`etapa-card-${etapaDef.numero}`}
-                    className={`p-4 sm:p-5 rounded-2xl border transition-all ${
+                    className={`p-3.5 sm:p-5 rounded-2xl border transition-all overflow-hidden min-w-0 ${
                     isConcluida
                       ? 'border-emerald-200 bg-emerald-50/20 dark:border-emerald-900/60 dark:bg-emerald-950/10'
                       : isLiberada
@@ -1164,112 +1169,116 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       : 'border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/40 opacity-70'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    {/* Indicador Numérico e Textos da Etapa */}
-                    <div className="flex items-start gap-3.5 flex-1 min-w-0">
-                      <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm shrink-0 ${
-                          isConcluida
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : isLiberada
-                            ? 'bg-teal-600 text-white shadow-md animate-pulse'
-                            : isReprovada
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
-                        }`}
-                      >
-                        {isConcluida ? (
-                          <CheckCircle2 size={18} />
-                        ) : isBloqueada ? (
-                          <Lock size={16} />
-                        ) : (
-                          etapaDef.numero
-                        )}
-                      </div>
-
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words">
-                            {`${etapaDef.numero}. ${etapaDef.titulo}`}
-                          </h5>
-
-                          {/* Identificação Permanente do Lote da Limpeza */}
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800 shrink-0" title={`Lote vinculado: ${checklistAtivo.lote || '—'}`}>
-                            Lote: {checklistAtivo.lote || '—'}
-                          </span>
-
-                          {/* Badges de Estado */}
-                          {isConcluida && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                              ✓ Concluída
-                            </span>
-                          )}
-
-                          {isConcluida && tempoEtapaInfo?.tempoGastoMs !== undefined && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700">
-                              <Clock size={10} className="text-teal-600 dark:text-teal-400" />
-                              {formatarDuracaoLimpeza(tempoEtapaInfo.tempoGastoMs, 'tabela')}
-                            </span>
-                          )}
-
-                          {isLiberada && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 animate-pulse">
-                              ● Liberada para Execução
-                            </span>
-                          )}
-
-                          {isBloqueada && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                              <Lock size={10} /> Bloqueada
-                            </span>
-                          )}
-
-                          {isReprovada && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
-                              ✕ Correção Solicitada
-                            </span>
-                          )}
-
-                          {reg?.validadaAutomaticamente && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                              <CheckCircle2 size={11} /> Validada por Continuidade
-                            </span>
-                          )}
-
-                          {etapaDef.fotoObrigatoria && !reg?.validadaAutomaticamente && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300">
-                              <Camera size={11} /> Foto Obrigatória
-                            </span>
-                          )}
-
-                          {etapaDef.numero === 8 && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-700">
-                              Aprovação Final
-                            </span>
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3.5 sm:gap-4 min-w-0">
+                    {/* Indicador Numérico, Textos e Campos da Etapa */}
+                    <div className="flex-1 min-w-0 space-y-2.5">
+                      <div className="flex items-start gap-3 sm:gap-3.5 min-w-0">
+                        <div
+                          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-black text-xs sm:text-sm shrink-0 ${
+                            isConcluida
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : isLiberada
+                              ? 'bg-teal-600 text-white shadow-md animate-pulse'
+                              : isReprovada
+                              ? 'bg-rose-600 text-white'
+                              : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700'
+                          }`}
+                        >
+                          {isConcluida ? (
+                            <CheckCircle2 size={17} />
+                          ) : isBloqueada ? (
+                            <Lock size={15} />
+                          ) : (
+                            etapaDef.numero
                           )}
                         </div>
 
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                          {etapaDef.descricao}
-                        </p>
+                        <div className="space-y-1.5 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                            <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words leading-snug">
+                              {`${etapaDef.numero}. ${etapaDef.titulo}`}
+                            </h5>
 
+                            {/* Identificação Permanente do Lote da Limpeza */}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800 max-w-full truncate" title={`Lote vinculado: ${checklistAtivo.lote || '—'}`}>
+                              Lote: {checklistAtivo.lote || '—'}
+                            </span>
+
+                            {/* Badges de Estado */}
+                            {isConcluida && (
+                              <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                                ✓ Concluída
+                              </span>
+                            )}
+
+                            {isConcluida && tempoEtapaInfo?.tempoGastoMs !== undefined && (
+                              <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700">
+                                <Clock size={10} className="text-teal-600 dark:text-teal-400 shrink-0" />
+                                <span>{formatarDuracaoLimpeza(tempoEtapaInfo.tempoGastoMs, 'tabela')}</span>
+                              </span>
+                            )}
+
+                            {isLiberada && (
+                              <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-black bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 animate-pulse">
+                                ● Liberada para Execução
+                              </span>
+                            )}
+
+                            {isBloqueada && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                <Lock size={10} /> Bloqueada
+                              </span>
+                            )}
+
+                            {isReprovada && (
+                              <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
+                                ✕ Correção Solicitada
+                              </span>
+                            )}
+
+                            {reg?.validadaAutomaticamente && (
+                              <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                                <CheckCircle2 size={11} /> Validada por Continuidade
+                              </span>
+                            )}
+
+                            {etapaDef.fotoObrigatoria && !reg?.validadaAutomaticamente && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300">
+                                <Camera size={11} /> Foto Obrigatória
+                              </span>
+                            )}
+
+                            {etapaDef.numero === 8 && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-700">
+                                Aprovação Final
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed break-words">
+                            {etapaDef.descricao}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="sm:pl-[50px] space-y-2.5 min-w-0">
                         {/* Motivo de Reprovação (se houver) */}
                         {isReprovada && reg?.motivoReprovacao && (
-                          <div className="p-2.5 rounded-xl bg-rose-100/80 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-900 text-rose-900 dark:text-rose-200 text-xs">
+                          <div className="p-2.5 rounded-xl bg-rose-100/80 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-900 text-rose-900 dark:text-rose-200 text-xs break-words">
                             <strong>Ressalva da Conferência:</strong> {reg.motivoReprovacao}
                           </div>
                         )}
 
                         {/* Data/Hora de Início e Conclusão */}
                         {(tempoEtapaInfo?.inicioIso || (isConcluida && reg?.dataHoraConclusao)) && (
-                          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-medium">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
                             {tempoEtapaInfo?.inicioIso && !isConcluida && (
                               <span className="text-slate-500 dark:text-slate-400 font-mono">
                                 Iniciada em: {new Date(tempoEtapaInfo.inicioIso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                               </span>
                             )}
                             {isConcluida && reg?.dataHoraConclusao && (
-                              <span className="text-emerald-700 dark:text-emerald-400">
+                              <span className="text-emerald-700 dark:text-emerald-400 break-words">
                                 Concluída por: <strong>{reg.responsavel || checklistAtivo.responsavelLimpeza}</strong> •{' '}
                                 <span className="font-mono">{new Date(reg.dataHoraConclusao).toLocaleString('pt-BR')}</span>
                               </span>
@@ -1279,15 +1288,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                         {/* Indicador de Validação Automática por Continuidade (histórico/legado) */}
                         {reg?.validadaAutomaticamente && (
-                          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-2">
-                            <div className="flex items-center gap-2">
+                          <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-                              <span className="font-semibold">
+                              <span className="font-semibold break-words">
                                 Validada automaticamente por continuidade da limpeza anterior
                               </span>
                             </div>
                             {reg.checklistOrigemId && (
-                              <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-900/60 px-2 py-0.5 rounded-md shrink-0">
+                              <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-900/60 px-2 py-0.5 rounded-md break-all">
                                 Ref: {reg.checklistOrigemId}{reg.loteOrigem ? ` • Lote: ${reg.loteOrigem}` : ''}{reg.dataOrigem ? ` • ${reg.dataOrigem}` : ''}
                               </span>
                             )}
@@ -1296,13 +1305,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                         {/* Campo de Observações Técnicas da Etapa (Etapas 1 a 7) */}
                         {!isBloqueada && etapaDef.numero !== 8 && (
-                          <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
-                            <div className="flex items-center justify-between mb-1.5">
+                          <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
                               <label
                                 htmlFor={`obs-etapa-${etapaDef.numero}`}
                                 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
                               >
-                                <FileText size={13} className="text-teal-600 dark:text-teal-400" />
+                                <FileText size={13} className="text-teal-600 dark:text-teal-400 shrink-0" />
                                 <span>
                                   {etapaDef.numero === 6
                                     ? 'Observações Técnicas da Limpeza dos Ímãs'
@@ -1314,7 +1323,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                   type="button"
                                   onClick={() => handleSalvarObservacaoEtapa(etapaDef.numero)}
                                   disabled={salvandoObsEtapa === etapaDef.numero}
-                                  className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
+                                  className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer py-0.5"
                                   title="Salvar apenas o texto digitado"
                                 >
                                   {salvandoObsEtapa === etapaDef.numero ? (
@@ -1351,38 +1360,38 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                         {/* ETAPA 8: APROVAÇÃO FINAL E LIBERAÇÃO OFICIAL DA LINHA */}
                         {etapaDef.numero === 8 && (
-                          <div className="mt-3.5 pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+                          <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
                             {isConcluida ? (
-                              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="p-3.5 sm:p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
                                   <span className="text-xs font-black uppercase text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                                    <CheckCircle2 size={16} />
-                                    Linha Aprovada e Liberada Oficialmente
+                                    <CheckCircle2 size={16} className="shrink-0" />
+                                    <span>Linha Aprovada e Liberada Oficialmente</span>
                                   </span>
                                   <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
                                     {reg?.dataHoraConclusao ? new Date(reg.dataHoraConclusao).toLocaleString('pt-BR') : ''}
                                   </span>
                                 </div>
                                 {reg?.observacoes && (
-                                  <p className="text-xs text-slate-700 dark:text-slate-300">{reg.observacoes}</p>
+                                  <p className="text-xs text-slate-700 dark:text-slate-300 break-words">{reg.observacoes}</p>
                                 )}
                               </div>
                             ) : isBloqueada ? (
-                              <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 flex items-center gap-2">
+                              <div className="p-3 sm:p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 flex items-center gap-2">
                                 <Lock size={15} className="shrink-0 text-slate-400" />
                                 <span>Conclua as etapas 1 a 7 para liberar a aprovação final e encerramento oficial da limpeza.</span>
                               </div>
                             ) : (
-                              <div className="p-4 rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/40 dark:bg-emerald-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div className="flex items-center gap-3">
+                              <div className="p-3.5 sm:p-4 rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/40 dark:bg-emerald-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-start sm:items-center gap-3 min-w-0">
                                   <div className="p-2.5 rounded-xl bg-emerald-600 text-white shrink-0 shadow-xs">
                                     <ShieldCheck size={20} />
                                   </div>
-                                  <div>
+                                  <div className="min-w-0 flex-1">
                                     <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
                                       Pronta para Aprovação Final e Liberação
                                     </h4>
-                                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
                                       Ao aprovar a Etapa 8, o checklist é finalizado automaticamente, os tempos são contabilizados e o relatório PDF fica completo.
                                     </p>
                                   </div>
@@ -1392,7 +1401,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                   type="button"
                                   disabled={!submissaoStatus.pode}
                                   onClick={handleAbrirAprovacaoFinalEtapa8}
-                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:whitespace-nowrap text-center shrink-0"
                                 >
                                   <ShieldCheck size={17} className="shrink-0" />
                                   <span>Aprovar e Liberar Linha</span>
@@ -1405,24 +1414,24 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     </div>
 
                     {/* AÇÕES DA ETAPA (RESPONSIVIDADE E BOTÕES TÁTEIS) */}
-                    <div className="self-stretch sm:self-center shrink-0 pt-2 sm:pt-0">
+                    <div className="self-stretch sm:self-center shrink-0 w-full sm:w-auto pt-3 sm:pt-0 border-t border-slate-200/60 dark:border-slate-800/60 sm:border-t-0">
                       {/* ESTADO BLOQUEADO: BOTÃO DESABILITADO */}
                       {isBloqueada && (
                         <div className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400 text-xs font-bold cursor-not-allowed">
-                          <Lock size={14} />
+                          <Lock size={14} className="shrink-0" />
                           <span>Bloqueada</span>
                         </div>
                       )}
 
                       {/* ETAPAS TIPO CHECK (1 e 7): CHECK SIMPLES COM NAVEGAÇÃO */}
                       {etapaDef.tipo === 'check' && !isBloqueada && (
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                           {isConcluida ? (
                             <>
                               <button
                                 type="button"
                                 onClick={() => handleReabrirEtapa(etapaDef.numero)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
+                                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all sm:whitespace-nowrap"
                                 title={`Reabrir etapa ${etapaDef.numero}`}
                               >
                                 <RotateCcw size={14} className="shrink-0" />
@@ -1431,7 +1440,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 sm:whitespace-nowrap"
                                 title="Avançar para a próxima etapa"
                               >
                                 <span>Próxima Etapa</span>
@@ -1442,7 +1451,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleConcluirEtapa(etapaDef.numero)}
-                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95"
+                              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 text-center"
                             >
                               <CheckCircle2 size={16} className="shrink-0" />
                               <span>Confirmar e Concluir</span>
@@ -1474,7 +1483,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                           {/* Miniaturas das Fotos Anexadas */}
                           {fotosEtapa.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2.5 pt-1">
                               {fotosEtapa.map((f, idx) => (
                                 <div key={f.id || idx} className="relative group shrink-0">
                                   <button
@@ -1506,8 +1515,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                       e.stopPropagation();
                                       handleRemoverFoto(etapaDef.numero, f.id, f.url);
                                     }}
-                                    className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition z-10"
+                                    className="absolute -top-2 -right-2 w-6 h-6 sm:w-5 sm:h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-95 group-hover:opacity-100 transition z-10"
                                     title="Excluir esta foto"
+                                    aria-label="Excluir esta foto"
                                   >
                                     <Trash2 size={11} />
                                   </button>
@@ -1533,7 +1543,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                   cameraInputRefs.current[etapaDef.numero]?.click();
                                 }
                               }}
-                              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap transition-all ${
+                              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none sm:whitespace-nowrap transition-all text-center ${
                                 isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
                               }`}
                               title="Tirar foto diretamente com a câmera do dispositivo"
@@ -1547,11 +1557,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </label>
 
                             {isConcluida ? (
-                              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+                              <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                                 <button
                                   type="button"
                                   onClick={() => handleReabrirEtapa(etapaDef.numero)}
-                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
+                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all sm:whitespace-nowrap"
                                   title={`Reabrir etapa ${etapaDef.numero} para edição`}
                                 >
                                   <RotateCcw size={14} className="shrink-0" />
@@ -1560,7 +1570,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
-                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 sm:whitespace-nowrap"
                                   title="Avançar para a próxima etapa"
                                 >
                                   <span>Próxima Etapa</span>
@@ -1571,7 +1581,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => handleConcluirEtapa(etapaDef.numero)}
-                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95"
+                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 text-center"
                                 title={`Confirmar e concluir a etapa ${etapaDef.numero}`}
                               >
                                 <CheckCircle2 size={16} className="shrink-0" />
@@ -1589,19 +1599,19 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                 {/* BANNER OFICIAL APÓS ETAPA 8: LINHA APROVADA E LIBERADA */}
                 {etapaDef.numero === 8 && (checklistAtivo.status === 'APROVADO' || checklistAtivo.linhaAptaParaRecebimento) && (
-                  <div className="p-4 sm:p-5 rounded-2xl border-2 border-emerald-500 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-emerald-950/50 text-emerald-950 dark:text-emerald-100 shadow-md flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in my-3">
-                    <div className="flex items-center gap-3.5">
-                      <div className="p-3 rounded-2xl bg-emerald-600 text-white shadow-md shrink-0">
-                        <CheckCircle2 size={26} />
+                  <div className="p-3.5 sm:p-5 rounded-2xl border-2 border-emerald-500 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-emerald-950/50 text-emerald-950 dark:text-emerald-100 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 animate-in fade-in my-3">
+                    <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
+                      <div className="p-2.5 sm:p-3 rounded-2xl bg-emerald-600 text-white shadow-md shrink-0">
+                        <CheckCircle2 size={24} className="sm:w-[26px] sm:h-[26px]" />
                       </div>
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black tracking-wider uppercase mb-1">
                           Operação Autorizada
                         </div>
-                        <h4 className="text-base sm:text-lg font-black tracking-tight text-emerald-900 dark:text-emerald-100 uppercase">
+                        <h4 className="text-sm sm:text-lg font-black tracking-tight text-emerald-900 dark:text-emerald-100 uppercase break-words">
                           LINHA APROVADA E LIBERADA PARA OPERAÇÃO
                         </h4>
-                        <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                        <p className="text-xs text-emerald-800 dark:text-emerald-300 break-words">
                           Aprovada por <strong>{checklistAtivo.aprovacaoFinal?.nomeAprovador || checklistAtivo.liberacaoRecebimento?.aprovadoPor || checklistAtivo.responsavelLimpeza}</strong> em{' '}
                           {checklistAtivo.aprovacaoFinal?.dataHora ? new Date(checklistAtivo.aprovacaoFinal.dataHora).toLocaleString('pt-BR') : 'agora'}.
                         </p>
@@ -1615,31 +1625,33 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           </div>
 
           {/* 4. PAINEL CENTRALIZADO: CONFERÊNCIA E APROVAÇÃO FINAL — ETAPA 8 */}
-          <div className="p-4 sm:p-6 rounded-2xl border-2 border-teal-400/80 dark:border-teal-700 bg-gradient-to-br from-teal-50/70 via-white to-slate-50 dark:from-teal-950/30 dark:via-slate-900 dark:to-slate-900 shadow-sm space-y-4">
+          <div className="p-3.5 sm:p-6 rounded-2xl border-2 border-teal-400/80 dark:border-teal-700 bg-gradient-to-br from-teal-50/70 via-white to-slate-50 dark:from-teal-950/30 dark:via-slate-900 dark:to-slate-900 shadow-sm space-y-4 overflow-hidden min-w-0">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-teal-100 dark:border-teal-900/60">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-xs shrink-0">
-                  <ShieldCheck size={22} />
+                  <ShieldCheck size={20} className="sm:w-[22px] sm:h-[22px]" />
                 </div>
-                <div>
-                  <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight leading-snug">
                     Conferência Técnica e Aprovação Final — Etapa 8
                   </h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
                     Etapa final obrigatória para aprovação oficial da limpeza, liberação da linha e registro do tempo total.
                   </p>
                 </div>
               </div>
 
               {checklistAtivo.aprovacaoFinal && (
-                <div className="text-left sm:text-right">
+                <div className="text-left sm:text-right shrink-0 max-w-full">
                   {checklistAtivo.aprovacaoFinal.decisao === 'APROVADO' ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                      <CheckCircle2 size={14} /> Aprovado por {checklistAtivo.aprovacaoFinal.nomeAprovador}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 max-w-full break-words">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>Aprovado por {checklistAtivo.aprovacaoFinal.nomeAprovador}</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300">
-                      <XCircle size={14} /> Correção Solicitada por {checklistAtivo.aprovacaoFinal.nomeAprovador}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-300 max-w-full break-words">
+                      <XCircle size={14} className="shrink-0" />
+                      <span>Correção Solicitada por {checklistAtivo.aprovacaoFinal.nomeAprovador}</span>
                     </span>
                   )}
                   <span className="block text-[10px] text-slate-400 mt-0.5">
@@ -1651,9 +1663,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
             {/* Alerta de Autorização de Usuário */}
             {isAutorizadoFilipe ? (
-              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-teal-100/70 dark:bg-teal-950/60 border border-teal-300 dark:border-teal-800 text-xs">
-                <UserCheck size={16} className="text-teal-700 dark:text-teal-300 shrink-0" />
-                <div className="text-slate-800 dark:text-slate-100">
+              <div className="flex items-start sm:items-center gap-2 p-2.5 rounded-xl bg-teal-100/70 dark:bg-teal-950/60 border border-teal-300 dark:border-teal-800 text-xs">
+                <UserCheck size={16} className="text-teal-700 dark:text-teal-300 shrink-0 mt-0.5 sm:mt-0" />
+                <div className="text-slate-800 dark:text-slate-100 min-w-0 flex-1 break-words">
                   <span className="font-bold">Aprovador Autorizado Reconhecido:</span>{' '}
                   <span className="font-extrabold text-teal-800 dark:text-teal-200">{nomeUsuarioLogado}</span>{' '}
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">(@{usernameLogado || 'sistema'})</span>
@@ -1662,10 +1674,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             ) : (
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300">
                 <ShieldCheck size={18} className="text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
-                <div>
+                <div className="min-w-0 flex-1 break-words">
                   <strong className="block font-bold">Conferência Final da Etapa 8</strong>
                   <span>
-                    Usuários com a permissão "Aprovador Etapa 8 — Limpeza" podem emitir parecer técnico e solicitar correções. Conectado como <strong>{nomeUsuarioLogado}</strong>.
+                    Usuários com a permissão &ldquo;Aprovador Etapa 8 — Limpeza&rdquo; podem emitir parecer técnico e solicitar correções. Conectado como <strong>{nomeUsuarioLogado}</strong>.
                   </span>
                 </div>
               </div>
@@ -1674,15 +1686,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             {/* Parecer mais recente */}
             {checklistAtivo.aprovacaoFinal?.parecer && (
               <div className="p-3.5 rounded-xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <strong className="text-slate-800 dark:text-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <strong className="text-slate-800 dark:text-slate-200 break-words">
                     Último Parecer Registrado por {checklistAtivo.aprovacaoFinal.nomeAprovador}:
                   </strong>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] text-slate-400 shrink-0">
                     Ciclo {checklistAtivo.cicloAprovacao || 1}
                   </span>
                 </div>
-                <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words">
                   {checklistAtivo.aprovacaoFinal.parecer}
                 </p>
               </div>
@@ -1697,13 +1709,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                   {checklistAtivo.historicoAprovacoes.map((ap, i) => (
                     <div key={i} className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
-                      <div className="flex items-center justify-between font-semibold">
+                      <div className="flex flex-wrap items-center justify-between gap-1 font-semibold">
                         <span className={ap.decisao === 'APROVADO' ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}>
                           {ap.decisao === 'APROVADO' ? 'Aprovado' : 'Correção Solicitada'} • {ap.nomeAprovador}
                         </span>
-                        <span className="text-slate-400">{new Date(ap.dataHora).toLocaleString('pt-BR')}</span>
+                        <span className="text-slate-400 shrink-0">{new Date(ap.dataHora).toLocaleString('pt-BR')}</span>
                       </div>
-                      {ap.parecer && <p className="text-slate-600 dark:text-slate-300 mt-0.5">{ap.parecer}</p>}
+                      {ap.parecer && <p className="text-slate-600 dark:text-slate-300 mt-0.5 break-words">{ap.parecer}</p>}
                     </div>
                   ))}
                 </div>
@@ -1739,7 +1751,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Parecer Técnico ou Observações (Opcional)
                   </label>
@@ -1755,16 +1767,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </div>
 
               {/* Seção de Reprovação de Etapa Específica */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400 shrink-0">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full lg:flex-1 min-w-0">
+                  <label htmlFor="select-etapa-reprovar" className="text-xs font-bold text-slate-600 dark:text-slate-400 shrink-0">
                     Se solicitar correção:
-                  </span>
+                  </label>
                   <select
+                    id="select-etapa-reprovar"
                     disabled={!isAutorizadoFilipe}
                     value={etapaReprovarSelecionada}
                     onChange={e => setEtapaReprovarSelecionada(Number(e.target.value))}
-                    className="w-full sm:w-auto text-xs font-bold px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-50"
+                    className="w-full max-w-full min-w-0 sm:max-w-xs text-xs font-bold h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-50"
                   >
                     {ETAPAS_LIMPEZA_CONFIG.filter(et => et.numero < 8).map(et => (
                       <option key={et.numero} value={et.numero}>{`Etapa ${et.numero} — ${et.titulo}`}</option>
@@ -1772,12 +1785,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
+                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto shrink-0">
                   <button
                     type="button"
                     disabled={!isAutorizadoFilipe}
                     onClick={handleSolicitarCorrecaoPorFilipe}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-bold transition-all shadow-xs cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 text-center"
                   >
                     <XCircle size={16} className="shrink-0" />
                     <span>Solicitar Correção</span>
@@ -1787,7 +1800,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     type="button"
                     disabled={!submissaoStatus.pode}
                     onClick={handleAprovarPorFilipe}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 transition-all cursor-pointer active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 text-center leading-tight"
                   >
                     <CheckCircle2 size={17} className="shrink-0" />
                     <span>
@@ -1802,10 +1815,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           </div>
 
           {/* 5. HISTÓRICO DE AUDITORIA CENTRALIZADO */}
-          <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3">
+          <div className="p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3 overflow-hidden">
             <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <History size={15} className="text-teal-600" />
-              Histórico Cronológico e Imutável de Auditoria ({checklistAtivo.historico.length})
+              <History size={15} className="text-teal-600 shrink-0" />
+              <span>Histórico Cronológico e Imutável de Auditoria ({checklistAtivo.historico.length})</span>
             </h4>
 
             <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
@@ -1814,12 +1827,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   key={evt.id}
                   className="p-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 text-xs flex flex-col sm:flex-row sm:items-start justify-between gap-1.5"
                 >
-                  <div className="space-y-0.5">
-                    <div className="font-bold text-slate-800 dark:text-slate-200">
+                  <div className="space-y-0.5 min-w-0 flex-1">
+                    <div className="font-bold text-slate-800 dark:text-slate-200 break-words">
                       {evt.acao}
                     </div>
                     {evt.detalhes && (
-                      <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-400 break-words">
                         {evt.detalhes}
                       </div>
                     )}
@@ -1828,7 +1841,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     </div>
                   </div>
 
-                  <span className="text-[10px] font-mono text-slate-400 self-end sm:self-auto shrink-0">
+                  <span className="text-[10px] font-mono text-slate-400 self-start sm:self-auto shrink-0">
                     {new Date(evt.dataHora).toLocaleString('pt-BR')}
                   </span>
                 </div>
@@ -1837,12 +1850,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           </div>
 
           {/* 6. AÇÃO DE EXPORTAÇÃO FINAL: GERAR RELATÓRIO EM PDF */}
-          <div className="p-4 sm:p-6 rounded-2xl border-2 border-teal-500/40 bg-gradient-to-r from-slate-900 via-slate-900 to-teal-950 text-white shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="p-3 rounded-xl bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
-                <FileDown size={26} />
+          <div className="p-4 sm:p-6 rounded-2xl border-2 border-teal-500/40 bg-gradient-to-r from-slate-900 via-slate-900 to-teal-950 text-white shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 overflow-hidden">
+            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+              <div className="p-2.5 sm:p-3 rounded-xl bg-teal-500/20 text-teal-300 border border-teal-500/30 shrink-0">
+                <FileDown size={24} className="sm:w-[26px] sm:h-[26px]" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h4 className="text-sm sm:text-base font-black uppercase tracking-tight text-white">
                   Relatório Oficial em PDF
                 </h4>
@@ -1856,16 +1869,16 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               type="button"
               onClick={handleGerarPdf}
               disabled={isGerandoPdf}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-xl bg-teal-500 hover:bg-teal-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-teal-500/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-12 px-5 sm:px-6 rounded-xl bg-teal-500 hover:bg-teal-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-black shadow-lg shadow-teal-500/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
             >
               {isGerandoPdf ? (
                 <>
-                  <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                  <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin shrink-0" />
                   <span>Gerando Relatório...</span>
                 </>
               ) : (
                 <>
-                  <FileDown size={18} />
+                  <FileDown size={18} className="shrink-0" />
                   <span>Gerar Relatório em PDF</span>
                 </>
               )}
@@ -1874,14 +1887,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         </>
       ) : (
         /* PAINEL OPERACIONAL DAS 3 LINHAS HOMOLOGADAS */
-        <div className="space-y-6">
+        <div className="space-y-5 sm:space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Layers size={18} className="text-teal-600" />
-                Linhas de Operação do Armazém
+                <Layers size={18} className="text-teal-600 shrink-0" />
+                <span>Linhas de Operação do Armazém</span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5 leading-snug">
                 Acompanhe a situação operacional individual de cada uma das três linhas e inicie a limpeza quando necessário.
               </p>
             </div>
@@ -1892,7 +1905,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 setNovoLinha(LINHAS_ARMAZEM_PRESET[0]);
                 setIsNovoModalOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 cursor-pointer self-start sm:self-auto transition-all active:scale-95"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 shrink-0"
             >
               <Plus size={16} className="shrink-0" />
               <span>Iniciar Novo Checklist</span>
@@ -1967,27 +1980,27 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     {/* Status da Linha */}
                     {chkAtivoLinha ? (
                       <div className="space-y-2.5 p-3 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] uppercase font-bold text-slate-400">Situação Atual</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] uppercase font-bold text-slate-400 shrink-0">Situação Atual</span>
                           {renderStatusBadge(chkAtivoLinha.status, chkAtivoLinha.linhaAptaParaRecebimento)}
                         </div>
 
                         <div className="text-xs space-y-1">
-                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                            <span>Lote:</span>
-                            <strong className="font-mono text-teal-700 dark:text-teal-300">
+                          <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                            <span className="shrink-0">Lote:</span>
+                            <strong className="font-mono text-teal-700 dark:text-teal-300 truncate min-w-0 text-right">
                               {chkAtivoLinha.lote || '—'}
                             </strong>
                           </div>
-                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                            <span>Iniciado por:</span>
-                            <strong className="truncate max-w-[140px]" title={chkAtivoLinha.criadoPor || chkAtivoLinha.responsavelLimpeza}>
+                          <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                            <span className="shrink-0">Iniciado por:</span>
+                            <strong className="truncate min-w-0 text-right" title={chkAtivoLinha.criadoPor || chkAtivoLinha.responsavelLimpeza}>
                               {chkAtivoLinha.criadoPor || chkAtivoLinha.responsavelLimpeza}
                             </strong>
                           </div>
-                          <div className="flex items-center justify-between text-slate-500 text-[11px]">
-                            <span>Data / Início:</span>
-                            <span>{chkAtivoLinha.dataExecucao.split('-').reverse().join('/')} ({chkAtivoLinha.horarioInicio})</span>
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-slate-500 text-[11px]">
+                            <span>Data e Início:</span>
+                            <span className="font-mono">{chkAtivoLinha.dataExecucao.split('-').reverse().join('/')} ({chkAtivoLinha.horarioInicio})</span>
                           </div>
                         </div>
 
@@ -2008,14 +2021,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     ) : (
                       <div className="space-y-2 p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40">
                         <div className="flex items-center gap-1.5 text-xs font-black text-emerald-800 dark:text-emerald-300">
-                          <CheckCircle2 size={16} />
+                          <CheckCircle2 size={16} className="shrink-0" />
                           <span>Linha Liberada e Operacional</span>
                         </div>
                         <p className="text-[11px] text-emerald-700 dark:text-emerald-400 leading-snug">
                           Pronta para produção. Nenhum ciclo de limpeza pendente no momento.
                         </p>
                         {ultFinalizadoLinha && (
-                          <div className="pt-1.5 text-[10px] text-slate-500 dark:text-slate-400 border-t border-emerald-200/60 dark:border-emerald-900/40">
+                          <div className="pt-1.5 text-[10px] text-slate-500 dark:text-slate-400 border-t border-emerald-200/60 dark:border-emerald-900/40 break-words">
                             <span>Última liberação: Lote <strong>{ultFinalizadoLinha.lote}</strong> em {ultFinalizadoLinha.dataExecucao.split('-').reverse().join('/')} ({ultFinalizadoLinha.horarioConclusao || '12:00'}) por {ultFinalizadoLinha.aprovacaoFinal?.nomeAprovador || 'Aprovador'}.</span>
                           </div>
                         )}
@@ -2026,15 +2039,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   {/* Botão de Ação do Card */}
                   <div className="pt-4 mt-auto">
                     {chkAtivoLinha ? (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <button
                           type="button"
                           onClick={() => setSelectedChecklistId(chkAtivoLinha.id)}
-                          className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
+                          className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] py-2 px-3 sm:px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 text-center leading-tight"
                         >
-                          <span>
+                          <span className="truncate">
                             {chkAtivoLinha.status === 'AGUARDANDO_APROVACAO'
-                              ? 'Aprovar Etapa 8 e Liberar'
+                              ? 'Aprovar Etapa 8'
                               : 'Continuar Limpeza'}
                           </span>
                           <ChevronRight size={16} className="shrink-0" />
@@ -2047,7 +2060,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               e.stopPropagation();
                               setChecklistParaExcluir(chkAtivoLinha);
                             }}
-                            className="inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-bold transition-all cursor-pointer shadow-2xs shrink-0 active:scale-95"
+                            className="inline-flex items-center justify-center gap-1.5 w-11 h-11 sm:w-auto sm:px-3.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-bold transition-all cursor-pointer shadow-2xs shrink-0 active:scale-95"
                             title={`Excluir limpeza em andamento da ${linhaKey}`}
                             aria-label={`Excluir limpeza em andamento da ${linhaKey}`}
                           >
@@ -2063,7 +2076,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           setNovoLinha(linhaKey);
                           setIsNovoModalOpen(true);
                         }}
-                        className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-teal-600/40 bg-teal-50 dark:bg-teal-950/30 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/40 text-xs font-bold shadow-2xs transition-all cursor-pointer active:scale-95"
+                        className="w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-teal-600/40 bg-teal-50 dark:bg-teal-950/30 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/40 text-xs font-bold shadow-2xs transition-all cursor-pointer active:scale-95 text-center"
                       >
                         <Plus size={16} className="shrink-0" />
                         <span>Iniciar Limpeza nesta Linha</span>
@@ -2077,10 +2090,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
           {/* LISTAGEM DE CHECKLISTS ATIVOS EM ANDAMENTO (SE HOUVER) */}
           {checklistsEmAndamento.length > 0 && (
-            <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3">
+            <div className="p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3 overflow-hidden">
               <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                <Clock size={15} className="text-teal-600" />
-                Checklists Ativos em Execução ({checklistsEmAndamento.length})
+                <Clock size={15} className="text-teal-600 shrink-0" />
+                <span>Checklists Ativos em Execução ({checklistsEmAndamento.length})</span>
               </h4>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {checklistsEmAndamento.map(chk => {
@@ -2089,32 +2102,32 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     <div
                       key={chk.id}
                       onClick={() => setSelectedChecklistId(chk.id)}
-                      className="p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-teal-50/50 dark:hover:bg-slate-800 transition cursor-pointer flex flex-col justify-between gap-3 shadow-2xs"
+                      className="p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-teal-50/50 dark:hover:bg-slate-800 transition cursor-pointer flex flex-col justify-between gap-3 shadow-2xs min-w-0"
                     >
                       {/* Topo: Linha, Lote e Status */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="space-y-0.5 min-w-0">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 min-w-0">
+                        <div className="space-y-1 min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 uppercase">
                               {chk.linha}
                             </span>
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300/60">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300/60 max-w-full truncate">
                               Lote: {chk.lote || '—'}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
                             Por {chk.criadoPor || chk.responsavelLimpeza} • {chk.dataExecucao.split('-').reverse().join('/')} às {chk.horarioInicio}
                           </p>
                         </div>
 
-                        <div className="shrink-0">
+                        <div className="self-start shrink-0 max-w-full">
                           {renderStatusBadge(chk.status, chk.linhaAptaParaRecebimento)}
                         </div>
                       </div>
 
                       {/* Progresso com barra de 100% de largura */}
                       <div className="space-y-1 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-                        <div className="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                        <div className="flex flex-wrap items-baseline justify-between gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">
                           <span>Progresso das Etapas:</span>
                           <span className="font-mono text-teal-700 dark:text-teal-300 font-bold">
                             {prog.concluidas} de 8 concluídas ({prog.porcentagem}%)
@@ -2126,16 +2139,16 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </div>
 
                       {/* Botões de Ação */}
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex items-center gap-2 pt-1 min-w-0">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedChecklistId(chk.id);
                           }}
-                          className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-xs active:scale-95 transition-all"
+                          className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-3 sm:px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-xs active:scale-95 transition-all text-center"
                         >
-                          <span>
+                          <span className="truncate">
                             {chk.status === 'AGUARDANDO_APROVACAO'
                               ? 'Aprovar Etapa 8'
                               : 'Continuar Limpeza'}
@@ -2172,24 +2185,27 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm sm:text-base font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <CheckCircle2 size={18} className="text-emerald-600" />
-              Checklists Salvos e Finalizados ({checklistsFinalizados.length})
+              <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+              <span>Checklists Salvos e Finalizados ({checklistsFinalizados.length})</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5 leading-snug">
               Consulte o histórico permanente de checklists aprovados das três linhas com relatórios e fotos arquivados.
             </p>
           </div>
         </div>
 
         {/* BARRA DE FILTROS DA ABA FINALIZADOS */}
-        <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row items-center gap-3">
+        <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3">
           {/* Seletor de Linha */}
-          <div className="flex items-center gap-2 w-full md:w-auto">
-            <span className="text-xs font-bold text-slate-500 shrink-0">Filtrar Linha:</span>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full md:w-auto">
+            <label htmlFor="filtro-linha-finalizados" className="text-xs font-bold text-slate-500 shrink-0">
+              Filtrar Linha:
+            </label>
             <select
+              id="filtro-linha-finalizados"
               value={filtroLinhaFinalizados}
               onChange={e => setFiltroLinhaFinalizados(e.target.value)}
-              className="text-xs h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none w-full md:w-48"
+              className="text-xs h-11 md:h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none w-full md:w-48"
             >
               <option value="TODAS">Todas as Linhas</option>
               <option value="Recebimento">Recebimento</option>
@@ -2200,13 +2216,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
           {/* Campo de Busca por Texto */}
           <div className="relative flex-1 w-full">
-            <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+            <Search size={15} className="absolute left-3 top-3.5 md:top-3 text-slate-400" />
             <input
               type="text"
               value={buscaFinalizados}
               onChange={e => setBuscaFinalizados(e.target.value)}
               placeholder="Buscar por lote, responsável, aprovador ou data..."
-              className="w-full text-xs h-10 pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+              className="w-full text-xs h-11 md:h-10 pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
             />
           </div>
         </div>
@@ -2231,7 +2247,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
           if (filtrados.length === 0) {
             return (
-              <div className="p-10 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+              <div className="p-8 sm:p-10 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
                 <CheckCircle2 size={36} className="mx-auto text-slate-400" />
                 <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
                   Nenhum checklist finalizado encontrado
@@ -2254,46 +2270,48 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 return (
                 <div
                   key={chk.id}
-                  className="p-4 sm:p-5 rounded-2xl border border-emerald-200/90 dark:border-emerald-900/60 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-emerald-400 transition"
+                  className="p-3.5 sm:p-5 rounded-2xl border border-emerald-200/90 dark:border-emerald-900/60 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-emerald-400 transition overflow-hidden min-w-0"
                 >
                   <div className="space-y-2 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-black uppercase px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800">
                         {chk.linha}
                       </span>
-                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
+                      <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100 break-all">
                         Lote: <strong className="text-teal-700 dark:text-teal-300">{chk.lote || '—'}</strong>
                       </span>
                       <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                        <CheckCircle2 size={12} /> Aprovado e Linha Liberada
+                        <CheckCircle2 size={12} className="shrink-0" />
+                        <span>Aprovado e Linha Liberada</span>
                       </span>
                       {temposItem.tempoTotalMs !== undefined && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
-                          <Clock size={11} /> {tempoTotalLabel}
+                          <Clock size={11} className="shrink-0" />
+                          <span>{tempoTotalLabel}</span>
                         </span>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs text-slate-600 dark:text-slate-400 pt-1">
-                      <div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs text-slate-600 dark:text-slate-400 pt-1">
+                      <div className="min-w-0">
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.dataExecucao.split('-').reverse().join('/')}</span>
                       </div>
-                      <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Início / Conclusão</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.horarioInicio} → {chk.horarioConclusao || '—'}</span>
+                      <div className="min-w-0">
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">Início e Conclusão</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono">{chk.horarioInicio} → {chk.horarioConclusao || '—'}</span>
                       </div>
-                      <div>
+                      <div className="col-span-2 sm:col-span-1 min-w-0">
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Tempo Total</span>
-                        <span className="font-bold font-mono text-teal-700 dark:text-teal-300">{tempoTotalLabel}</span>
+                        <span className="font-bold font-mono text-teal-700 dark:text-teal-300 break-words">{tempoTotalLabel}</span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Criado Por</span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block" title={chk.criadoPor || chk.responsavelLimpeza}>
                           {chk.criadoPor || chk.responsavelLimpeza}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Aprovador Técnico</span>
                         <span className="font-semibold text-emerald-700 dark:text-emerald-400 truncate block" title={chk.aprovacaoFinal?.nomeAprovador || 'Aprovador'}>
                           {chk.aprovacaoFinal?.nomeAprovador || 'Aprovador'}
@@ -2302,28 +2320,26 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     </div>
 
                     {chk.aprovacaoFinal?.parecer && (
-                      <p className="text-xs text-slate-500 italic bg-slate-50 dark:bg-slate-800/60 p-2 rounded-lg border border-slate-100 dark:border-slate-800">
+                      <p className="text-xs text-slate-500 italic bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 break-words">
                         &ldquo;{chk.aprovacaoFinal.parecer}&rdquo;
                       </p>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2.5 shrink-0 w-full md:w-auto">
+                  <div className="flex flex-col sm:flex-row sm:flex-nowrap items-stretch sm:items-center gap-2 shrink-0 w-full md:w-auto">
                     <button
                       type="button"
                       onClick={() => setChecklistModalDetalhes(chk)}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 sm:whitespace-nowrap"
                     >
                       <Eye size={16} className="shrink-0" />
-                      <span>
-                        <span className="hidden sm:inline">Visualizar </span>Detalhes
-                      </span>
+                      <span>Visualizar Detalhes</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => gerarRelatorioLimpezaLinhaPDF(chk)}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3 sm:px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 sm:whitespace-nowrap"
                     >
                       <FileDown size={16} className="shrink-0" />
                       <span>Relatório PDF</span>
@@ -2340,32 +2356,33 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL: SELETOR DE CHECKLISTS E HISTÓRICO */}
       {isSeletorModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="relative w-full max-w-xl max-h-[85vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <FileCheck size={18} className="text-teal-600" />
-                Registros de Limpeza ({checklistsFiltrados.length})
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between gap-2 p-3.5 sm:p-4 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0">
+                <FileCheck size={18} className="text-teal-600 shrink-0" />
+                <span className="truncate">Registros de Limpeza ({checklistsFiltrados.length})</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsSeletorModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                aria-label="Fechar registros"
               >
                 <X size={20} />
               </button>
             </div>
 
             {/* Filtros no modal */}
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 space-y-2">
               <div className="relative">
-                <Search size={14} className="absolute left-3 top-3 text-slate-400" />
+                <Search size={14} className="absolute left-3 top-3.5 text-slate-400" />
                 <input
                   type="text"
                   value={buscaTexto}
                   onChange={e => setBuscaTexto(e.target.value)}
                   placeholder="Pesquisar por linha ou responsável..."
-                  className="w-full text-xs pl-8 pr-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none"
+                  className="w-full text-xs pl-8 pr-3 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none"
                 />
               </div>
 
@@ -2373,7 +2390,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <select
                   value={filtroStatus}
                   onChange={e => setFiltroStatus(e.target.value)}
-                  className="flex-1 text-xs h-10 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none"
+                  className="w-full text-xs h-11 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 outline-none"
                 >
                   <option value="TODOS">Todos os Status</option>
                   <option value="EM_ANDAMENTO">Em Andamento</option>
@@ -2386,7 +2403,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
             {/* Aviso e Ação de Limpeza de Registros de Teste */}
             {testesDetectados.length > 0 && (
-              <div className="mx-3.5 mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-900/60 flex items-center justify-between gap-3 text-xs">
+              <div className="mx-3 sm:mx-3.5 mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
                 <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200">
                   <AlertTriangle size={16} className="text-amber-600 shrink-0" />
                   <span>
@@ -2396,7 +2413,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleLimparTestes}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer transition shadow-xs text-xs whitespace-nowrap active:scale-95"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer transition shadow-xs text-xs whitespace-nowrap active:scale-95 shrink-0"
                   title="Excluir apenas registros de teste e manter dados reais intactos"
                 >
                   Limpar Testes
@@ -2405,7 +2422,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             )}
 
             {/* Lista dos Checklists */}
-            <div className="p-3.5 space-y-2.5 overflow-y-auto flex-1">
+            <div className="p-3 sm:p-3.5 space-y-2.5 overflow-y-auto flex-1">
               {checklistsFiltrados.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
                   Nenhum checklist encontrado com os filtros informados.
@@ -2422,24 +2439,38 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         setSelectedChecklistId(chk.id);
                         setIsSeletorModalOpen(false);
                       }}
-                      className={`p-3.5 rounded-xl border transition-all cursor-pointer text-left ${
+                      className={`p-3 sm:p-3.5 rounded-xl border transition-all cursor-pointer text-left min-w-0 ${
                         isSelected
                           ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 shadow-xs ring-1 ring-teal-500/30'
                           : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                            {chk.linha}
-                          </span>
-                          {ChecklistLimpezaService.isRegistroDeTeste(chk).ehTeste && (
-                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 shrink-0">
-                              Teste
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {chk.linha}
                             </span>
-                          )}
+                            {ChecklistLimpezaService.isRegistroDeTeste(chk).ehTeste && (
+                              <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 shrink-0">
+                                Teste
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleExcluirChecklist(chk.id, chk.linha);
+                            }}
+                            className="sm:hidden p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer shrink-0"
+                            title="Excluir este checklist"
+                            aria-label="Excluir este checklist"
+                          >
+                            <Trash2 size={15} />
+                          </button>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto max-w-full">
                           {renderStatusBadge(chk.status, chk.linhaAptaParaRecebimento)}
                           <button
                             type="button"
@@ -2447,8 +2478,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               e.stopPropagation();
                               handleExcluirChecklist(chk.id, chk.linha);
                             }}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                            className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
                             title="Excluir este checklist"
+                            aria-label="Excluir este checklist"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -2456,13 +2488,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </div>
 
                       <div className="mt-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-500">
-                        <span>
+                        <span className="break-words">
                           Data: {chk.dataExecucao.split('-').reverse().join('/')} ({chk.horarioInicio}{chk.horarioConclusao ? ` → ${chk.horarioConclusao}` : ''}) • Lote: <strong className="font-mono text-teal-600 dark:text-teal-400">{chk.lote || '—'}</strong>
                           {chk.tempoTotalMs !== undefined && (
                             <> • <strong className="font-mono text-teal-700 dark:text-teal-300">{formatarDuracaoLimpeza(chk.tempoTotalMs, 'tabela')}</strong></>
                           )}
                         </span>
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">Por {chk.criadoPor || chk.responsavelLimpeza}</span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">Por {chk.criadoPor || chk.responsavelLimpeza}</span>
                       </div>
 
                       <div className="mt-2 flex items-center gap-2">
@@ -2472,7 +2504,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             style={{ width: `${prog.porcentagem}%` }}
                           />
                         </div>
-                        <span className="text-[10px] font-mono font-bold text-slate-400">
+                        <span className="text-[10px] font-mono font-bold text-slate-400 shrink-0">
                           {prog.concluidas}/8 etapas
                         </span>
                       </div>
@@ -2487,18 +2519,18 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO DE LIMPEZA EM ANDAMENTO */}
       {checklistParaExcluir && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-excluir-limpeza-titulo"
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto"
           >
-            <div className="flex items-start gap-3.5">
-              <div className="p-3 rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 shrink-0">
-                <Trash2 size={24} />
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 sm:p-3 rounded-xl bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 shrink-0">
+                <Trash2 size={22} className="sm:w-6 sm:h-6" />
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <h3 id="modal-excluir-limpeza-titulo" className="text-base font-black text-slate-900 dark:text-slate-100">
                   Excluir Checklist
                 </h3>
@@ -2510,23 +2542,23 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
             {/* Detalhes da Linha e Lote */}
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Linha:</span>
-                <strong className="text-slate-800 dark:text-slate-100 font-bold">{checklistParaExcluir.linha}</strong>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Linha:</span>
+                <strong className="text-slate-800 dark:text-slate-100 font-bold truncate text-right">{checklistParaExcluir.linha}</strong>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Lote:</span>
-                <strong className="font-mono text-teal-700 dark:text-teal-300 font-bold">{checklistParaExcluir.lote || '—'}</strong>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Lote:</span>
+                <strong className="font-mono text-teal-700 dark:text-teal-300 font-bold truncate text-right">{checklistParaExcluir.lote || '—'}</strong>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Responsável:</span>
-                <span className="text-slate-700 dark:text-slate-300 font-medium">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Responsável:</span>
+                <span className="text-slate-700 dark:text-slate-300 font-medium truncate text-right">
                   {checklistParaExcluir.criadoPor || checklistParaExcluir.responsavelLimpeza}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Data e Início:</span>
-                <span className="font-mono text-slate-600 dark:text-slate-400">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Data e Início:</span>
+                <span className="font-mono text-slate-600 dark:text-slate-400 text-right">
                   {checklistParaExcluir.dataExecucao.split('-').reverse().join('/')} ({checklistParaExcluir.horarioInicio})
                 </span>
               </div>
@@ -2561,12 +2593,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL: EXCLUIR FOTO INDIVIDUAL */}
       {fotoParaExcluir && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-excluir-foto-titulo"
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 space-y-4 text-center"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-6 space-y-4 text-center max-h-[92vh] overflow-y-auto"
           >
             <div className="w-14 h-14 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto shadow-xs">
               <Trash2 size={26} />
@@ -2603,7 +2635,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   setFotoParaExcluir(null);
                   executarExclusaoFoto(alvo);
                 }}
-                className="w-full sm:w-auto flex-1 h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition-all cursor-pointer active:scale-95 shadow-md shadow-rose-600/20 uppercase whitespace-nowrap"
+                className="w-full sm:w-auto flex-1 h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition-all cursor-pointer active:scale-95 shadow-md shadow-rose-600/20 uppercase sm:whitespace-nowrap"
               >
                 SIM, EXCLUIR FOTO
               </button>
@@ -2614,17 +2646,18 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL: NOVO CHECKLIST DE LIMPEZA */}
       {isNovoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="relative w-full max-w-md p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Sparkles size={18} className="text-teal-600" />
-                Iniciar Checklist de Limpeza
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="relative w-full max-w-md p-4 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-sm font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0">
+                <Sparkles size={18} className="text-teal-600 shrink-0" />
+                <span className="truncate">Iniciar Checklist de Limpeza</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setIsNovoModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                aria-label="Fechar modal"
               >
                 <X size={20} />
               </button>
@@ -2665,7 +2698,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
               {/* CAMPO DE LOTE OBRIGATÓRIO */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex flex-wrap items-center justify-between gap-1">
                   <span>Lote da Limpeza *</span>
                   <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
                     Obrigatório
@@ -2688,17 +2721,19 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 />
                 {erroLote && (
                   <p className="text-[11px] text-rose-500 mt-1 font-semibold flex items-center gap-1">
-                    <AlertTriangle size={12} /> {erroLote}
+                    <AlertTriangle size={12} className="shrink-0" />
+                    <span>{erroLote}</span>
                   </p>
                 )}
               </div>
 
               {/* IDENTIFICAÇÃO AUTOMÁTICA DO RESPONSÁVEL VIA SESSÃO */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex flex-wrap items-center justify-between gap-1">
                   <span>Responsável pela Limpeza</span>
                   <span className="text-[10px] text-teal-600 dark:text-teal-400 font-semibold flex items-center gap-1">
-                    <UserCheck size={12} /> Identificado via Login Ativo
+                    <UserCheck size={12} className="shrink-0" />
+                    <span>Identificado via Login Ativo</span>
                   </span>
                 </label>
                 <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center gap-3">
@@ -2706,11 +2741,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     <User size={18} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                         {nomeUsuarioLogado}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300/50">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300/50 shrink-0">
                         {user?.role ? user.role.toUpperCase() : 'USUÁRIO'}
                       </span>
                     </div>
@@ -2724,8 +2759,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Data de Execução *
                   </label>
@@ -2734,11 +2769,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     required
                     value={novaData}
                     onChange={e => setNovaData(e.target.value)}
-                    className="w-full text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+                    className="w-full min-w-0 text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
                   />
                 </div>
 
-                <div>
+                <div className="min-w-0">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Horário de Início *
                   </label>
@@ -2747,7 +2782,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     required
                     value={novoHorario}
                     onChange={e => setNovoHorario(e.target.value)}
-                    className="w-full text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
+                    className="w-full min-w-0 text-xs h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
@@ -2777,15 +2812,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       {fotoVisualizando && (
         <div 
           onClick={() => setFotoVisualizando(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-xs animate-in fade-in cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-xs animate-in fade-in cursor-pointer"
         >
           <div 
             onClick={e => e.stopPropagation()}
-            className="relative w-full max-w-2xl p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3 cursor-default"
+            className="relative w-full max-w-2xl p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3 cursor-default max-h-[92vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <div className="flex items-start sm:items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div className="min-w-0 flex-1">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
                   {fotoVisualizando.titulo}
                 </h4>
                 {fotoVisualizando.dataHora && (
@@ -2797,17 +2832,18 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setFotoVisualizando(null)}
-                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer shrink-0"
+                aria-label="Fechar foto"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="w-full max-h-[75vh] rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center">
+            <div className="w-full max-h-[70vh] rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center">
               <img
                 src={fotoVisualizando.url}
                 alt={fotoVisualizando.titulo}
-                className="max-w-full max-h-[75vh] object-contain"
+                className="max-w-full max-h-[70vh] object-contain"
               />
             </div>
           </div>
@@ -2843,24 +2879,25 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         return (
         <div
           onClick={() => setChecklistModalDetalhes(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in cursor-pointer"
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="relative w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden cursor-default"
+            className="relative w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden cursor-default"
           >
             {/* Header do Modal */}
-            <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400">
+            <div className="flex items-start sm:items-center justify-between gap-2 p-3.5 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850">
+              <div className="space-y-1 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  <span className="text-xs font-mono font-bold text-teal-600 dark:text-teal-400 break-all">
                     {checklistModalDetalhes.id}
                   </span>
                   <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                    <CheckCircle2 size={12} /> Finalizado e Aprovado
+                    <CheckCircle2 size={12} className="shrink-0" />
+                    <span>Finalizado e Aprovado</span>
                   </span>
                 </div>
-                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100">
+                <h3 className="text-sm sm:text-lg font-black text-slate-900 dark:text-slate-100 break-words">
                   {checklistModalDetalhes.linha} • Lote: <strong className="font-mono text-teal-700 dark:text-teal-300">{checklistModalDetalhes.lote || '—'}</strong>
                 </h3>
               </div>
@@ -2868,41 +2905,42 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setChecklistModalDetalhes(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                aria-label="Fechar detalhes"
               >
                 <X size={20} />
               </button>
             </div>
 
             {/* Corpo do Modal */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
+            <div className="p-3.5 sm:p-6 overflow-y-auto space-y-4 text-xs">
               {/* Metadados */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <div className="min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Lote da Limpeza</span>
                   <strong className="font-mono text-teal-700 dark:text-teal-300 font-bold block truncate" title={checklistModalDetalhes.lote || '—'}>
                     {checklistModalDetalhes.lote || '—'}
                   </strong>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Data e Horários</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-semibold">
+                  <strong className="text-slate-800 dark:text-slate-200 font-semibold font-mono block">
                     {checklistModalDetalhes.dataExecucao.split('-').reverse().join('/')} ({checklistModalDetalhes.horarioInicio} → {checklistModalDetalhes.horarioConclusao || '—'})
                   </strong>
                 </div>
-                <div>
+                <div className="col-span-2 sm:col-span-1 min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Tempo Total</span>
-                  <strong className="font-mono font-bold text-teal-700 dark:text-teal-300">
+                  <strong className="font-mono font-bold text-teal-700 dark:text-teal-300 break-words block">
                     {tempoTotalDet}
                   </strong>
                 </div>
-                <div>
+                <div className="col-span-2 sm:col-span-1 min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Criado e Executado Por</span>
                   <strong className="text-slate-800 dark:text-slate-200 font-semibold truncate block" title={checklistModalDetalhes.criadoPor || checklistModalDetalhes.responsavelLimpeza}>
                     {checklistModalDetalhes.criadoPor || checklistModalDetalhes.responsavelLimpeza}
                   </strong>
                 </div>
-                <div className="col-span-2">
+                <div className="col-span-2 min-w-0">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Aprovador Técnico</span>
                   <strong className="text-emerald-700 dark:text-emerald-400 font-semibold truncate block" title={checklistModalDetalhes.aprovacaoFinal?.nomeAprovador || 'Aprovador'}>
                     {checklistModalDetalhes.aprovacaoFinal?.nomeAprovador || 'Aprovador'}
@@ -2912,11 +2950,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
               {/* Parecer do Aprovador */}
               {checklistModalDetalhes.aprovacaoFinal?.parecer && (
-                <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40">
+                <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40">
                   <span className="block text-[10px] uppercase font-extrabold text-emerald-800 dark:text-emerald-300 mb-1">
                     Parecer Técnico de Liberação
                   </span>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 italic">
+                  <p className="text-xs text-slate-700 dark:text-slate-300 italic break-words">
                     &ldquo;{checklistModalDetalhes.aprovacaoFinal.parecer}&rdquo;
                   </p>
                 </div>
@@ -2936,20 +2974,20 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       key={et.numero}
                       className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 space-y-2"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
+                        <div className="flex items-start sm:items-center gap-2 min-w-0">
                           <span className="w-6 h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center font-bold text-xs shrink-0">
                             <CheckCircle2 size={14} />
                           </span>
-                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                          <span className="font-bold text-slate-800 dark:text-slate-200 break-words leading-snug">
                             {`Etapa ${et.numero}: ${et.titulo}`}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 pl-8 sm:pl-0">
                           {tempoEt?.tempoGastoMs !== undefined && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                              <Clock size={10} className="text-teal-600" />
-                              {formatarDuracaoLimpeza(tempoEt.tempoGastoMs, 'tabela')}
+                              <Clock size={10} className="text-teal-600 shrink-0" />
+                              <span>{formatarDuracaoLimpeza(tempoEt.tempoGastoMs, 'tabela')}</span>
                             </span>
                           )}
                           <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -2959,12 +2997,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </div>
 
                       {fotos.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
                           {fotos.map(f => (
                             <div
                               key={f.id}
                               onClick={() => setFotoVisualizando({ url: f.url, titulo: `Etapa ${et.numero} — ${et.titulo}`, dataHora: f.enviadoEm })}
-                              className="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 cursor-pointer hover:ring-2 hover:ring-teal-500 transition"
+                              className="w-14 h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 cursor-pointer hover:ring-2 hover:ring-teal-500 transition shrink-0"
                             >
                               <img src={f.url} alt={f.nomeArquivo} className="w-full h-full object-cover" />
                             </div>
@@ -2978,18 +3016,18 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
 
             {/* Rodapé do Modal */}
-            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850">
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850">
               <button
                 type="button"
                 onClick={() => setChecklistModalDetalhes(null)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition-all cursor-pointer active:scale-95"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 shadow-xs transition-all cursor-pointer active:scale-95"
               >
                 Fechar
               </button>
               <button
                 type="button"
                 onClick={() => gerarRelatorioLimpezaLinhaPDF(checklistModalDetalhes)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
               >
                 <FileDown size={16} className="shrink-0" />
                 <span>Baixar Relatório em PDF</span>
@@ -3002,8 +3040,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL: CONFIRMAÇÃO DE APROVAÇÃO FINAL E LIBERAÇÃO DA LINHA (ETAPA 8) */}
       {modalConfirmarAprovacaoLinha && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-emerald-500 space-y-5 text-center max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 shadow-2xl border-2 border-emerald-500 space-y-5 text-center max-h-[92vh] overflow-y-auto">
             <div className="w-16 h-16 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-md">
               <ShieldCheck size={36} />
             </div>
@@ -3014,11 +3052,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 leading-snug">
                 Todas as etapas foram devidamente preenchidas e revisadas?
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
                 Aprovação registrada para o usuário: <strong>{nomeUsuarioLogado}</strong>.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-center gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setModalConfirmarAprovacaoLinha(false)}
@@ -3029,7 +3067,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmarAprovacaoLinhaSim}
-                className="w-full sm:flex-1 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/30 transition cursor-pointer active:scale-95 whitespace-nowrap"
+                className="w-full sm:flex-1 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/30 transition cursor-pointer active:scale-95 sm:whitespace-nowrap"
               >
                 SIM
               </button>
@@ -3040,8 +3078,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL: ALERTA DE ETAPAS INCOMPLETAS COM OPÇÃO DE PROSSEGUIR */}
       {modalAlertaPendenciasEtapa7 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-amber-500 space-y-5 max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 shadow-2xl border-2 border-amber-500 space-y-5 max-h-[92vh] overflow-y-auto">
             <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center mx-auto shadow-md">
               <AlertTriangle size={32} />
             </div>
@@ -3061,23 +3099,23 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               {pendenciasAprovacaoEtapa7.map((p, idx) => (
                 <div key={idx} className="flex items-start gap-2 text-amber-900 dark:text-amber-200 font-semibold">
                   <span className="text-amber-600 shrink-0">•</span>
-                  <span>{p}</span>
+                  <span className="break-words min-w-0">{p}</span>
                 </div>
               ))}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-center gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setModalAlertaPendenciasEtapa7(false)}
-                className="w-full sm:flex-1 h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer active:scale-95"
+                className="w-full sm:flex-1 min-h-[48px] py-2 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer active:scale-95 text-center"
               >
                 Voltar para revisar
               </button>
               <button
                 type="button"
                 onClick={() => executarAprovacaoFinalLinha(true)}
-                className="w-full sm:flex-1 h-12 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-amber-600/30 transition cursor-pointer active:scale-95 whitespace-nowrap"
+                className="w-full sm:flex-1 min-h-[48px] py-2 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-amber-600/30 transition cursor-pointer active:scale-95 sm:whitespace-nowrap text-center leading-tight"
               >
                 Continuar com a aprovação
               </button>
@@ -3088,8 +3126,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
       {/* MODAL: SUCESSO DA APROVAÇÃO FINAL DA ETAPA 8 */}
       {modalSucessoAprovacaoLinha && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-emerald-500 space-y-5 text-center max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 shadow-2xl border-2 border-emerald-500 space-y-5 text-center max-h-[92vh] overflow-y-auto">
             <div className="w-16 h-16 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-emerald-600/30">
               <CheckCircle2 size={38} />
             </div>
@@ -3097,7 +3135,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-xs font-black uppercase tracking-wider">
                 Etapa 8 Concluída
               </span>
-              <h3 className="text-lg sm:text-xl font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-tight">
+              <h3 className="text-base sm:text-xl font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-tight">
                 CHECKLIST FINALIZADO E LINHA LIBERADA
               </h3>
               <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-semibold">
@@ -3108,7 +3146,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   Tempo total: {formatarDuracaoLimpeza(ChecklistLimpezaService.calcularTemposChecklist(ultimoChecklistFinalizado).tempoTotalMs, 'total')}
                 </p>
               )}
-              <p className="text-[11px] text-slate-400 pt-1">
+              <p className="text-[11px] text-slate-400 pt-1 break-words">
                 Aprovado por: <strong>{nomeUsuarioLogado}</strong> às {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
               </p>
             </div>
@@ -3119,7 +3157,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   onClick={() => gerarRelatorioLimpezaLinhaPDF(ultimoChecklistFinalizado)}
                   className="w-full sm:flex-1 h-11 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer active:scale-95"
                 >
-                  <FileDown size={16} />
+                  <FileDown size={16} className="shrink-0" />
                   <span>Gerar PDF</span>
                 </button>
               )}

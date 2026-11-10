@@ -52,6 +52,13 @@ describe('Checklist Limpeza da Linha — Refinamento Mobile e Integridade Funcio
 
     // Verifica card de checklists em andamento reestruturado (não-espremido)
     assert.match(content, /Progresso das Etapas:/, 'Card de checklists em andamento deve ter indicador claro de progresso');
+
+    // Polimento completo mobile: prevenção de overflow horizontal e contenção de botões/inputs
+    assert.match(content, /overflow-x-hidden/, 'Container raiz deve prevenir rolagem horizontal indesejada');
+    assert.match(content, /id="select-etapa-reprovar"[\s\S]{0,260}w-full max-w-full min-w-0 sm:max-w-xs/, 'Select da Etapa 8 deve respeitar largura do container mobile');
+    assert.match(content, /grid-cols-1 sm:grid-cols-2 gap-3/, 'Campos de data e horário devem empilhar em celulares menores');
+    assert.match(content, /flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto/, 'Botões de Reabrir e Próxima Etapa devem evitar aperto em telas estreitas');
+    assert.match(content, /flex flex-col sm:flex-row sm:flex-nowrap[\s\S]{0,1200}Visualizar Detalhes/, 'Botões da lista de finalizados devem empilhar com largura total no mobile');
   });
 
   it('2. Fluxo operacional completo nas 3 linhas homologadas (Recebimento, Rebenefício e Expedição)', () => {
