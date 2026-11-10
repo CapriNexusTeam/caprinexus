@@ -29,8 +29,9 @@ import {
   getDoc,
   getDocs,
   getDocsFromServer,
-  setDoc,
-  deleteDoc
+  setDoc, 
+  deleteDoc,
+  onSnapshot 
 } from 'firebase/firestore';
 import { isWilianUser } from '../context/UIContext';
 
@@ -696,6 +697,151 @@ export function subscribeNcAc2Cadastros(callbacks: {
       try { u(); } catch (_) { }
     });
   };
+}
+
+// =============================================================================
+// LARGURAS DE COLUNAS DA TABELA MESTRE (REDIMENSIONAMENTO EXCEL-STYLE GLOBAL)
+// =============================================================================
+
+export interface NcAc2TableColWidths {
+  data: number;
+  idTitulo: number;
+  emitente: number;
+  destino: number;
+  origem: number;
+  gravidade: number;
+  status: number;
+  plano: number;
+  eficacia: number;
+  acoes: number;
+}
+
+export const DEFAULT_NCAC2_COL_WIDTHS: NcAc2TableColWidths = {
+  data: 96,
+  idTitulo: 340,
+  emitente: 120,
+  destino: 140,
+  origem: 140,
+  gravidade: 90,
+  status: 135,
+  plano: 90,
+  eficacia: 135,
+  acoes: 60,
+};
+
+export const STORAGE_KEY_NCAC2_COL_WIDTHS = 'capri_ncac2_table_col_widths_v1';
+
+export function loadStoredNcAc2ColWidths(): NcAc2TableColWidths {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_COL_WIDTHS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          ...DEFAULT_NCAC2_COL_WIDTHS,
+          ...parsed
+        };
+      }
+    }
+  } catch (_) {}
+  return DEFAULT_NCAC2_COL_WIDTHS;
+}
+
+export function saveStoredNcAc2ColWidths(widths: NcAc2TableColWidths, syncRemote: boolean = true): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_NCAC2_COL_WIDTHS, JSON.stringify(widths));
+  } catch (_) {}
+
+  try {
+    window.dispatchEvent(new CustomEvent('capri_ncac2_col_widths_updated', { detail: widths }));
+  } catch (_) {}
+
+  if (syncRemote && db) {
+    try {
+      const payload = {
+        larguras: sanitizeForFirestore(widths),
+        atualizadoEm: new Date().toISOString()
+      };
+      if (typeof (db as any).collection === 'function') {
+        (db as any).collection('nc_ac2_metadata').doc('tabela_largura_colunas').set(payload, { merge: true }).catch((err: any) => {
+          console.warn('[NCAC 2] Falha ao salvar larguras de coluna no Firestore:', err);
+        });
+      } else {
+        const docRef = doc(db, 'nc_ac2_metadata', 'tabela_largura_colunas');
+        setDoc(docRef, payload, { merge: true }).catch((err: any) => {
+          console.warn('[NCAC 2] Falha ao salvar larguras de coluna no Firestore:', err);
+        });
+      }
+    } catch (e) {
+      console.warn('[NCAC 2] Erro ao sincronizar larguras de coluna com Firestore:', e);
+    }
+  }
+}
+
+export async function fetchNcAc2ColWidthsFromFirestore(): Promise<NcAc2TableColWidths | null> {
+  try {
+    if (!db) return null;
+    let snap: any;
+    if (typeof (db as any).collection === 'function') {
+      snap = await (db as any).collection('nc_ac2_metadata').doc('tabela_largura_colunas').get().catch(() => null);
+    } else {
+      const docRef = doc(db, 'nc_ac2_metadata', 'tabela_largura_colunas');
+      snap = await getDoc(docRef).catch(() => null);
+    }
+    if (snap && snap.exists) {
+      const d = typeof snap.data === 'function' ? snap.data() : (snap as any);
+      if (d?.larguras && typeof d.larguras === 'object') {
+        const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
+        saveStoredNcAc2ColWidths(merged, false);
+        return merged;
+      }
+    }
+  } catch (err) {
+    console.warn('[NCAC 2] Erro ao buscar larguras de coluna do Firestore:', err);
+  }
+  return null;
+}
+
+export function subscribeNcAc2ColWidths(callback: (widths: NcAc2TableColWidths) => void): () => void {
+  try {
+    if (!db) return () => {};
+    if (typeof (db as any).collection === 'function') {
+      const unsub = (db as any).collection('nc_ac2_metadata').doc('tabela_largura_colunas').onSnapshot((snap: any) => {
+        if (snap && snap.exists) {
+          const d = snap.data();
+          if (d?.larguras && typeof d.larguras === 'object') {
+            const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
+            saveStoredNcAc2ColWidths(merged, false);
+            callback(merged);
+          }
+        }
+      }, (err: any) => {
+        console.warn('[NCAC 2] Snapshot listener de larguras de coluna:', err);
+      });
+      return () => {
+        try { unsub(); } catch (_) {}
+      };
+    } else {
+      const docRef = doc(db, 'nc_ac2_metadata', 'tabela_largura_colunas');
+      const unsub = onSnapshot(docRef, (snap: any) => {
+        if (snap && snap.exists) {
+          const d = snap.data();
+          if (d?.larguras && typeof d.larguras === 'object') {
+            const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
+            saveStoredNcAc2ColWidths(merged, false);
+            callback(merged);
+          }
+        }
+      }, (err: any) => {
+        console.warn('[NCAC 2] Snapshot listener de larguras de coluna:', err);
+      });
+      return () => {
+        try { unsub(); } catch (_) {}
+      };
+    }
+  } catch (_) {
+    return () => {};
+  }
 }
 
 /**

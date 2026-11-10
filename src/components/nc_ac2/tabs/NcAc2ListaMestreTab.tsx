@@ -1,7 +1,7 @@
 // src/components/nc_ac2/tabs/NcAc2ListaMestreTab.tsx
 // Aba Unificada da Lista Mestre (Modo Lista 📋 | Modo Kanban 📌) da NCAC 2 Integrada
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   NcAc2Record, 
@@ -62,8 +62,15 @@ import {
   formatNcAc2DisplayId,
   compareNcAc2Records,
   calcularPendenciasDetalhesNcAc2,
-  calcularPendenciasNcAc2
+  calcularPendenciasNcAc2,
+  NcAc2TableColWidths,
+  DEFAULT_NCAC2_COL_WIDTHS,
+  loadStoredNcAc2ColWidths,
+  saveStoredNcAc2ColWidths,
+  fetchNcAc2ColWidthsFromFirestore,
+  subscribeNcAc2ColWidths
 } from '../../../services/ncAc2Data';
+import { isWilianUser } from '../../../context/UIContext';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
 interface NcAc2ListaMestreTabProps {
@@ -232,6 +239,172 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 }) => {
 
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
+
+  // Permissão de Administrador para redimensionamento de colunas e customizações estruturais
+  const isAdmin = Boolean(
+    currentUser?.role === 'admin' ||
+    (currentUser as any)?.role === 'administrador' ||
+    (currentUser as any)?.role === 'master' ||
+    (currentUser as any)?.isAdmin === true ||
+    isWilianUser(currentUser) ||
+    isWilianUser(currentUser?.email) ||
+    isWilianUser(currentUser?.name)
+  );
+
+  // Larguras das colunas estilo Excel com persistência global no Firestore para todos os usuários
+  const [colWidths, setColWidths] = useState<NcAc2TableColWidths>(() => loadStoredNcAc2ColWidths());
+  const [resizingCol, setResizingCol] = useState<keyof NcAc2TableColWidths | null>(null);
+  const colWidthsRef = useRef<NcAc2TableColWidths>(colWidths);
+
+  useEffect(() => {
+    colWidthsRef.current = colWidths;
+  }, [colWidths]);
+
+  // Sincronização em tempo real das larguras de colunas (Firestore + eventos locais entre abas)
+  useEffect(() => {
+    fetchNcAc2ColWidthsFromFirestore().then((remoteWidths) => {
+      if (remoteWidths) {
+        setColWidths(remoteWidths);
+      }
+    });
+
+    const unsub = subscribeNcAc2ColWidths((newWidths) => {
+      setColWidths(newWidths);
+    });
+
+    const handleLocalUpdate = (e: any) => {
+      if (e?.detail) {
+        setColWidths(e.detail);
+      }
+    };
+    window.addEventListener('capri_ncac2_col_widths_updated', handleLocalUpdate);
+
+    return () => {
+      unsub();
+      window.removeEventListener('capri_ncac2_col_widths_updated', handleLocalUpdate);
+    };
+  }, []);
+
+  const isCustomWidths = useMemo(() => {
+    return Object.keys(DEFAULT_NCAC2_COL_WIDTHS).some(
+      (k) => colWidths[k as keyof NcAc2TableColWidths] !== DEFAULT_NCAC2_COL_WIDTHS[k as keyof NcAc2TableColWidths]
+    );
+  }, [colWidths]);
+
+  const handleStartResize = (colKey: keyof NcAc2TableColWidths, e: React.MouseEvent) => {
+    if (!isAdmin) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startX = e.clientX;
+    const startWidth = colWidthsRef.current[colKey];
+    setResizingCol(colKey);
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const minLimits: Record<keyof NcAc2TableColWidths, number> = {
+      data: 70,
+      idTitulo: 160,
+      emitente: 80,
+      destino: 80,
+      origem: 90,
+      gravidade: 70,
+      status: 100,
+      plano: 70,
+      eficacia: 100,
+      acoes: 50,
+    };
+
+    const maxLimits: Record<keyof NcAc2TableColWidths, number> = {
+      data: 240,
+      idTitulo: 850,
+      emitente: 350,
+      destino: 350,
+      origem: 380,
+      gravidade: 200,
+      status: 300,
+      plano: 200,
+      eficacia: 300,
+      acoes: 160,
+    };
+
+    let latestWidths = { ...colWidthsRef.current };
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const minW = minLimits[colKey];
+      const maxW = maxLimits[colKey];
+      const newWidth = Math.max(minW, Math.min(maxW, Math.round(startWidth + deltaX)));
+
+      latestWidths = {
+        ...colWidthsRef.current,
+        [colKey]: newWidth,
+      };
+      setColWidths(latestWidths);
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      setResizingCol(null);
+
+      // Salva e sincroniza com Firestore para propagar a TODOS os usuários
+      saveStoredNcAc2ColWidths(latestWidths, true);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+  };
+
+  const handleResetColWidth = (colKey: keyof NcAc2TableColWidths, e: React.MouseEvent) => {
+    if (!isAdmin) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const updated = {
+      ...colWidths,
+      [colKey]: DEFAULT_NCAC2_COL_WIDTHS[colKey],
+    };
+    setColWidths(updated);
+    saveStoredNcAc2ColWidths(updated, true);
+  };
+
+  const handleResetAllColWidths = (e?: React.MouseEvent) => {
+    if (!isAdmin) return;
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setColWidths(DEFAULT_NCAC2_COL_WIDTHS);
+    saveStoredNcAc2ColWidths(DEFAULT_NCAC2_COL_WIDTHS, true);
+  };
+
+  const renderResizer = (colKey: keyof NcAc2TableColWidths) => {
+    if (!isAdmin) return null;
+    const isResizingThis = resizingCol === colKey;
+
+    return (
+      <div
+        onMouseDown={(e) => handleStartResize(colKey, e)}
+        onDoubleClick={(e) => handleResetColWidth(colKey, e)}
+        className={`absolute right-0 top-0 bottom-0 w-3 -mr-1.5 cursor-col-resize z-20 flex items-center justify-center hover:bg-emerald-500/30 active:bg-emerald-600 transition-colors group/resizer select-none ${
+          isResizingThis ? 'bg-emerald-500/50' : ''
+        }`}
+        title="Arrastar para esquerda ou direita para ajustar a largura da coluna (Duplo clique para restaurar padrão)"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div 
+          className={`w-[2px] transition-all ${
+            isResizingThis 
+              ? 'h-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' 
+              : 'h-4 rounded bg-slate-600/70 group-hover/resizer:bg-emerald-400 group-hover/resizer:h-6'
+          }`} 
+        />
+      </div>
+    );
+  };
 
   // Alternador de Visualização: 'LISTA' | 'CARDS' | 'KANBAN' (com persistência em sessionStorage)
   const [viewMode, setViewMode] = useState<NcAc2ListaView>(() => {
@@ -1173,11 +1346,12 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
           
           {/* Tabela Desktop com dimensionamento robusto, altura mínima e rolagem contida */}
           <div className="hidden md:block overflow-x-auto max-h-[680px] overflow-y-auto overscroll-contain">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse" style={{ minWidth: '100%', width: 'max-content' }}>
               <thead className="sticky top-0 z-10 bg-slate-950 text-white shadow-xs">
                 <tr className="border-b border-slate-800 text-slate-200 font-bold uppercase text-[10px] tracking-wider divide-x divide-slate-800">
                   <th 
-                    className="py-3 px-2 text-center min-w-[90px] w-24 cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    className="relative py-3 px-2 text-center cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    style={{ width: `${colWidths.data}px`, minWidth: `${colWidths.data}px`, maxWidth: `${colWidths.data}px` }}
                     onClick={() => {
                       if (sortBy === 'data') {
                         setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc');
@@ -1197,9 +1371,11 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </span>
                       )}
                     </div>
+                    {renderResizer('data')}
                   </th>
                   <th 
-                    className="py-3 px-3 text-center min-w-[240px] max-w-[420px] cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    className="relative py-3 px-3 text-center cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    style={{ width: `${colWidths.idTitulo}px`, minWidth: `${colWidths.idTitulo}px`, maxWidth: `${colWidths.idTitulo}px` }}
                     onClick={() => {
                       if (sortBy === 'id') {
                         setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc');
@@ -1218,15 +1394,75 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </span>
                       )}
                     </div>
+                    {renderResizer('idTitulo')}
                   </th>
-                  <th className="py-3 px-2 text-center min-w-[110px] w-28">Emitente</th>
-                  <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Destino</th>
-                  <th className="py-3 px-2.5 text-center min-w-[130px] w-36">Origem</th>
-                  <th className="py-3 px-2 text-center min-w-[85px] w-20">Gravidade</th>
-                  <th className="py-3 px-2 text-center min-w-[130px] w-32">Status</th>
-                  <th className="py-3 px-2 text-center min-w-[85px] w-20">Plano</th>
-                  <th className="py-3 px-2 text-center min-w-[130px] w-32">Eficácia</th>
-                  <th className="py-3 px-2 text-center w-14 min-w-[56px]">Ações</th>
+                  <th 
+                    className="relative py-3 px-2 text-center"
+                    style={{ width: `${colWidths.emitente}px`, minWidth: `${colWidths.emitente}px`, maxWidth: `${colWidths.emitente}px` }}
+                  >
+                    Emitente
+                    {renderResizer('emitente')}
+                  </th>
+                  <th 
+                    className="relative py-3 px-2.5 text-center"
+                    style={{ width: `${colWidths.destino}px`, minWidth: `${colWidths.destino}px`, maxWidth: `${colWidths.destino}px` }}
+                  >
+                    Destino
+                    {renderResizer('destino')}
+                  </th>
+                  <th 
+                    className="relative py-3 px-2.5 text-center"
+                    style={{ width: `${colWidths.origem}px`, minWidth: `${colWidths.origem}px`, maxWidth: `${colWidths.origem}px` }}
+                  >
+                    Origem
+                    {renderResizer('origem')}
+                  </th>
+                  <th 
+                    className="relative py-3 px-2 text-center"
+                    style={{ width: `${colWidths.gravidade}px`, minWidth: `${colWidths.gravidade}px`, maxWidth: `${colWidths.gravidade}px` }}
+                  >
+                    Gravidade
+                    {renderResizer('gravidade')}
+                  </th>
+                  <th 
+                    className="relative py-3 px-2 text-center"
+                    style={{ width: `${colWidths.status}px`, minWidth: `${colWidths.status}px`, maxWidth: `${colWidths.status}px` }}
+                  >
+                    Status
+                    {renderResizer('status')}
+                  </th>
+                  <th 
+                    className="relative py-3 px-2 text-center"
+                    style={{ width: `${colWidths.plano}px`, minWidth: `${colWidths.plano}px`, maxWidth: `${colWidths.plano}px` }}
+                  >
+                    Plano
+                    {renderResizer('plano')}
+                  </th>
+                  <th 
+                    className="relative py-3 px-2 text-center"
+                    style={{ width: `${colWidths.eficacia}px`, minWidth: `${colWidths.eficacia}px`, maxWidth: `${colWidths.eficacia}px` }}
+                  >
+                    Eficácia
+                    {renderResizer('eficacia')}
+                  </th>
+                  <th 
+                    className="relative py-3 px-2 text-center"
+                    style={{ width: `${colWidths.acoes}px`, minWidth: `${colWidths.acoes}px`, maxWidth: `${colWidths.acoes}px` }}
+                  >
+                    <div className="inline-flex items-center justify-center gap-1">
+                      <span>Ações</span>
+                      {isAdmin && isCustomWidths && (
+                        <button
+                          type="button"
+                          onClick={handleResetAllColWidths}
+                          className="text-[9px] text-amber-400 hover:text-amber-200 underline font-normal transition-colors"
+                          title="Restaurar larguras padrão de todas as colunas para todos os usuários"
+                        >
+                          ↺
+                        </button>
+                      )}
+                    </div>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -1255,12 +1491,18 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                         }`}
                       >
-                        <td className="py-3 px-2 text-center min-w-[90px] w-24 text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]">
+                        <td 
+                          className="py-3 px-2 text-center text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]"
+                          style={{ width: `${colWidths.data}px`, minWidth: `${colWidths.data}px`, maxWidth: `${colWidths.data}px` }}
+                        >
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </td>
 
                         {/* 2. ID / TÍTULO (Linha 1 = ID + Pendências; Linha 2 = Título -> Dossiê) */}
-                        <td className="py-3 px-3 min-w-[240px] max-w-[420px] text-left">
+                        <td 
+                          className="py-3 px-3 text-left"
+                          style={{ width: `${colWidths.idTitulo}px`, minWidth: `${colWidths.idTitulo}px`, maxWidth: `${colWidths.idTitulo}px` }}
+                        >
                           {(() => {
                             const pendencias = calcularPendenciasDetalhesNcAc2(rec);
                             const totalPendencias = pendencias.total;
@@ -1316,7 +1558,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         {/* 3. Emitente */}
-                        <td className="py-3 px-2 text-center min-w-[110px] w-28 text-slate-700 dark:text-slate-300">
+                        <td 
+                          className="py-3 px-2 text-center text-slate-700 dark:text-slate-300"
+                          style={{ width: `${colWidths.emitente}px`, minWidth: `${colWidths.emitente}px`, maxWidth: `${colWidths.emitente}px` }}
+                        >
                           <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorEmitente || 'Não informado'}>
                             {rec.setorEmitente || '-'}
                           </div>
@@ -1328,14 +1573,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         {/* 4. Destino */}
-                        <td className="py-3 px-2.5 text-center min-w-[130px] w-36 text-slate-700 dark:text-slate-300 font-medium">
+                        <td 
+                          className="py-3 px-2.5 text-center text-slate-700 dark:text-slate-300 font-medium"
+                          style={{ width: `${colWidths.destino}px`, minWidth: `${colWidths.destino}px`, maxWidth: `${colWidths.destino}px` }}
+                        >
                           <div className="font-semibold text-xs text-slate-800 dark:text-slate-200 truncate" title={rec.setorDestino || rec.departamento || 'Não informado'}>
                             {rec.setorDestino || rec.departamento || '-'}
                           </div>
                         </td>
 
                         {/* 5. Origem */}
-                        <td className="py-3 px-2.5 text-center min-w-[130px] w-36">
+                        <td 
+                          className="py-3 px-2.5 text-center"
+                          style={{ width: `${colWidths.origem}px`, minWidth: `${colWidths.origem}px`, maxWidth: `${colWidths.origem}px` }}
+                        >
                           {(() => {
                             const ob = getOrigemBadge(rec.origem);
                             const emp = rec.empresaOrigem || rec.origemEmpresa;
@@ -1360,7 +1611,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         {/* 6. Gravidade */}
-                        <td className="py-3 px-2 text-center min-w-[85px] w-20 whitespace-nowrap">
+                        <td 
+                          className="py-3 px-2 text-center whitespace-nowrap"
+                          style={{ width: `${colWidths.gravidade}px`, minWidth: `${colWidths.gravidade}px`, maxWidth: `${colWidths.gravidade}px` }}
+                        >
                           <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
                             rec.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300' :
                             rec.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/70 dark:text-orange-300' :
@@ -1372,7 +1626,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         {/* 7. Status */}
-                        <td className="py-3 px-2 text-center min-w-[130px] w-32 whitespace-nowrap">
+                        <td 
+                          className="py-3 px-2 text-center whitespace-nowrap"
+                          style={{ width: `${colWidths.status}px`, minWidth: `${colWidths.status}px`, maxWidth: `${colWidths.status}px` }}
+                        >
                           {(() => {
                             const stReal = getStatusReal(rec);
                             return (
@@ -1417,7 +1674,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         {/* 8. Plano */}
-                        <td className="py-3 px-2 text-center min-w-[85px] w-20 whitespace-nowrap">
+                        <td 
+                          className="py-3 px-2 text-center whitespace-nowrap"
+                          style={{ width: `${colWidths.plano}px`, minWidth: `${colWidths.plano}px`, maxWidth: `${colWidths.plano}px` }}
+                        >
                           <span className="font-semibold text-slate-700 dark:text-slate-300">
                             {concluidosPlanos}/{totalPlanos}
                           </span>
@@ -1425,7 +1685,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         {/* 9. Eficácia */}
-                        <td className="py-3 px-2 text-center min-w-[130px] w-32 whitespace-nowrap">
+                        <td 
+                          className="py-3 px-2 text-center whitespace-nowrap"
+                          style={{ width: `${colWidths.eficacia}px`, minWidth: `${colWidths.eficacia}px`, maxWidth: `${colWidths.eficacia}px` }}
+                        >
                           {(() => {
                             const efSt = getEficaciaEAprovacaoStatus(rec);
 
@@ -1460,7 +1723,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         </td>
 
                         {/* 10. Ações */}
-                        <td className="py-3 px-2 text-center w-14 min-w-[56px] whitespace-nowrap">
+                        <td 
+                          className="py-3 px-2 text-center whitespace-nowrap"
+                          style={{ width: `${colWidths.acoes}px`, minWidth: `${colWidths.acoes}px`, maxWidth: `${colWidths.acoes}px` }}
+                        >
                           {/* Botão Oficial Exclamação (!) com Popover de Ações */}
                           <div className="flex items-center justify-center">
                             <button

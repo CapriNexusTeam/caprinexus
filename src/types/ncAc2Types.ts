@@ -126,7 +126,7 @@ export interface NcAc2FmeaItem {
 
 // 3. PLANO DE AÇÃO 5W2H
 export type Plano5W2HPriority = 'Baixa' | 'Média' | 'Alta' | 'Crítica';
-export type Plano5W2HStatus = 'Não Iniciado' | 'Em Andamento' | 'Concluído' | 'Atrasado';
+export type Plano5W2HStatus = 'Não Iniciado' | 'Em Andamento' | 'Concluído' | 'Atrasado' | 'A Fazer';
 
 export interface NcAc2Plano5W2HItem {
   id: string;

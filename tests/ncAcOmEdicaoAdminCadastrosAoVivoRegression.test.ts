@@ -65,3 +65,4 @@ describe('NC/AC E OM — Edição por Administrador, Cadastros ao Vivo e Ações
     expect(tratamentoSource).toMatch(/Editar Ação 5W2H/);
   });
 });
+
