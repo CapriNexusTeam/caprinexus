@@ -1,6 +1,6 @@
 // public/sw.js - Service Worker oficial do CAPRI NEXUS PWA
 
-const CACHE_VERSION = 'BUILD-1794331854441';
+const CACHE_VERSION = 'BUILD-1794337535000';
 const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [

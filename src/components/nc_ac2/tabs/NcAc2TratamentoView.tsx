@@ -796,10 +796,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   const liveSetores = useMemo(() => {
     try {
-      const list = propSetores && propSetores.length > 0 ? propSetores : loadStoredNcAc2Setores();
+      const list = propSetores !== undefined ? propSetores : loadStoredNcAc2Setores();
       return list.filter(s => s.ativo !== false).map(s => s.nome.trim()).filter(Boolean);
     } catch {
-      return NCAC2_SETORES_HOMOLOGADOS;
+      return [];
     }
   }, [propSetores, cadastrosVersion]);
 
@@ -825,9 +825,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Lista de setores homologados disponíveis ao vivo
   const setoresDisponiveisLista = useMemo(() => {
-    const base = liveSetores.length > 0 ? [...liveSetores] : NCAC2_SETORES_HOMOLOGADOS;
+    const base = [...liveSetores];
+    if (record.setorEmitente && !base.includes(record.setorEmitente)) {
+      base.unshift(record.setorEmitente);
+    }
+    if (record.setorDestino && !base.includes(record.setorDestino)) {
+      base.unshift(record.setorDestino);
+    }
     return Array.from(new Set(base));
-  }, [liveSetores]);
+  }, [liveSetores, record.setorEmitente, record.setorDestino]);
 
   // Estados locais para Etapa 2: Tratamento e Atribuição
   const [setorEmitenteTemp, setSetorEmitenteTemp] = useState(record.setorEmitente || record.departamento || '');

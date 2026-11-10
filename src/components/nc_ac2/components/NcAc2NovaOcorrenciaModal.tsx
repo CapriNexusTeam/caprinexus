@@ -416,25 +416,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [toastDraftMsg, setToastDraftMsg] = useState<string | null>(null);
 
 
-  // 1. Setores obtidos dinamicamente da aba Cadastros (unificados com NCAC2_SETORES_HOMOLOGADOS)
+  // 1. Setores obtidos dinamicamente da aba Cadastros (Source of Truth Oficial)
   const setoresDisponiveis = useMemo(() => {
-    const lista = liveSetores && liveSetores.length > 0 ? liveSetores : loadStoredNcAc2Setores();
-    const ativos = lista.filter(s => s.ativo);
-    const existingNames = new Set(ativos.map(s => s.nome));
-    const merged: NcAc2Setor[] = [...ativos];
-    NCAC2_SETORES_HOMOLOGADOS.forEach((nome, idx) => {
-      if (!existingNames.has(nome)) {
-        merged.push({
-          id: `setor-homologado-${idx + 1}`,
-          nome,
-          descricao: `Setor operacional ${nome}`,
-          ativo: true,
-          criadoEm: hojeStr
-        });
-      }
-    });
-    return (merged.length > 0 ? merged : INITIAL_NCAC2_SETORES).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
-  }, [liveSetores, hojeStr]);
+    const lista = liveSetores !== undefined ? liveSetores : loadStoredNcAc2Setores();
+    const ativos = lista.filter(s => s.ativo !== false);
+    return [...ativos].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  }, [liveSetores]);
 
   // 2. Máquinas cadastradas no Registro Patrimonial sincronizadas em tempo real
   const { data: assetsPatrimonioData } = useFirestoreCollection<any>('inventario_patrimonial', { initialData: [] });

@@ -563,11 +563,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (onFiltrosChange) onFiltrosChange(limpos);
   };
 
-  // Setores oficiais e disponíveis (cadastro unificado + registros)
+  // Setores oficiais e disponíveis (cadastro unificado + registros históricos)
   const setoresDisponiveis = useMemo(() => {
     const nomesCadastrados = loadStoredNcAc2Setores().map(s => s.nome.trim()).filter(Boolean);
     const set = new Set<string>(nomesCadastrados);
-    NCAC2_SETORES_HOMOLOGADOS.forEach(s => set.add(s.trim()));
     records.forEach(r => {
       if (r.setorEmitente) set.add(r.setorEmitente.trim());
       if (r.setorDestino) set.add(r.setorDestino.trim());

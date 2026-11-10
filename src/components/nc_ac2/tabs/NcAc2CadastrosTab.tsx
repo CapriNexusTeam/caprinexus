@@ -29,6 +29,8 @@ import {
 } from '../../../types/ncAc2Types';
 import {
   addNcAc2Log,
+  loadStoredNcAc2Setores,
+  saveStoredNcAc2Setores,
   loadStoredNcAc2Locais,
   saveStoredNcAc2Locais,
   loadStoredNcAc2Origens,
@@ -101,7 +103,7 @@ interface NcAc2CadastrosTabProps {
 }
 
 export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
-  setores,
+  setores: setoresProp,
   locais: locaisProp,
   onSaveLocais,
   origens: origensProp,
@@ -118,6 +120,13 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
     currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
   // Sincronização dos estados das 5 categorias
+  const [setores, setSetores] = useState<NcAc2Setor[]>(() => setoresProp || loadStoredNcAc2Setores());
+  useEffect(() => {
+    if (setoresProp) {
+      setSetores(setoresProp);
+    }
+  }, [setoresProp]);
+
   const [locais, setLocais] = useState<NcAc2Local[]>(() => locaisProp || loadStoredNcAc2Locais());
   useEffect(() => {
     if (locaisProp) {
@@ -286,7 +295,10 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
         ativo: true,
         criadoEm: agoraStr.split('T')[0]
       };
-      onSaveSetores([...setores, novo]);
+      const updated = [...setores, novo];
+      setSetores(updated);
+      saveStoredNcAc2Setores(updated);
+      onSaveSetores(updated);
     } else if (category === 'locais') {
       const novo: NcAc2Local = {
         id: `loc-${ts}`,
@@ -374,6 +386,8 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const updated = setores.map(s =>
         s.id === id ? { ...s, nome: trimmed, atualizadoEm: agoraStr } : s
       );
+      setSetores(updated);
+      saveStoredNcAc2Setores(updated);
       onSaveSetores(updated);
     } else if (category === 'locais') {
       const updated = locais.map(l =>
@@ -443,6 +457,8 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
   const executePermanentDelete = (category: NcAc2CadastrosSecao, id: string, nome: string) => {
     if (category === 'setores') {
       const updated = setores.filter(s => s.id !== id);
+      setSetores(updated);
+      saveStoredNcAc2Setores(updated);
       onSaveSetores(updated);
     } else if (category === 'locais') {
       const updated = locais.filter(l => l.id !== id);
@@ -476,6 +492,47 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
     setItemToDelete(null);
   };
 
+  // Limpeza/Exclusão em lote de todos os itens de uma coluna
+  const handleClearAll = (category: NcAc2CadastrosSecao) => {
+    const raw = getRawList(category);
+    if (raw.length === 0) return;
+
+    const colConfig = COLUMNS_NCAC2.find(c => c.key === category);
+    const catName = colConfig ? colConfig.title : category.toUpperCase();
+
+    const confirmMsg = `ATENÇÃO: Deseja realmente excluir TODOS os ${raw.length} itens da categoria "${catName}"?\n\nEsta ação esvaziará a categoria e os itens não voltarão mais.`;
+    if (!window.confirm(confirmMsg)) return;
+
+    if (category === 'setores') {
+      setSetores([]);
+      saveStoredNcAc2Setores([]);
+      onSaveSetores([]);
+    } else if (category === 'locais') {
+      setLocais([]);
+      saveStoredNcAc2Locais([]);
+      onSaveLocais?.([]);
+    } else if (category === 'origens') {
+      setOrigens([]);
+      saveStoredNcAc2Origens([]);
+      onSaveOrigens?.([]);
+    } else if (category === 'disposicoes') {
+      setDisposicoes([]);
+      saveStoredNcAc2Disposicoes([]);
+      onSaveDisposicoes?.([]);
+    } else if (category === 'tipos_falha') {
+      setTiposFalha([]);
+      saveStoredNcAc2TiposFalha([]);
+      onSaveTiposFalha?.([]);
+    }
+
+    addNcAc2Log(
+      'Limpeza de Cadastro',
+      `Todos os itens da categoria ${catName} foram excluídos pelo usuário`,
+      `Ação autorizada por ${currentUserName}.`,
+      currentUserName
+    );
+  };
+
   // Inativação preventiva de item em uso histórico para proteção da integridade dos registros
   const handleInactivateItem = (
     category: NcAc2CadastrosSecao,
@@ -489,6 +546,8 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
       const updated = setores.map(s =>
         s.id === id ? { ...s, ativo: novoStatus, atualizadoEm: agoraStr } : s
       );
+      setSetores(updated);
+      saveStoredNcAc2Setores(updated);
       onSaveSetores(updated);
     } else if (category === 'locais') {
       const updated = locais.map(l =>
@@ -557,6 +616,16 @@ export const NcAc2CadastrosTab: React.FC<NcAc2CadastrosTabProps> = ({
                   <span className="text-[11px] font-bold bg-white/20 px-2.5 py-0.5 rounded-full text-white">
                     {rawTotal}
                   </span>
+                  {rawTotal > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleClearAll(col.key)}
+                      className="p-1 rounded-md text-blue-200 hover:text-rose-200 hover:bg-rose-500/25 transition-colors cursor-pointer"
+                      title={`Excluir todos os ${rawTotal} itens de ${col.title}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 

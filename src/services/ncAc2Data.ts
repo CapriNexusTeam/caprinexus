@@ -1,19 +1,19 @@
 // src/services/ncAc2Data.ts
 // Camada de Dados, Persistência Local (LocalStorage v2) e Sincronização da NCAC 2 Integrada
 
-import {
-  NcAc2Record,
+import { 
+  NcAc2Record, 
   NcAc2Status,
   NcAc2Type,
   NcAc2Origin,
   NcAc2Disposicao,
-  NcAc2Setor,
+  NcAc2Setor, 
   NcAc2Local,
   NcAc2OrigemItem,
   NcAc2DisposicaoItem,
   NcAc2TipoFalhaItem,
-  NcAc2Sugestao,
-  NcAc2Log,
+  NcAc2Sugestao, 
+  NcAc2Log, 
   NcAc2NotificacaoItem,
   NCAC2_SETORES_HOMOLOGADOS,
   NcAc2CincoPorques,
@@ -23,11 +23,11 @@ import {
 } from '../types/ncAc2Types';
 import { db, storage, auth } from './firebaseConfig';
 import { syncFirebaseAuthSession } from '../context/AuthContext';
-import {
-  collection,
-  doc,
+import { 
+  collection, 
+  doc, 
   getDoc,
-  getDocs,
+  getDocs, 
   getDocsFromServer,
   setDoc, 
   deleteDoc,
@@ -108,7 +108,7 @@ export function formatDateTimeBr(dateStr?: string): { label: 'Data' | 'Data/Hora
         }).format(dt);
         return { label: 'Data/Hora', text: formatted.replace(',', ''), hasTime: true };
       }
-    } catch (_) { }
+    } catch (_) {}
   }
 
   return { label: 'Data', text: formatLocalDateBr(dateStr), hasTime: false };
@@ -131,7 +131,7 @@ export function loadStoredNcAc2Records(): NcAc2Record[] {
         return repairedRecords;
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return [];
 }
 
@@ -152,7 +152,7 @@ export function saveStoredNcAc2Records(records: NcAc2Record[]): void {
       };
     });
     localStorage.setItem(STORAGE_KEY_NCAC2, JSON.stringify(cleanRecords));
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export const STORAGE_KEY_NCAC2_PENDING_SYNC = 'talos_ncac2_pending_sync_v2';
@@ -189,7 +189,7 @@ export function getPendingSyncRecordIds(): string[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (_) { }
+  } catch (_) {}
   return [];
 }
 
@@ -198,7 +198,7 @@ export function addPendingSyncRecordId(id: string): void {
     const pending = new Set(getPendingSyncRecordIds());
     pending.add(id);
     localStorage.setItem(STORAGE_KEY_NCAC2_PENDING_SYNC, JSON.stringify(Array.from(pending)));
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export function removePendingSyncRecordId(id: string): void {
@@ -206,7 +206,7 @@ export function removePendingSyncRecordId(id: string): void {
     const pending = new Set(getPendingSyncRecordIds());
     pending.delete(id);
     localStorage.setItem(STORAGE_KEY_NCAC2_PENDING_SYNC, JSON.stringify(Array.from(pending)));
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export function getNcAc2Tombstones(): string[] {
@@ -216,7 +216,7 @@ export function getNcAc2Tombstones(): string[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (_) { }
+  } catch (_) {}
   return [];
 }
 
@@ -225,7 +225,7 @@ export function addNcAc2Tombstone(id: string): void {
     const set = new Set(getNcAc2Tombstones());
     set.add(id);
     localStorage.setItem(STORAGE_KEY_NCAC2_TOMBSTONES, JSON.stringify(Array.from(set)));
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export function isNcAc2Tombstone(id: string): boolean {
@@ -313,7 +313,7 @@ export function sanitizeForFirestore<T>(data: T): T {
 }
 
 export async function syncNcAc2ToFirestore(
-  record: NcAc2Record,
+  record: NcAc2Record, 
   previousStatus?: NcAc2Status,
   isAuthorizedOverride?: boolean
 ): Promise<{ success: boolean; error?: string }> {
@@ -336,9 +336,9 @@ export async function syncNcAc2ToFirestore(
       if (!isOnlyAddingRetificacao) {
         console.warn(`[NCAC 2 - syncNcAc2ToFirestore] Bloqueio SGQ: Operação remota rejeitada em ocorrência encerrada: ${record.numRegistro}`);
         removePendingSyncRecordId(record.id);
-        return {
-          success: false,
-          error: `A ocorrência ${record.numRegistro} já se encontra ENCERRADA e protegida contra alterações posteriores.`
+        return { 
+          success: false, 
+          error: `A ocorrência ${record.numRegistro} já se encontra ENCERRADA e protegida contra alterações posteriores.` 
         };
       }
     } else if (!previousStatus) {
@@ -358,15 +358,15 @@ export async function syncNcAc2ToFirestore(
       }
 
       if (existingRemoto && (existingRemoto.status === 'ENCERRADA' || existingRemoto.workflowStage === 'encerrada')) {
-        const isOnlyAddingRetificacao =
+        const isOnlyAddingRetificacao = 
           (record.retificacoesPosEncerramento?.length || 0) > (existingRemoto.retificacoesPosEncerramento?.length || 0);
 
         if (!isOnlyAddingRetificacao) {
           console.warn(`[NCAC 2 - syncNcAc2ToFirestore] Bloqueio SGQ: Operação remota rejeitada em ocorrência encerrada: ${record.numRegistro}`);
           removePendingSyncRecordId(record.id);
-          return {
-            success: false,
-            error: `A ocorrência ${record.numRegistro} está encerrada e protegida contra alterações.`
+          return { 
+            success: false, 
+            error: `A ocorrência ${record.numRegistro} está encerrada e protegida contra alterações.` 
           };
         }
       }
@@ -429,12 +429,13 @@ export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ s
 }
 
 export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ success: boolean; error?: string }> {
+  // 1. Gravar imediatamente nos tombstones locais para nunca ressuscitar
+  addNcAc2Tombstone(recordId);
+  removePendingSyncRecordId(recordId);
+
   try {
     const docRef = doc(db, FIRESTORE_COLLECTION, recordId);
     await deleteDoc(docRef);
-    // Só registra tombstone e remove pendência local após confirmação real de exclusão no servidor
-    addNcAc2Tombstone(recordId);
-    removePendingSyncRecordId(recordId);
     return { success: true };
   } catch (err: any) {
     const errorMsg = err?.message || 'Erro ao excluir no Firestore';
@@ -463,9 +464,9 @@ export const INITIAL_NCAC2_SETORES: NcAc2Setor[] = NCAC2_SETORES_HOMOLOGADOS.map
 }));
 
 /**
- * Valida a revisão local do master data em relação à versão canônica homologada.
- * Se o cache local for antigo ou contiver dados obsoletos/legados (ex: AAA, BBBB),
- * ele é higienizado e reinicializado com a base oficial.
+ * Valida a inicialização local do master data em relação à base homologada.
+ * Se o usuário já possuir qualquer cadastro salvo (mesmo lista vazia após exclusão),
+ * NUNCA restaura os defaults para respeitar a soberania do usuário.
  */
 export function checkAndSanitizeLocalCadastrosRevision(): void {
   try {
@@ -480,20 +481,20 @@ export function checkAndSanitizeLocalCadastrosRevision(): void {
       localStorage.setItem(STORAGE_KEY_NCAC2_TIPOS_FALHA, JSON.stringify(INITIAL_NCAC2_TIPOS_FALHA));
       localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(CURRENT_NCAC2_CADASTROS_REVISION));
     }
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export function loadStoredNcAc2Setores(): NcAc2Setor[] {
   checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_SETORES);
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return INITIAL_NCAC2_SETORES;
 }
 
@@ -503,22 +504,34 @@ export async function syncNcAc2CadastrosToFirestore(
   itens: any[]
 ): Promise<void> {
   try {
+    if (!db) return;
+    await ensureFirebaseAuthSessionReady().catch(() => {});
     const docId = `cadastros_${tipo}`;
     const now = new Date().toISOString();
     const newRevision = Date.now();
-    await db.collection('nc_ac2_metadata').doc(docId).set({
-      [tipo]: itens,
+    const payload = {
+      [tipo]: sanitizeForFirestore(itens || []),
       atualizadoEm: now,
       revision: newRevision,
       canonical: true
-    }, { merge: true });
-    await db.collection('nc_ac2_metadata').doc('cadastros_config').set({
-      revision: newRevision,
-      lastSync: now
-    }, { merge: true }).catch(() => { });
+    };
+
+    if (typeof (db as any).collection === 'function') {
+      await (db as any).collection('nc_ac2_metadata').doc(docId).set(payload, { merge: true });
+      await (db as any).collection('nc_ac2_metadata').doc('cadastros_config').set({
+        revision: newRevision,
+        lastSync: now
+      }, { merge: true }).catch(() => {});
+    } else {
+      const docRef = doc(db, 'nc_ac2_metadata', docId);
+      await setDoc(docRef, payload, { merge: true });
+      const configRef = doc(db, 'nc_ac2_metadata', 'cadastros_config');
+      await setDoc(configRef, { revision: newRevision, lastSync: now }, { merge: true }).catch(() => {});
+    }
+
     try {
       localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(newRevision));
-    } catch (_) { }
+    } catch (_) {}
   } catch (err) {
     console.warn(`[NCAC 2] Falha ao sincronizar cadastros de ${tipo} com Firestore:`, err);
   }
@@ -534,24 +547,38 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
 }> {
   const result: any = {};
   try {
+    if (!db) return result;
+    const getDocSnap = async (docId: string) => {
+      try {
+        if (typeof (db as any).collection === 'function') {
+          return await (db as any).collection('nc_ac2_metadata').doc(docId).get();
+        } else {
+          return await getDoc(doc(db, 'nc_ac2_metadata', docId));
+        }
+      } catch (e) {
+        return null;
+      }
+    };
+
     const [locaisSnap, setoresSnap, origensSnap, dispSnap, tfSnap, configSnap] = await Promise.all([
-      db.collection('nc_ac2_metadata').doc('cadastros_locais').get().catch(() => null),
-      db.collection('nc_ac2_metadata').doc('cadastros_setores').get().catch(() => null),
-      db.collection('nc_ac2_metadata').doc('cadastros_origens').get().catch(() => null),
-      db.collection('nc_ac2_metadata').doc('cadastros_disposicoes').get().catch(() => null),
-      db.collection('nc_ac2_metadata').doc('cadastros_tipos_falha').get().catch(() => null),
-      db.collection('nc_ac2_metadata').doc('cadastros_config').get().catch(() => null)
+      getDocSnap('cadastros_locais'),
+      getDocSnap('cadastros_setores'),
+      getDocSnap('cadastros_origens'),
+      getDocSnap('cadastros_disposicoes'),
+      getDocSnap('cadastros_tipos_falha'),
+      getDocSnap('cadastros_config')
     ]);
 
     let maxRev = CURRENT_NCAC2_CADASTROS_REVISION;
-    if (configSnap && configSnap.exists) {
-      const cr = configSnap.data()?.revision;
-      if (typeof cr === 'number' && cr > maxRev) maxRev = cr;
+    if (configSnap && (configSnap.exists || (typeof configSnap.exists === 'function' && configSnap.exists()))) {
+      const d = typeof configSnap.data === 'function' ? configSnap.data() : (configSnap as any);
+      if (typeof d?.revision === 'number' && d.revision > maxRev) maxRev = d.revision;
     }
 
-    if (locaisSnap && locaisSnap.exists) {
-      const d = locaisSnap.data();
-      if (Array.isArray(d?.locais) && d.locais.length > 0) {
+    // Locais
+    if (locaisSnap && (locaisSnap.exists || (typeof locaisSnap.exists === 'function' && locaisSnap.exists()))) {
+      const d = typeof locaisSnap.data === 'function' ? locaisSnap.data() : (locaisSnap as any);
+      if (Array.isArray(d?.locais)) {
         result.locais = d.locais;
         saveStoredNcAc2Locais(d.locais, false);
       }
@@ -560,9 +587,10 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
       result.locais = INITIAL_NCAC2_LOCAIS;
     }
 
-    if (setoresSnap && setoresSnap.exists) {
-      const d = setoresSnap.data();
-      if (Array.isArray(d?.setores) && d.setores.length > 0) {
+    // Setores
+    if (setoresSnap && (setoresSnap.exists || (typeof setoresSnap.exists === 'function' && setoresSnap.exists()))) {
+      const d = typeof setoresSnap.data === 'function' ? setoresSnap.data() : (setoresSnap as any);
+      if (Array.isArray(d?.setores)) {
         result.setores = d.setores;
         saveStoredNcAc2Setores(d.setores, false);
       }
@@ -571,9 +599,10 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
       result.setores = INITIAL_NCAC2_SETORES;
     }
 
-    if (origensSnap && origensSnap.exists) {
-      const d = origensSnap.data();
-      if (Array.isArray(d?.origens) && d.origens.length > 0) {
+    // Origens
+    if (origensSnap && (origensSnap.exists || (typeof origensSnap.exists === 'function' && origensSnap.exists()))) {
+      const d = typeof origensSnap.data === 'function' ? origensSnap.data() : (origensSnap as any);
+      if (Array.isArray(d?.origens)) {
         result.origens = d.origens;
         saveStoredNcAc2Origens(d.origens, false);
       }
@@ -582,9 +611,10 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
       result.origens = INITIAL_NCAC2_ORIGENS;
     }
 
-    if (dispSnap && dispSnap.exists) {
-      const d = dispSnap.data();
-      if (Array.isArray(d?.disposicoes) && d.disposicoes.length > 0) {
+    // Disposições
+    if (dispSnap && (dispSnap.exists || (typeof dispSnap.exists === 'function' && dispSnap.exists()))) {
+      const d = typeof dispSnap.data === 'function' ? dispSnap.data() : (dispSnap as any);
+      if (Array.isArray(d?.disposicoes)) {
         result.disposicoes = d.disposicoes;
         saveStoredNcAc2Disposicoes(d.disposicoes, false);
       }
@@ -593,9 +623,10 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
       result.disposicoes = INITIAL_NCAC2_DISPOSICOES;
     }
 
-    if (tfSnap && tfSnap.exists) {
-      const d = tfSnap.data();
-      if (Array.isArray(d?.tipos_falha) && d.tipos_falha.length > 0) {
+    // Tipos de Falha
+    if (tfSnap && (tfSnap.exists || (typeof tfSnap.exists === 'function' && tfSnap.exists()))) {
+      const d = typeof tfSnap.data === 'function' ? tfSnap.data() : (tfSnap as any);
+      if (Array.isArray(d?.tipos_falha)) {
         result.tiposFalha = d.tipos_falha;
         saveStoredNcAc2TiposFalha(d.tipos_falha, false);
       }
@@ -607,7 +638,7 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
     result.revision = maxRev;
     try {
       localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(maxRev));
-    } catch (_) { }
+    } catch (_) {}
   } catch (err) {
     console.warn('[NCAC 2] Erro ao buscar cadastros do Firestore:', err);
   }
@@ -623,79 +654,44 @@ export function subscribeNcAc2Cadastros(callbacks: {
 }): () => void {
   const unsubs: Array<() => void> = [];
 
-  try {
-    if (callbacks.onLocais) {
-      const u = db.collection('nc_ac2_metadata').doc('cadastros_locais').onSnapshot(snap => {
-        if (snap && snap.exists) {
-          const d = snap.data();
-          if (Array.isArray(d?.locais) && d.locais.length > 0) {
-            saveStoredNcAc2Locais(d.locais, false);
-            callbacks.onLocais!(d.locais);
+  const attachListener = (docId: string, field: string, cb: (data: any[]) => void, saveFn: (data: any[], syncRemote: boolean) => void) => {
+    try {
+      if (!db) return;
+      if (typeof (db as any).collection === 'function') {
+        const u = (db as any).collection('nc_ac2_metadata').doc(docId).onSnapshot((snap: any) => {
+          if (snap && (snap.exists || (typeof snap.exists === 'function' && snap.exists()))) {
+            const d = typeof snap.data === 'function' ? snap.data() : snap;
+            if (Array.isArray(d?.[field])) {
+              saveFn(d[field], false);
+              cb(d[field]);
+            }
           }
-        }
-      }, () => { });
-      unsubs.push(u);
-    }
+        }, () => {});
+        unsubs.push(() => { try { u(); } catch (_) {} });
+      } else {
+        const docRef = doc(db, 'nc_ac2_metadata', docId);
+        const u = onSnapshot(docRef, (snap: any) => {
+          if (snap && (snap.exists || (typeof snap.exists === 'function' && snap.exists()))) {
+            const d = typeof snap.data === 'function' ? snap.data() : snap;
+            if (Array.isArray(d?.[field])) {
+              saveFn(d[field], false);
+              cb(d[field]);
+            }
+          }
+        }, () => {});
+        unsubs.push(() => { try { u(); } catch (_) {} });
+      }
+    } catch (_) {}
+  };
 
-    if (callbacks.onSetores) {
-      const u = db.collection('nc_ac2_metadata').doc('cadastros_setores').onSnapshot(snap => {
-        if (snap && snap.exists) {
-          const d = snap.data();
-          if (Array.isArray(d?.setores) && d.setores.length > 0) {
-            saveStoredNcAc2Setores(d.setores, false);
-            callbacks.onSetores!(d.setores);
-          }
-        }
-      }, () => { });
-      unsubs.push(u);
-    }
-
-    if (callbacks.onOrigens) {
-      const u = db.collection('nc_ac2_metadata').doc('cadastros_origens').onSnapshot(snap => {
-        if (snap && snap.exists) {
-          const d = snap.data();
-          if (Array.isArray(d?.origens) && d.origens.length > 0) {
-            saveStoredNcAc2Origens(d.origens, false);
-            callbacks.onOrigens!(d.origens);
-          }
-        }
-      }, () => { });
-      unsubs.push(u);
-    }
-
-    if (callbacks.onDisposicoes) {
-      const u = db.collection('nc_ac2_metadata').doc('cadastros_disposicoes').onSnapshot(snap => {
-        if (snap && snap.exists) {
-          const d = snap.data();
-          if (Array.isArray(d?.disposicoes) && d.disposicoes.length > 0) {
-            saveStoredNcAc2Disposicoes(d.disposicoes, false);
-            callbacks.onDisposicoes!(d.disposicoes);
-          }
-        }
-      }, () => { });
-      unsubs.push(u);
-    }
-
-    if (callbacks.onTiposFalha) {
-      const u = db.collection('nc_ac2_metadata').doc('cadastros_tipos_falha').onSnapshot(snap => {
-        if (snap && snap.exists) {
-          const d = snap.data();
-          if (Array.isArray(d?.tipos_falha) && d.tipos_falha.length > 0) {
-            saveStoredNcAc2TiposFalha(d.tipos_falha, false);
-            callbacks.onTiposFalha!(d.tipos_falha);
-          }
-        }
-      }, () => { });
-      unsubs.push(u);
-    }
-  } catch (err) {
-    console.warn('[NCAC 2] Falha ao configurar listener de cadastros:', err);
-  }
+  if (callbacks.onLocais) attachListener('cadastros_locais', 'locais', callbacks.onLocais, saveStoredNcAc2Locais);
+  if (callbacks.onSetores) attachListener('cadastros_setores', 'setores', callbacks.onSetores, saveStoredNcAc2Setores);
+  if (callbacks.onOrigens) attachListener('cadastros_origens', 'origens', callbacks.onOrigens, saveStoredNcAc2Origens);
+  if (callbacks.onDisposicoes) attachListener('cadastros_disposicoes', 'disposicoes', callbacks.onDisposicoes, saveStoredNcAc2Disposicoes);
+  if (callbacks.onTiposFalha) attachListener('cadastros_tipos_falha', 'tipos_falha', callbacks.onTiposFalha, saveStoredNcAc2TiposFalha);
 
   return () => {
-    unsubs.forEach(u => {
-      try { u(); } catch (_) { }
-    });
+    unsubs.forEach(u => { try { u(); } catch (_) {} });
   };
 }
 
@@ -912,14 +908,15 @@ export function notifyNcAc2CadastrosUpdated(): void {
   if (typeof window !== 'undefined') {
     try {
       window.dispatchEvent(new CustomEvent('capri_ncac2_cadastros_updated'));
-    } catch (_) { }
+    } catch (_) {}
   }
 }
 
 export function saveStoredNcAc2Setores(setores: NcAc2Setor[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_SETORES, JSON.stringify(setores));
-  } catch (_) { }
+    localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(Date.now()));
+  } catch (_) {}
   notifyNcAc2CadastrosUpdated();
   if (syncRemote) {
     syncNcAc2CadastrosToFirestore('setores', setores);
@@ -948,20 +945,21 @@ export function loadStoredNcAc2Locais(): NcAc2Local[] {
   checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_LOCAIS);
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return INITIAL_NCAC2_LOCAIS;
 }
 
 export function saveStoredNcAc2Locais(locais: NcAc2Local[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_LOCAIS, JSON.stringify(locais));
-  } catch (_) { }
+    localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(Date.now()));
+  } catch (_) {}
   notifyNcAc2CadastrosUpdated();
   if (syncRemote) {
     syncNcAc2CadastrosToFirestore('locais', locais);
@@ -990,20 +988,21 @@ export function loadStoredNcAc2Origens(): NcAc2OrigemItem[] {
   checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_ORIGENS);
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return INITIAL_NCAC2_ORIGENS;
 }
 
 export function saveStoredNcAc2Origens(origens: NcAc2OrigemItem[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_ORIGENS, JSON.stringify(origens));
-  } catch (_) { }
+    localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(Date.now()));
+  } catch (_) {}
   notifyNcAc2CadastrosUpdated();
   if (syncRemote) {
     syncNcAc2CadastrosToFirestore('origens', origens);
@@ -1063,30 +1062,21 @@ export function loadStoredNcAc2Disposicoes(): NcAc2DisposicaoItem[] {
   checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_DISPOSICOES);
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Assegura preservação e restauração da opção 'Não aplicável' sem duplicar
-        const hasNaoAplicavel = parsed.some(d => d.nome && d.nome.toLowerCase() === 'não aplicável');
-        if (!hasNaoAplicavel) {
-          const comNaoAplicavel: NcAc2DisposicaoItem[] = [
-            { id: 'disp-0', nome: 'Não aplicável', descricao: 'Ocorrência ou melhoria de processo sem afetação física de lote ou produto', ativo: true, criadoEm: '2026-01-01' },
-            ...parsed
-          ];
-          saveStoredNcAc2Disposicoes(comNaoAplicavel);
-          return comNaoAplicavel;
-        }
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return INITIAL_NCAC2_DISPOSICOES;
 }
 
 export function saveStoredNcAc2Disposicoes(disposicoes: NcAc2DisposicaoItem[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_DISPOSICOES, JSON.stringify(disposicoes));
-  } catch (_) { }
+    localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(Date.now()));
+  } catch (_) {}
   notifyNcAc2CadastrosUpdated();
   if (syncRemote) {
     syncNcAc2CadastrosToFirestore('disposicoes', disposicoes);
@@ -1144,20 +1134,21 @@ export function loadStoredNcAc2TiposFalha(): NcAc2TipoFalhaItem[] {
   checkAndSanitizeLocalCadastrosRevision();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_TIPOS_FALHA);
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return INITIAL_NCAC2_TIPOS_FALHA;
 }
 
 export function saveStoredNcAc2TiposFalha(tiposFalha: NcAc2TipoFalhaItem[], syncRemote: boolean = true): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_TIPOS_FALHA, JSON.stringify(tiposFalha));
-  } catch (_) { }
+    localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(Date.now()));
+  } catch (_) {}
   notifyNcAc2CadastrosUpdated();
   if (syncRemote) {
     syncNcAc2CadastrosToFirestore('tipos_falha', tiposFalha);
@@ -1237,7 +1228,7 @@ export function loadPatrimonioEquipamentos(): Array<{
         if (Array.isArray(parsedCache) && parsedCache.length > 0) {
           list = parsedCache;
         }
-      } catch (_) { }
+      } catch (_) {}
     }
     if (raw) {
       try {
@@ -1249,7 +1240,7 @@ export function loadPatrimonioEquipamentos(): Array<{
           parsed.forEach(a => { if (a.tag || a.id) map.set(a.tag || a.id, a); });
           list = Array.from(map.values());
         }
-      } catch (_) { }
+      } catch (_) {}
     }
     if (list.length === 0) {
       list = DEFAULT_ASSET_RECORDS;
@@ -1288,7 +1279,7 @@ export function loadStoredNcAc2Sugestoes(): NcAc2Sugestao[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (_) { }
+  } catch (_) {}
   return [];
 }
 
@@ -1301,10 +1292,10 @@ export function saveStoredNcAc2Sugestoes(sugestoes: NcAc2Sugestao[]): void {
     // Sincronizar sugestões ativas com Firestore de forma resiliente
     sugestoes.forEach(sug => {
       if (sug?.id) {
-        setDoc(doc(db, FIRESTORE_COLLECTION_SUGESTOES, sug.id), sug, { merge: true }).catch(() => { });
+        setDoc(doc(db, FIRESTORE_COLLECTION_SUGESTOES, sug.id), sug, { merge: true }).catch(() => {});
       }
     });
-  } catch (_) { }
+  } catch (_) {}
 }
 
 // ---------------------------------------------------------------------------
@@ -1320,20 +1311,20 @@ export function loadStoredNcAc2Logs(): NcAc2Log[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (_) { }
+  } catch (_) {}
   return [];
 }
 
 export function saveStoredNcAc2Logs(logs: NcAc2Log[]): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_LOGS, JSON.stringify(logs));
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export function clearStoredNcAc2Logs(): void {
   try {
     localStorage.setItem(STORAGE_KEY_NCAC2_LOGS, JSON.stringify([]));
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export function addNcAc2Log(acao: string, evento: string, detalhes: string, usuario: string, registroId?: string): void {
@@ -1353,8 +1344,8 @@ export function addNcAc2Log(acao: string, evento: string, detalhes: string, usua
     };
     saveStoredNcAc2Logs([newEntry, ...current]);
     // Sincronizar log imutável no Firestore
-    setDoc(doc(db, FIRESTORE_COLLECTION_LOGS, newEntry.id), newEntry).catch(() => { });
-  } catch (_) { }
+    setDoc(doc(db, FIRESTORE_COLLECTION_LOGS, newEntry.id), newEntry).catch(() => {});
+  } catch (_) {}
 }
 
 // ---------------------------------------------------------------------------
@@ -1369,7 +1360,7 @@ export function loadStoredNcAc2Notificacoes(): NcAc2NotificacaoItem[] {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch (_) { }
+  } catch (_) {}
   return [];
 }
 
@@ -1379,7 +1370,7 @@ export function saveStoredNcAc2Notificacoes(notifs: NcAc2NotificacaoItem[]): voi
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
     }
-  } catch (_) { }
+  } catch (_) {}
 }
 
 // ---------------------------------------------------------------------------
@@ -1408,14 +1399,14 @@ export async function criarOsVinculadaNc(
       };
     }
 
-    const prioridade: OsPriority =
+    const prioridade: OsPriority = 
       nc.gravidade === 'Crítica' ? 'Urgente' :
-        nc.gravidade === 'Alta' ? 'Alta' :
-          nc.gravidade === 'Média' ? 'Média' : 'Baixa';
+      nc.gravidade === 'Alta' ? 'Alta' :
+      nc.gravidade === 'Média' ? 'Média' : 'Baixa';
 
     const tagEquipamento = dadosEquipamento?.equipamentoTag || nc.equipamentoTag;
     const nomeEquipamento = dadosEquipamento?.equipamentoNome || nc.equipamentoNome;
-    const identificacaoEquipamento = tagEquipamento
+    const identificacaoEquipamento = tagEquipamento 
       ? `${tagEquipamento}${nomeEquipamento ? ` - ${nomeEquipamento}` : ''}`
       : (equipamentoOuMotivo || nc.onde || 'Equipamento Geral / Linha Operacional');
 
@@ -1626,8 +1617,8 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
   // Política Explícita de Eficácia e Dispensa Formal (Item 2):
   // Exige registro formal completo com responsável, data e justificativa (mínimo de 15 caracteres)
   const temDispensaRegistrada = Boolean(
-    nc.dispensaEficacia &&
-    nc.justificativaDispensaEficacia &&
+    nc.dispensaEficacia && 
+    nc.justificativaDispensaEficacia && 
     nc.justificativaDispensaEficacia.trim().length >= 15 &&
     nc.dispensadoPor &&
     nc.dispensadoPor.trim() &&
@@ -1636,8 +1627,8 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
   );
 
   const temEficaciaAprovada = Boolean(
-    nc.eficacia &&
-    nc.eficacia.status === 'Eficaz' &&
+    nc.eficacia && 
+    nc.eficacia.status === 'Eficaz' && 
     nc.eficacia.parecer?.trim()
   );
 
@@ -1709,11 +1700,11 @@ export interface NcAc2EficaciaEAprovacaoStatus {
 export function getEficaciaEAprovacaoStatus(nc: NcAc2Record): NcAc2EficaciaEAprovacaoStatus {
   const exigencias = getExigenciasCriticidade(nc.gravidade || 'Média');
   const temDispensaRegistrada = Boolean(
-    nc.dispensaEficacia &&
-    nc.justificativaDispensaEficacia &&
+    nc.dispensaEficacia && 
+    nc.justificativaDispensaEficacia && 
     nc.justificativaDispensaEficacia.trim().length >= 15
   );
-
+  
   if (temDispensaRegistrada && nc.gravidade !== 'Crítica') {
     return {
       statusEficacia: 'Dispensada',
@@ -1856,7 +1847,7 @@ export function getStoredNcAc2SeqCursor(year: number, tipo: 'NC' | 'OM' = 'NC'):
         }
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return memorySeqCursor[memKey] || 0;
 }
 
@@ -1872,7 +1863,7 @@ export function setStoredNcAc2SeqCursor(year: number, seq: number, tipo: 'NC' | 
         localStorage.setItem(`talos_ncac2_max_seq_cursor_${year}`, String(safeSeq));
       }
     }
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export function resetStoredNcAc2SeqCursor(year: number = new Date().getFullYear(), tipo?: 'NC' | 'OM'): void {
@@ -1896,7 +1887,7 @@ export function updateStoredNcAc2SeqCursor(year: number, seq: number, tipo: 'NC'
  * Suporta formatos oficiais novos ("NC 01", "OM 01", "NC-01", "OM-01") e legados ("NC/AC-01/2026", "NC/AC-2026-001", "OM-2026-001").
  */
 export function extractNcAc2Seq(
-  numRegistro?: string,
+  numRegistro?: string, 
   year: number = new Date().getFullYear(),
   targetTipo?: 'NC' | 'OM'
 ): number | null {
@@ -2075,10 +2066,10 @@ export function calcularPendenciasDetalhesNcAc2(record: Partial<NcAc2Record> | u
   if (!record) return { total: 0, detalhes: [] };
 
   // Se o registro já está formalmente concluído ou cancelado, não há pendências
-  const isConcluido =
-    record.status === 'ENCERRADA' ||
-    (record.status as string) === 'Concluída' ||
-    record.statusGeral === 'Concluído' ||
+  const isConcluido = 
+    record.status === 'ENCERRADA' || 
+    (record.status as string) === 'Concluída' || 
+    record.statusGeral === 'Concluído' || 
     record.status === 'CANCELADA' ||
     (record.status as string) === 'Cancelada' ||
     record.statusGeral === 'Cancelado';
@@ -2091,7 +2082,7 @@ export function calcularPendenciasDetalhesNcAc2(record: Partial<NcAc2Record> | u
 
   // 1. Atribuição de Responsável / Condução
   const temResponsavel = Boolean(
-    record.responsavelTratamento?.trim() ||
+    record.responsavelTratamento?.trim() || 
     record.responsavelEtapaAtual?.trim() ||
     record.responsavelInicial?.trim()
   );
@@ -2108,7 +2099,7 @@ export function calcularPendenciasDetalhesNcAc2(record: Partial<NcAc2Record> | u
 
   // 3. Investigação e Causa Raiz
   const causaApurada = Boolean(
-    record.causaRaizConfirmada ||
+    record.causaRaizConfirmada || 
     record.causaRaizFinal?.trim() ||
     (record as any).causaRaiz?.trim()
   );
@@ -2137,13 +2128,13 @@ export function calcularPendenciasDetalhesNcAc2(record: Partial<NcAc2Record> | u
 
   // 5. Eficácia
   const temDispensa = Boolean(
-    record.dispensaEficacia &&
-    record.justificativaDispensaEficacia &&
+    record.dispensaEficacia && 
+    record.justificativaDispensaEficacia && 
     record.justificativaDispensaEficacia.trim().length >= 15
   );
   const temEficaz = Boolean(
-    record.eficacia &&
-    record.eficacia.status === 'Eficaz' &&
+    record.eficacia && 
+    record.eficacia.status === 'Eficaz' && 
     record.eficacia.parecer?.trim()
   );
 
@@ -2167,7 +2158,7 @@ export function calcularPendenciasDetalhesNcAc2(record: Partial<NcAc2Record> | u
  * Se não houver registros para o ano, retorna 0.
  */
 export function getMaxActiveNcAc2Seq(
-  records: NcAc2Record[],
+  records: NcAc2Record[], 
   year: number = new Date().getFullYear(),
   targetTipo?: 'NC' | 'OM'
 ): number {
@@ -2190,7 +2181,7 @@ export function getMaxActiveNcAc2Seq(
  * Ele NUNCA é recuado ou devolvido na operação normal.
  */
 export function reconcileNcAc2SeqCursor(
-  records: NcAc2Record[],
+  records: NcAc2Record[], 
   year: number = new Date().getFullYear(),
   tipo?: 'NC' | 'OM'
 ): number {
@@ -2227,7 +2218,7 @@ export async function resetNcAc2SequenceNow(
       resetPor: usuario,
       motivo: `Reinício oficial da sequência para ${tipo === 'OM' ? 'OM 01' : 'NC 01'}`
     }, { merge: true });
-  } catch (_) { }
+  } catch (_) {}
 }
 
 /**
@@ -2240,7 +2231,7 @@ export async function resetNcAc2SequenceNow(
  * - Preservação intacta de registros existentes.
  */
 export function generateNextNcAc2NumRegistro(
-  records: NcAc2Record[],
+  records: NcAc2Record[], 
   tipo: NcAc2Type = 'NC',
   year: number = new Date().getFullYear()
 ): string {
@@ -2267,8 +2258,8 @@ export function generateNextNcAc2NumRegistro(
       year,
       tipo: normTipo,
       updatedAt: new Date().toISOString()
-    }, { merge: true }).catch(() => { });
-  } catch (_) { }
+    }, { merge: true }).catch(() => {});
+  } catch (_) {}
 
   // 5. Formata no padrão solicitado: "NC 01" ou "OM 01" (com no mínimo 2 dígitos: 01, 02.. 99, 100)
   const seqPadded = String(nextSeq).padStart(2, '0');
@@ -2283,14 +2274,14 @@ export const gerarProximoNumeroNcAc2 = generateNextNcAc2NumRegistro;
  * Requer confirmação explícita na interface pelo usuário autorizado.
  */
 export async function purgeFictitiousNcAc2TestBatch(
-  records: NcAc2Record[],
+  records: NcAc2Record[], 
   usuario: string = 'Administrador SGQ',
   currentUser?: { name?: string; email?: string; role?: string }
-): Promise<{
-  purgedCount: number;
-  purgedNums: string[];
-  remainingRecords: NcAc2Record[];
-  error?: string
+): Promise<{ 
+  purgedCount: number; 
+  purgedNums: string[]; 
+  remainingRecords: NcAc2Record[]; 
+  error?: string 
 }> {
   // Validação de autorização no serviço confiável
   if (currentUser) {
@@ -2344,7 +2335,7 @@ export async function purgeFictitiousNcAc2TestBatch(
         resetPor: usuario,
         motivo: 'Início operacional oficial'
       }, { merge: true });
-    } catch (_) { }
+    } catch (_) {}
   }
 
   // 5. Registrar log de auditoria formal da preparação operacional
@@ -2363,7 +2354,7 @@ export async function purgeFictitiousNcAc2TestBatch(
 }
 
 export function validateAndEnsureUniqueNcAc2NumRegistro(
-  candidateNum: string,
+  candidateNum: string, 
   records: NcAc2Record[],
   tipo?: NcAc2Type
 ): { numRegistro: string; wasCollided: boolean } {
@@ -2386,7 +2377,7 @@ export function validateAndEnsureUniqueNcAc2NumRegistro(
  * Registra formalmente cada correção no log de auditoria com número anterior, novo e data.
  */
 export function repairAndDeduplicateNcAc2Records(
-  records: NcAc2Record[],
+  records: NcAc2Record[], 
   usuario: string = 'Sistema (Auto-recuperação)'
 ): { repairedRecords: NcAc2Record[]; correctionsCount: number } {
   if (!records || records.length === 0) {
@@ -2605,7 +2596,7 @@ export function calcularProximaEntrega(record: NcAc2Record): string {
   // 1. Atribuição e Condução (Etapa 2) — pré-requisito sequencial obrigatório
   const temAtribuicaoDefinida = Boolean(
     record.atribuicaoConfirmada ||
-    record.responsavelTratamento ||
+    record.responsavelTratamento || 
     (record.workflowStage && record.workflowStage !== 'aberto' && record.workflowStage !== 'tratamento_atribuicao')
   );
 
@@ -2774,7 +2765,7 @@ export type UploadFotoProgressCallback = (update: UploadFotoProgressUpdate) => v
  */
 export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoResult> {
   if (!file) throw new Error('Arquivo não fornecido.');
-
+  
   if (file.size > NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES) {
     throw new Error(`A foto excede o tamanho máximo permitido de ${NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB.`);
   }
@@ -2905,7 +2896,7 @@ export async function ensureFirebaseAuthSessionReady(): Promise<void> {
         await syncFirebaseAuthSession(user);
       }
     }
-  } catch (_) { }
+  } catch (_) {}
 }
 
 /**
@@ -2926,10 +2917,10 @@ export async function uploadNcAc2FotoEvidencia(
   acaoId?: string
 ): Promise<NcAc2EvidenciaItem> {
   // Garante que request.auth está ativo para o Firestore Security Rules
-  await ensureFirebaseAuthSessionReady().catch(() => { });
+  await ensureFirebaseAuthSessionReady().catch(() => {});
 
   const evidenciaId = `evid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
+  
   if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 20 });
   const otimizado = await otimizarFotoCliente(file);
   if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 100 });
@@ -3045,10 +3036,10 @@ export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: st
   try {
     if (storage && typeof storage.ref === 'function') {
       const storageRef = storage.ref(`nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`);
-      await withTimeout(storageRef.delete(), 3000, 'Timeout deletando do Storage').catch(() => { });
+      await withTimeout(storageRef.delete(), 3000, 'Timeout deletando do Storage').catch(() => {});
     }
     const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
-    await withTimeout(deleteDoc(docRef), 3000, 'Timeout deletando do Firestore').catch(() => { });
+    await withTimeout(deleteDoc(docRef), 3000, 'Timeout deletando do Firestore').catch(() => {});
   } catch (err) {
     console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
   }
@@ -3078,8 +3069,8 @@ export async function carregarNcAc2FotoCompleta(
   const httpUrl = (evidencia.urlOuDescricao?.startsWith('http://') || evidencia.urlOuDescricao?.startsWith('https://'))
     ? evidencia.urlOuDescricao
     : (evidencia.storagePath?.startsWith('http://') || evidencia.storagePath?.startsWith('https://'))
-      ? evidencia.storagePath
-      : null;
+    ? evidencia.storagePath
+    : null;
 
   if (httpUrl && typeof fetch === 'function') {
     try {
@@ -3126,7 +3117,7 @@ export async function carregarNcAc2FotoCompleta(
               return { dataUrl: data.dataUrl, isFull: true };
             }
           }
-        } catch (_) { }
+        } catch (_) {}
       }
     } catch (e) {
       console.warn('[NCAC 2] Falha ao carregar foto em alta resolução do Firestore:', e);
@@ -3183,7 +3174,7 @@ export function loadStoredNcAc2Reunioes(): NcAc2Reuniao[] {
         if (Array.isArray(parsed)) return parsed;
       }
     }
-  } catch (_) { }
+  } catch (_) {}
   return [];
 }
 
@@ -3192,7 +3183,7 @@ export function saveStoredNcAc2Reunioes(list: NcAc2Reuniao[]): void {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(STORAGE_KEY_NCAC2_REUNIOES, JSON.stringify(list));
     }
-  } catch (_) { }
+  } catch (_) {}
 }
 
 export async function fetchNcAc2ReunioesFromFirestore(): Promise<{ list: NcAc2Reuniao[]; success: boolean; error?: string }> {
@@ -3215,7 +3206,7 @@ export async function fetchNcAc2ReunioesFromFirestore(): Promise<{ list: NcAc2Re
 }
 
 export async function saveNcAc2Reuniao(
-  reuniao: NcAc2Reuniao,
+  reuniao: NcAc2Reuniao, 
   currentUserName: string = 'Gestor da Qualidade'
 ): Promise<{ success: boolean; reuniao: NcAc2Reuniao; error?: string }> {
   try {
@@ -3251,7 +3242,7 @@ export async function saveNcAc2Reuniao(
 }
 
 export async function deleteNcAc2Reuniao(
-  id: string,
+  id: string, 
   currentUserName: string = 'Gestor da Qualidade'
 ): Promise<{ success: boolean; error?: string }> {
   try {
