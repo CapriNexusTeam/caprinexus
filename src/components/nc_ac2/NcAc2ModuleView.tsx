@@ -957,6 +957,11 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                       key={recEmTratamento.id}
                       record={recEmTratamento}
                       records={records}
+                      setores={setores}
+                      locais={locais}
+                      origens={origens}
+                      disposicoes={disposicoes}
+                      tiposFalha={tiposFalha}
                       onBack={() => {
                         setTratamentoRecordId(null);
                         try {

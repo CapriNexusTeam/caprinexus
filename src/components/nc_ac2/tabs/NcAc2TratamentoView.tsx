@@ -19,7 +19,12 @@ import {
   NcAc2EvidenciaItem,
   NcAc2Reuniao,
   NcAc2HistoricoAlteracaoItem,
-  NcAc2CustomSlaConfig
+  NcAc2CustomSlaConfig,
+  NcAc2Setor,
+  NcAc2Local,
+  NcAc2OrigemItem,
+  NcAc2DisposicaoItem,
+  NcAc2TipoFalhaItem
 } from '../../../types/ncAc2Types';
 import { isWilianUser } from '../../../context/UIContext';
 import {
@@ -65,6 +70,7 @@ import {
   Loader2,
   ArrowRightLeft,
   Edit3,
+  Pencil,
   Search,
   Settings
 } from 'lucide-react';
@@ -84,6 +90,8 @@ import {
   loadStoredNcAc2Reunioes,
   saveNcAc2Reuniao,
   loadStoredNcAc2Origens,
+  loadStoredNcAc2Setores,
+  loadStoredNcAc2Locais,
   formatNcAc2DisplayId
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
@@ -115,6 +123,11 @@ interface NcAc2TratamentoViewProps {
     email?: string;
     role?: string;
   };
+  setores?: NcAc2Setor[];
+  locais?: NcAc2Local[];
+  origens?: NcAc2OrigemItem[];
+  disposicoes?: NcAc2DisposicaoItem[];
+  tiposFalha?: NcAc2TipoFalhaItem[];
 }
 
 export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
@@ -125,7 +138,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   onOpenDossieModal,
   reunioes: propReunioes,
   onNavigateToReunioes,
-  currentUser
+  currentUser,
+  setores: propSetores,
+  locais: propLocais,
+  origens: propOrigens,
+  disposicoes: propDisposicoes,
+  tiposFalha: propTiposFalha
 }) => {
   const currentUserName = (currentUser as any)?.displayName || currentUser?.name || (currentUser as any)?.username || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
@@ -746,6 +764,83 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [etapa1Quantidade, setEtapa1Quantidade] = useState(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
   const [etapa1Contencao, setEtapa1Contencao] = useState(record.acaoImediataContencao || '');
 
+  // Sincronização ao vivo dos Cadastros (Origens, Locais, Setores)
+  const [cadastrosVersion, setCadastrosVersion] = useState(0);
+  useEffect(() => {
+    const handleCadastrosUpdated = () => {
+      setCadastrosVersion(v => v + 1);
+    };
+    window.addEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
+    return () => {
+      window.removeEventListener('capri_ncac2_cadastros_updated', handleCadastrosUpdated);
+    };
+  }, []);
+
+  const liveOrigens = useMemo(() => {
+    try {
+      const list = propOrigens && propOrigens.length > 0 ? propOrigens : loadStoredNcAc2Origens();
+      return list.filter(o => o.ativo !== false).map(o => o.nome.trim()).filter(Boolean);
+    } catch {
+      return ['Interna', 'Empresa/Parceiro', 'Cliente', 'Auditoria Externa', 'Outros'];
+    }
+  }, [propOrigens, cadastrosVersion]);
+
+  const liveLocais = useMemo(() => {
+    try {
+      const list = propLocais && propLocais.length > 0 ? propLocais : loadStoredNcAc2Locais();
+      return list.filter(l => l.ativo !== false).map(l => l.nome.trim()).filter(Boolean);
+    } catch {
+      return [];
+    }
+  }, [propLocais, cadastrosVersion]);
+
+  const liveSetores = useMemo(() => {
+    try {
+      const list = propSetores && propSetores.length > 0 ? propSetores : loadStoredNcAc2Setores();
+      return list.filter(s => s.ativo !== false).map(s => s.nome.trim()).filter(Boolean);
+    } catch {
+      return NCAC2_SETORES_HOMOLOGADOS;
+    }
+  }, [propSetores, cadastrosVersion]);
+
+  // Lista de origens homologadas disponíveis ao vivo
+  const etapa1OrigensLista = useMemo(() => {
+    const base = liveOrigens.length > 0 ? [...liveOrigens] : ['Interna', 'Empresa/Parceiro', 'Cliente', 'Auditoria Externa', 'Outros'];
+    if (record.origem && !base.includes(record.origem)) {
+      base.unshift(record.origem);
+    }
+    return Array.from(new Set(base));
+  }, [liveOrigens, record.origem]);
+
+  // Lista de locais específicos disponíveis ao vivo
+  const etapa1LocaisLista = useMemo(() => {
+    const base = liveLocais.length > 0 ? [...liveLocais] : [];
+    if (etapa1Local && !base.includes(etapa1Local)) {
+      base.unshift(etapa1Local);
+    } else if (record.localEspecifico && !base.includes(record.localEspecifico)) {
+      base.unshift(record.localEspecifico);
+    }
+    return Array.from(new Set(base));
+  }, [liveLocais, etapa1Local, record.localEspecifico]);
+
+  // Lista de setores homologados disponíveis ao vivo
+  const setoresDisponiveisLista = useMemo(() => {
+    const base = liveSetores.length > 0 ? [...liveSetores] : NCAC2_SETORES_HOMOLOGADOS;
+    return Array.from(new Set(base));
+  }, [liveSetores]);
+
+  // Estados locais para Etapa 2: Tratamento e Atribuição
+  const [setorEmitenteTemp, setSetorEmitenteTemp] = useState(record.setorEmitente || record.departamento || '');
+  const [setorDestinoTemp, setSetorDestinoTemp] = useState(record.setorDestino || record.departamento || '');
+  const [responsavelConducaoTemp, setResponsavelConducaoTemp] = useState(
+    record.responsavelTratamento ||
+    (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== record.emitente ? record.responsavelEtapaAtual : '') ||
+    (record.setorDestino ? `Liderança - ${record.setorDestino}` : 'Qualidade')
+  );
+  const [prazoEtapaTemp, setPrazoEtapaTemp] = useState(record.prazoEtapaAtual || record.prazoInicial || '');
+  const [proximaEntregaTemp, setProximaEntregaTemp] = useState(record.proximaEntrega || '');
+  const [motivoTransferenciaTemp, setMotivoTransferenciaTemp] = useState(record.motivoTransferenciaRascunho || '');
+
   // Sincronização ao trocar de ocorrência
   useEffect(() => {
     setEtapa1Titulo(record.titulo || '');
@@ -756,32 +851,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setEtapa1Lote(record.lote || '');
     setEtapa1Quantidade(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
     setEtapa1Contencao(record.acaoImediataContencao || '');
+    setSetorEmitenteTemp(record.setorEmitente || record.departamento || '');
+    setSetorDestinoTemp(record.setorDestino || record.departamento || '');
+    setResponsavelConducaoTemp(
+      record.responsavelTratamento ||
+      (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== record.emitente ? record.responsavelEtapaAtual : '') ||
+      (record.setorDestino ? `Liderança - ${record.setorDestino}` : 'Qualidade')
+    );
+    setPrazoEtapaTemp(record.prazoEtapaAtual || record.prazoInicial || '');
+    setProximaEntregaTemp(record.proximaEntrega || '');
+    setMotivoTransferenciaTemp(record.motivoTransferenciaRascunho || '');
   }, [record.id, record.atualizadoEm]);
-
-  // Lista de origens homologadas disponíveis
-  const etapa1OrigensLista = useMemo(() => {
-    try {
-      const origs = loadStoredNcAc2Origens();
-      const nomes = origs.map(o => o.nome);
-      if (record.origem && !nomes.includes(record.origem)) {
-        nomes.unshift(record.origem);
-      }
-      return nomes.length > 0 ? nomes : ['Interna', 'Empresa/Parceiro', 'Cliente', 'Auditoria Externa', 'Outros'];
-    } catch {
-      return ['Interna', 'Empresa/Parceiro', 'Cliente', 'Auditoria Externa', 'Outros'];
-    }
-  }, [record.origem]);
-
-  // Estados locais para Etapa 2: Tratamento e Atribuição
-  const [setorDestinoTemp, setSetorDestinoTemp] = useState(record.setorDestino || record.departamento || '');
-  const [responsavelConducaoTemp, setResponsavelConducaoTemp] = useState(
-    record.responsavelTratamento ||
-    (record.responsavelEtapaAtual && record.responsavelEtapaAtual !== record.emitente ? record.responsavelEtapaAtual : '') ||
-    (record.setorDestino ? `Liderança - ${record.setorDestino}` : 'Qualidade')
-  );
-  const [prazoEtapaTemp, setPrazoEtapaTemp] = useState(record.prazoEtapaAtual || record.prazoInicial || '');
-  const [proximaEntregaTemp, setProximaEntregaTemp] = useState(record.proximaEntrega || '');
-  const [motivoTransferenciaTemp, setMotivoTransferenciaTemp] = useState(record.motivoTransferenciaRascunho || '');
 
   // Estados locais para Dispensa Formal de Eficácia (Etapa 5)
   const [dispensaEficaciaAtiva, setDispensaEficaciaAtiva] = useState(record.dispensaEficacia || false);
@@ -829,8 +909,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [fmeaOcor, setFmeaOcor] = useState(4);
   const [fmeaDet, setFmeaDet] = useState(3);
 
-  // 5W2H Modal/Drawer de Nova Ação
+  // 5W2H Modal/Drawer de Nova Ação / Edição de Ação
   const [isModalAcaoOpen, setIsModalAcaoOpen] = useState(false);
+  const [acaoEditandoId, setAcaoEditandoId] = useState<string | null>(null);
   const [confirmandoCausaItem, setConfirmandoCausaItem] = useState<{ causa: string; categoria: string } | null>(null);
   const [acaoWhat, setAcaoWhat] = useState('');
   const [acaoWhy, setAcaoWhy] = useState(causaRaizPrincipal ? `Eliminar a causa raiz: ${causaRaizPrincipal}` : '');
@@ -840,6 +921,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [acaoHow, setAcaoHow] = useState('');
   const [acaoHowMuch, setAcaoHowMuch] = useState<number | ''>(0);
   const [acaoPriority, setAcaoPriority] = useState<Plano5W2HPriority>('Média');
+  const [acaoStatusTemp, setAcaoStatusTemp] = useState<Plano5W2HStatus>('A Fazer');
+  const [acaoEvidenciaTemp, setAcaoEvidenciaTemp] = useState('');
 
   // Conclusão de Ação com Evidência e Fotos (Item 16)
   const [acaoConcluindoId, setAcaoConcluindoId] = useState<string | null>(null);
@@ -920,7 +1003,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           lote: etapa1Lote || record.lote,
           quantidade: etapa1Quantidade ? etapa1Quantidade.trim() : record.quantidade,
           acaoImediataContencao: etapa1Contencao || record.acaoImediataContencao,
+          setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
+          departamento: setorEmitenteTemp.trim() || record.departamento,
           setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+          responsavelTratamento: responsavelConducaoTemp.trim() || record.responsavelTratamento,
           responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
           prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
           proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
@@ -954,7 +1040,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }, 1200);
   }, [
     statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
-    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorDestinoTemp,
+    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorEmitenteTemp, setorDestinoTemp,
     responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
     causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
     hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
@@ -968,7 +1054,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
     const updated: NcAc2Record = {
       ...record,
+      setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
+      departamento: setorEmitenteTemp.trim() || record.departamento,
       setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+      responsavelTratamento: responsavelConducaoTemp.trim() || record.responsavelTratamento,
       responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
       prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
       proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
@@ -1094,6 +1183,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       lote: etapa1Lote || record.lote,
       quantidade: etapa1Quantidade ? etapa1Quantidade.trim() : record.quantidade,
       acaoImediataContencao: contencaoFinal,
+      setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
+      departamento: setorEmitenteTemp.trim() || record.departamento,
       nivel: novoNivel || record.nivel || nivelAtual,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
@@ -1196,6 +1287,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     const updated: NcAc2Record = {
       ...record,
+      setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
+      departamento: setorEmitenteTemp.trim() || record.departamento,
       setorDestino: setorDestinoTemp || record.departamento,
       responsavelInicial: record.responsavelInicial || lider,
       responsavelEtapaAtual: lider,
@@ -1550,17 +1643,39 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // 5W2H - ABERTURA DE NOVA AÇÃO INTEGRADA
   // ---------------------------------------------------------------------------
   const handleAbrirNovaAcao = () => {
-    if (!acaoWhy) {
-      const raiz = causaRaizDefinida || record.cincoPorques?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva;
-      if (raiz) {
-        setAcaoWhy(`Eliminar a causa raiz: ${raiz}`);
-      }
-    }
+    setAcaoEditandoId(null);
+    setAcaoWhat('');
+    const raiz = causaRaizDefinida || record.cincoPorques?.causaRaizFinal || record.ishikawa?.causaRaizConclusiva;
+    setAcaoWhy(raiz ? `Eliminar a causa raiz: ${raiz}` : '');
+    setAcaoWho(record.responsavelInicial || currentUserName);
+    setAcaoWhere(record.localEspecifico || (typeof record.departamento === 'string' ? record.departamento : 'Chão de fábrica'));
+    setAcaoWhenDeadline('');
+    setAcaoHow('');
+    setAcaoHowMuch(0);
+    setAcaoPriority('Média');
+    setAcaoStatusTemp('A Fazer');
+    setAcaoEvidenciaTemp('');
+    setIsModalAcaoOpen(true);
+  };
+
+  // 5W2H - EDIÇÃO DE AÇÃO EXISTENTE (Item marcado na Imagem 6)
+  const handleAbrirEditarAcao = (acao: NcAc2Plano5W2HItem) => {
+    setAcaoEditandoId(acao.id);
+    setAcaoWhat(acao.what || '');
+    setAcaoWhy(acao.why || '');
+    setAcaoWho(acao.who || '');
+    setAcaoWhere(acao.where || '');
+    setAcaoWhenDeadline(acao.whenDeadline || '');
+    setAcaoHow(acao.how || '');
+    setAcaoHowMuch(typeof acao.howMuch === 'number' ? acao.howMuch : 0);
+    setAcaoPriority(acao.priority || 'Média');
+    setAcaoStatusTemp(acao.status || 'A Fazer');
+    setAcaoEvidenciaTemp(acao.evidenciaConclusao || '');
     setIsModalAcaoOpen(true);
   };
 
   // ---------------------------------------------------------------------------
-  // 5W2H - CRIAR AÇÃO INTEGRADA (F05: Vínculo explícito de causa / F02: Reavaliação se houver parecer prévio)
+  // 5W2H - CRIAR OU ATUALIZAR AÇÃO INTEGRADA (F05: Vínculo explícito de causa / F02: Reavaliação se houver parecer prévio)
   // ---------------------------------------------------------------------------
   const handleCriarAcao5W2H = () => {
     if (!acaoWhat.trim()) {
@@ -1569,6 +1684,52 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
     if (!acaoWhenDeadline) {
       showMsg('Informe o prazo limite da ação ("Quando?").', 'erro');
+      return;
+    }
+
+    if (acaoEditandoId) {
+      // ATUALIZAÇÃO DE AÇÃO EXISTENTE
+      const acoesAtualizadas = (record.planos5W2H || []).map(item => {
+        if (item.id !== acaoEditandoId) return item;
+        const foiConcluida = acaoStatusTemp === 'Concluído';
+        return {
+          ...item,
+          what: acaoWhat.trim(),
+          why: acaoWhy.trim() || item.why,
+          who: acaoWho.trim() || currentUserName,
+          where: acaoWhere.trim() || item.where,
+          whenDeadline: acaoWhenDeadline,
+          how: acaoHow.trim() || item.how,
+          howMuch: typeof acaoHowMuch === 'number' ? acaoHowMuch : 0,
+          priority: acaoPriority,
+          status: acaoStatusTemp,
+          evidenciaConclusao: acaoEvidenciaTemp.trim() || item.evidenciaConclusao,
+          concluidoEm: foiConcluida ? (item.concluidoEm || hojeStr) : (acaoStatusTemp === 'A Fazer' ? undefined : item.concluidoEm)
+        };
+      });
+
+      const updated: NcAc2Record = {
+        ...record,
+        planos5W2H: acoesAtualizadas,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+
+      onSaveRecord(updated);
+      addNcAc2Log(
+        'Ação 5W2H Editada',
+        `Ação 5W2H da NC ${record.numRegistro} atualizada por ${currentUserName}`,
+        `O quê: "${acaoWhat.trim()}". Responsável: ${acaoWho.trim()}. Prazo: ${formatLocalDateBr(acaoWhenDeadline)}. Status: ${acaoStatusTemp}.`,
+        currentUserName,
+        record.id
+      );
+
+      setIsModalAcaoOpen(false);
+      setAcaoEditandoId(null);
+      setAcaoWhat('');
+      setAcaoHow('');
+      setAcaoWhenDeadline('');
+      showMsg('Ação 5W2H atualizada com sucesso!');
       return;
     }
 
@@ -1630,6 +1791,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     );
 
     setIsModalAcaoOpen(false);
+    setAcaoEditandoId(null);
     setAcaoWhat('');
     setAcaoHow('');
     setAcaoWhenDeadline('');
@@ -2705,13 +2867,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 Local Específico {podeEditarAbertura && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal lowercase">(editável)</span>}
               </label>
               {podeEditarAbertura ? (
-                <input
-                  type="text"
+                <select
                   value={etapa1Local}
                   onChange={(e) => setEtapa1Local(e.target.value)}
-                  placeholder="Ex: Moega de Recepção, Linha 02..."
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
-                />
+                >
+                  <option value="">Selecione o local específico...</option>
+                  {etapa1LocaisLista.map(loc => (
+                    <option key={loc} value={loc}>{loc}</option>
+                  ))}
+                </select>
               ) : (
                 <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
                   {record.localEspecifico || '-'}
@@ -2868,14 +3033,35 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </div>
             {/* Setor Emitente */}
             <div className="space-y-1.5">
-              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Setor Emitente
+              <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  Setor Emitente
+                </div>
+                {isAdmin && statusAtual !== 'ENCERRADA' && (
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase">(Editável pelo Administrador)</span>
+                )}
               </label>
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-between">
-                <span>{record.setorEmitente || record.departamento}</span>
-                <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded font-bold uppercase">Origem</span>
-              </div>
+              {isAdmin && statusAtual !== 'ENCERRADA' ? (
+                <select
+                  value={setorEmitenteTemp}
+                  onChange={(e) => setSetorEmitenteTemp(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                >
+                  <option value="">Selecione o setor emitente...</option>
+                  {setorEmitenteTemp && !setoresDisponiveisLista.includes(setorEmitenteTemp) && (
+                    <option value={setorEmitenteTemp}>{setorEmitenteTemp} (Atual)</option>
+                  )}
+                  {setoresDisponiveisLista.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              ) : (
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-slate-100 flex items-center justify-between">
+                  <span>{setorEmitenteTemp || record.setorEmitente || record.departamento || '-'}</span>
+                  <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded font-bold uppercase">Origem</span>
+                </div>
+              )}
             </div>
 
             {/* Setor Destinatário / Área Responsável */}
@@ -2884,19 +3070,25 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Setor Destinatário / Área Responsável *
               </label>
-              <select
-                value={setorDestinoTemp}
-                disabled={statusAtual === 'ENCERRADA'}
-                onChange={(e) => setSetorDestinoTemp(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm disabled:opacity-60 disabled:cursor-not-allowed font-medium"
-              >
-                {setorDestinoTemp && !NCAC2_SETORES_HOMOLOGADOS.includes(setorDestinoTemp) && (
-                  <option value={setorDestinoTemp}>{setorDestinoTemp} (Registrado)</option>
-                )}
-                {NCAC2_SETORES_HOMOLOGADOS.map(setor => (
-                  <option key={setor} value={setor}>{setor}</option>
-                ))}
-              </select>
+              {statusAtual !== 'ENCERRADA' ? (
+                <select
+                  value={setorDestinoTemp}
+                  onChange={(e) => setSetorDestinoTemp(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
+                >
+                  <option value="">Selecione o setor de destino...</option>
+                  {setorDestinoTemp && !setoresDisponiveisLista.includes(setorDestinoTemp) && (
+                    <option value={setorDestinoTemp}>{setorDestinoTemp} (Registrado)</option>
+                  )}
+                  {setoresDisponiveisLista.map(setor => (
+                    <option key={setor} value={setor}>{setor}</option>
+                  ))}
+                </select>
+              ) : (
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-slate-100">
+                  {setorDestinoTemp || record.setorDestino || record.departamento || '-'}
+                </div>
+              )}
             </div>
 
             {/* Responsável pela Condução */}
@@ -2905,14 +3097,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 Responsável pela Condução do Tratamento *
               </label>
-              <input
-                type="text"
-                value={responsavelConducaoTemp}
-                disabled={statusAtual === 'ENCERRADA'}
-                onChange={(e) => setResponsavelConducaoTemp(e.target.value)}
-                placeholder="Nome do condutor da ocorrência..."
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none"
-              />
+              {statusAtual !== 'ENCERRADA' ? (
+                <input
+                  type="text"
+                  value={responsavelConducaoTemp}
+                  onChange={(e) => setResponsavelConducaoTemp(e.target.value)}
+                  placeholder="Nome do condutor da ocorrência..."
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-medium focus:ring-2 focus:ring-emerald-500 outline-none"
+                />
+              ) : (
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-900 dark:text-slate-100">
+                  {responsavelConducaoTemp || record.responsavelTratamento || record.responsavelEtapaAtual || '-'}
+                </div>
+              )}
             </div>
 
             {/* Prazo da Etapa Atual */}
@@ -3736,6 +3933,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       </div>
 
                       <div className="flex items-center space-x-2 shrink-0">
+                        {statusAtual !== 'ENCERRADA' && (
+                          <button
+                            type="button"
+                            onClick={() => handleAbrirEditarAcao(acao)}
+                            aria-label={`Editar ação ${acao.what}`}
+                            title={`Editar ação 5W2H "${acao.what}"`}
+                            className="p-1.5 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
                         {!isConcluida ? (
                           statusAtual !== 'ENCERRADA' ? (
                             <button
@@ -4619,7 +4827,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         )}
       </div>
 
-      {/* MODAL / DRAWER INTEGRADO: CRIAR NOVA AÇÃO 5W2H */}
+      {/* MODAL / DRAWER INTEGRADO: CRIAR / EDITAR AÇÃO 5W2H */}
       {isModalAcaoOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
@@ -4627,11 +4835,13 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <div>
                 <h4 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Target className="w-4 h-4 text-emerald-600" />
-                  Nova Ação 5W2H — {record.numRegistro}
+                  {acaoEditandoId ? `Editar Ação 5W2H — ${record.numRegistro}` : `Nova Ação 5W2H — ${record.numRegistro}`}
                 </h4>
-                <p className="text-xs text-slate-500">Cadastre a ação corretiva sem sair da ocorrência.</p>
+                <p className="text-xs text-slate-500">
+                  {acaoEditandoId ? 'Altere os parâmetros da ação corretiva 5W2H.' : 'Cadastre a ação corretiva sem sair da ocorrência.'}
+                </p>
               </div>
-              <button onClick={() => setIsModalAcaoOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
+              <button onClick={() => { setIsModalAcaoOpen(false); setAcaoEditandoId(null); }} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -4704,6 +4914,50 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">Prioridade</label>
+                  <select
+                    value={acaoPriority}
+                    onChange={(e) => setAcaoPriority(e.target.value as Plano5W2HPriority)}
+                    className="w-full p-2.5 mt-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value="Baixa">Baixa</option>
+                    <option value="Média">Média</option>
+                    <option value="Alta">Alta</option>
+                    <option value="Crítica">Crítica</option>
+                  </select>
+                </div>
+                {acaoEditandoId && (
+                  <div>
+                    <label className="font-semibold text-slate-700 dark:text-slate-300">Status da Ação</label>
+                    <select
+                      value={acaoStatusTemp}
+                      onChange={(e) => setAcaoStatusTemp(e.target.value as Plano5W2HStatus)}
+                      className="w-full p-2.5 mt-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    >
+                      <option value="A Fazer">A Fazer</option>
+                      <option value="Em Andamento">Em Andamento</option>
+                      <option value="Concluído">Concluído</option>
+                      <option value="Cancelado">Cancelado</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {acaoEditandoId && acaoStatusTemp === 'Concluído' && (
+                <div>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">Evidência de Conclusão</label>
+                  <input
+                    type="text"
+                    value={acaoEvidenciaTemp}
+                    onChange={(e) => setAcaoEvidenciaTemp(e.target.value)}
+                    placeholder="Descreva a evidência ou link da conclusão..."
+                    className="w-full p-2.5 mt-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="font-semibold text-slate-700 dark:text-slate-300">Como será feito? (Como / How)</label>
                 <textarea
@@ -4718,16 +4972,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
             <div className="flex justify-end space-x-2 pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
-                onClick={() => setIsModalAcaoOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100"
+                onClick={() => { setIsModalAcaoOpen(false); setAcaoEditandoId(null); }}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 onClick={handleCriarAcao5W2H}
-                className="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
               >
-                Salvar Ação
+                {acaoEditandoId ? 'Salvar Alterações' : 'Salvar Ação'}
               </button>
             </div>
           </div>
