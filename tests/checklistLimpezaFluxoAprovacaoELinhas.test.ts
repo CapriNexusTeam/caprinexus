@@ -536,7 +536,7 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
       ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
         concluida: true,
         responsavel: 'Op Recebimento',
-        foto: e >= 2 && e <= 6 ? { id: `f-${e}`, url: 'data:img', nomeArquivo: 'f.jpg', enviadoEm: new Date().toISOString() } : undefined
+        foto: e >= 2 && e <= 6 ? { id: `f-${e}`, url: `data:image/jpeg;base64,mockimgok${e}`, nomeArquivo: 'f.jpg', enviadoEm: new Date().toISOString() } : undefined
       });
     }
 

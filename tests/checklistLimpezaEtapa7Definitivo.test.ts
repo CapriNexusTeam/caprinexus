@@ -103,7 +103,13 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
       ChecklistLimpezaService.atualizarEtapa(checklist.id, etapa, {
         concluida: true,
         responsavel: 'Juliana Operadora',
-        observacoes: `Etapa ${etapa} executada e limpa.`
+        observacoes: `Etapa ${etapa} executada e limpa.`,
+        foto: {
+          id: `FOTO-DEF2-${etapa}`,
+          url: `data:image/jpeg;base64,def2et${etapa}`,
+          nomeArquivo: `foto_def2_${etapa}.jpg`,
+          enviadoEm: new Date().toISOString()
+        }
       });
     }
 
@@ -145,7 +151,13 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
       ChecklistLimpezaService.atualizarEtapa(checklist.id, i, {
         concluida: true,
         responsavel: 'Pedro',
-        observacoes: `Etapa ${i} concluída com sucesso.`
+        observacoes: `Etapa ${i} concluída com sucesso.`,
+        foto: i <= 6 ? {
+          id: `FOTO-DEF3-${i}`,
+          url: `data:image/jpeg;base64,def3et${i}`,
+          nomeArquivo: `foto_def3_${i}.jpg`,
+          enviadoEm: new Date().toISOString()
+        } : undefined
       });
     }
 
@@ -185,7 +197,13 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
         const res = ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
           concluida: true,
           responsavel: 'Operador Teste',
-          observacoes: `Concluída etapa ${e} da linha ${linha}.`
+          observacoes: `Concluída etapa ${e} da linha ${linha}.`,
+          foto: e >= 2 && e <= 6 ? {
+            id: `FOTO-DEF4-${linha}-${e}`,
+            url: `data:image/jpeg;base64,def4et${e}`,
+            nomeArquivo: `foto_def4_${e}.jpg`,
+            enviadoEm: new Date().toISOString()
+          } : undefined
         });
         assert.strictEqual(res.success, true, `Linha ${linha} etapa ${e} deve ser concluída`);
       }

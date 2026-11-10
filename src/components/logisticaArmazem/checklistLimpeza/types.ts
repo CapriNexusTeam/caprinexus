@@ -20,10 +20,15 @@ export interface EtapaLimpezaDef {
 
 export interface FotoAnexo {
   id: string;
-  url: string; // Base64 data URL ou URL da imagem
+  url: string; // Base64 data URL ou URL da imagem no servidor
   nomeArquivo: string;
   enviadoEm: string; // ISO string
   tamanhoBytes?: number;
+  checklistId?: string; // ID único do checklist de origem
+  etapaNumero?: number; // Número da etapa correspondente (1 a 8)
+  etapaId?: string; // Identificador único composto: `${checklistId}_etapa_${etapaNumero}`
+  storagePath?: string; // Caminho isolado no Storage do servidor (quando aplicável)
+  salvaNoServidor?: boolean; // Indica confirmação persistida no banco/servidor
 }
 
 export interface HistoricoEventoLimpeza {
@@ -53,40 +58,42 @@ export const ITENS_LIMPEZA_COMPLETA_ETAPA8: Array<{
   titulo: string;
   orientacaoFoto: string;
 }> = [
-  {
-    id: 'moega',
-    numeroItem: 1,
-    titulo: 'Limpeza da moega — etapa com envio de foto',
-    orientacaoFoto: 'Foto comprovando a limpeza da área da moega'
-  },
-  {
-    id: 'interna_moega',
-    numeroItem: 2,
-    titulo: 'Limpeza interna da moega — envio de foto',
-    orientacaoFoto: 'Foto comprovando o interior da moega limpo'
-  },
-  {
-    id: 'pe_elevador',
-    numeroItem: 3,
-    titulo: 'Limpeza do pé do elevador — envio de foto',
-    orientacaoFoto: 'Foto comprovando a limpeza do pé do elevador de canecas'
-  },
-  {
-    id: 'caixa_batedores',
-    numeroItem: 4,
-    titulo: 'Limpeza da caixa com batedores — envio de foto do resíduo removido',
-    orientacaoFoto: 'Foto nítida do resíduo removido durante a limpeza da caixa com batedores'
-  },
-  {
-    id: 'imas_balanca',
-    numeroItem: 5,
-    titulo: 'Limpeza dos ímãs da balança/embegadeira — envio de foto',
-    orientacaoFoto: 'Foto comprovando a limpeza e desimpregnação dos ímãs'
-  }
-];
+    {
+      id: 'moega',
+      numeroItem: 1,
+      titulo: 'Limpeza da moega — etapa com envio de foto',
+      orientacaoFoto: 'Foto comprovando a limpeza da área da moega'
+    },
+    {
+      id: 'interna_moega',
+      numeroItem: 2,
+      titulo: 'Limpeza interna da moega — envio de foto',
+      orientacaoFoto: 'Foto comprovando o interior da moega limpo'
+    },
+    {
+      id: 'pe_elevador',
+      numeroItem: 3,
+      titulo: 'Limpeza do pé do elevador — envio de foto',
+      orientacaoFoto: 'Foto comprovando a limpeza do pé do elevador de canecas'
+    },
+    {
+      id: 'caixa_batedores',
+      numeroItem: 4,
+      titulo: 'Limpeza da caixa com batedores — envio de foto do resíduo removido',
+      orientacaoFoto: 'Foto nítida do resíduo removido durante a limpeza da caixa com batedores'
+    },
+    {
+      id: 'imas_balanca',
+      numeroItem: 5,
+      titulo: 'Limpeza dos ímãs da balança/embegadeira — envio de foto',
+      orientacaoFoto: 'Foto comprovando a limpeza e desimpregnação dos ímãs'
+    }
+  ];
 
 export interface RegistroEtapaLimpeza {
   numero: number;
+  checklistId?: string;
+  etapaId?: string; // Identificador único composto: `${checklistId}_etapa_${numero}`
   concluida: boolean;
   statusEtapa: EtapaStatus;
   lote?: string;
@@ -111,18 +118,65 @@ export interface RegistroEtapaLimpeza {
 }
 
 /**
- * Retorna com segurança todas as fotos anexadas a uma etapa,
- * suportando tanto o array múltiplo 'fotos' quanto o campo legado 'foto'.
+ * Valida se um objeto FotoAnexo possui URL de imagem válida e pertence ao checklist/etapa esperados.
  */
-export function getFotosEtapa(reg?: RegistroEtapaLimpeza | null): FotoAnexo[] {
+export function isFotoAnexoValida(
+  foto?: FotoAnexo | null,
+  checklistId?: string,
+  etapaNumero?: number
+): foto is FotoAnexo {
+  if (!foto || typeof foto.url !== 'string') return false;
+  const urlTrim = foto.url.trim();
+  if (urlTrim.length < 10) return false;
+  const formatoValido =
+    urlTrim.startsWith('data:image/') ||
+    urlTrim.startsWith('https://') ||
+    urlTrim.startsWith('http://');
+  if (!formatoValido) return false;
+
+  if (checklistId && foto.checklistId && foto.checklistId !== checklistId) {
+    return false;
+  }
+  if (etapaNumero !== undefined && foto.etapaNumero !== undefined && foto.etapaNumero !== etapaNumero) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Retorna com segurança todas as fotos válidas anexadas a uma etapa,
+ * filtrando por ID do checklist e número da etapa para impedir vazamento entre checklists.
+ */
+export function getFotosEtapa(
+  reg?: RegistroEtapaLimpeza | null,
+  checklistId?: string,
+  etapaNumero?: number
+): FotoAnexo[] {
   if (!reg) return [];
+  const checklistAlvo = checklistId || reg.checklistId;
+  const etapaAlvo = etapaNumero !== undefined ? etapaNumero : reg.numero;
+
+  if (checklistId && reg.checklistId && reg.checklistId !== checklistId) {
+    return [];
+  }
+
+  const brutas: FotoAnexo[] = [];
   if (Array.isArray(reg.fotos) && reg.fotos.length > 0) {
-    return reg.fotos;
+    brutas.push(...reg.fotos);
+  } else if (reg.foto && reg.foto.url) {
+    brutas.push(reg.foto);
   }
-  if (reg.foto && reg.foto.url) {
-    return [reg.foto];
+
+  const vistas = new Set<string>();
+  const validas: FotoAnexo[] = [];
+  for (const f of brutas) {
+    if (!isFotoAnexoValida(f, checklistAlvo, etapaAlvo)) continue;
+    const chave = f.id || f.url;
+    if (vistas.has(chave)) continue;
+    vistas.add(chave);
+    validas.push(f);
   }
-  return [];
+  return validas;
 }
 
 /**

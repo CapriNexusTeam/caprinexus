@@ -113,7 +113,13 @@ describe('Checklist Limpeza da Linha — Conclusão da Etapa 7 e Liberação da 
         ChecklistLimpezaService.atualizarEtapa(checklist.id, etapa, {
           concluida: true,
           responsavel: `Fiscal ${linha}`,
-          observacoes: `Etapa ${etapa} limpa`
+          observacoes: `Etapa ${etapa} limpa`,
+          foto: {
+            id: `FOTO-COMP-${idx}-${etapa}`,
+            url: `data:image/jpeg;base64,comp${idx}${etapa}`,
+            nomeArquivo: `foto_comp_${etapa}.jpg`,
+            enviadoEm: new Date().toISOString()
+          }
         });
       }
 
@@ -150,7 +156,13 @@ describe('Checklist Limpeza da Linha — Conclusão da Etapa 7 e Liberação da 
       ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
         concluida: true,
         responsavel: 'Operador Persistente',
-        observacoes: `Etapa ${i} OK`
+        observacoes: `Etapa ${i} OK`,
+        foto: i >= 2 ? {
+          id: `FOTO-RELOAD-${i}`,
+          url: `data:image/jpeg;base64,reload${i}`,
+          nomeArquivo: `foto_reload_${i}.jpg`,
+          enviadoEm: new Date().toISOString()
+        } : undefined
       });
     }
 

@@ -848,10 +848,10 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.strictEqual(chkAposEt5.etapas[5].lote, 'LOTE-2026-ALPHA');
     assert.strictEqual(chkAposEt5.etapaAtualLiberada, 6, 'Etapa 6 deve ser liberada após a Etapa 5');
 
-    // 4. Verificação de remoção de Galeria e input nativo por label
+    // 4. Verificação de remoção de Galeria e input nativo por label isolado por checklist
     assert.strictEqual(tabCode.includes('galleryInputRefs'), false, 'Não deve existir galleryInputRefs');
-    assert.ok(tabCode.includes('id={`camera-input-etapa-${etapaDef.numero}`}'), 'Deve possuir id câmera para ativação nativa via label');
-    assert.ok(tabCode.includes('htmlFor={`camera-input-etapa-${etapaDef.numero}`}'), 'Deve possuir label nativo para disparo tátil no celular');
+    assert.ok(tabCode.includes('`camera-input-${checklistAtivo.id}-etapa-${etapaDef.numero}`'), 'Deve possuir id câmera isolado por checklist para ativação nativa via label');
+    assert.ok(tabCode.includes('htmlFor={inputCameraId}'), 'Deve possuir label nativo vinculado ao inputCameraId para disparo tátil no celular');
 
     // 5. Verificação do relatório PDF com Lote, Etapa e timestamps reais da foto
     assert.ok(pdfCode.includes('checklist.lote'), 'PDF deve exibir o lote');

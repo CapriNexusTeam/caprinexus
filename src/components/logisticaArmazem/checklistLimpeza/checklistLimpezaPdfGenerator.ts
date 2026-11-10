@@ -16,6 +16,25 @@ import {
   formatarDuracaoLimpeza
 } from './checklistLimpezaService';
 
+async function resolverImagemParaPdf(url: string): Promise<string> {
+  if (!url) return '';
+  if (url.startsWith('data:image/')) return url;
+  if (typeof fetch !== 'function' || typeof FileReader === 'undefined') return url;
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) return url;
+    const blob = await resp.blob();
+    return await new Promise<string>(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve((reader.result as string) || url);
+      reader.onerror = () => resolve(url);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return url;
+  }
+}
+
 /**
  * Converte data ISO ou YYYY-MM-DD para formato brasileiro dd/mm/aaaa
  */
@@ -262,8 +281,8 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
   const conclusaoTexto = tempos.conclusaoRealIso
     ? formatarDataHoraBR(tempos.conclusaoRealIso)
     : checklist.horarioConclusao
-    ? `${formatarDataBR(checklist.dataExecucao)} às ${checklist.horarioConclusao}`
-    : 'Em andamento';
+      ? `${formatarDataBR(checklist.dataExecucao)} às ${checklist.horarioConclusao}`
+      : 'Em andamento';
   const totalTexto =
     tempos.tempoTotalMs !== undefined
       ? formatarDuracaoLimpeza(tempos.tempoTotalMs, 'total')
@@ -321,8 +340,8 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
       etTempo.tempoGastoMs !== undefined
         ? formatarDuracaoLimpeza(etTempo.tempoGastoMs, 'tabela')
         : etTempo.concluida
-        ? 'Não registrado'
-        : 'Pendente';
+          ? 'Não registrado'
+          : 'Pendente';
 
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(etTempo.tempoGastoMs !== undefined ? 13 : 100, etTempo.tempoGastoMs !== undefined ? 148 : 116, etTempo.tempoGastoMs !== undefined ? 136 : 139);
@@ -352,7 +371,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
   for (const etapaDef of ETAPAS_LIMPEZA_CONFIG) {
     const reg = checklist.etapas[etapaDef.numero];
     const isConcluida = Boolean(reg?.concluida);
-    const fotos = getFotosEtapa(reg);
+    const fotos = getFotosEtapa(reg, checklist.id, etapaDef.numero);
     const stEtapa = formatarStatusEtapa(reg?.statusEtapa, isConcluida);
     const tempoEtapaInfo = tempos.etapas.find(t => t.numero === etapaDef.numero);
 
@@ -450,9 +469,10 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
 
         // Foto 1
         try {
+          const imgData1 = await resolverImagemParaPdf(f1.url);
           doc.setDrawColor(203, 213, 225);
           doc.rect(margin, currentY, imgWidth, imgHeight, 'S');
-          doc.addImage(f1.url, undefined, margin + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
+          doc.addImage(imgData1, undefined, margin + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
 
           // Linha 1 de legenda: Etapa e Lote
           doc.setFont('helvetica', 'bold');
@@ -480,10 +500,11 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
         // Foto 2 (se houver)
         if (f2) {
           try {
+            const imgData2 = await resolverImagemParaPdf(f2.url);
             const x2 = margin + imgWidth + 6;
             doc.setDrawColor(203, 213, 225);
             doc.rect(x2, currentY, imgWidth, imgHeight, 'S');
-            doc.addImage(f2.url, undefined, x2 + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
+            doc.addImage(imgData2, undefined, x2 + 0.5, currentY + 0.5, imgWidth - 1, imgHeight - 1);
 
             // Linha 1 de legenda: Etapa e Lote
             doc.setFont('helvetica', 'bold');

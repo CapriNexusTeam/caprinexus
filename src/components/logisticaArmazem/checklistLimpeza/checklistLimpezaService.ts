@@ -1,5 +1,5 @@
 import { canUserApproveEtapa8Limpeza, hasSubTabPermission } from '../../../rbac';
-import { db } from '../../../services/firebaseConfig';
+import { db, storage } from '../../../services/firebaseConfig';
 import {
   AprovacaoFinalFilipe,
   AprovacaoLiberacaoRecebimento,
@@ -7,6 +7,7 @@ import {
   ITENS_LIMPEZA_COMPLETA_ETAPA8,
   getFotosEtapa,
   getRegistroEtapa,
+  isFotoAnexoValida,
   ChecklistLimpezaLinha,
   ChecklistLimpezaStatus,
   ETAPAS_LIMPEZA_CONFIG,
@@ -122,6 +123,158 @@ export class ChecklistLimpezaService {
   private static listeners: Set<(checklists: ChecklistLimpezaLinha[]) => void> = new Set();
   private static unsubscribeFirestore: (() => void) | null = null;
   private static isSyncInitialized: boolean = false;
+
+  /**
+   * Clona com profundidade segura um objeto FotoAnexo vinculando-o estritamente ao checklist e etapa de origem.
+   */
+  private static vincularFotoAoChecklistEEtapa(
+    foto: FotoAnexo,
+    checklistId: string,
+    etapaNumero: number,
+    salvaNoServidor?: boolean
+  ): FotoAnexo {
+    return {
+      ...foto,
+      checklistId,
+      etapaNumero,
+      etapaId: `${checklistId}_etapa_${etapaNumero}`,
+      ...(salvaNoServidor !== undefined ? { salvaNoServidor } : {})
+    };
+  }
+
+  /**
+   * Realiza cópia profunda de um checklist para evitar mutações compartilhadas de mapas e arrays de fotos em cache.
+   */
+  private static clonarChecklist(c: ChecklistLimpezaLinha): ChecklistLimpezaLinha {
+    const etapasClonadas: Record<number, RegistroEtapaLimpeza> = {};
+    if (c.etapas) {
+      for (const [key, reg] of Object.entries(c.etapas)) {
+        if (!reg) continue;
+        const num = Number(key) || reg.numero;
+        const fotosOrig = Array.isArray(reg.fotos) ? reg.fotos.map(f => ({ ...f })) : undefined;
+        etapasClonadas[num] = {
+          ...reg,
+          numero: num,
+          foto: reg.foto ? { ...reg.foto } : undefined,
+          fotos: fotosOrig,
+          itensLimpezaCompleta: reg.itensLimpezaCompleta
+            ? Object.fromEntries(
+                Object.entries(reg.itensLimpezaCompleta).map(([k, it]) => [
+                  k,
+                  { ...it, foto: it.foto ? { ...it.foto } : undefined }
+                ])
+              )
+            : undefined
+        };
+      }
+    }
+    return {
+      ...c,
+      etapas: etapasClonadas,
+      historico: Array.isArray(c.historico) ? c.historico.map(h => ({ ...h })) : [],
+      historicoAprovacoes: Array.isArray(c.historicoAprovacoes) ? c.historicoAprovacoes.map(a => ({ ...a })) : [],
+      aprovacaoFinal: c.aprovacaoFinal ? { ...c.aprovacaoFinal } : undefined,
+      liberacaoRecebimento: c.liberacaoRecebimento ? { ...c.liberacaoRecebimento } : undefined
+    };
+  }
+
+  /**
+   * Garante isolamento estrito de fotografias dentro de um checklist individual:
+   * remove fotos de outros checklists/etapas e vincula todas as válidas com (checklistId, etapaNumero, etapaId).
+   */
+  private static normalizarChecklistIsolamento(checklist: ChecklistLimpezaLinha): ChecklistLimpezaLinha {
+    const copia = this.clonarChecklist(checklist);
+    const etapasIsoladas: Record<number, RegistroEtapaLimpeza> = {};
+
+    for (let num = 1; num <= 8; num++) {
+      const reg = getRegistroEtapa(copia.etapas, num);
+      if (!reg) continue;
+
+      // Impede mistura caso um subdocumento de etapa possua checklistId explícito divergente
+      if (reg.checklistId && reg.checklistId !== copia.id) {
+        etapasIsoladas[num] = {
+          numero: num,
+          checklistId: copia.id,
+          etapaId: `${copia.id}_etapa_${num}`,
+          concluida: false,
+          statusEtapa: num === 1 ? 'EM_ANDAMENTO' : 'BLOQUEADA',
+          lote: copia.lote,
+          fotos: [],
+          foto: undefined
+        };
+        continue;
+      }
+
+      const fotosValidas = getFotosEtapa(reg, copia.id, num).map(f =>
+        this.vincularFotoAoChecklistEEtapa(f, copia.id, num)
+      );
+
+      etapasIsoladas[num] = {
+        ...reg,
+        numero: num,
+        checklistId: copia.id,
+        etapaId: `${copia.id}_etapa_${num}`,
+        fotos: fotosValidas,
+        foto: fotosValidas.length > 0 ? fotosValidas[0] : undefined
+      };
+    }
+
+    copia.etapas = etapasIsoladas;
+    return copia;
+  }
+
+  /**
+   * Higieniza uma lista completa garantindo isolamento entre checklists distintos e
+   * removendo duplicatas legadas vazadas (IDs automáticos FOTO-<timestamp>-* copiados acidentalmente).
+   */
+  private static normalizarListaIsolamento(lista: ChecklistLimpezaLinha[]): ChecklistLimpezaLinha[] {
+    if (!Array.isArray(lista)) return [];
+    const clonados = lista.map(item => this.normalizarChecklistIsolamento(item));
+
+    // Processa do mais antigo para o mais novo para identificar a origem legítima de IDs gerados automaticamente
+    const ordenadosPorCriacao = [...clonados].sort((a, b) => {
+      const ta = new Date(a.criadoEm || a.dataHoraInicio || a.dataExecucao).getTime() || 0;
+      const tb = new Date(b.criadoEm || b.dataHoraInicio || b.dataExecucao).getTime() || 0;
+      return ta - tb;
+    });
+
+    const donoAutoFoto = new Map<string, string>();
+    for (const chk of ordenadosPorCriacao) {
+      for (let num = 1; num <= 8; num++) {
+        const reg = chk.etapas[num];
+        if (!reg) continue;
+        const filtradas: FotoAnexo[] = [];
+        for (const f of getFotosEtapa(reg, chk.id, num)) {
+          const ehAutoGerada = /^FOTO-\d+-/.test(f.id || '');
+          if (ehAutoGerada) {
+            const chaveAuto = `${f.id}__et_${num}`;
+            const donoExistente = donoAutoFoto.get(chaveAuto);
+            if (donoExistente && donoExistente !== chk.id) {
+              // Ignora cópia vazada em checklist posterior mantendo o registro original no checklist de origem
+              continue;
+            }
+            donoAutoFoto.set(chaveAuto, chk.id);
+          }
+          filtradas.push(this.vincularFotoAoChecklistEEtapa(f, chk.id, num));
+        }
+        reg.fotos = filtradas;
+        reg.foto = filtradas.length > 0 ? filtradas[0] : undefined;
+      }
+    }
+
+    return clonados;
+  }
+
+  /**
+   * Consulta explícita e filtrada das fotografias exclusivamente de um checklist e etapa específicos.
+   */
+  static getFotosDaEtapa(checklistId: string, etapaNumero: number): FotoAnexo[] {
+    if (!checklistId) return [];
+    const chk = this.getChecklistById(checklistId);
+    if (!chk || chk.id !== checklistId) return [];
+    const reg = getRegistroEtapa(chk.etapas, etapaNumero);
+    return getFotosEtapa(reg, checklistId, etapaNumero);
+  }
 
   /**
    * Resolve o timestamp real de início do checklist a partir dos registros persistidos.
@@ -302,15 +455,20 @@ export class ChecklistLimpezaService {
 
               if (!localEtapa) continue;
 
-              const localFotos = getFotosEtapa(localEtapa);
-              const remoteFotos = remoteEtapa ? getFotosEtapa(remoteEtapa) : [];
+              const localFotos = getFotosEtapa(localEtapa, localItem.id, num);
+              const remoteFotos = remoteEtapa ? getFotosEtapa(remoteEtapa, remoteItem.id, num) : [];
 
-              // Preserva fotos locais se o snapshot remoto ainda não as recebeu
+              // Preserva fotos locais exclusivamente deste checklist se o snapshot remoto ainda não as recebeu
               if (localFotos.length > remoteFotos.length) {
+                const localFotosVinculadas = localFotos.map(f =>
+                  this.vincularFotoAoChecklistEEtapa(f, remoteItem.id, num)
+                );
                 mergedEtapas[num] = {
                   ...(remoteEtapa || localEtapa),
-                  foto: localEtapa.foto || (remoteEtapa ? remoteEtapa.foto : undefined),
-                  fotos: localFotos,
+                  checklistId: remoteItem.id,
+                  etapaId: `${remoteItem.id}_etapa_${num}`,
+                  foto: localFotosVinculadas[0],
+                  fotos: localFotosVinculadas,
                   dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio,
                   dataHoraConclusao: localEtapa.dataHoraConclusao || remoteEtapa?.dataHoraConclusao,
                   tempoGastoMs: localEtapa.tempoGastoMs ?? remoteEtapa?.tempoGastoMs,
@@ -388,7 +546,7 @@ export class ChecklistLimpezaService {
           // Preserva itens locais em andamento que ainda não subiram para o Firestore
           const remoteIds = new Set(remoteList.map(r => r.id));
           const localApenas = localList.filter(l => !remoteIds.has(l.id));
-          const listaFinal = [...mergedList, ...localApenas];
+          const listaFinal = this.normalizarListaIsolamento([...mergedList, ...localApenas]);
 
           // Ordenação pelo registro mais recente
           listaFinal.sort((a, b) => {
@@ -401,7 +559,7 @@ export class ChecklistLimpezaService {
           try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(listaFinal));
           } catch (_) {}
-          this.notificarListeners(listaFinal);
+          this.notificarListeners(listaFinal.map(c => this.clonarChecklist(c)));
         },
         error => {
           console.warn('[ChecklistLimpezaService] Erro Firestore onSnapshot (mantendo cache local):', error);
@@ -420,8 +578,9 @@ export class ChecklistLimpezaService {
       if (typeof window === 'undefined') return;
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const locais = JSON.parse(raw);
-      if (!Array.isArray(locais) || locais.length === 0) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) return;
+      const locais = this.normalizarListaIsolamento(parsed);
 
       const batch = db.batch();
       let migrouAlgum = false;
@@ -441,16 +600,139 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Salva ou atualiza um documento no banco de dados central Firestore com fallback para cache local.
+   * Salva ou atualiza um documento no banco de dados central Firestore com isolamento garantido.
    */
   static async salvarChecklistNoFirestore(checklist: ChecklistLimpezaLinha): Promise<void> {
     try {
       if (typeof window !== 'undefined') {
-        const docRef = db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(checklist.id);
-        await docRef.set(sanitizeFirestoreDoc(checklist), { merge: true });
+        const isolado = this.normalizarChecklistIsolamento(checklist);
+        const docRef = db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(isolado.id);
+        await docRef.set(sanitizeFirestoreDoc(isolado));
       }
     } catch (e) {
       console.warn('[ChecklistLimpezaService] Aviso ao persistir no Firestore:', e);
+    }
+  }
+
+  /**
+   * Persiste uma fotografia no Firebase Storage quando o documento Firestore se aproximar do limite de 1MB,
+   * mantendo o vínculo estrito com o checklist e etapa de origem.
+   */
+  private static async offloadFotosParaStorageSeNecessario(
+    checklist: ChecklistLimpezaLinha
+  ): Promise<ChecklistLimpezaLinha> {
+    const copia = this.normalizarChecklistIsolamento(checklist);
+    const tamanhoEstimado = JSON.stringify(copia).length;
+    if (tamanhoEstimado <= 850_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
+      return copia;
+    }
+
+    for (let num = 1; num <= 8; num++) {
+      const reg = copia.etapas[num];
+      if (!reg) continue;
+      const fotos = getFotosEtapa(reg, copia.id, num);
+      const atualizadas: FotoAnexo[] = [];
+      for (const f of fotos) {
+        if (f.url.startsWith('data:image/')) {
+          try {
+            const path = `checklist_limpeza_fotos/${copia.id}/etapa_${num}/${f.id}.jpg`;
+            const ref = storage.ref(path);
+            await ref.putString(f.url, 'data_url', {
+              contentType: 'image/jpeg',
+              customMetadata: {
+                checklistId: copia.id,
+                etapaNumero: String(num),
+                etapaId: `${copia.id}_etapa_${num}`,
+                fotoId: f.id
+              }
+            });
+            const downloadUrl = await ref.getDownloadURL();
+            atualizadas.push(
+              this.vincularFotoAoChecklistEEtapa(
+                { ...f, url: downloadUrl, storagePath: path, salvaNoServidor: true },
+                copia.id,
+                num,
+                true
+              )
+            );
+            continue;
+          } catch (_) {
+            // Mantém dataUrl se Storage estiver indisponível e tenta persistir no Firestore
+          }
+        }
+        atualizadas.push(f);
+      }
+      reg.fotos = atualizadas;
+      reg.foto = atualizadas[0];
+    }
+
+    return copia;
+  }
+
+  /**
+   * Confirma de fato o salvamento do checklist e suas fotografias no servidor Firestore,
+   * retornando erro explícito caso o envio falhe ou atinja o tempo limite.
+   */
+  static async confirmarPersistenciaNoServidor(
+    checklist: ChecklistLimpezaLinha,
+    timeoutMs: number = 12000
+  ): Promise<{ success: boolean; checklist?: ChecklistLimpezaLinha; error?: string }> {
+    const isolado = await this.offloadFotosParaStorageSeNecessario(checklist);
+    const override = (this as any).serverPersistOverride as
+      | ((chk: ChecklistLimpezaLinha) => Promise<void>)
+      | undefined;
+
+    if (typeof window === 'undefined' && !override) {
+      for (let num = 1; num <= 8; num++) {
+        const reg = isolado.etapas[num];
+        if (!reg) continue;
+        reg.fotos = getFotosEtapa(reg, isolado.id, num).map(f =>
+          this.vincularFotoAoChecklistEEtapa(f, isolado.id, num, true)
+        );
+        reg.foto = reg.fotos[0];
+      }
+      return { success: true, checklist: isolado };
+    }
+
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const payload = sanitizeFirestoreDoc(isolado);
+      const writePromise = override
+        ? override(isolado)
+        : db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(isolado.id).set(payload);
+
+      await Promise.race([
+        writePromise,
+        new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(
+            () => reject(new Error('Tempo limite excedido ao salvar dados no servidor.')),
+            timeoutMs
+          );
+        })
+      ]);
+
+      for (let num = 1; num <= 8; num++) {
+        const reg = isolado.etapas[num];
+        if (!reg) continue;
+        reg.fotos = getFotosEtapa(reg, isolado.id, num).map(f =>
+          this.vincularFotoAoChecklistEEtapa(f, isolado.id, num, true)
+        );
+        reg.foto = reg.fotos[0];
+      }
+
+      return { success: true, checklist: isolado };
+    } catch (err: any) {
+      console.error('[ChecklistLimpezaService] Falha ao confirmar persistência no servidor:', err);
+      return {
+        success: false,
+        error:
+          err?.message ||
+          'Não foi possível salvar a fotografia no servidor. Verifique sua conexão e tente novamente.'
+      };
+    } finally {
+      if (timeoutHandle) {
+        clearTimeout(timeoutHandle);
+      }
     }
   }
 
@@ -468,7 +750,7 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Retorna todos os checklists armazenados, ordenados pelo mais recente.
+   * Retorna todos os checklists armazenados, ordenados pelo mais recente e com isolamento garantido.
    */
   static getChecklists(): ChecklistLimpezaLinha[] {
     try {
@@ -479,16 +761,19 @@ export class ChecklistLimpezaService {
         return [];
       }
       if (this.quotaFallbackActive && this.cachedChecklists) {
-        return this.cachedChecklists;
+        return this.normalizarListaIsolamento(this.cachedChecklists);
       }
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        this.cachedChecklists = parsed;
-        return parsed;
+        const normalizados = this.normalizarListaIsolamento(parsed);
+        this.cachedChecklists = normalizados;
+        return normalizados.map(c => this.clonarChecklist(c));
       }
     } catch (e) {
       console.error('Erro ao ler checklists de limpeza do Armazém:', e);
-      if (this.cachedChecklists) return this.cachedChecklists;
+      if (this.cachedChecklists) {
+        return this.normalizarListaIsolamento(this.cachedChecklists);
+      }
     }
     this.cachedChecklists = null;
     return [];
@@ -498,17 +783,18 @@ export class ChecklistLimpezaService {
    * Salva a lista completa no Storage e notifica os ouvintes em tempo real.
    */
   static salvarChecklists(lista: ChecklistLimpezaLinha[]): void {
-    this.cachedChecklists = lista;
+    const isolados = this.normalizarListaIsolamento(lista);
+    this.cachedChecklists = isolados;
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(isolados));
         this.quotaFallbackActive = false;
       }
     } catch (e) {
       this.quotaFallbackActive = true;
       console.warn('Quota de armazenamento local atingida; mantendo cache em memória e sincronização Firestore:', e);
     }
-    this.notificarListeners(lista);
+    this.notificarListeners(isolados.map(c => this.clonarChecklist(c)));
   }
 
   /**
@@ -516,7 +802,8 @@ export class ChecklistLimpezaService {
    */
   static getChecklistById(id: string): ChecklistLimpezaLinha | undefined {
     const todos = this.getChecklists();
-    return todos.find(c => c.id === id);
+    const encontrado = todos.find(c => c.id === id);
+    return encontrado ? this.normalizarChecklistIsolamento(encontrado) : undefined;
   }
 
   /**
@@ -612,18 +899,22 @@ export class ChecklistLimpezaService {
       params.horarioInicio ||
       `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
+    const novoId = `CHK-LIMP-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+
     const etapasIniciais: Record<number, RegistroEtapaLimpeza> = {};
     ETAPAS_LIMPEZA_CONFIG.forEach(cfg => {
       etapasIniciais[cfg.numero] = {
         numero: cfg.numero,
+        checklistId: novoId,
+        etapaId: `${novoId}_etapa_${cfg.numero}`,
         concluida: false,
         statusEtapa: cfg.numero === 1 ? 'EM_ANDAMENTO' : 'BLOQUEADA',
         lote: loteInformado,
+        fotos: [],
+        foto: undefined,
         ...(cfg.numero === 1 ? { dataHoraInicio: agoraIso } : {})
       };
     });
-
-    const novoId = `CHK-LIMP-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
     const historicoInicial: HistoricoEventoLimpeza = {
       id: `EVT-${Date.now()}-1`,
@@ -741,10 +1032,9 @@ export class ChecklistLimpezaService {
       } else if (
         etapaConfig.fotoObrigatoria &&
         !registro.validadaAutomaticamente &&
-        getFotosEtapa(registro).length === 0 &&
-        !registro.observacoes?.trim()
+        getFotosEtapa(registro, checklist.id, num).length === 0
       ) {
-        pendencias.push(`Etapa ${num}: Foto comprobatória ou parecer técnico ausente`);
+        pendencias.push(`Etapa ${num}: Fotografia obrigatória ausente`);
       } else {
         concluidas++;
       }
@@ -1048,10 +1338,9 @@ export class ChecklistLimpezaService {
       } else if (
         etapaConfig.fotoObrigatoria &&
         !reg.validadaAutomaticamente &&
-        getFotosEtapa(reg).length === 0 &&
-        !reg.observacoes?.trim()
+        getFotosEtapa(reg, checklist.id, num).length === 0
       ) {
-        pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) sem foto comprobatória`);
+        pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) sem fotografia comprobatória`);
       }
     }
 
@@ -1177,12 +1466,11 @@ export class ChecklistLimpezaService {
       if (
         etapaAntDef.fotoObrigatoria &&
         !etapaAnt.validadaAutomaticamente &&
-        getFotosEtapa(etapaAnt).length === 0 &&
-        !etapaAnt.observacoes?.trim()
+        getFotosEtapa(etapaAnt, checklist.id, i).length === 0
       ) {
         return {
           podeExecutar: false,
-          motivoBloqueio: `A Etapa ${i} (${etapaAntDef.titulo}) exige foto ou parecer técnico comprobatório antes de liberar a Etapa ${etapaNumero}.`
+          motivoBloqueio: `É obrigatório registrar a fotografia da Etapa ${i} (${etapaAntDef.titulo}) antes de liberar a Etapa ${etapaNumero}.`
         };
       }
     }
@@ -1192,7 +1480,7 @@ export class ChecklistLimpezaService {
 
   /**
    * Verifica se o checklist pode ser submetido à aprovação final na Etapa 8.
-   * Exige que todas as etapas operacionais de 1 a 7 estejam devidamente concluídas e válidas.
+   * Exige que todas as etapas operacionais de 1 a 7 estejam devidamente concluídas e com suas fotografias obrigatórias válidas.
    */
   static podeSubmeterAprovacao(checklist: ChecklistLimpezaLinha): {
     pode: boolean;
@@ -1210,10 +1498,9 @@ export class ChecklistLimpezaService {
       } else if (
         etapaConfig.fotoObrigatoria &&
         !reg.validadaAutomaticamente &&
-        getFotosEtapa(reg).length === 0 &&
-        !reg.observacoes?.trim()
+        getFotosEtapa(reg, checklist.id, num).length === 0
       ) {
-        pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) exige foto comprobatória ou parecer técnico.`);
+        pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) exige fotografia obrigatória registrada.`);
       }
     }
 
@@ -1233,7 +1520,7 @@ export class ChecklistLimpezaService {
 
   /**
    * Anexa uma nova fotografia comprobatória a uma etapa em andamento,
-   * vinculando a evidência e registrando o horário real de início caso ainda não exista.
+   * vinculando a evidência exclusivamente ao checklistId + etapaNumero e registrando o horário real de início.
    */
   static anexarFotoEtapa(
     checklistId: string,
@@ -1253,22 +1540,45 @@ export class ChecklistLimpezaService {
       return { success: false, error: 'Checklist não encontrado.' };
     }
 
-    const checklist = { ...todos[idx] };
+    const checklist = this.clonarChecklist(todos[idx]);
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero);
     if (!etapaDef) {
       return { success: false, error: 'Número de etapa inválido.' };
     }
 
+    if (foto.checklistId && foto.checklistId !== checklist.id) {
+      return {
+        success: false,
+        error: 'A fotografia informada pertence a outro checklist e não pode ser vinculada aqui.'
+      };
+    }
+    if (foto.etapaNumero !== undefined && foto.etapaNumero !== etapaNumero) {
+      return {
+        success: false,
+        error: 'A fotografia informada pertence a outra etapa e não pode ser reutilizada.'
+      };
+    }
+    if (!isFotoAnexoValida(foto, checklist.id, etapaNumero)) {
+      return {
+        success: false,
+        error: 'A fotografia selecionada é inválida ou está corrompida. Capture uma nova imagem.'
+      };
+    }
+
+    const fotoVinculada = this.vincularFotoAoChecklistEEtapa(foto, checklist.id, etapaNumero);
+
     const now = new Date();
     const reg = getRegistroEtapa(checklist.etapas, etapaNumero) || {
       numero: etapaNumero,
+      checklistId: checklist.id,
+      etapaId: `${checklist.id}_etapa_${etapaNumero}`,
       concluida: false,
       statusEtapa: 'EM_ANDAMENTO',
       lote: checklist.lote
     };
 
-    const fotosAtuais = getFotosEtapa(reg);
-    const fotosNovas = [...fotosAtuais.filter(f => f.id !== foto.id), foto];
+    const fotosAtuais = getFotosEtapa(reg, checklist.id, etapaNumero);
+    const fotosNovas = [...fotosAtuais.filter(f => f.id !== fotoVinculada.id), fotoVinculada];
 
     const nomeUser = (
       usuarioAtivo?.name ||
@@ -1283,6 +1593,8 @@ export class ChecklistLimpezaService {
     const etapaAtualizada: RegistroEtapaLimpeza = {
       ...reg,
       numero: etapaNumero,
+      checklistId: checklist.id,
+      etapaId: `${checklist.id}_etapa_${etapaNumero}`,
       dataHoraInicio: dataHoraInicioReal,
       foto: fotosNovas[0],
       fotos: fotosNovas,
@@ -1305,7 +1617,7 @@ export class ChecklistLimpezaService {
         dataHora: now.toISOString(),
         usuario: nomeUser,
         acao: `Foto anexada à Etapa ${etapaNumero}: ${etapaDef.titulo}`,
-        detalhes: `Arquivo: ${foto.nomeArquivo}. Evidência vinculada à etapa ${etapaNumero}.`,
+        detalhes: `Arquivo: ${fotoVinculada.nomeArquivo}. Evidência vinculada à etapa ${etapaNumero} (Checklist ${checklist.id}).`,
         etapaNumero
       },
       ...checklist.historico
@@ -1435,13 +1747,41 @@ export class ChecklistLimpezaService {
       return { success: false, error: 'Checklist não encontrado.' };
     }
 
-    const checklist = { ...todos[idx] };
+    const checklist = this.clonarChecklist(todos[idx]);
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero);
     if (!etapaDef) {
       return { success: false, error: 'Número de etapa inválido.' };
     }
 
-    // REGRA DE SEGURANÇA BACKEND: Valida se a etapa está liberada sequencialmente
+    let fotoNovaVinculada: FotoAnexo | undefined;
+    if (dados.foto) {
+      if (dados.foto.checklistId && dados.foto.checklistId !== checklist.id) {
+        return {
+          success: false,
+          error: 'A fotografia informada pertence a outro checklist e não pode ser reutilizada.'
+        };
+      }
+      if (dados.foto.etapaNumero !== undefined && dados.foto.etapaNumero !== etapaNumero) {
+        return {
+          success: false,
+          error: 'A fotografia informada pertence a outra etapa e não pode ser reutilizada.'
+        };
+      }
+      if (!isFotoAnexoValida(dados.foto, checklist.id, etapaNumero)) {
+        return {
+          success: false,
+          error: 'É necessário registrar uma fotografia válida antes de confirmar e continuar.'
+        };
+      }
+      fotoNovaVinculada = this.vincularFotoAoChecklistEEtapa(
+        dados.foto,
+        checklist.id,
+        etapaNumero,
+        dados.foto.salvaNoServidor
+      );
+    }
+
+    // REGRA DE SEGURANÇA BACKEND: Valida se a etapa está liberada sequencialmente e exige fotografia real
     if (dados.concluida) {
       const validacaoSequencial = this.validarLiberacaoEtapa(checklist, etapaNumero);
       if (!validacaoSequencial.podeExecutar) {
@@ -1451,19 +1791,16 @@ export class ChecklistLimpezaService {
         };
       }
 
-      // Regra de foto comprobatória ou parecer técnico para etapas operacionais com foto (2 a 6)
+      // Validação estrita: etapas que exigem foto NUNCA podem ser concluídas apenas com texto/observação
       if (etapaDef.fotoObrigatoria) {
         const regEtapaAtual = getRegistroEtapa(checklist.etapas, etapaNumero);
-        const fotosExistentes = getFotosEtapa(regEtapaAtual);
-        const fotoNova = dados.foto;
-        const temFoto = Boolean((fotoNova && fotoNova.url) || fotosExistentes.length > 0);
-        const obsTrim = dados.observacoes !== undefined ? dados.observacoes.trim() : regEtapaAtual?.observacoes?.trim();
-        const temObservacao = Boolean(obsTrim);
+        const fotosExistentes = getFotosEtapa(regEtapaAtual, checklist.id, etapaNumero);
+        const temFotoValida = Boolean(fotoNovaVinculada || fotosExistentes.length > 0);
 
-        if (!temFoto && !temObservacao) {
+        if (!temFotoValida) {
           return {
             success: false,
-            error: `A ${etapaDef.titulo} exige foto comprobatória ou o registro de observações técnicas para ser concluída.`
+            error: `É obrigatório registrar a fotografia da Etapa ${etapaNumero} (${etapaDef.titulo}) antes de confirmar e continuar.`
           };
         }
       }
@@ -1480,11 +1817,13 @@ export class ChecklistLimpezaService {
     ).trim();
 
     const regEtapaExistente = getRegistroEtapa(checklist.etapas, etapaNumero);
-    const fotosAtuais = getFotosEtapa(regEtapaExistente);
-    let fotosNovas = [...fotosAtuais];
-    if (dados.foto) {
-      if (!fotosNovas.some(f => f.id === dados.foto!.id)) {
-        fotosNovas.push(dados.foto);
+    const fotosAtuais = getFotosEtapa(regEtapaExistente, checklist.id, etapaNumero).map(f =>
+      this.vincularFotoAoChecklistEEtapa(f, checklist.id, etapaNumero)
+    );
+    const fotosNovas = [...fotosAtuais];
+    if (fotoNovaVinculada) {
+      if (!fotosNovas.some(f => f.id === fotoNovaVinculada!.id)) {
+        fotosNovas.push(fotoNovaVinculada);
       }
     }
 
@@ -1497,6 +1836,8 @@ export class ChecklistLimpezaService {
     const etapaAtualizada: RegistroEtapaLimpeza = {
       ...(regEtapaExistente || {}),
       numero: etapaNumero,
+      checklistId: checklist.id,
+      etapaId: `${checklist.id}_etapa_${etapaNumero}`,
       concluida: dados.concluida,
       statusEtapa: dados.concluida ? 'CONCLUIDA' : 'EM_ANDAMENTO',
       lote: checklist.lote,
@@ -1527,6 +1868,8 @@ export class ChecklistLimpezaService {
           checklist.etapas[proximaEtapa] = {
             ...(proxReg || {}),
             numero: proximaEtapa,
+            checklistId: checklist.id,
+            etapaId: `${checklist.id}_etapa_${proximaEtapa}`,
             concluida: false,
             statusEtapa: 'EM_ANDAMENTO',
             lote: checklist.lote,
@@ -1544,6 +1887,8 @@ export class ChecklistLimpezaService {
           checklist.etapas[8] = {
             ...(reg8 || {}),
             numero: 8,
+            checklistId: checklist.id,
+            etapaId: `${checklist.id}_etapa_8`,
             concluida: false,
             statusEtapa: 'EM_ANDAMENTO',
             lote: checklist.lote,
@@ -1594,8 +1939,8 @@ export class ChecklistLimpezaService {
       acao: dados.concluida
         ? `Etapa ${etapaNumero} concluída: ${etapaDef.titulo}`
         : `Etapa ${etapaNumero} reaberta para revisão: ${etapaDef.titulo}`,
-      detalhes: dados.foto
-        ? `Foto anexada (${dados.foto.nomeArquivo}).`
+      detalhes: fotoNovaVinculada
+        ? `Foto anexada (${fotoNovaVinculada.nomeArquivo}).`
         : dados.observacoes || (dados.concluida ? 'Conclusão registrada com sucesso.' : 'Etapa reaberta.'),
       etapaNumero
     };
@@ -1622,6 +1967,52 @@ export class ChecklistLimpezaService {
     this.salvarChecklistNoFirestore(checklist);
 
     return { success: true, checklist };
+  }
+
+  /**
+   * Executa atualização/conclusão de etapa com verificação real de salvamento no servidor.
+   * Se o envio para o servidor falhar, reverte o estado local e impede a conclusão da etapa.
+   */
+  static async executarEtapaComConfirmacaoServidor(
+    checklistId: string,
+    etapaNumero: number,
+    dados: {
+      concluida: boolean;
+      responsavel?: string;
+      usuarioAtivo?: {
+        id?: string;
+        username?: string;
+        name?: string;
+        displayName?: string;
+        role?: string;
+      };
+      foto?: FotoAnexo;
+      observacoes?: string;
+    }
+  ): Promise<{ success: boolean; checklist?: ChecklistLimpezaLinha; error?: string }> {
+    const snapshotAnterior = this.getChecklists();
+    const res = this.atualizarEtapa(checklistId, etapaNumero, dados);
+    if (!res.success || !res.checklist) {
+      return res;
+    }
+
+    const persist = await this.confirmarPersistenciaNoServidor(res.checklist);
+    if (!persist.success || !persist.checklist) {
+      // Reverte imediatamente qualquer avanço/foto local temporária se o servidor falhou
+      this.salvarChecklists(snapshotAnterior);
+      return {
+        success: false,
+        error:
+          persist.error ||
+          'Falha ao salvar os dados da etapa no servidor. A conclusão foi bloqueada; tente novamente.'
+      };
+    }
+
+    const atualizados = this.getChecklists().map(c =>
+      c.id === checklistId ? persist.checklist! : c
+    );
+    this.salvarChecklists(atualizados);
+    return { success: true, checklist: persist.checklist };
   }
 
   /**
@@ -1942,32 +2333,37 @@ export class ChecklistLimpezaService {
       return { success: false, error: 'Checklist não encontrado.' };
     }
 
-    const checklist = { ...todos[idx] };
+    const checklist = this.clonarChecklist(todos[idx]);
 
-    const reg = checklist.etapas[etapaNumero];
+    const reg = getRegistroEtapa(checklist.etapas, etapaNumero);
     if (!reg) {
       return { success: false, error: 'Etapa não encontrada.' };
     }
 
-    const fotosAtuais = getFotosEtapa(reg);
+    const fotosAtuais = getFotosEtapa(reg, checklist.id, etapaNumero);
     const fotosRestantes = fotosAtuais.filter(f => f.id !== fotoId);
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero)!;
 
     // Regra: Caso uma foto obrigatória seja removida, a etapa deverá voltar a indicar que existe uma evidência pendente
     const continuaConcluida = etapaDef.fotoObrigatoria
-      ? fotosRestantes.length > 0
+      ? fotosRestantes.length > 0 && Boolean(reg.concluida)
       : reg.concluida;
 
     checklist.etapas[etapaNumero] = {
       ...reg,
+      checklistId: checklist.id,
+      etapaId: `${checklist.id}_etapa_${etapaNumero}`,
       fotos: fotosRestantes,
       foto: fotosRestantes.length > 0 ? fotosRestantes[0] : undefined,
       concluida: continuaConcluida,
       statusEtapa: continuaConcluida ? 'CONCLUIDA' : 'EM_ANDAMENTO'
     };
 
-    if (!continuaConcluida && checklist.status === 'AGUARDANDO_APROVACAO') {
-      checklist.status = 'EM_ANDAMENTO';
+    if (!continuaConcluida) {
+      checklist.etapaAtualLiberada = Math.min(checklist.etapaAtualLiberada || etapaNumero, etapaNumero);
+      if (checklist.status === 'AGUARDANDO_APROVACAO') {
+        checklist.status = 'EM_ANDAMENTO';
+      }
     }
 
     const now = new Date();

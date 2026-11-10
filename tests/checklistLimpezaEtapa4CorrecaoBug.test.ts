@@ -93,7 +93,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
 
     assert.strictEqual(res.success, false, 'Conclusão sem foto ou justificativa deve falhar');
     assert.ok(
-      res.error?.includes('Limpeza do pé do elevador exige foto comprobatória'),
+      res.error?.includes('obrigatório registrar a fotografia da Etapa 4'),
       `Mensagem de erro esperada: ${res.error}`
     );
   });

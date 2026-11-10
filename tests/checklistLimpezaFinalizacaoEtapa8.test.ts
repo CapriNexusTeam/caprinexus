@@ -80,7 +80,7 @@ describe('Checklist Limpeza da Linha — Finalização Efetiva na Etapa 8 nas 3 
           responsavel: usuarioOperador.name,
           usuarioAtivo: usuarioOperador,
           observacoes: `Concluída etapa ${i}`,
-          foto: i >= 3 && i <= 7 ? {
+          foto: i >= 2 && i <= 7 ? {
             id: `foto-${linha}-${i}`,
             url: `data:image/jpeg;base64,mockfoto_${linha}_${i}`,
             nomeArquivo: `foto_etapa_${i}.jpg`,

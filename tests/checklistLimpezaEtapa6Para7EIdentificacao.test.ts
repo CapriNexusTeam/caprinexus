@@ -132,7 +132,13 @@ describe('Checklist Limpeza da Linha — Identificação do Aprovador, Etapa 6 p
       for (let i = 1; i <= 7; i++) {
         ChecklistLimpezaService.atualizarEtapa(chkAntigo.id, i, {
           concluida: true,
-          observacoes: 'ok'
+          observacoes: 'ok',
+          foto: i >= 2 && i <= 6 ? {
+            id: `foto-antiga-${i}`,
+            url: `data:image/jpeg;base64,fotoantiga${i}`,
+            nomeArquivo: `foto_antiga_${i}.jpg`,
+            enviadoEm: new Date().toISOString()
+          } : undefined
         });
       }
 
@@ -248,7 +254,13 @@ describe('Checklist Limpeza da Linha — Identificação do Aprovador, Etapa 6 p
       for (let i = 1; i <= 5; i++) {
         ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
           concluida: true,
-          observacoes: 'ok'
+          observacoes: 'ok',
+          foto: i >= 2 ? {
+            id: `foto-et-${i}`,
+            url: `data:image/jpeg;base64,fotoetapa${i}`,
+            nomeArquivo: `foto${i}.jpg`,
+            enviadoEm: new Date().toISOString()
+          } : undefined
         });
       }
 
@@ -286,7 +298,13 @@ describe('Checklist Limpeza da Linha — Identificação do Aprovador, Etapa 6 p
         const res = ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
           concluida: true,
           responsavel: 'Operador Marcos Silva',
-          observacoes: `Conclusão da etapa ${i}`
+          observacoes: `Conclusão da etapa ${i}`,
+          foto: i >= 2 && i <= 6 ? {
+            id: `foto-lote-${i}`,
+            url: `data:image/jpeg;base64,fotolote${i}`,
+            nomeArquivo: `foto_lote_${i}.jpg`,
+            enviadoEm: new Date().toISOString()
+          } : undefined
         });
 
         assert.strictEqual(res.checklist?.lote, loteInformado);
