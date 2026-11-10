@@ -82,11 +82,9 @@ export const AvaliacaoDesempenhoModuleView: React.FC = () => {
 
     try {
       await firestoreAddDoc(itemCompleto);
-    } catch (err) {
-      console.warn('[AvaliacaoDesempenho] Gravando offline/localmente:', err);
-      const updated = [itemCompleto, ...localFallbackData];
-      setLocalFallbackData(updated);
-      saveStoredAvaliacoes(updated);
+    } catch (err: any) {
+      notify.error(err?.message || 'Não foi possível salvar a avaliação no servidor.', 'Erro ao Salvar');
+      throw err;
     }
 
     logAction('Nova Avaliação de Desempenho Registrada', {
@@ -105,11 +103,9 @@ export const AvaliacaoDesempenhoModuleView: React.FC = () => {
   const handleDeleteAvaliacao = async (id: string) => {
     try {
       await firestoreDeleteDoc(id);
-    } catch (err) {
-      console.warn('[AvaliacaoDesempenho] Excluindo offline/localmente:', err);
-      const updated = localFallbackData.filter(a => a.id !== id);
-      setLocalFallbackData(updated);
-      saveStoredAvaliacoes(updated);
+    } catch (err: any) {
+      notify.error(err?.message || 'Não foi possível excluir a avaliação no servidor.', 'Erro ao Excluir');
+      throw err;
     }
 
     logAction('Exclusão de Avaliação de Desempenho', {

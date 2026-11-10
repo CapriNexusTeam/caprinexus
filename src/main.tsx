@@ -55,8 +55,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isLocalDev
           if (newWorker) {
             newWorker.addEventListener('statechange', () => {
               if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                console.log('[TALOS PWA] Nova versão disponível detectada. Ativando skipWaiting...');
-                newWorker.postMessage({ type: 'SKIP_WAITING' });
+                console.log('[TALOS PWA] Nova versão do Service Worker pronta em espera (aguardando confirmação do usuário).');
               }
             });
           }

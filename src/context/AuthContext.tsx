@@ -58,32 +58,52 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
         normalizedCaps
       );
 
-      // Sincroniza espelho de autorização em users/{fbUser.uid} para as regras Firestore
-      const mirrorPayload = {
-        id: fbUser.uid,
-        sourceDocId: targetUser.id,
-        username: targetUser.username,
-        email: rawEmail,
-        role: targetUser.role,
-        status: targetUser.status || 'Ativo',
-        useCustomPermissions: true,
-        forcePasswordChange: Boolean(targetUser.forcePasswordChange),
-        isMaster: Boolean((targetUser as any).isMaster),
-        allowedModules: normalizedMods,
-        specialCapabilities: normalizedCaps,
-        permissions: resolvedPerms,
-        updatedAt: (targetUser as any).updatedAt || new Date().toISOString()
-      };
+      // Sincroniza espelho seguro de sessão em users/{fbUser.uid} sem violar firestore.rules
+      const userDocRef = db.collection('users').doc(fbUser.uid);
+      const isSelfAdmin =
+        targetUser.role === 'admin' ||
+        Boolean((targetUser as any).isMaster);
 
-      await db.collection('users').doc(fbUser.uid).set(mirrorPayload, { merge: true });
-      try {
-        await db.collection('users').doc(fbUser.uid).update({
-          permissions: resolvedPerms,
+      if (isSelfAdmin) {
+        const mirrorPayload = {
+          id: fbUser.uid,
+          sourceDocId: targetUser.id,
+          username: targetUser.username,
+          email: rawEmail,
+          role: targetUser.role,
+          status: targetUser.status || 'Ativo',
+          useCustomPermissions: true,
+          forcePasswordChange: Boolean(targetUser.forcePasswordChange),
+          isMaster: Boolean((targetUser as any).isMaster),
           allowedModules: normalizedMods,
           specialCapabilities: normalizedCaps,
-          useCustomPermissions: true
-        });
-      } catch (_) {}
+          permissions: resolvedPerms,
+          updatedAt: (targetUser as any).updatedAt || new Date().toISOString()
+        };
+        await userDocRef.set(mirrorPayload, { merge: true }).catch(() => {});
+      } else {
+        const existingMirror = await userDocRef.get().catch(() => null);
+        if (!existingMirror || !existingMirror.exists) {
+          await userDocRef.set({
+            id: fbUser.uid,
+            sourceDocId: targetUser.id,
+            username: targetUser.username,
+            email: rawEmail,
+            role: 'requester',
+            useCustomPermissions: true,
+            forcePasswordChange: Boolean(targetUser.forcePasswordChange),
+            updatedAt: new Date().toISOString()
+          }, { merge: true }).catch(() => {});
+        } else {
+          await userDocRef.update({
+            sourceDocId: targetUser.id,
+            username: targetUser.username,
+            email: rawEmail,
+            forcePasswordChange: Boolean(targetUser.forcePasswordChange),
+            updatedAt: new Date().toISOString()
+          }).catch(() => {});
+        }
+      }
       return fbUser.uid;
     }
   } catch (e) {
@@ -392,21 +412,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubs.push(unsubMain);
     } catch (_) {}
 
-    // 2. Listener Firestore no documento espelho de autenticação (se diferente de user.id)
-    const fbUid = auth.currentUser?.uid;
-    if (fbUid && fbUid !== currentUserId) {
-      try {
-        const unsubMirror = db.collection('users').doc(fbUid).onSnapshot(snap => {
-          if (snap.exists) {
-            const data = snap.data();
-            if (data) {
-              applyUserData(data, snap.id);
+    // 2. Listener Firestore no documento espelho de autenticação (re-anexa quando Auth terminar)
+    let unsubMirror: (() => void) | null = null;
+    const attachMirrorListener = (fbUid?: string | null) => {
+      if (unsubMirror) {
+        unsubMirror();
+        unsubMirror = null;
+      }
+      if (fbUid && fbUid !== currentUserId) {
+        try {
+          unsubMirror = db.collection('users').doc(fbUid).onSnapshot(snap => {
+            if (snap.exists) {
+              const data = snap.data();
+              if (data) {
+                applyUserData(data, snap.id);
+              }
             }
-          }
-        }, () => {});
-        unsubs.push(unsubMirror);
-      } catch (_) {}
-    }
+          }, () => {});
+        } catch (_) {}
+      }
+    };
+    attachMirrorListener(auth.currentUser?.uid);
+    const unsubFbAuth = auth.onAuthStateChanged((fbUser) => {
+      attachMirrorListener(fbUser?.uid);
+    });
+    unsubs.push(() => {
+      unsubFbAuth();
+      if (unsubMirror) unsubMirror();
+    });
 
     // 3. Ouvinte global do systemSyncService (detecta atualizações originadas de outros operadores ou abas)
     const unsubSync = systemSyncService.subscribe((msg) => {
@@ -475,10 +508,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubs.push(() => window.removeEventListener('storage', handleStorageChange));
 
       // 6. Revalidação ativa ao retomar foco, visibilidade ou rede (especialmente Mobile/PWA)
+      let lastRevalidateAt = 0;
       const handleRevalidateSession = () => {
         if (!currentUserId) return;
-        db.collection('users').doc(currentUserId).get().then(snap => {
-          if (snap.exists) {
+        const now = Date.now();
+        if (now - lastRevalidateAt < 4000) return;
+        lastRevalidateAt = now;
+        const targetId = auth.currentUser?.uid && auth.currentUser.uid !== currentUserId
+          ? auth.currentUser.uid
+          : currentUserId;
+        db.collection('users').doc(targetId).get({ source: 'server' }).catch(() => db.collection('users').doc(targetId).get()).then(snap => {
+          if (snap && snap.exists) {
             const data = snap.data();
             if (data) {
               applyUserData(data, snap.id);
@@ -895,11 +935,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!proceed) return;
     }
 
-    // 2. Limpeza profunda de tokens de sessão, rascunhos voláteis e credenciais privadas
+    // 2. Limpeza profunda de tokens de sessão, rascunhos voláteis e caches operacionais entre usuários
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
       sessionRestoreService.clearUnsavedDraft();
       sessionStorage.clear();
+      systemSyncService.invalidateAppCaches('logout');
       auth.signOut().catch(() => {});
     } catch (_) {}
 

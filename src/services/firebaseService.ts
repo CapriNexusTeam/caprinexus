@@ -1321,7 +1321,12 @@ export const deleteBoletim = async (id: string) => {
 export const getProductionEntriesSubscription = (callback: (entries: ProductionEntry[]) => void) => {
     if (isTursoConfigured()) {
         let isSubActive = true;
-        const loadFromTurso = async () => {
+        let lastLoadAt = 0;
+        const loadFromTurso = async (force: boolean = false) => {
+            if (!isSubActive) return;
+            const now = Date.now();
+            if (!force && now - lastLoadAt < 2000) return;
+            lastLoadAt = now;
             try {
                 const entries = await fetchProductionEntriesFromTurso();
                 if (isSubActive) {
@@ -1332,12 +1337,41 @@ export const getProductionEntriesSubscription = (callback: (entries: ProductionE
             }
         };
 
-        loadFromTurso();
-        const intervalId = setInterval(loadFromTurso, 30000);
+        loadFromTurso(true);
+        const intervalId = setInterval(() => loadFromTurso(true), 10000);
+
+        const handleFocusOrOnline = () => loadFromTurso(false);
+        const handleVisibility = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+                loadFromTurso(false);
+            }
+        };
+
+        if (typeof window !== 'undefined') {
+            window.addEventListener('focus', handleFocusOrOnline);
+            window.addEventListener('online', handleFocusOrOnline);
+            if (typeof document !== 'undefined') {
+                document.addEventListener('visibilitychange', handleVisibility);
+            }
+        }
+
+        const unsubSync = systemSyncService.subscribe((msg) => {
+            if (msg.scope === 'boletim_producao' || msg.scope === 'warehouse' || msg.type === 'REVISION') {
+                loadFromTurso(true);
+            }
+        });
 
         return () => {
             isSubActive = false;
             clearInterval(intervalId);
+            unsubSync();
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('focus', handleFocusOrOnline);
+                window.removeEventListener('online', handleFocusOrOnline);
+                if (typeof document !== 'undefined') {
+                    document.removeEventListener('visibilitychange', handleVisibility);
+                }
+            }
         };
     }
 
@@ -1403,11 +1437,13 @@ export const saveProductionEntryToCloud = async (entry: ProductionEntry) => {
 
         if (isTursoConfigured()) {
             await saveProductionEntryToTurso(cleanData as ProductionEntry);
-            db.collection('boletim_producao').doc(id).set(cleanData, { merge: true }).catch(console.warn);
+            db.collection('boletim_producao').doc(id).set(cleanData, { merge: true }).catch(() => {});
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { entryId: id }).catch(() => {});
             return;
         }
 
         await db.collection('boletim_producao').doc(id).set(cleanData, { merge: true });
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { entryId: id }).catch(() => {});
     } catch (e) {
         console.warn('Erro ao salvar apontamento de produção:', e);
         throw e;
@@ -1419,6 +1455,7 @@ export const batchSaveProductionEntriesToCloud = async (entries: ProductionEntry
     try {
         if (isTursoConfigured()) {
             await batchSaveProductionEntriesToTurso(entries);
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { batchCount: entries.length }).catch(() => {});
             return;
         }
 
@@ -1437,6 +1474,7 @@ export const batchSaveProductionEntriesToCloud = async (entries: ProductionEntry
             }
             await batch.commit();
         }
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { batchCount: entries.length }).catch(() => {});
     } catch (e) {
         console.warn('Erro ao salvar lote de produção:', e);
         throw e;
@@ -1447,12 +1485,15 @@ export const deleteProductionEntryFromCloud = async (id: string, entryData?: Pro
     try {
         if (isTursoConfigured()) {
             await deleteProductionEntryFromTurso(id);
-            db.collection('boletim_producao').doc(id).delete().catch(console.warn);
+            db.collection('boletim_producao').doc(id).delete().catch(() => {});
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedId: id }).catch(() => {});
             return;
         }
         await db.collection('boletim_producao').doc(id).delete();
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedId: id }).catch(() => {});
     } catch (e) {
         console.warn('Erro ao excluir apontamento de produção:', e);
+        throw e;
     }
 };
 
@@ -1461,6 +1502,7 @@ export const batchDeleteProductionEntriesFromCloud = async (entries: ProductionE
     try {
         if (isTursoConfigured()) {
             await batchDeleteProductionEntriesFromTurso(entries);
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedCount: entries.length }).catch(() => {});
             return;
         }
         const chunkSize = 400;
@@ -1472,8 +1514,10 @@ export const batchDeleteProductionEntriesFromCloud = async (entries: ProductionE
             }
             await batch.commit();
         }
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedCount: entries.length }).catch(() => {});
     } catch (e) {
         console.warn('Erro ao excluir lote:', e);
+        throw e;
     }
 };
 

@@ -149,6 +149,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   // 1. Conexao Firestore: Guias
   const {
     data: firestoreGuias,
+    loading: loadingGuias,
+    error: errorGuias,
     addDoc: firestoreAddDoc,
     updateDoc: firestoreUpdateDoc,
     deleteDoc: firestoreDeleteDoc,
@@ -161,6 +163,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   // 2. Conexao Firestore: Apontamentos de Producao
   const {
     data: firestoreApontamentos,
+    loading: loadingApontamentos,
+    error: errorApontamentos,
     addDoc: firestoreAddApontamento,
     updateDoc: firestoreUpdateApontamento,
     deleteDoc: firestoreDeleteApontamento
@@ -172,6 +176,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   // 3. Conexao Firestore: Logs de Auditoria
   const {
     data: firestoreLogs,
+    loading: loadingLogs,
+    error: errorLogs,
     addDoc: firestoreAddLog
   } = useFirestoreCollection<FilaLog>(COLLECTION_LOGS, {
     orderByField: 'dataHora',
@@ -181,6 +187,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   // 4. Conexao Firestore: Sugestoes
   const {
     data: firestoreSugestoes,
+    loading: loadingSugestoes,
+    error: errorSugestoes,
     addDoc: firestoreAddSugestao,
     updateDoc: firestoreUpdateSugestao,
     deleteDoc: firestoreDeleteSugestao
@@ -192,6 +200,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   // 5. Conexao Firestore: Notificacoes
   const {
     data: firestoreNotificacoes,
+    loading: loadingNotificacoes,
+    error: errorNotificacoes,
     addDoc: firestoreAddNotificacao,
     deleteDoc: firestoreDeleteNotificacao
   } = useFirestoreCollection<FilaNotificacaoItem>(COLLECTION_NOTIFICACOES, {
@@ -281,68 +291,68 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
     } catch {}
   }, [currentSubTab, STORAGE_KEY_SUBTAB]);
 
-  // Sincronizacao do Firestore para Local
+  // Sincronizacao do Firestore para Local (respeita lista vazia real quando servidor confirma 0 itens)
   useEffect(() => {
     if (isReorderingRef.current) return;
-    if (firestoreGuias && firestoreGuias.length > 0) {
+    if (!loadingGuias && !errorGuias) {
       setLocalGuias(firestoreGuias);
       try {
         localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(firestoreGuias));
       } catch (_) {}
     }
-  }, [firestoreGuias, STORAGE_KEY_GUIAS]);
+  }, [firestoreGuias, loadingGuias, errorGuias, STORAGE_KEY_GUIAS]);
 
   useEffect(() => {
-    if (firestoreApontamentos && firestoreApontamentos.length > 0) {
+    if (!loadingApontamentos && !errorApontamentos) {
       setLocalApontamentos(firestoreApontamentos);
       try {
         localStorage.setItem(STORAGE_KEY_APONTAMENTOS, JSON.stringify(firestoreApontamentos));
       } catch (_) {}
     }
-  }, [firestoreApontamentos, STORAGE_KEY_APONTAMENTOS]);
+  }, [firestoreApontamentos, loadingApontamentos, errorApontamentos, STORAGE_KEY_APONTAMENTOS]);
 
   useEffect(() => {
-    if (firestoreLogs && firestoreLogs.length > 0) {
+    if (!loadingLogs && !errorLogs) {
       setLocalLogs(firestoreLogs);
       try {
         localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(firestoreLogs));
       } catch (_) {}
     }
-  }, [firestoreLogs, STORAGE_KEY_LOGS]);
+  }, [firestoreLogs, loadingLogs, errorLogs, STORAGE_KEY_LOGS]);
 
   useEffect(() => {
-    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+    if (!loadingSugestoes && !errorSugestoes) {
       setLocalSugestoes(firestoreSugestoes);
       try {
         localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(firestoreSugestoes));
       } catch (_) {}
     }
-  }, [firestoreSugestoes, STORAGE_KEY_SUGESTOES]);
+  }, [firestoreSugestoes, loadingSugestoes, errorSugestoes, STORAGE_KEY_SUGESTOES]);
 
   useEffect(() => {
-    if (firestoreNotificacoes && firestoreNotificacoes.length > 0) {
+    if (!loadingNotificacoes && !errorNotificacoes) {
       setLocalNotificacoes(firestoreNotificacoes);
       try {
         localStorage.setItem(STORAGE_KEY_NOTIFICACOES, JSON.stringify(firestoreNotificacoes));
       } catch (_) {}
     }
-  }, [firestoreNotificacoes, STORAGE_KEY_NOTIFICACOES]);
+  }, [firestoreNotificacoes, loadingNotificacoes, errorNotificacoes, STORAGE_KEY_NOTIFICACOES]);
 
   // Dados consolidados
   const guias = useMemo(() => {
-    if (firestoreGuias && firestoreGuias.length > 0) return firestoreGuias;
+    if (!loadingGuias && !errorGuias) return firestoreGuias;
     return localGuias;
-  }, [firestoreGuias, localGuias]);
+  }, [firestoreGuias, loadingGuias, errorGuias, localGuias]);
 
   const apontamentos = useMemo(() => {
-    if (firestoreApontamentos && firestoreApontamentos.length > 0) return firestoreApontamentos;
+    if (!loadingApontamentos && !errorApontamentos) return firestoreApontamentos;
     return localApontamentos;
-  }, [firestoreApontamentos, localApontamentos]);
+  }, [firestoreApontamentos, loadingApontamentos, errorApontamentos, localApontamentos]);
 
   const logs = useMemo(() => {
-    if (firestoreLogs && firestoreLogs.length > 0) return firestoreLogs;
+    if (!loadingLogs && !errorLogs) return firestoreLogs;
     return localLogs;
-  }, [firestoreLogs, localLogs]);
+  }, [firestoreLogs, loadingLogs, errorLogs, localLogs]);
 
   // Handlers de Logs e Notificacoes
   const registrarLog = (acao: FilaLogAcao, titulo: string, detalhes?: string) => {
@@ -418,6 +428,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       atualizadoEm: new Date().toISOString()
     };
 
+    const previousGuias = localGuias;
     setLocalGuias(prev => {
       const atualizadas = [...prev, novaGuia];
       try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(atualizadas)); } catch (_) {}
@@ -426,7 +437,15 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreAddDoc(novaGuia);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalGuias(previousGuias);
+      try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(previousGuias)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Salvar Guia',
+        message: err?.message || 'Não foi possível gravar a guia no servidor. Operação revertida.'
+      });
+      return;
+    }
 
     registrarLog('CRIACAO', `Guia [${novaGuia.numeroGuia}] cadastrada na ${nomeFilaDescritivo}`);
     criarNotificacao('FILA', 'Nova Guia Cadastrada', `Guia [${novaGuia.numeroGuia}] inserida na programação.`);
@@ -447,6 +466,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       atualizadoEm: new Date().toISOString()
     }));
 
+    const previousGuias = localGuias;
     setLocalGuias(prev => {
       const atualizadas = [...prev, ...novasGuias];
       try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(atualizadas)); } catch (_) {}
@@ -455,7 +475,15 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreBatchAdd(novasGuias);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalGuias(previousGuias);
+      try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(previousGuias)); } catch (_) {}
+      notify.error({
+        title: 'Erro na Importação',
+        message: err?.message || 'Falha ao salvar lote de guias no servidor. Operação revertida.'
+      });
+      return;
+    }
 
     registrarLog('IMPORTACAO', `Importação de ${novasGuias.length} guias na fila.`);
     notify.success({
@@ -472,6 +500,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       atualizadoEm: new Date().toISOString()
     };
 
+    const previousGuias = localGuias;
     setLocalGuias(prev => {
       const atualizadas = prev.map(g => g.id === atualizada.id ? atualizada : g);
       try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(atualizadas)); } catch (_) {}
@@ -480,13 +509,22 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreUpdateDoc(atualizada.id, atualizada);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalGuias(previousGuias);
+      try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(previousGuias)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Atualizar Guia',
+        message: err?.message || 'Não foi possível salvar a alteração no servidor.'
+      });
+      return;
+    }
 
     registrarLog('EDICAO', `Guia [${atualizada.numeroGuia}] atualizada`);
   };
 
   const handleDeleteGuia = async (id: string) => {
     const guiaAlvo = guias.find(g => g.id === id);
+    const previousGuias = localGuias;
     setLocalGuias(prev => {
       const atualizadas = prev.filter(g => g.id !== id);
       try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(atualizadas)); } catch (_) {}
@@ -495,7 +533,15 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreDeleteDoc(id);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalGuias(previousGuias);
+      try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(previousGuias)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Excluir Guia',
+        message: err?.message || 'Não foi possível excluir a guia no servidor. Operação revertida.'
+      });
+      return;
+    }
 
     registrarLog('EXCLUSAO', `Guia [${guiaAlvo?.numeroGuia || id}] removida da fila`);
     notify.info({
@@ -533,6 +579,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       atualizadoEm: new Date().toISOString()
     };
 
+    const previousGuias = localGuias;
     setLocalGuias(prev => {
       const atualizadas = prev.map(g => g.id === id ? { ...g, ...updates } : g);
       try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(atualizadas)); } catch (_) {}
@@ -541,13 +588,22 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreUpdateDoc(id, updates);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalGuias(previousGuias);
+      try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(previousGuias)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Alterar Status',
+        message: err?.message || 'Não foi possível atualizar o status no servidor.'
+      });
+      return;
+    }
 
     registrarLog('STATUS', `Guia [${guiaAlvo.numeroGuia}] alterada para ${newStatus}`);
   };
 
   const handleReorderGuias = async (guiasReordenadas: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => {
     isReorderingRef.current = true;
+    const previousGuias = localGuias;
     setLocalGuias(guiasReordenadas);
     try {
       localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(guiasReordenadas));
@@ -557,7 +613,15 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       await Promise.all(
         guiasReordenadas.map(g => firestoreUpdateDoc(g.id, { ordem: g.ordem, atualizadoEm: new Date().toISOString() }))
       );
-    } catch (_) {} finally {
+    } catch (err: any) {
+      setLocalGuias(previousGuias);
+      try { localStorage.setItem(STORAGE_KEY_GUIAS, JSON.stringify(previousGuias)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Reordenar Fila',
+        message: err?.message || 'Falha ao persistir nova ordem no servidor.'
+      });
+      return;
+    } finally {
       setTimeout(() => { isReorderingRef.current = false; }, 400);
     }
 
@@ -576,6 +640,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
       atualizadoEm: new Date().toISOString()
     };
 
+    const previousApts = localApontamentos;
     setLocalApontamentos(prev => {
       const atualizados = [novoApontamento, ...prev];
       try { localStorage.setItem(STORAGE_KEY_APONTAMENTOS, JSON.stringify(atualizados)); } catch (_) {}
@@ -584,7 +649,15 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreAddApontamento(novoApontamento);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalApontamentos(previousApts);
+      try { localStorage.setItem(STORAGE_KEY_APONTAMENTOS, JSON.stringify(previousApts)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Salvar Produtividade',
+        message: err?.message || 'Falha ao gravar apontamento no servidor.'
+      });
+      return;
+    }
 
     registrarLog('PRODUCAO', `Apontamento de ${novoApontamento.sacasProduzidas} sacas no dia ${novoApontamento.data}`);
     notify.success({
@@ -594,6 +667,7 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
   };
 
   const handleUpdateApontamento = async (updated: ProducaoApontamento) => {
+    const previousApts = localApontamentos;
     setLocalApontamentos(prev => {
       const atualizados = prev.map(a => a.id === updated.id ? updated : a);
       try { localStorage.setItem(STORAGE_KEY_APONTAMENTOS, JSON.stringify(atualizados)); } catch (_) {}
@@ -602,13 +676,22 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreUpdateApontamento(updated.id, updated);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalApontamentos(previousApts);
+      try { localStorage.setItem(STORAGE_KEY_APONTAMENTOS, JSON.stringify(previousApts)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Atualizar Apontamento',
+        message: err?.message || 'Não foi possível salvar no servidor.'
+      });
+      return;
+    }
 
     registrarLog('PRODUCAO', `Apontamento do dia ${updated.data} atualizado para ${updated.sacasProduzidas} sacas`);
   };
 
   const handleDeleteApontamento = async (id: string) => {
     const itemAlvo = apontamentos.find(a => a.id === id);
+    const previousApts = localApontamentos;
     setLocalApontamentos(prev => {
       const atualizados = prev.filter(a => a.id !== id);
       try { localStorage.setItem(STORAGE_KEY_APONTAMENTOS, JSON.stringify(atualizados)); } catch (_) {}
@@ -617,7 +700,15 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
 
     try {
       await firestoreDeleteApontamento(id);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalApontamentos(previousApts);
+      try { localStorage.setItem(STORAGE_KEY_APONTAMENTOS, JSON.stringify(previousApts)); } catch (_) {}
+      notify.error({
+        title: 'Erro ao Excluir Apontamento',
+        message: err?.message || 'Não foi possível excluir do servidor. Operação revertida.'
+      });
+      return;
+    }
 
     registrarLog('EXCLUSAO', `Apontamento de ${itemAlvo?.sacasProduzidas || 0} sacas removido`);
   };

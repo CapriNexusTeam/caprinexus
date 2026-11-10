@@ -164,6 +164,8 @@ export const NuvemIdeiasModuleView: React.FC = () => {
   // 1. Sincronização de Sugestões do Módulo
   const {
     data: firestoreSugestoes,
+    loading: loadingSugestoes,
+    error: errorSugestoes,
     addDoc: addSugestaoFirestore,
     updateDoc: updateSugestaoFirestore,
     deleteDoc: deleteSugestaoFirestore
@@ -182,15 +184,17 @@ export const NuvemIdeiasModuleView: React.FC = () => {
   });
 
   useEffect(() => {
-    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+    if (!loadingSugestoes && !errorSugestoes) {
       setLocalSugestoes(firestoreSugestoes);
       try { localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(firestoreSugestoes)); } catch {}
     }
-  }, [firestoreSugestoes]);
+  }, [firestoreSugestoes, loadingSugestoes, errorSugestoes]);
 
   // 2. Sincronização de Logs de Auditoria do Módulo
   const {
     data: firestoreLogs,
+    loading: loadingLogs,
+    error: errorLogs,
     addDoc: addLogFirestore,
     deleteDoc: deleteLogFirestore
   } = useFirestoreCollection<ModuloLog>('nuvem_ideias_logs', {
@@ -208,11 +212,11 @@ export const NuvemIdeiasModuleView: React.FC = () => {
   });
 
   useEffect(() => {
-    if (firestoreLogs && firestoreLogs.length > 0) {
+    if (!loadingLogs && !errorLogs) {
       setLocalLogs(firestoreLogs);
       try { localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(firestoreLogs)); } catch {}
     }
-  }, [firestoreLogs]);
+  }, [firestoreLogs, loadingLogs, errorLogs]);
 
   const currentUserName = user?.username || user?.email?.split('@')[0] || 'Gestão TALOS';
 
@@ -310,11 +314,9 @@ export const NuvemIdeiasModuleView: React.FC = () => {
 
     try {
       await firestoreAddDoc(itemCompleto, id);
-    } catch (err) {
-      console.warn('[NuvemIdeias] Gravando offline/localmente:', err);
-      const updated = [itemCompleto, ...localFallbackData];
-      setLocalFallbackData(updated);
-      saveStoredIdeias(updated);
+    } catch (err: any) {
+      notify.error(err?.message || 'Não foi possível salvar a ideia no servidor. Verifique sua conexão.', 'Erro ao Salvar');
+      throw err;
     }
 
     // Registrar no Log de Auditoria
@@ -335,11 +337,9 @@ export const NuvemIdeiasModuleView: React.FC = () => {
 
     try {
       await firestoreUpdateDoc(id, fields);
-    } catch (err) {
-      console.warn('[NuvemIdeias] Atualizando offline/localmente:', err);
-      const updated = localFallbackData.map(i => i.id === id ? { ...i, ...fields, updatedAt: new Date().toISOString() } : i);
-      setLocalFallbackData(updated);
-      saveStoredIdeias(updated);
+    } catch (err: any) {
+      notify.error(err?.message || 'Não foi possível atualizar a ideia no servidor. Verifique sua conexão.', 'Erro ao Atualizar');
+      throw err;
     }
 
     // Registrar no Log de Auditoria
@@ -357,11 +357,9 @@ export const NuvemIdeiasModuleView: React.FC = () => {
     const target = ideias.find(i => i.id === id);
     try {
       await firestoreDeleteDoc(id);
-    } catch (err) {
-      console.warn('[NuvemIdeias] Excluindo offline/localmente:', err);
-      const updated = localFallbackData.filter(i => i.id !== id);
-      setLocalFallbackData(updated);
-      saveStoredIdeias(updated);
+    } catch (err: any) {
+      notify.error(err?.message || 'Não foi possível excluir a ideia no servidor.', 'Erro ao Excluir');
+      throw err;
     }
 
     await registrarLog(

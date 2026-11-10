@@ -1,6 +1,6 @@
 // public/sw.js - Service Worker oficial do CAPRI NEXUS PWA
 
-const CACHE_VERSION = '2026.11.07-01';
+const CACHE_VERSION = 'BUILD-1794331854441';
 const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
@@ -87,29 +87,43 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Para navegações HTML / rotas SPA: Network-First com timeout de 3s para fallback de cache
+  // 3. Para navegações HTML / rotas SPA: Network-First real (sem cache HTTP) com timeout seguro de 4s para fallback offline
   if (event.request.mode === 'navigate') {
     event.respondWith(
       new Promise((resolve) => {
+        let settled = false;
+        const finish = (res) => {
+          if (!settled) {
+            settled = true;
+            resolve(res);
+          }
+        };
+
         const timeoutId = setTimeout(() => {
           caches.match('/index.html').then((cached) => {
-            if (cached) resolve(cached);
+            if (cached) finish(cached);
           });
-        }, 1200);
+        }, 4000);
 
-        fetch(event.request)
+        fetch(event.request, { cache: 'no-store' })
           .then((networkResponse) => {
             clearTimeout(timeoutId);
             if (networkResponse && networkResponse.status === 200) {
               const copy = networkResponse.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
             }
-            resolve(networkResponse);
+            finish(networkResponse);
           })
           .catch(() => {
             clearTimeout(timeoutId);
             caches.match('/index.html').then((cached) => {
-              resolve(cached || caches.match('/'));
+              if (cached) {
+                finish(cached);
+              } else {
+                caches.match('/').then((rootCached) => {
+                  finish(rootCached || Response.error());
+                });
+              }
             });
           });
       })
@@ -117,7 +131,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Para assets estáticos locais: Stale-While-Revalidate
+  // 4. Para assets estáticos locais: valida Content-Type antes de cachear para evitar cachear HTML de fallback SPA como JS/CSS
   if (
     url.pathname.startsWith('/assets/') ||
     url.pathname.endsWith('.jpg') ||
@@ -130,16 +144,21 @@ self.addEventListener('fetch', (event) => {
       caches.match(event.request).then((cachedResponse) => {
         const fetchPromise = fetch(event.request).then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseClone);
-            });
+            const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
+            const isScriptOrStyle = url.pathname.endsWith('.js') || url.pathname.endsWith('.css');
+            const isInvalidHtmlFallback = isScriptOrStyle && contentType.includes('text/html');
+            if (!isInvalidHtmlFallback) {
+              const responseClone = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(event.request, responseClone);
+              });
+            }
           }
           return networkResponse;
-        }).catch(() => null);
+        });
 
-        // Retorna o cache imediatamente se houver, enquanto atualiza em segundo plano (SWR)
-        return cachedResponse || fetchPromise;
+        // Se já está em cache, serve imediatamente e atualiza em segundo plano; se não, aguarda rede real
+        return cachedResponse || fetchPromise.catch(() => new Response('', { status: 504, statusText: 'Offline' }));
       })
     );
   }

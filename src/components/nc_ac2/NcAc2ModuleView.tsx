@@ -1,7 +1,9 @@
 // src/components/nc_ac2/NcAc2ModuleView.tsx
 // Módulo Oficial Reestruturado: NCAC 2 Integrada (Gestão Completa de Não Conformidades)
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { db } from '../../services/firebaseConfig';
+import { systemSyncService } from '../../services/systemSyncService';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
@@ -444,11 +446,63 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       }
   }, [currentUserName]);
 
+  const isInitialCloudSnapshotRef = useRef(true);
+  const lastRemoteSyncAtRef = useRef(0);
+
   useEffect(() => {
     carregarDadosCloud();
     fetchNcAc2ReunioesFromFirestore().then(res => {
       if (res.success && res.list) setReunioes(res.list);
     }).catch(() => {});
+
+    let unsubRecords = () => {};
+    try {
+      unsubRecords = db.collection('nc_ac2_records').onSnapshot(
+        () => {
+          if (isInitialCloudSnapshotRef.current) {
+            isInitialCloudSnapshotRef.current = false;
+            return;
+          }
+          const now = Date.now();
+          if (now - lastRemoteSyncAtRef.current < 1500) return;
+          lastRemoteSyncAtRef.current = now;
+          carregarDadosCloud();
+        },
+        () => {}
+      );
+    } catch (_) {}
+
+    const handleRevalidate = () => {
+      const now = Date.now();
+      if (now - lastRemoteSyncAtRef.current < 3000) return;
+      lastRemoteSyncAtRef.current = now;
+      carregarDadosCloud();
+    };
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        handleRevalidate();
+      }
+    };
+    window.addEventListener('focus', handleRevalidate);
+    window.addEventListener('online', handleRevalidate);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+    const unsubSync = systemSyncService.subscribe((msg) => {
+      if (msg.scope === 'nc_ac2' || msg.scope === 'nc_ac2_cadastros') {
+        handleRevalidate();
+      }
+    });
+
+    return () => {
+      unsubRecords();
+      unsubSync();
+      window.removeEventListener('focus', handleRevalidate);
+      window.removeEventListener('online', handleRevalidate);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
   }, [carregarDadosCloud]);
 
   // Reenvio manual da fila de sincronização
@@ -619,15 +673,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const handleDeleteRecord = async (id: string) => {
     const currentYear = new Date().getFullYear();
     const targetRecord = records.find(r => r.id === id);
+    const previousSnapshot = records;
     const deletedSeq = targetRecord ? extractNcAc2Seq(targetRecord.numRegistro, currentYear) : null;
 
     setRecords(prev => {
       const updated = prev.filter(r => r.id !== id);
       saveStoredNcAc2Records(updated);
 
-      // NÃO REUTILIZAÇÃO DE NÚMERO / MONOTONICIDADE ESTRITA:
-      // A exclusão de uma ocorrência nunca deve devolver ou retroceder a sequência anual.
-      // O cursor para o tipo correspondente (NC ou OM) é mantido no mínimo igual à sequência excluída.
       if (deletedSeq !== null && deletedSeq > 0) {
         const normTipo: 'NC' | 'OM' = (targetRecord?.tipo === 'OM' || targetRecord?.numRegistro.startsWith('OM-')) ? 'OM' : 'NC';
         updateStoredNcAc2SeqCursor(currentYear, deletedSeq, normTipo);
@@ -661,11 +713,16 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       setPendingSyncCount(getPendingSyncRecordIds().length);
       if (delRes.success) {
         setSyncState('saved_cloud');
+        systemSyncService.publishSystemUpdate('CONFIG', 'nc_ac2', { deletedId: id }).catch(() => {});
       } else {
+        setRecords(previousSnapshot);
+        saveStoredNcAc2Records(previousSnapshot);
         setSyncState('error_cloud');
         setSyncErrorMessage(delRes.error || 'Erro ao excluir da nuvem');
       }
     } catch (e: any) {
+      setRecords(previousSnapshot);
+      saveStoredNcAc2Records(previousSnapshot);
       setSyncState('error_cloud');
       setSyncErrorMessage(e?.message || 'Falha de conexão ao excluir');
     }

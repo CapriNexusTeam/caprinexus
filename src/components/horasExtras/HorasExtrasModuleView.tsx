@@ -96,6 +96,8 @@ export const HorasExtrasModuleView: React.FC = () => {
   // Registros de horas extras sincronizados em tempo real no Cloud Firestore
   const {
     data: rawRecords,
+    loading: loadingRecords,
+    error: errorRecords,
     addDoc: firestoreAddDoc,
     updateDoc: firestoreUpdateDoc,
     deleteDoc: firestoreDeleteDoc,
@@ -106,30 +108,24 @@ export const HorasExtrasModuleView: React.FC = () => {
     orderDirection: 'desc'
   });
 
-  // Base local persistente com fallback automático
+  // Base local persistente com contingência somente enquanto carrega
   const [localRecords, setLocalRecords] = useState<OvertimeRecord[]>(() => loadStoredOvertimeRecords());
 
-  // Registros de horas extras efetivos: prioriza os sincronizados do Firestore; caso vazio, utiliza os registros locais
+  // Registros de horas extras efetivos: servidor é a verdade oficial (inclusive quando vazio)
   const records = useMemo(() => {
-    const source = (rawRecords && rawRecords.length > 0) ? rawRecords : localRecords;
+    const source = (!loadingRecords && !errorRecords)
+      ? rawRecords
+      : ((rawRecords && rawRecords.length > 0) ? rawRecords : localRecords);
     return source.map(sanitizeOvertimeRecord);
-  }, [rawRecords, localRecords]);
+  }, [rawRecords, loadingRecords, errorRecords, localRecords]);
 
-  // Sempre sincroniza com localStorage para contingência offline
+  // Sempre sincroniza cache local com a verdade oficial (inclusive lista vazia)
   useEffect(() => {
-    if (records.length > 0) {
-      saveStoredOvertimeRecords(records);
+    if (!loadingRecords && !errorRecords) {
+      setLocalRecords(rawRecords);
+      saveStoredOvertimeRecords(rawRecords);
     }
-  }, [records]);
-
-  // Auto-recuperação/persistência: se o Firestore estiver vazio mas existirem registros locais válidos, faz upload para o Firestore
-  useEffect(() => {
-    if ((!rawRecords || rawRecords.length === 0) && localRecords.length > 0) {
-      if (firestoreBatchAdd) {
-        firestoreBatchAdd(localRecords).catch(console.warn);
-      }
-    }
-  }, [rawRecords, localRecords, firestoreBatchAdd]);
+  }, [rawRecords, loadingRecords, errorRecords]);
 
   // Contagem de pendências para badge
   const pendingCount = useMemo(() => {
@@ -139,6 +135,8 @@ export const HorasExtrasModuleView: React.FC = () => {
   // 1. Sincronização em tempo real das Sugestões
   const {
     data: firestoreSugestoes,
+    loading: loadingSugestoes,
+    error: errorSugestoes,
     addDoc: addSugestaoFirestore,
     updateDoc: updateSugestaoFirestore,
     deleteDoc: deleteSugestaoFirestore
@@ -150,6 +148,8 @@ export const HorasExtrasModuleView: React.FC = () => {
   // 2. Sincronização em tempo real dos Logs de Auditoria
   const {
     data: firestoreLogs,
+    loading: loadingLogs,
+    error: errorLogs,
     addDoc: addLogFirestore,
     deleteDoc: deleteLogFirestore
   } = useFirestoreCollection<ModuloLog>('horas_extras_logs', {
@@ -157,7 +157,7 @@ export const HorasExtrasModuleView: React.FC = () => {
     orderDirection: 'desc'
   });
 
-  // Estados locais com fallback localStorage
+  // Estados locais com contingência inicial
   const [localSugestoes, setLocalSugestoes] = useState<ModuloSugestao[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_SUGESTOES);
@@ -177,22 +177,22 @@ export const HorasExtrasModuleView: React.FC = () => {
   });
 
   useEffect(() => {
-    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+    if (!loadingSugestoes && !errorSugestoes) {
       setLocalSugestoes(firestoreSugestoes);
       try {
         localStorage.setItem(STORAGE_KEY_SUGESTOES, JSON.stringify(firestoreSugestoes));
       } catch {}
     }
-  }, [firestoreSugestoes]);
+  }, [firestoreSugestoes, loadingSugestoes, errorSugestoes]);
 
   useEffect(() => {
-    if (firestoreLogs && firestoreLogs.length > 0) {
+    if (!loadingLogs && !errorLogs) {
       setLocalLogs(firestoreLogs);
       try {
         localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(firestoreLogs));
       } catch {}
     }
-  }, [firestoreLogs]);
+  }, [firestoreLogs, loadingLogs, errorLogs]);
 
   const currentUserName = user?.username || user?.email?.split('@')[0] || 'Usuário Operacional';
 
@@ -370,14 +370,17 @@ export const HorasExtrasModuleView: React.FC = () => {
   };
 
   const handleDeleteRecord = async (id: string) => {
+    const previous = records;
     try {
       setLocalRecords(prev => prev.filter(r => r.id !== id));
-      saveStoredOvertimeRecords(records.filter(r => r.id !== id));
+      saveStoredOvertimeRecords(previous.filter(r => r.id !== id));
       await firestoreDeleteDoc(id);
       showToast('Lançamento excluído definitivamente!', 'info');
     } catch (err) {
+      setLocalRecords(previous);
+      saveStoredOvertimeRecords(previous);
       console.error('Erro ao excluir lançamento de horas extras:', err);
-      showToast('Erro ao excluir o lançamento.', 'error');
+      showToast('Erro ao excluir o lançamento no servidor.', 'error');
     }
   };
 
@@ -395,9 +398,9 @@ export const HorasExtrasModuleView: React.FC = () => {
 
     await firestoreUpdateDoc(id, {
       validadoRh: nextVal,
-      dataValidacao: nextVal ? new Date().toISOString().split('T')[0] : undefined,
-      validadoPor: nextVal ? validatorName : undefined,
-    });
+      dataValidacao: nextVal ? new Date().toISOString().split('T')[0] : null,
+      validadoPor: nextVal ? validatorName : null,
+    } as any);
 
     showToast(nextVal ? 'Lançamento validado pelo RH!' : 'Lançamento retornado para pendente.', nextVal ? 'success' : 'info');
     
@@ -421,9 +424,9 @@ export const HorasExtrasModuleView: React.FC = () => {
 
     await firestoreUpdateDoc(id, {
       validadoRh: false,
-      dataValidacao: undefined,
-      validadoPor: undefined,
-    });
+      dataValidacao: null,
+      validadoPor: null,
+    } as any);
 
     showToast('Lançamento retornado para Pendente de Validação com sucesso!', 'info');
 
@@ -448,9 +451,9 @@ export const HorasExtrasModuleView: React.FC = () => {
     for (const id of ids) {
       await firestoreUpdateDoc(id, {
         validadoRh: validate,
-        dataValidacao: validate ? todayStr : undefined,
-        validadoPor: validate ? validatorName : undefined,
-      });
+        dataValidacao: validate ? todayStr : null,
+        validadoPor: validate ? validatorName : null,
+      } as any);
     }
 
     logAction(validate ? 'Validação em Lote de HE pelo RH' : 'Revogação em Lote de HE pelo RH', {
@@ -464,15 +467,18 @@ export const HorasExtrasModuleView: React.FC = () => {
   };
 
   const handleBatchDelete = async (ids: string[]) => {
+    const previous = records;
     try {
       const idsSet = new Set(ids);
       setLocalRecords(prev => prev.filter(r => !idsSet.has(r.id)));
-      saveStoredOvertimeRecords(records.filter(r => !idsSet.has(r.id)));
+      saveStoredOvertimeRecords(previous.filter(r => !idsSet.has(r.id)));
       await firestoreBatchDelete(ids);
       showToast(`${ids.length} registros excluídos definitivamente!`, 'info');
     } catch (err) {
+      setLocalRecords(previous);
+      saveStoredOvertimeRecords(previous);
       console.error('Erro na exclusão em lote de horas extras:', err);
-      showToast('Erro ao excluir registros em lote.', 'error');
+      showToast('Erro ao excluir registros em lote no servidor.', 'error');
     }
   };
 

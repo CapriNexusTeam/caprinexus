@@ -94,6 +94,8 @@ export const RdvModuleView: React.FC = () => {
   // 2. Base de Registros de Viagem (rdv_records)
   const { 
     data: firestoreRdvs,
+    loading: loadingRdvs,
+    error: errorRdvs,
     deleteDoc: firestoreDeleteRdv 
   } = useFirestoreCollection<RdvRecord>('rdv_records', {
     orderByField: 'date',
@@ -102,16 +104,23 @@ export const RdvModuleView: React.FC = () => {
 
   const [localRecords, setLocalRecords] = useState<RdvRecord[]>(() => loadLocalRdvRecords());
 
-  // Sincroniza estado com Firestore em tempo real
+  // Sincroniza estado com Firestore em tempo real (inclusive quando vazio no servidor)
   useEffect(() => {
-    if (firestoreRdvs && firestoreRdvs.length > 0) {
+    if (!loadingRdvs && !errorRdvs) {
+      setLocalRecords(firestoreRdvs);
+      saveLocalRdvRecords(firestoreRdvs);
+    } else if (firestoreRdvs && firestoreRdvs.length > 0) {
       setLocalRecords(firestoreRdvs);
       saveLocalRdvRecords(firestoreRdvs);
     }
-  }, [firestoreRdvs]);
+  }, [firestoreRdvs, loadingRdvs, errorRdvs]);
 
   // 3. Base de Logs de Auditoria (rdv_logs)
-  const { data: firestoreLogs } = useFirestoreCollection<RdvLogItem>('rdv_logs', {
+  const {
+    data: firestoreLogs,
+    loading: loadingLogs,
+    error: errorLogs
+  } = useFirestoreCollection<RdvLogItem>('rdv_logs', {
     orderByField: 'timestamp',
     orderDirection: 'desc'
   });
@@ -119,15 +128,20 @@ export const RdvModuleView: React.FC = () => {
   const [localLogs, setLocalLogs] = useState<RdvLogItem[]>(() => loadLocalRdvLogs());
 
   useEffect(() => {
-    if (firestoreLogs && firestoreLogs.length > 0) {
+    if (!loadingLogs && !errorLogs) {
+      setLocalLogs(firestoreLogs);
+      saveLocalRdvLogs(firestoreLogs);
+    } else if (firestoreLogs && firestoreLogs.length > 0) {
       setLocalLogs(firestoreLogs);
       saveLocalRdvLogs(firestoreLogs);
     }
-  }, [firestoreLogs]);
+  }, [firestoreLogs, loadingLogs, errorLogs]);
 
   // 4. Base de Sugestões de Melhoria (rdv_sugestoes)
   const { 
     data: firestoreSugestoes,
+    loading: loadingSugestoes,
+    error: errorSugestoes,
     deleteDoc: firestoreDeleteSugestao 
   } = useFirestoreCollection<RdvSugestaoItem>('rdv_sugestoes', {
     orderByField: 'createdAt',
@@ -137,11 +151,14 @@ export const RdvModuleView: React.FC = () => {
   const [localSugestoes, setLocalSugestoes] = useState<RdvSugestaoItem[]>(() => loadLocalRdvSugestoes());
 
   useEffect(() => {
-    if (firestoreSugestoes && firestoreSugestoes.length > 0) {
+    if (!loadingSugestoes && !errorSugestoes) {
+      setLocalSugestoes(firestoreSugestoes);
+      saveLocalRdvSugestoes(firestoreSugestoes);
+    } else if (firestoreSugestoes && firestoreSugestoes.length > 0) {
       setLocalSugestoes(firestoreSugestoes);
       saveLocalRdvSugestoes(firestoreSugestoes);
     }
-  }, [firestoreSugestoes]);
+  }, [firestoreSugestoes, loadingSugestoes, errorSugestoes]);
 
   // Lista de veículos disponíveis consolidada (veículo próprio: Carro e Moto)
   const availableVehicles = useMemo(() => {
@@ -267,7 +284,12 @@ export const RdvModuleView: React.FC = () => {
         finalRecord.auditTrail = [createInitialAuditEntry(finalRecord, currentUserName)];
       }
 
-      // Persistência local e nuvem
+      // Persistência com falha explícita se o servidor recusar
+      const syncRes = await syncRdvRecordToFirestore(finalRecord);
+      if (!syncRes.success) {
+        throw new Error(syncRes.error || 'Falha ao persistir RDV no servidor.');
+      }
+
       setLocalRecords(prev => {
         const updated = isEditing
           ? prev.map(r => r.id === finalRecord.id ? finalRecord : r)
@@ -275,8 +297,6 @@ export const RdvModuleView: React.FC = () => {
         saveLocalRdvRecords(updated);
         return updated;
       });
-
-      await syncRdvRecordToFirestore(finalRecord);
 
       // Atualiza PIX no cadastro do colaborador se solicitado
       if (updateColabPix) {
@@ -342,13 +362,16 @@ export const RdvModuleView: React.FC = () => {
         auditTrail: [...(record.auditTrail || []), auditEntry]
       };
 
+      const syncRes = await syncRdvRecordToFirestore(updated);
+      if (!syncRes.success) {
+        throw new Error(syncRes.error || 'Falha ao atualizar status financeiro no servidor.');
+      }
+
       setLocalRecords(prev => {
         const next = prev.map(r => r.id === updated.id ? updated : r);
         saveLocalRdvRecords(next);
         return next;
       });
-
-      await syncRdvRecordToFirestore(updated);
 
       await logAction(
         isPaid ? 'Pagamento' : 'Estorno',
@@ -388,19 +411,20 @@ export const RdvModuleView: React.FC = () => {
     }
 
     try {
+      if (firestoreDeleteRdv) {
+        await firestoreDeleteRdv(record.id);
+      } else {
+        const delRes = await deleteRdvRecordFromFirestore(record.id);
+        if (!delRes.success) {
+          throw new Error(delRes.error || 'Falha ao excluir RDV no servidor.');
+        }
+      }
+
       setLocalRecords(prev => {
         const next = prev.filter(r => r.id !== record.id);
         saveLocalRdvRecords(next);
         return next;
       });
-
-      try {
-        if (firestoreDeleteRdv) {
-          await firestoreDeleteRdv(record.id);
-        } else {
-          await deleteRdvRecordFromFirestore(record.id);
-        }
-      } catch (_) {}
 
       await logAction(
         'Exclusão',

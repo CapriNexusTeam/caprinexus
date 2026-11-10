@@ -90,39 +90,31 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
   // Ativos de Patrimônio sincronizados do Firestore (busca de empilhadeiras sem duplicidade de cadastro)
   const { data: patrimonioAssets } = useFirestoreCollection<AssetRecord>('inventario_patrimonial');
 
-  // Guard: prevents Firestore subscription from overwriting data right after a local mutation
+  // Guard: prevents subscription from overwriting data right after an in-flight local mutation
   const localWriteGuardRef = useRef<number>(0);
   const setLocalWriteGuard = () => { localWriteGuardRef.current = Date.now(); };
+  const entriesRef = useRef<ProductionEntry[]>(entries);
+  entriesRef.current = entries;
 
-  // Real-time Firestore sync across all browsers and devices
+  // Real-time cloud sync across all browsers and devices
   useEffect(() => {
     const unsub = firebaseService.getProductionEntriesSubscription((cloudEntries) => {
-      // Skip Firestore updates for 3s after a local write to avoid data resurrection
+      // Skip subscription updates briefly after a confirmed write to avoid transient race
       if (Date.now() - localWriteGuardRef.current < 3000) return;
 
       if (Array.isArray(cloudEntries)) {
-        if (cloudEntries.length > 0) {
-          // Cloud Firestore é a única fonte da verdade oficial do TALOS (com sanitização inteligente de operação)
-          const sanitizedCloud = sanitizeProductionEntries(cloudEntries);
-          setEntries(sanitizedCloud);
-          saveStoredProductionEntries(sanitizedCloud);
+        // Servidor é a fonte única da verdade (inclusive quando vazio -> 0 registros, sem ressuscitar cache antigo)
+        const sanitizedCloud = cloudEntries.length > 0 ? sanitizeProductionEntries(cloudEntries) : [];
+        setEntries(sanitizedCloud);
+        saveStoredProductionEntries(sanitizedCloud);
 
-          // Auto-correção no banco para registros pré-existentes que foram marcados incorretamente como Terceiro
+        if (cloudEntries.length > 0) {
           const misclassified = sanitizedCloud.filter((item, idx) => {
             const raw = cloudEntries[idx];
             return raw && (raw.tipoOperacao !== item.tipoOperacao || raw.clienteTerceiro !== item.clienteTerceiro);
           });
           if (misclassified.length > 0) {
             firebaseService.batchSaveProductionEntriesToCloud(misclassified).catch(console.warn);
-          }
-        } else {
-          // Se o Firestore estiver vazio mas o usuário possuir dados locais válidos, sobe para o Firestore para persistência global
-          const local = loadStoredProductionEntries();
-          if (local && local.length > 0) {
-            const sanitizedLocal = sanitizeProductionEntries(local);
-            firebaseService.batchSaveProductionEntriesToCloud(sanitizedLocal).catch(console.warn);
-          } else {
-            setEntries([]);
           }
         }
       }
@@ -344,63 +336,82 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     saveStoredProductionEntries(entries);
   }, [entries]);
 
-  const handleAddEntry = (entryData: Omit<ProductionEntry, 'id'>) => {
+  const handleAddEntry = async (entryData: Omit<ProductionEntry, 'id'>) => {
     setLocalWriteGuard();
+    const previous = entriesRef.current;
     const newEntry: ProductionEntry = {
       ...entryData,
       id: `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
     };
-    setEntries(prev => {
-      const updated = [newEntry, ...prev];
-      saveStoredProductionEntries(updated);
-      return updated;
-    });
-    firebaseService.saveProductionEntryToCloud(newEntry);
-    registrarLog(
-      'CRIACAO',
-      `Novo apontamento: ${newEntry.setor || 'Armazém'} (${newEntry.qtddSacas || 0} sacas)`,
-      `Tipo: ${newEntry.tipoOperacao || 'Normal'} | Data: ${newEntry.data}`,
-      'production_entry',
-      newEntry.id
-    );
+    const updated = [newEntry, ...previous];
+    setEntries(updated);
+    saveStoredProductionEntries(updated);
+
     try {
-      window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
-    } catch (_) {}
-    if (addNotification) {
-      addNotification('Apontamento de produção registrado com sucesso!', 'success');
+      await firebaseService.saveProductionEntryToCloud(newEntry);
+      registrarLog(
+        'CRIACAO',
+        `Novo apontamento: ${newEntry.setor || 'Armazém'} (${newEntry.qtddSacas || 0} sacas)`,
+        `Tipo: ${newEntry.tipoOperacao || 'Normal'} | Data: ${newEntry.data}`,
+        'production_entry',
+        newEntry.id
+      );
+      try {
+        window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
+      } catch (_) {}
+      if (addNotification) {
+        addNotification('Apontamento de produção registrado com sucesso!', 'success');
+      }
+    } catch (err: any) {
+      setEntries(previous);
+      saveStoredProductionEntries(previous);
+      if (addNotification) {
+        addNotification(`Erro ao salvar apontamento no servidor: ${err?.message || 'verifique sua conexão'}.`, 'error');
+      }
     }
   };
 
-  const handleUpdateEntry = (updatedEntry: ProductionEntry) => {
+  const handleUpdateEntry = async (updatedEntry: ProductionEntry) => {
     setLocalWriteGuard();
-    setEntries(prev => {
-      const updated = prev.map(e => e.id === updatedEntry.id ? updatedEntry : e);
-      saveStoredProductionEntries(updated);
-      return updated;
-    });
-    firebaseService.saveProductionEntryToCloud(updatedEntry);
-    registrarLog(
-      'EDICAO',
-      `Apontamento atualizado: ${updatedEntry.setor || 'Armazém'} (${updatedEntry.qtddSacas || 0} sacas)`,
-      `ID: ${updatedEntry.id} | Data: ${updatedEntry.data}`,
-      'production_entry',
-      updatedEntry.id
-    );
+    const previous = entriesRef.current;
+    const updated = previous.map(e => e.id === updatedEntry.id ? updatedEntry : e);
+    setEntries(updated);
+    saveStoredProductionEntries(updated);
+
     try {
-      window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
-    } catch (_) {}
-    if (addNotification) {
-      addNotification('Apontamento atualizado com sucesso!', 'success');
+      await firebaseService.saveProductionEntryToCloud(updatedEntry);
+      registrarLog(
+        'EDICAO',
+        `Apontamento atualizado: ${updatedEntry.setor || 'Armazém'} (${updatedEntry.qtddSacas || 0} sacas)`,
+        `ID: ${updatedEntry.id} | Data: ${updatedEntry.data}`,
+        'production_entry',
+        updatedEntry.id
+      );
+      try {
+        window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
+      } catch (_) {}
+      if (addNotification) {
+        addNotification('Apontamento atualizado com sucesso!', 'success');
+      }
+    } catch (err: any) {
+      setEntries(previous);
+      saveStoredProductionEntries(previous);
+      if (addNotification) {
+        addNotification(`Erro ao atualizar apontamento no servidor: ${err?.message || 'verifique sua conexão'}.`, 'error');
+      }
     }
   };
 
-  const handleDeleteEntry = (id: string) => {
+  const handleDeleteEntry = async (id: string) => {
     setLocalWriteGuard();
-    setEntries(prev => {
-      const itemToDelete = prev.find(e => e.id === id);
-      const updated = prev.filter(e => e.id !== id);
-      saveStoredProductionEntries(updated);
-      firebaseService.deleteProductionEntryFromCloud(id, itemToDelete);
+    const previous = entriesRef.current;
+    const itemToDelete = previous.find(e => e.id === id);
+    const updated = previous.filter(e => e.id !== id);
+    setEntries(updated);
+    saveStoredProductionEntries(updated);
+
+    try {
+      await firebaseService.deleteProductionEntryFromCloud(id, itemToDelete);
       registrarLog(
         'EXCLUSAO',
         `Apontamento excluído: ${itemToDelete?.setor || 'Armazém'} (${itemToDelete?.qtddSacas || 0} sacas)`,
@@ -411,31 +422,45 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
-      return updated;
-    });
+    } catch (err: any) {
+      setEntries(previous);
+      saveStoredProductionEntries(previous);
+      if (addNotification) {
+        addNotification(`Falha ao excluir apontamento no servidor: ${err?.message || 'operação revertida'}.`, 'error');
+      }
+    }
   };
 
-  const handleBatchSaveEntries = (newOrUpdated: ProductionEntry[], deletedIds: string[] = []) => {
+  const handleBatchSaveEntries = async (newOrUpdated: ProductionEntry[], deletedIds: string[] = []) => {
     setLocalWriteGuard();
-    setEntries(prev => {
-      let copy = [...prev];
-      if (deletedIds.length > 0) {
-        deletedIds.forEach(id => {
-          const itemToDelete = copy.find(e => e.id === id);
-          firebaseService.deleteProductionEntryFromCloud(id, itemToDelete);
-        });
-        copy = copy.filter(e => !deletedIds.includes(e.id));
+    const previous = entriesRef.current;
+    let copy = [...previous];
+    const deletedItems: ProductionEntry[] = [];
+    if (deletedIds.length > 0) {
+      deletedIds.forEach(id => {
+        const found = copy.find(e => e.id === id);
+        if (found) deletedItems.push(found);
+      });
+      copy = copy.filter(e => !deletedIds.includes(e.id));
+    }
+    for (const item of newOrUpdated) {
+      const idx = copy.findIndex(e => e.id === item.id);
+      if (idx >= 0) {
+        copy[idx] = item;
+      } else {
+        copy.unshift(item);
       }
-      for (const item of newOrUpdated) {
-        const idx = copy.findIndex(e => e.id === item.id);
-        if (idx >= 0) {
-          copy[idx] = item;
-        } else {
-          copy.unshift(item);
-        }
+    }
+    setEntries(copy);
+    saveStoredProductionEntries(copy);
+
+    try {
+      if (deletedItems.length > 0) {
+        await firebaseService.batchDeleteProductionEntriesFromCloud(deletedItems);
       }
-      saveStoredProductionEntries(copy);
-      firebaseService.batchSaveProductionEntriesToCloud(newOrUpdated);
+      if (newOrUpdated.length > 0) {
+        await firebaseService.batchSaveProductionEntriesToCloud(newOrUpdated);
+      }
       registrarLog(
         'EDICAO',
         `Lote de produção atualizado (${newOrUpdated.length} salvos, ${deletedIds.length} removidos)`,
@@ -444,18 +469,26 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
-      return copy;
-    });
+    } catch (err: any) {
+      setEntries(previous);
+      saveStoredProductionEntries(previous);
+      if (addNotification) {
+        addNotification(`Erro ao salvar lote no servidor: ${err?.message || 'operação revertida'}.`, 'error');
+      }
+    }
   };
 
-  const handleBatchDeleteEntries = (ids: string[]) => {
+  const handleBatchDeleteEntries = async (ids: string[]) => {
     if (!ids || ids.length === 0) return;
     setLocalWriteGuard();
-    setEntries(prev => {
-      const toDelete = prev.filter(e => ids.includes(e.id));
-      const updated = prev.filter(e => !ids.includes(e.id));
-      saveStoredProductionEntries(updated);
-      firebaseService.batchDeleteProductionEntriesFromCloud(toDelete);
+    const previous = entriesRef.current;
+    const toDelete = previous.filter(e => ids.includes(e.id));
+    const updated = previous.filter(e => !ids.includes(e.id));
+    setEntries(updated);
+    saveStoredProductionEntries(updated);
+
+    try {
+      await firebaseService.batchDeleteProductionEntriesFromCloud(toDelete);
       registrarLog(
         'EXCLUSAO',
         `Exclusão em lote (${ids.length} apontamentos removidos)`,
@@ -464,10 +497,15 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       try {
         window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
       } catch (_) {}
-      return updated;
-    });
-    if (addNotification) {
-      addNotification(`${ids.length} apontamentos excluídos definitivamente!`, 'info');
+      if (addNotification) {
+        addNotification(`${ids.length} apontamentos excluídos definitivamente!`, 'info');
+      }
+    } catch (err: any) {
+      setEntries(previous);
+      saveStoredProductionEntries(previous);
+      if (addNotification) {
+        addNotification(`Falha na exclusão em lote no servidor: ${err?.message || 'operação revertida'}.`, 'error');
+      }
     }
   };
 

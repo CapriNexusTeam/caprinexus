@@ -162,7 +162,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearTimeout(safetyTimer);
       unsubs.forEach(unsub => unsub());
     };
-  }, [user, userRole, userEmail, ticketLimit, userLimit, auditLogLimit, inventoryLimit, maintenancePlanLimit]);
+  }, [user?.id, userRole, userEmail, ticketLimit, userLimit, auditLogLimit, inventoryLimit, maintenancePlanLimit]);
   
   const logAction = useCallback((action: string, details?: Record<string, any>) => {
     if (userEmail && userRole) {

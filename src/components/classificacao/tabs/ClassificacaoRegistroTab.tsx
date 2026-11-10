@@ -95,6 +95,8 @@ export const ClassificacaoRegistroTab: React.FC = () => {
   // 1. Conexão Firestore: Apontamentos
   const {
     data: firestoreApontamentos,
+    loading: loadingApontamentos,
+    error: errorApontamentos,
     addDoc: firestoreAddDoc,
     updateDoc: firestoreUpdateDoc,
     deleteDoc: firestoreDeleteDoc,
@@ -109,29 +111,27 @@ export const ClassificacaoRegistroTab: React.FC = () => {
   );
 
   const apontamentos = useMemo<QualilabApontamento[]>(() => {
+    if (!loadingApontamentos && !errorApontamentos) {
+      return firestoreApontamentos;
+    }
     if (firestoreApontamentos && firestoreApontamentos.length > 0) {
       return firestoreApontamentos;
     }
     return localApontamentos;
-  }, [firestoreApontamentos, localApontamentos]);
+  }, [firestoreApontamentos, loadingApontamentos, errorApontamentos, localApontamentos]);
 
   useEffect(() => {
-    if (apontamentos.length > 0) {
-      saveStoredQualilabApontamentos(apontamentos);
+    if (!loadingApontamentos && !errorApontamentos) {
+      setLocalApontamentos(firestoreApontamentos);
+      saveStoredQualilabApontamentos(firestoreApontamentos);
     }
-  }, [apontamentos]);
-
-  useEffect(() => {
-    if ((!firestoreApontamentos || firestoreApontamentos.length === 0) && localApontamentos.length > 0) {
-      if (firestoreBatchAdd) {
-        firestoreBatchAdd(localApontamentos).catch(console.warn);
-      }
-    }
-  }, [firestoreApontamentos, localApontamentos, firestoreBatchAdd]);
+  }, [firestoreApontamentos, loadingApontamentos, errorApontamentos]);
 
   // 2. Conexão Firestore: Sugestões Exclusivas
   const {
     data: firestoreSugestoes,
+    loading: loadingSugestoes,
+    error: errorSugestoes,
     addDoc: firestoreAddSugestao,
     updateDoc: firestoreUpdateSugestaoDoc,
     deleteDoc: firestoreDeleteSugestaoDoc
@@ -145,11 +145,14 @@ export const ClassificacaoRegistroTab: React.FC = () => {
   );
 
   const sugestoes = useMemo<QualilabSugestao[]>(() => {
+    if (!loadingSugestoes && !errorSugestoes) {
+      return firestoreSugestoes;
+    }
     if (firestoreSugestoes && firestoreSugestoes.length > 0) {
       return firestoreSugestoes;
     }
     return localSugestoes;
-  }, [firestoreSugestoes, localSugestoes]);
+  }, [firestoreSugestoes, loadingSugestoes, errorSugestoes, localSugestoes]);
 
   useEffect(() => {
     saveStoredQualilabSugestoes(sugestoes);
@@ -247,10 +250,18 @@ export const ClassificacaoRegistroTab: React.FC = () => {
       criadoEm: new Date().toISOString()
     };
 
+    const previous = localApontamentos;
     setLocalApontamentos(prev => [novo, ...prev]);
     try {
       await firestoreAddDoc(novo, id);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalApontamentos(previous);
+      notify.error({
+        title: 'Erro ao Registrar',
+        message: err?.message || 'Não foi possível salvar o apontamento no servidor.'
+      });
+      return;
+    }
 
     // Registra Log
     handleRegistrarLog(
@@ -266,10 +277,18 @@ export const ClassificacaoRegistroTab: React.FC = () => {
   };
 
   const handleUpdateApontamento = async (item: QualilabApontamento) => {
+    const previous = localApontamentos;
     setLocalApontamentos(prev => prev.map(a => a.id === item.id ? item : a));
     try {
       await firestoreUpdateDoc(item.id, item);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalApontamentos(previous);
+      notify.error({
+        title: 'Erro ao Atualizar',
+        message: err?.message || 'Não foi possível atualizar o apontamento no servidor.'
+      });
+      return;
+    }
 
     handleRegistrarLog(
       'EDICAO',
@@ -285,10 +304,18 @@ export const ClassificacaoRegistroTab: React.FC = () => {
 
   const handleDeleteApontamento = async (id: string) => {
     const itemTarget = apontamentos.find(a => a.id === id);
+    const previous = localApontamentos;
     setLocalApontamentos(prev => prev.filter(a => a.id !== id));
     try {
       await firestoreDeleteDoc(id);
-    } catch (_) {}
+    } catch (err: any) {
+      setLocalApontamentos(previous);
+      notify.error({
+        title: 'Erro ao Excluir',
+        message: err?.message || 'Não foi possível excluir o apontamento do servidor.'
+      });
+      return;
+    }
 
     if (itemTarget) {
       handleRegistrarLog(

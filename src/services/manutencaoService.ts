@@ -1,6 +1,6 @@
 // src/services/manutencaoService.ts - Serviço Central de Manutenção (CMMS) TALOS
 
-import { db } from './firebaseConfig';
+import { db, auth } from './firebaseConfig';
 import { 
   OrdemServico, 
   PlanoPreventiva, 
@@ -148,10 +148,39 @@ class ManutencaoService {
   private preventivas: PlanoPreventiva[] = [];
   private listeners: Set<() => void> = new Set();
   private isInitialized = false;
+  private unsubs: (() => void)[] = [];
 
   constructor() {
     this.loadFromCache();
-    this.initRealtimeFirestore();
+    if (typeof window !== 'undefined') {
+      if (auth.currentUser) {
+        this.initRealtimeFirestore();
+      }
+      try {
+        auth.onAuthStateChanged((fbUser) => {
+          if (fbUser) {
+            this.resetListeners();
+            this.initRealtimeFirestore();
+          }
+        });
+      } catch (_) {}
+      const handleReset = () => {
+        this.resetListeners();
+        this.ordens = [];
+        this.preventivas = [];
+        this.notify();
+      };
+      window.addEventListener('capri_nexus_logout', handleReset);
+      window.addEventListener('capri_clear_operational_caches', handleReset);
+    }
+  }
+
+  private resetListeners() {
+    this.unsubs.forEach(u => {
+      try { u(); } catch (_) {}
+    });
+    this.unsubs = [];
+    this.isInitialized = false;
   }
 
   public subscribe(listener: () => void): () => void {
@@ -200,7 +229,7 @@ class ManutencaoService {
 
     try {
       // 1. Snapshot de Ordens de Serviço (carregamento completo e ordenação em memória segura)
-      db.collection(COLS.ORDENS).onSnapshot(snap => {
+      const unsubOrdens = db.collection(COLS.ORDENS).onSnapshot(snap => {
         const loaded = snap.docs.map(doc => {
           const data = doc.data();
           const rawNum = String(data.numeroOS || data.numeroOs || doc.id).replace(/\D/g, '');
@@ -241,9 +270,10 @@ class ManutencaoService {
           this.notify();
         }
       });
+      this.unsubs.push(unsubOrdens);
 
       // 2. Snapshot de Planos Preventivos
-      db.collection(COLS.PREVENTIVAS).onSnapshot(snap => {
+      const unsubPrev = db.collection(COLS.PREVENTIVAS).onSnapshot(snap => {
         if (snap.empty) {
           this.preventivas = [];
           this.saveToCache();
@@ -256,6 +286,7 @@ class ManutencaoService {
         }
         this.notify();
       }, err => console.warn('[ManutencaoService] Erro realtime preventivas:', err));
+      this.unsubs.push(unsubPrev);
 
     } catch (err) {
       console.warn('[ManutencaoService] Falha ao iniciar listeners:', err);
@@ -284,9 +315,6 @@ class ManutencaoService {
   }
 
   public getPreventivas(): PlanoPreventiva[] {
-    if (!this.preventivas || this.preventivas.length === 0) {
-      return [...DEFAULT_PLANO_PREVENTIVAS];
-    }
     return [...this.preventivas];
   }
 
@@ -358,12 +386,11 @@ class ManutencaoService {
     return Math.max(max + 1, 1);
   }
 
-  // Consulta o último número registrado diretamente no Firestore (+1) ou contador global
+  // Consulta ou reserva atomicamente o próximo número de O.S. usando system_config (autorizado para todos) + fallback indexado
   public async fetchUltimoNumeroOsFirestore(): Promise<number> {
     try {
-      // 1. Consulta se há sequenciador explícito salvo em _configuracoes/sequenciador_os
       try {
-        const seqSnap = await db.collection('_configuracoes').doc('sequenciador_os').get();
+        const seqSnap = await db.collection('system_config').doc('sequenciador_os').get();
         if (seqSnap.exists) {
           const prox = seqSnap.data()?.proximoNumero;
           if (typeof prox === 'number' && prox > 0) {
@@ -372,7 +399,7 @@ class ManutencaoService {
         }
       } catch (_) {}
 
-      // 2. Consulta pelo maior número existente na coleção ordens_servico (consulta indexada otimizada com limit 1)
+      // Fallback de leitura na coleção ordens_servico
       const snap = await db.collection(COLS.ORDENS).orderBy('numeroOs', 'desc').limit(1).get();
       if (!snap.empty) {
         const data = snap.docs[0].data();
@@ -394,12 +421,35 @@ class ManutencaoService {
     }
   }
 
+  private async reservarProximoNumeroOsAtomico(): Promise<number> {
+    const seqRef = db.collection('system_config').doc('sequenciador_os');
+    const maxLocalOrServer = await this.fetchUltimoNumeroOsFirestore();
+    const hasCustomMockTx = Object.prototype.hasOwnProperty.call(db, 'runTransaction');
+    const isRealSeqRef = Boolean((seqRef as any)?.firestore);
+    if (typeof db.runTransaction === 'function' && (hasCustomMockTx || isRealSeqRef)) {
+      try {
+        return await db.runTransaction(async (tx) => {
+          const snap = await tx.get(seqRef);
+          const proxSeq = snap.exists ? Number(snap.data()?.proximoNumero || 0) : 0;
+          const escolhido = Math.max(proxSeq, maxLocalOrServer, 1);
+          tx.set(seqRef, {
+            proximoNumero: escolhido + 1,
+            ultimoNumero: escolhido,
+            atualizadoEm: new Date().toISOString()
+          }, { merge: true });
+          return escolhido;
+        });
+      } catch (_) {}
+    }
+    return maxLocalOrServer;
+  }
+
   // --- CRIAÇÃO E GESTÃO DE O.S ---
 
   public async criarOrdem(dados: Omit<OrdemServico, 'id' | 'numeroOs'> & { numeroOs?: number }): Promise<OrdemServico> {
     let numeroOs = dados.numeroOs;
     if (!numeroOs || numeroOs <= 0) {
-      numeroOs = await this.fetchUltimoNumeroOsFirestore();
+      numeroOs = await this.reservarProximoNumeroOsAtomico();
     }
     const id = `OS-${String(numeroOs).padStart(2, '0')}`;
     const nowIso = new Date().toISOString();
@@ -441,9 +491,9 @@ class ManutencaoService {
     const payloadSanitizado = sanitizeFirestoreDoc(novaOrdem);
     await db.collection(COLS.ORDENS).doc(id).set(payloadSanitizado, { merge: true });
 
-    // Atualiza sequenciador mestre no Firestore para garantir sequência segura
+    // Atualiza sequenciador mestre em system_config para sincronizar entre PC e Mobile
     try {
-      await db.collection('_configuracoes').doc('sequenciador_os').set({
+      await db.collection('system_config').doc('sequenciador_os').set({
         proximoNumero: numeroOs + 1,
         ultimoNumero: numeroOs,
         atualizadoEm: nowIso
@@ -1325,7 +1375,7 @@ class ManutencaoService {
   // --- Tipos de Manutenção Customizáveis ---
   public async fetchTiposManutencao(): Promise<string[]> {
     try {
-      const snap = await db.collection('configuracoes_sistema').doc('tipos_manutencao').get();
+      const snap = await db.collection('system_config').doc('tipos_manutencao').get();
       if (snap.exists) {
         const data = snap.data();
         if (data && Array.isArray(data.tipos) && data.tipos.length > 0) {
@@ -1346,14 +1396,10 @@ class ManutencaoService {
 
   public async salvarTiposManutencao(novosTipos: string[]): Promise<void> {
     const limpos = Array.from(new Set(novosTipos.map(t => t.trim()).filter(Boolean)));
-    try {
-      await db.collection('configuracoes_sistema').doc('tipos_manutencao').set({
-        tipos: limpos,
-        atualizadoEm: new Date().toISOString()
-      }, { merge: true });
-    } catch (err) {
-      console.error('[ManutencaoService] Erro ao salvar tipos_manutencao no Firestore:', err);
-    }
+    await db.collection('system_config').doc('tipos_manutencao').set({
+      tipos: limpos,
+      atualizadoEm: new Date().toISOString()
+    }, { merge: true });
     try {
       localStorage.setItem('talos_tipos_manutencao', JSON.stringify(limpos));
     } catch (_) {}

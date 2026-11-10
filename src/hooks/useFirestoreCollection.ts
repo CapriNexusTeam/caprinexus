@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import firebase from 'firebase/compat/app';
 import { db, auth } from '../services/firebaseConfig';
 import { getSafeDate } from '../utils';
@@ -30,22 +30,87 @@ function sanitizeFirestoreData<T>(data: T): T {
 // Global in-memory cache shared across the session to guarantee 0ms instant route switching
 const globalMemoryCache = new Map<string, any[]>();
 
-function getInitialCachedData<T>(collectionName: string, initialData?: T[]): T[] {
+function buildCacheKey(collectionName: string, options?: UseFirestoreCollectionOptions): string {
+  const hasQueryOptions = Boolean(options?.orderByField || options?.orderDirection || options?.limitCount);
+  if (!hasQueryOptions) return collectionName;
+  return `${collectionName}::${options?.orderByField || ''}::${options?.orderDirection || 'asc'}::${options?.limitCount || ''}`;
+}
+
+export function clearFirestoreCollectionCaches(collectionName?: string): void {
+  if (!collectionName) {
+    globalMemoryCache.clear();
+    if (typeof localStorage !== 'undefined') {
+      const toDelete: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('talos_cache_') || k.startsWith('talos_cleared_'))) {
+          toDelete.push(k);
+        }
+      }
+      toDelete.forEach(k => {
+        try { localStorage.removeItem(k); } catch {}
+      });
+    }
+    return;
+  }
+
+  Array.from(globalMemoryCache.keys()).forEach((key) => {
+    if (key === collectionName || key.startsWith(`${collectionName}::`)) {
+      globalMemoryCache.delete(key);
+    }
+  });
+  if (typeof localStorage !== 'undefined') {
+    const toDelete: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (
+        k &&
+        (k === `talos_cache_${collectionName}` ||
+          k.startsWith(`talos_cache_${collectionName}::`) ||
+          k === `talos_cleared_${collectionName}` ||
+          k.startsWith(`talos_cleared_${collectionName}::`))
+      ) {
+        toDelete.push(k);
+      }
+    }
+    toDelete.forEach(k => {
+      try { localStorage.removeItem(k); } catch {}
+    });
+  }
+}
+
+if (typeof window !== 'undefined') {
+  const w = window as any;
+  if (!w.__capriFirestoreCacheEventsRegistered) {
+    w.__capriFirestoreCacheEventsRegistered = true;
+    window.addEventListener('capri_nexus_logout', () => clearFirestoreCollectionCaches());
+    window.addEventListener('capri_clear_operational_caches', (evt: Event) => {
+      const detail = (evt as CustomEvent<any>)?.detail;
+      if (!detail?.scope || detail.scope === 'all' || detail.scope === 'logout') {
+        clearFirestoreCollectionCaches();
+      } else {
+        clearFirestoreCollectionCaches(detail.scope);
+      }
+    });
+  }
+}
+
+function getInitialCachedData<T>(cacheKey: string, initialData?: T[]): T[] {
   // 1. Memória da sessão (0ms)
-  if (globalMemoryCache.has(collectionName)) {
-    const memData = globalMemoryCache.get(collectionName);
-    if (Array.isArray(memData) && memData.length > 0) {
+  if (globalMemoryCache.has(cacheKey)) {
+    const memData = globalMemoryCache.get(cacheKey);
+    if (Array.isArray(memData)) {
       return memData;
     }
   }
 
   // 2. LocalStorage persistente (0ms)
   try {
-    const stored = localStorage.getItem(`talos_cache_${collectionName}`);
+    const stored = localStorage.getItem(`talos_cache_${cacheKey}`);
     if (stored) {
       const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        globalMemoryCache.set(collectionName, parsed);
+      if (Array.isArray(parsed)) {
+        globalMemoryCache.set(cacheKey, parsed);
         return parsed;
       }
     }
@@ -55,7 +120,7 @@ function getInitialCachedData<T>(collectionName: string, initialData?: T[]): T[]
 
   // 3. Fallback estático inicial se fornecido
   if (initialData && Array.isArray(initialData) && initialData.length > 0) {
-    globalMemoryCache.set(collectionName, initialData);
+    globalMemoryCache.set(cacheKey, initialData);
     return initialData;
   }
 
@@ -66,15 +131,73 @@ export function useFirestoreCollection<T extends { id?: any }>(
   collectionName: string,
   options?: UseFirestoreCollectionOptions
 ) {
-  const cachedData = useMemo(() => getInitialCachedData<T>(collectionName, options?.initialData), [collectionName]);
+  const cacheKey = useMemo(
+    () => buildCacheKey(collectionName, options),
+    [collectionName, options?.orderByField, options?.orderDirection, options?.limitCount]
+  );
+  const cachedData = useMemo(() => getInitialCachedData<T>(cacheKey, options?.initialData), [cacheKey]);
   const [data, setData] = useState<T[]>(cachedData);
-  const [loading, setLoading] = useState<boolean>(cachedData.length === 0);
+  const [loading, setLoading] = useState<boolean>(!globalMemoryCache.has(cacheKey));
+  const [syncedWithServer, setSyncedWithServer] = useState<boolean>(false);
   const [error, setError] = useState<Error | null>(null);
+  const latestDataRef = useRef<T[]>(cachedData);
+  latestDataRef.current = data;
+
+  const persistCacheSnapshot = useCallback((items: T[]) => {
+    globalMemoryCache.set(cacheKey, items);
+    try {
+      localStorage.setItem(`talos_cache_${cacheKey}`, JSON.stringify(items));
+      if (items.length > 0) {
+        localStorage.removeItem(`talos_cleared_${cacheKey}`);
+      }
+    } catch {}
+  }, [cacheKey]);
+
+  const mapSnapshotItems = useCallback((snapshot: firebase.firestore.QuerySnapshot): T[] => {
+    return snapshot.docs.map((doc) => {
+      const docData = doc.data();
+      const rawId = doc.id || (docData.id !== undefined ? docData.id : doc.id);
+      return {
+        ...docData,
+        id: rawId,
+        createdAt: docData.createdAt
+          ? getSafeDate(docData.createdAt.toDate ? docData.createdAt.toDate() : docData.createdAt).toISOString()
+          : undefined,
+        updatedAt: docData.updatedAt
+          ? getSafeDate(docData.updatedAt.toDate ? docData.updatedAt.toDate() : docData.updatedAt).toISOString()
+          : undefined,
+      };
+    }) as unknown as T[];
+  }, []);
+
+  const buildQuery = useCallback((): firebase.firestore.Query => {
+    let q: firebase.firestore.Query = db.collection(collectionName);
+    if (options?.orderByField) {
+      q = q.orderBy(options.orderByField, options.orderDirection || 'asc');
+    }
+    if (options?.limitCount) {
+      q = q.limit(options.limitCount);
+    }
+    return q;
+  }, [collectionName, options?.orderByField, options?.orderDirection, options?.limitCount]);
+
+  const refreshFromServer = useCallback(async (): Promise<T[]> => {
+    const snapshot = await buildQuery().get({ source: 'server' });
+    const items = mapSnapshotItems(snapshot);
+    latestDataRef.current = items;
+    setData(items);
+    persistCacheSnapshot(items);
+    setSyncedWithServer(true);
+    setLoading(false);
+    setError(null);
+    return items;
+  }, [buildQuery, mapSnapshotItems, persistCacheSnapshot]);
 
   useEffect(() => {
     let unsubscribeSnapshot: (() => void) | null = null;
     let isSubscribed = true;
     let retryTimer: NodeJS.Timeout | null = null;
+    let lastServerSyncAt = 0;
 
     const setupListener = () => {
       if (!isSubscribed) return;
@@ -83,47 +206,18 @@ export function useFirestoreCollection<T extends { id?: any }>(
         unsubscribeSnapshot = null;
       }
 
-      let q: firebase.firestore.Query = db.collection(collectionName);
-      if (options?.orderByField) {
-        q = q.orderBy(options.orderByField, options.orderDirection || 'asc');
-      }
-      if (options?.limitCount) {
-        q = q.limit(options.limitCount);
-      }
+      const q = buildQuery();
 
       unsubscribeSnapshot = q.onSnapshot(
         (snapshot) => {
           if (!isSubscribed) return;
-          const items = snapshot.docs.map((doc) => {
-            const docData = doc.data();
-            const rawId = doc.id || (docData.id !== undefined ? docData.id : doc.id);
-            return {
-              ...docData,
-              id: rawId,
-              createdAt: docData.createdAt
-                ? getSafeDate(docData.createdAt.toDate ? docData.createdAt.toDate() : docData.createdAt).toISOString()
-                : undefined,
-              updatedAt: docData.updatedAt
-                ? getSafeDate(docData.updatedAt.toDate ? docData.updatedAt.toDate() : docData.updatedAt).toISOString()
-                : undefined,
-            };
-          }) as unknown as T[];
+          const items = mapSnapshotItems(snapshot);
 
-          // Se Firestore responder com dados, atualiza estado e caches
-          if (items.length > 0) {
-            setData(items);
-            globalMemoryCache.set(collectionName, items);
-            try {
-              localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(items));
-              localStorage.removeItem(`talos_cleared_${collectionName}`);
-            } catch {}
-          } else {
-            // A coleção está vazia no Firestore: reflete a realidade do banco de dados (0 registros)
-            setData([]);
-            globalMemoryCache.set(collectionName, []);
-            try {
-              localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify([]));
-            } catch {}
+          latestDataRef.current = items;
+          setData(items);
+          persistCacheSnapshot(items);
+          if (!snapshot.metadata?.fromCache) {
+            setSyncedWithServer(true);
           }
 
           setLoading(false);
@@ -146,12 +240,44 @@ export function useFirestoreCollection<T extends { id?: any }>(
       );
     };
 
+    const forceServerRevalidate = () => {
+      if (!isSubscribed) return;
+      const now = Date.now();
+      if (now - lastServerSyncAt < 2500) return;
+      lastServerSyncAt = now;
+      refreshFromServer().catch(() => {});
+    };
+
     // Escuta transições de autenticação para reatar listener assim que o usuário estiver autenticado
     const unsubscribeAuth = auth.onAuthStateChanged((user) => {
       if (user && isSubscribed) {
         setupListener();
+        forceServerRevalidate();
       }
     });
+
+    const handleLogoutEvent = () => {
+      if (!isSubscribed) return;
+      clearFirestoreCollectionCaches(collectionName);
+      latestDataRef.current = [];
+      setData([]);
+      setSyncedWithServer(false);
+    };
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        forceServerRevalidate();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', forceServerRevalidate);
+      window.addEventListener('online', forceServerRevalidate);
+      window.addEventListener('capri_nexus_logout', handleLogoutEvent);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', handleVisibility);
+      }
+    }
 
     // Inicia o listener de imediato
     setupListener();
@@ -161,8 +287,22 @@ export function useFirestoreCollection<T extends { id?: any }>(
       if (retryTimer) clearTimeout(retryTimer);
       if (unsubscribeSnapshot) unsubscribeSnapshot();
       unsubscribeAuth();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', forceServerRevalidate);
+        window.removeEventListener('online', forceServerRevalidate);
+        window.removeEventListener('capri_nexus_logout', handleLogoutEvent);
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', handleVisibility);
+        }
+      }
     };
-  }, [collectionName, options?.orderByField, options?.orderDirection, options?.limitCount]);
+  }, [collectionName, buildQuery, mapSnapshotItems, persistCacheSnapshot, refreshFromServer]);
+
+  const rollbackSnapshot = useCallback((previousSnapshot: T[]) => {
+    latestDataRef.current = previousSnapshot;
+    setData(previousSnapshot);
+    persistCacheSnapshot(previousSnapshot);
+  }, [persistCacheSnapshot]);
 
   const addDoc = useCallback(
     async (item: Omit<T, 'id'> & { id?: any }, customId?: string | number): Promise<string> => {
@@ -177,21 +317,24 @@ export function useFirestoreCollection<T extends { id?: any }>(
         updatedAt: new Date(),
       };
 
-      // Atualização otimista imediata (0ms)
-      setData(prev => {
-        const next = [rawPayload as unknown as T, ...prev.filter(x => String(x.id) !== String(id))];
-        globalMemoryCache.set(collectionName, next);
-        try { 
-          localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(next)); 
-          localStorage.removeItem(`talos_cleared_${collectionName}`);
-        } catch {}
-        return next;
-      });
+      const previousSnapshot = latestDataRef.current;
+      const next = [rawPayload as unknown as T, ...previousSnapshot.filter(x => String(x.id) !== String(id))];
+      latestDataRef.current = next;
+      setData(next);
+      persistCacheSnapshot(next);
 
-      await docRef.set(sanitizeFirestoreData(rawPayload), { merge: true });
-      return String(id);
+      try {
+        await docRef.set(sanitizeFirestoreData(rawPayload), { merge: true });
+        setError(null);
+        setSyncedWithServer(true);
+        return String(id);
+      } catch (err: any) {
+        rollbackSnapshot(previousSnapshot);
+        setError(err);
+        throw err;
+      }
     },
-    [collectionName]
+    [collectionName, persistCacheSnapshot, rollbackSnapshot]
   );
 
   const updateDoc = useCallback(
@@ -201,37 +344,47 @@ export function useFirestoreCollection<T extends { id?: any }>(
         updatedAt: new Date(),
       };
 
-      // Atualização otimista imediata (0ms)
-      setData(prev => {
-        const next = prev.map(item => String(item.id) === String(id) ? { ...item, ...rawPayload } : item);
-        globalMemoryCache.set(collectionName, next);
-        try { localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(next)); } catch {}
-        return next;
-      });
+      const previousSnapshot = latestDataRef.current;
+      const next = previousSnapshot.map(item => String(item.id) === String(id) ? { ...item, ...rawPayload } : item);
+      latestDataRef.current = next;
+      setData(next);
+      persistCacheSnapshot(next);
 
-      await db.collection(collectionName).doc(String(id)).set(sanitizeFirestoreData(rawPayload), { merge: true });
+      try {
+        await db.collection(collectionName).doc(String(id)).set(sanitizeFirestoreData(rawPayload), { merge: true });
+        setError(null);
+        setSyncedWithServer(true);
+      } catch (err: any) {
+        rollbackSnapshot(previousSnapshot);
+        setError(err);
+        throw err;
+      }
     },
-    [collectionName]
+    [collectionName, persistCacheSnapshot, rollbackSnapshot]
   );
 
   const deleteDoc = useCallback(
     async (id: string | number): Promise<void> => {
-      // Atualização otimista imediata (0ms)
-      setData(prev => {
-        const next = prev.filter(item => String(item.id) !== String(id));
-        globalMemoryCache.set(collectionName, next);
-        try { 
-          localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(next)); 
-          if (next.length === 0) {
-            localStorage.setItem(`talos_cleared_${collectionName}`, 'true');
-          }
-        } catch {}
-        return next;
-      });
+      const previousSnapshot = latestDataRef.current;
+      const next = previousSnapshot.filter(item => String(item.id) !== String(id));
+      latestDataRef.current = next;
+      setData(next);
+      persistCacheSnapshot(next);
+      if (next.length === 0) {
+        try { localStorage.setItem(`talos_cleared_${cacheKey}`, 'true'); } catch {}
+      }
 
-      await db.collection(collectionName).doc(String(id)).delete();
+      try {
+        await db.collection(collectionName).doc(String(id)).delete();
+        setError(null);
+        setSyncedWithServer(true);
+      } catch (err: any) {
+        rollbackSnapshot(previousSnapshot);
+        setError(err);
+        throw err;
+      }
     },
-    [collectionName]
+    [collectionName, cacheKey, persistCacheSnapshot, rollbackSnapshot]
   );
 
   const batchAdd = useCallback(
@@ -245,30 +398,34 @@ export function useFirestoreCollection<T extends { id?: any }>(
         updatedAt: new Date(),
       })) as unknown as T[];
 
-      // Atualização otimista imediata (0ms)
-      setData(prev => {
-        const next = [...formattedItems, ...prev];
-        globalMemoryCache.set(collectionName, next);
-        try { 
-          localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(next)); 
-          localStorage.removeItem(`talos_cleared_${collectionName}`);
-        } catch {}
-        return next;
-      });
+      const previousSnapshot = latestDataRef.current;
+      const addedIds = new Set(formattedItems.map(i => String(i.id)));
+      const next = [...formattedItems, ...previousSnapshot.filter(p => !addedIds.has(String(p.id)))];
+      latestDataRef.current = next;
+      setData(next);
+      persistCacheSnapshot(next);
 
-      const chunkSize = 400;
-      const colRef = db.collection(collectionName);
-      for (let i = 0; i < formattedItems.length; i += chunkSize) {
-        const chunk = formattedItems.slice(i, i + chunkSize);
-        const batch = db.batch();
-        for (const item of chunk) {
-          const targetId = String((item as any).id);
-          batch.set(colRef.doc(targetId), sanitizeFirestoreData(item), { merge: true });
+      try {
+        const chunkSize = 400;
+        const colRef = db.collection(collectionName);
+        for (let i = 0; i < formattedItems.length; i += chunkSize) {
+          const chunk = formattedItems.slice(i, i + chunkSize);
+          const batch = db.batch();
+          for (const item of chunk) {
+            const targetId = String((item as any).id);
+            batch.set(colRef.doc(targetId), sanitizeFirestoreData(item), { merge: true });
+          }
+          await batch.commit();
         }
-        await batch.commit();
+        setError(null);
+        setSyncedWithServer(true);
+      } catch (err: any) {
+        rollbackSnapshot(previousSnapshot);
+        setError(err);
+        throw err;
       }
     },
-    [collectionName]
+    [collectionName, persistCacheSnapshot, rollbackSnapshot]
   );
 
   const batchDelete = useCallback(
@@ -276,42 +433,48 @@ export function useFirestoreCollection<T extends { id?: any }>(
       if (!ids || ids.length === 0) return;
       const idsSet = new Set(ids.map(String));
 
-      // Atualização otimista imediata (0ms)
-      setData(prev => {
-        const next = prev.filter(item => !idsSet.has(String(item.id)));
-        globalMemoryCache.set(collectionName, next);
-        try { 
-          localStorage.setItem(`talos_cache_${collectionName}`, JSON.stringify(next)); 
-          if (next.length === 0) {
-            localStorage.setItem(`talos_cleared_${collectionName}`, 'true');
-          }
-        } catch {}
-        return next;
-      });
+      const previousSnapshot = latestDataRef.current;
+      const next = previousSnapshot.filter(item => !idsSet.has(String(item.id)));
+      latestDataRef.current = next;
+      setData(next);
+      persistCacheSnapshot(next);
+      if (next.length === 0) {
+        try { localStorage.setItem(`talos_cleared_${cacheKey}`, 'true'); } catch {}
+      }
 
-      const chunkSize = 400;
-      const colRef = db.collection(collectionName);
-      const idsArray = Array.from(ids);
-      for (let i = 0; i < idsArray.length; i += chunkSize) {
-        const chunk = idsArray.slice(i, i + chunkSize);
-        const batch = db.batch();
-        for (const id of chunk) {
-          batch.delete(colRef.doc(String(id)));
+      try {
+        const chunkSize = 400;
+        const colRef = db.collection(collectionName);
+        const idsArray = Array.from(ids);
+        for (let i = 0; i < idsArray.length; i += chunkSize) {
+          const chunk = idsArray.slice(i, i + chunkSize);
+          const batch = db.batch();
+          for (const id of chunk) {
+            batch.delete(colRef.doc(String(id)));
+          }
+          await batch.commit();
         }
-        await batch.commit();
+        setError(null);
+        setSyncedWithServer(true);
+      } catch (err: any) {
+        rollbackSnapshot(previousSnapshot);
+        setError(err);
+        throw err;
       }
     },
-    [collectionName]
+    [collectionName, cacheKey, persistCacheSnapshot, rollbackSnapshot]
   );
 
   return {
     data,
     loading,
+    syncedWithServer,
     error,
     addDoc,
     updateDoc,
     deleteDoc,
     batchAdd,
     batchDelete,
+    refreshFromServer,
   };
 }

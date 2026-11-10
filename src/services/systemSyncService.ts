@@ -2,6 +2,7 @@
 // Mecanismo unificado de sincronização e revisão do sistema CAPRI NEXUS
 // Propaga atualizações em tempo real entre abas (BroadcastChannel) e dispositivos (Firestore system_config)
 
+import firebase from 'firebase/compat/app';
 import { db, auth } from './firebaseConfig';
 
 export type SyncUpdateType = 'PERMISSIONS' | 'CADASTROS' | 'CONFIG' | 'REVISION';
@@ -88,8 +89,20 @@ class SystemSyncService {
       });
     }
 
-    // 4. Conexão reativa com Firestore system_config/revision
-    this.startFirestoreListener();
+    // 4. Conexão reativa com Firestore system_config/revision após autenticação
+    try {
+      auth.onAuthStateChanged((fbUser) => {
+        if (fbUser) {
+          this.isListeningFirestore = false;
+          this.startFirestoreListener();
+          this.checkRemoteRevision();
+        }
+      });
+    } catch (_) {}
+
+    if (auth.currentUser) {
+      this.startFirestoreListener();
+    }
   }
 
   /**
@@ -149,9 +162,11 @@ class SystemSyncService {
           }
         }
       }, (err) => {
+        this.isListeningFirestore = false;
         console.warn('[SystemSyncService] Aviso no listener Firestore de revisão:', err?.message || err);
       });
     } catch (err) {
+      this.isListeningFirestore = false;
       console.warn('[SystemSyncService] Erro ao iniciar listener Firestore:', err);
     }
   }
@@ -226,10 +241,14 @@ class SystemSyncService {
       } catch (_) {}
     });
 
-    // 3. Persiste no Firestore para sincronização entre dispositivos remotos
+    // 3. Persiste no Firestore para sincronização entre dispositivos remotos com incremento atômico
     try {
+      const atomicIncrement =
+        typeof firebase?.firestore?.FieldValue?.increment === 'function'
+          ? firebase.firestore.FieldValue.increment(1)
+          : nextRevision;
       await db.collection('system_config').doc('revision').set({
-        revision: nextRevision,
+        revision: atomicIncrement,
         type,
         scope,
         timestamp: msg.timestamp,
@@ -295,13 +314,64 @@ class SystemSyncService {
   }
 
   /**
-   * Invalidação seletiva de caches locais
+   * Invalidação seletiva ou total de caches operacionais locais,
+   * preservando credenciais e sessão autenticada do operador.
    */
-  public invalidateAppCaches(scope?: string) {
-    if (!scope || scope === 'all' || scope === 'permissions') {
-      try {
-        // Preserva a sessão atual intacta! Apenas remove snapshots stale auxiliares se houverem
-      } catch (_) {}
+  public invalidateAppCaches(scope: string = 'all') {
+    if (typeof window === 'undefined') return;
+    try {
+      const protectedKeys = new Set([
+        'talos_auth_user_v2',
+        'talos_registered_accounts_v2',
+        'talos_pwa_install_dismissed_v1',
+        'talos_notification_prompt_dismissed',
+        'capri_theme',
+        'theme',
+        'talos_sidebar_collapsed'
+      ]);
+      const operationalPrefixes = [
+        'talos_cache_',
+        'talos_cleared_',
+        'talos_manutencao_',
+        'talos_tipos_manutencao',
+        'talos_almoxarifado_',
+        'talos_necessidade_compra_',
+        'talos_warehouse_',
+        'talos_rdv_',
+        'talos_he_',
+        'talos_horas_extras_',
+        'talos_nuvem_ideias_',
+        'talos_qualilab_',
+        'talos_ncac2_',
+        'talos_recycle_bin',
+        'talos_users_cache',
+        'talos_system_notifications_',
+        'capri_',
+        'caprinexus_'
+      ];
+
+      if (typeof localStorage !== 'undefined') {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || protectedKeys.has(k)) continue;
+          if (k === 'capri_nexus_system_revision_v1') continue;
+          if (scope === 'all' || scope === 'logout') {
+            if (operationalPrefixes.some(pref => k.startsWith(pref))) {
+              keysToRemove.push(k);
+            }
+          } else if (scope === 'permissions') {
+            if (k === 'talos_users_cache') keysToRemove.push(k);
+          } else if (k.includes(scope)) {
+            keysToRemove.push(k);
+          }
+        }
+        keysToRemove.forEach(k => localStorage.removeItem(k));
+      }
+
+      window.dispatchEvent(new CustomEvent('capri_clear_operational_caches', { detail: { scope } }));
+    } catch (err) {
+      console.warn('[SystemSyncService] Aviso ao invalidar caches operacionais:', err);
     }
   }
 

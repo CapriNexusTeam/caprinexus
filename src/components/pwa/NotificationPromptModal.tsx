@@ -19,7 +19,7 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
     try {
       if (typeof window === 'undefined') return false;
       if (localStorage.getItem('talos_notification_prompt_dismissed') === 'true') return true;
-      const rawUser = localStorage.getItem('talos_auth_user');
+      const rawUser = localStorage.getItem('talos_auth_user_v2');
       if (rawUser) {
         const u = JSON.parse(rawUser);
         const ident = (u.username || u.email || '').toLowerCase().trim();
@@ -69,7 +69,7 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
     if (permanent) {
       try {
         localStorage.setItem('talos_notification_prompt_dismissed', 'true');
-        const rawUser = localStorage.getItem('talos_auth_user');
+        const rawUser = localStorage.getItem('talos_auth_user_v2');
         if (rawUser) {
           const u = JSON.parse(rawUser);
           const ident = (u.username || u.email || '').toLowerCase().trim();
@@ -113,7 +113,7 @@ export const NotificationPromptModal: React.FC<Props> = ({ userEmail }) => {
   return (
     <div className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-6 md:right-auto md:max-w-md z-[999] animate-reveal-down pointer-events-auto">
       <div className="bg-slate-900/98 dark:bg-slate-950/98 backdrop-blur-2xl border-2 border-amber-500/50 dark:border-amber-500/40 rounded-2xl p-4 sm:p-5 shadow-2xl shadow-black/80 text-white flex flex-col gap-3.5 ring-4 ring-amber-500/10">
-        
+
         {/* Header e Alerta */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

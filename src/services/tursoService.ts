@@ -644,7 +644,7 @@ export async function fetchPatioDocumentosFromTurso(): Promise<DocumentacaoEmbar
     return docs;
   } catch (err) {
     console.warn('[Turso] Erro ao buscar documentos de embarque:', err);
-    return [];
+    throw err;
   }
 }
 
@@ -753,7 +753,7 @@ export async function fetchPatioVeiculosFromTurso(): Promise<VeiculoPatio[]> {
     return list;
   } catch (err) {
     console.warn('[Turso] Erro ao buscar veículos do pátio:', err);
-    return [];
+    throw err;
   }
 }
 
@@ -808,7 +808,7 @@ export async function fetchPatioChecklistsFromTurso(): Promise<RegistroChecklist
     return list;
   } catch (err) {
     console.warn('[Turso] Erro ao buscar checklists do pátio:', err);
-    return [];
+    throw err;
   }
 }
 
@@ -853,7 +853,7 @@ export async function fetchPatioMotoristasFromTurso(): Promise<CadastroMotorista
     return list;
   } catch (err) {
     console.warn('[Turso] Erro ao buscar histórico de motoristas:', err);
-    return [];
+    throw err;
   }
 }
 

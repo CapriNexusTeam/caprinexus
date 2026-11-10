@@ -44,6 +44,23 @@ function talosVersionPlugin(): Plugin {
         fileName: 'version.json',
         source: versionPayload
       });
+
+      // Mantém CACHE_VERSION de public/sw.js e dist/sw.js sincronizado com o BUILD_ID do deploy
+      try {
+        const swPublicPath = path.resolve(__dirname, 'public', 'sw.js');
+        if (fs.existsSync(swPublicPath)) {
+          const swContent = fs.readFileSync(swPublicPath, 'utf-8');
+          const updatedSw = swContent.replace(
+            /const CACHE_VERSION = ['"][^'"]+['"];/,
+            `const CACHE_VERSION = '${BUILD_ID}';`
+          );
+          if (updatedSw !== swContent) {
+            fs.writeFileSync(swPublicPath, updatedSw, 'utf-8');
+          }
+        }
+      } catch (swErr) {
+        console.warn('[vite.config.ts] Aviso ao sincronizar CACHE_VERSION em sw.js:', swErr);
+      }
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

@@ -32,6 +32,17 @@ const memoryRowsCache = new Map<string, Record<string, any>[]>();
 let memorySugestoesCache: ModuloSugestao[] | null = null;
 let memoryLogsCache: ModuloLog[] | null = null;
 
+if (typeof window !== 'undefined') {
+  const clearMemCaches = () => {
+    memoryImportsCache = null;
+    memoryRowsCache.clear();
+    memorySugestoesCache = null;
+    memoryLogsCache = null;
+  };
+  window.addEventListener('capri_nexus_logout', clearMemCaches);
+  window.addEventListener('capri_clear_operational_caches', clearMemCaches);
+}
+
 function loadLocalImports(): NecessidadeCompraImportRecord[] {
   if (memoryImportsCache) return memoryImportsCache;
   try {
@@ -136,23 +147,21 @@ export const necessidadeCompraService = {
         .where('status', 'in', ['active', 'superseded'])
         .get();
 
-      if (!snapshot.empty) {
-        const firestoreImports: NecessidadeCompraImportRecord[] = [];
-        snapshot.forEach(doc => {
-          firestoreImports.push(doc.data() as NecessidadeCompraImportRecord);
-        });
+      const firestoreImports: NecessidadeCompraImportRecord[] = [];
+      snapshot.forEach(doc => {
+        firestoreImports.push(doc.data() as NecessidadeCompraImportRecord);
+      });
 
-        // Ordena por referenceDate desc e importedAt desc
-        firestoreImports.sort((a, b) => {
-          if (b.referenceDate !== a.referenceDate) {
-            return b.referenceDate.localeCompare(a.referenceDate);
-          }
-          return b.importedAt.localeCompare(a.importedAt);
-        });
+      // Ordena por referenceDate desc e importedAt desc
+      firestoreImports.sort((a, b) => {
+        if (b.referenceDate !== a.referenceDate) {
+          return b.referenceDate.localeCompare(a.referenceDate);
+        }
+        return b.importedAt.localeCompare(a.importedAt);
+      });
 
-        saveLocalImports(firestoreImports);
-        return firestoreImports;
-      }
+      saveLocalImports(firestoreImports);
+      return firestoreImports;
     } catch (err) {
       console.warn('[necessidadeCompraService] Offline ou erro ao consultar Firestore. Usando cache local:', err);
     }
@@ -288,20 +297,15 @@ export const necessidadeCompraService = {
       }
     }
 
-    // 5. Salva os chunks no Firestore em lote ou individualmente
-    try {
-      const batch = db.batch();
-      chunks.forEach(chunk => {
-        const docRef = db.collection(COLS.DATA).doc(chunk.id);
-        batch.set(docRef, chunk);
-      });
-      // Salva o documento mestre
-      const masterRef = db.collection(COLS.IMPORTS).doc(importId);
-      batch.set(masterRef, newRecord);
-      await batch.commit();
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Falha ao persistir no Firestore. Gravando em contingência local:', err);
-    }
+    // 5. Salva os chunks no Firestore exigindo confirmação do servidor antes de atualizar cache local
+    const batch = db.batch();
+    chunks.forEach(chunk => {
+      const docRef = db.collection(COLS.DATA).doc(chunk.id);
+      batch.set(docRef, chunk);
+    });
+    const masterRef = db.collection(COLS.IMPORTS).doc(importId);
+    batch.set(masterRef, newRecord);
+    await batch.commit();
 
     // 6. Atualiza Cache Local
     saveLocalRows(importId, rows);
@@ -392,16 +396,12 @@ export const necessidadeCompraService = {
    */
   async deleteImport(importId: string): Promise<void> {
     const now = new Date().toISOString();
-    try {
-      await db.collection(COLS.IMPORTS).doc(importId).update({
-        status: 'deleted',
-        updatedAt: now
-      });
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao marcar como deleted no Firestore:', err);
-    }
+    await db.collection(COLS.IMPORTS).doc(importId).update({
+      status: 'deleted',
+      updatedAt: now
+    });
 
-    // Atualiza cache local
+    // Atualiza cache local apenas após confirmação no servidor
     const current = loadLocalImports();
     const filtered = current.filter(imp => imp.id !== importId);
     saveLocalImports(filtered);
@@ -444,15 +444,13 @@ export const necessidadeCompraService = {
     const local = loadLocalSugestoes();
     try {
       const snapshot = await db.collection(COLS.SUGESTOES).get();
-      if (!snapshot.empty) {
-        const firestoreList: ModuloSugestao[] = [];
-        snapshot.forEach(doc => {
-          firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
-        });
-        firestoreList.sort((a, b) => (b.dataHoraIso || '').localeCompare(a.dataHoraIso || ''));
-        saveLocalSugestoes(firestoreList);
-        return firestoreList;
-      }
+      const firestoreList: ModuloSugestao[] = [];
+      snapshot.forEach(doc => {
+        firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
+      });
+      firestoreList.sort((a, b) => (b.dataHoraIso || '').localeCompare(a.dataHoraIso || ''));
+      saveLocalSugestoes(firestoreList);
+      return firestoreList;
     } catch (err) {
       console.warn('[necessidadeCompraService] Erro ao carregar sugestões do Firestore, usando local:', err);
     }
@@ -485,11 +483,7 @@ export const necessidadeCompraService = {
       id
     };
 
-    try {
-      await db.collection(COLS.SUGESTOES).doc(id).set(newSugestao);
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao gravar sugestão no Firestore:', err);
-    }
+    await db.collection(COLS.SUGESTOES).doc(id).set(newSugestao);
 
     const current = loadLocalSugestoes();
     const updated = [newSugestao, ...current.filter(s => s.id !== id)];
@@ -508,11 +502,7 @@ export const necessidadeCompraService = {
   },
 
   async updateSugestao(id: string, updates: Partial<ModuloSugestao>): Promise<void> {
-    try {
-      await db.collection(COLS.SUGESTOES).doc(id).update(updates);
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao atualizar sugestão no Firestore:', err);
-    }
+    await db.collection(COLS.SUGESTOES).doc(id).update(updates);
 
     const current = loadLocalSugestoes();
     const updated = current.map(s => s.id === id ? { ...s, ...updates } : s);
@@ -538,11 +528,7 @@ export const necessidadeCompraService = {
   },
 
   async deleteSugestao(id: string): Promise<void> {
-    try {
-      await db.collection(COLS.SUGESTOES).doc(id).delete();
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao excluir sugestão no Firestore:', err);
-    }
+    await db.collection(COLS.SUGESTOES).doc(id).delete();
 
     const current = loadLocalSugestoes();
     const updated = current.filter(s => s.id !== id);
@@ -559,15 +545,11 @@ export const necessidadeCompraService = {
   },
 
   async batchDeleteSugestoes(ids: string[]): Promise<void> {
-    try {
-      const batch = db.batch();
-      ids.forEach(id => {
-        batch.delete(db.collection(COLS.SUGESTOES).doc(id));
-      });
-      await batch.commit();
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro batch delete sugestões Firestore:', err);
-    }
+    const batch = db.batch();
+    ids.forEach(id => {
+      batch.delete(db.collection(COLS.SUGESTOES).doc(id));
+    });
+    await batch.commit();
 
     const idSet = new Set(ids);
     const current = loadLocalSugestoes();
@@ -591,15 +573,13 @@ export const necessidadeCompraService = {
     const local = loadLocalLogs();
     try {
       const snapshot = await db.collection(COLS.LOGS).get();
-      if (!snapshot.empty) {
-        const firestoreList: ModuloLog[] = [];
-        snapshot.forEach(doc => {
-          firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloLog);
-        });
-        firestoreList.sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
-        saveLocalLogs(firestoreList);
-        return firestoreList;
-      }
+      const firestoreList: ModuloLog[] = [];
+      snapshot.forEach(doc => {
+        firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloLog);
+      });
+      firestoreList.sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
+      saveLocalLogs(firestoreList);
+      return firestoreList;
     } catch (err) {
       console.warn('[necessidadeCompraService] Erro ao carregar logs do Firestore, usando local:', err);
     }

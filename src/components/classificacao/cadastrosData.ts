@@ -45,23 +45,18 @@ export function loadStoredDepositantes(): ItemCadastroFila[] {
 }
 
 export async function saveStoredDepositantes(items: ItemCadastroFila[]): Promise<void> {
+  // Persistência remota obrigatória no Cloud Firestore antes de consolidar cache local
+  await db.collection('rebeneficio_cadastros').doc('depositantes').set({
+    items,
+    updatedAt: new Date().toISOString()
+  }, { merge: true });
+
   try {
     localStorage.setItem(STORAGE_KEY_DEPOSITANTES, JSON.stringify(items));
     window.dispatchEvent(new CustomEvent('capri_depositantes_updated', { detail: items }));
   } catch (_) {}
 
-  // Persistência remota em tempo real no Cloud Firestore
-  try {
-    await db.collection('rebeneficio_cadastros').doc('depositantes').set({
-      items,
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
-    
-    // Propagação via canal de sincronização
-    systemSyncService.publishSystemUpdate('CADASTROS', 'depositantes', items).catch(() => {});
-  } catch (err) {
-    console.warn('[cadastrosData] Falha ao persistir depositantes no Firestore:', err);
-  }
+  systemSyncService.publishSystemUpdate('CADASTROS', 'depositantes', items).catch(() => {});
 }
 
 export function loadStoredAspectos(): ItemCadastroFila[] {
@@ -85,23 +80,18 @@ export function loadStoredAspectos(): ItemCadastroFila[] {
 }
 
 export async function saveStoredAspectos(items: ItemCadastroFila[]): Promise<void> {
+  // Persistência remota obrigatória no Cloud Firestore antes de consolidar cache local
+  await db.collection('rebeneficio_cadastros').doc('aspectos').set({
+    items,
+    updatedAt: new Date().toISOString()
+  }, { merge: true });
+
   try {
     localStorage.setItem(STORAGE_KEY_ASPECTOS, JSON.stringify(items));
     window.dispatchEvent(new CustomEvent('capri_aspectos_updated', { detail: items }));
   } catch (_) {}
 
-  // Persistência remota em tempo real no Cloud Firestore
-  try {
-    await db.collection('rebeneficio_cadastros').doc('aspectos').set({
-      items,
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
-
-    // Propagação via canal de sincronização
-    systemSyncService.publishSystemUpdate('CADASTROS', 'aspectos', items).catch(() => {});
-  } catch (err) {
-    console.warn('[cadastrosData] Falha ao persistir aspectos no Firestore:', err);
-  }
+  systemSyncService.publishSystemUpdate('CADASTROS', 'aspectos', items).catch(() => {});
 }
 
 /**
@@ -133,7 +123,7 @@ export function subscribeCadastros(
     unsubFirestore = db.collection('rebeneficio_cadastros').doc(tipo).onSnapshot((snap) => {
       if (snap.exists) {
         const data = snap.data();
-        if (data && Array.isArray(data.items) && data.items.length > 0) {
+        if (data && Array.isArray(data.items)) {
           try {
             localStorage.setItem(storageKey, JSON.stringify(data.items));
           } catch (_) {}
