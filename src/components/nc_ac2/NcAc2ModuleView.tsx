@@ -149,8 +149,41 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return isMobile ? 'registros' : 'visao_geral';
   });
 
-  // NC em tratamento individual (Página Única da NC)
-  const [tratamentoRecordId, setTratamentoRecordId] = useState<string | null>(null);
+  // NC em tratamento individual (Página Única da NC) - com persistência de navegação entre abas
+  const [tratamentoRecordId, setTratamentoRecordId] = useState<string | null>(() => {
+    try {
+      const savedTratamentoId = sessionStorage.getItem('capri_ncac2_tratamento_record_id');
+      if (savedTratamentoId) {
+        const initial = loadStoredNcAc2Records();
+        if (initial.some(r => r.id === savedTratamentoId)) return savedTratamentoId;
+      }
+    } catch (_) {}
+    return null;
+  });
+
+  // Sincronizar persistência do registro em tratamento ativo no sessionStorage
+  useEffect(() => {
+    try {
+      if (tratamentoRecordId) {
+        sessionStorage.setItem('capri_ncac2_tratamento_record_id', tratamentoRecordId);
+      } else {
+        sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
+      }
+    } catch (_) {}
+  }, [tratamentoRecordId]);
+
+  // Se o registro em tratamento for excluído ou não existir mais na base, resetar com segurança
+  useEffect(() => {
+    if (tratamentoRecordId && records.length > 0) {
+      const exists = records.some(r => r.id === tratamentoRecordId);
+      if (!exists) {
+        setTratamentoRecordId(null);
+        try {
+          sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
+        } catch (_) {}
+      }
+    }
+  }, [records, tratamentoRecordId]);
 
   // NC selecionada no contexto: restaurar do sessionStorage se disponível
   const [activeRecordId, setActiveRecordId] = useState<string | null>(() => {
@@ -445,7 +478,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       sessionStorage.setItem('capri_ncac2_active_tab', tabId);
     } catch (_) {}
     setIsNovaOcorrenciaModalOpen(false);
-    resetModuleScroll();
+    // Preserva o scroll caso esteja retornando para a aba de registros com tratamento ativo
+    if (tabId !== 'registros' || !tratamentoRecordId) {
+      resetModuleScroll();
+    }
     refreshLogs();
   };
 
@@ -603,6 +639,17 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         try {
           if (nextId) sessionStorage.setItem('capri_ncac2_active_record_id', nextId);
           else sessionStorage.removeItem('capri_ncac2_active_record_id');
+        } catch (_) {}
+      }
+
+      if (tratamentoRecordId === id) {
+        setTratamentoRecordId(null);
+        try {
+          sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
+          sessionStorage.removeItem('capri_ncac2_tratamento_etapa');
+          sessionStorage.removeItem(`capri_ncac2_etapa_${id}`);
+          sessionStorage.removeItem(`capri_ncac2_accordion_${id}`);
+          sessionStorage.removeItem(`capri_ncac2_scroll_${id}`);
         } catch (_) {}
       }
       return updated;
@@ -872,7 +919,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           tabs={tabs}
           activeTab={activeTab === 'lista_mestre' as any ? 'registros' : activeTab}
           onChange={(tabId) => {
-            setTratamentoRecordId(null);
+            // Preserva o estado da ocorrência em tratamento ao alternar entre as abas do sistema
             handleTabChange(tabId);
           }}
           themeColor="emerald"
@@ -910,7 +957,17 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                       key={recEmTratamento.id}
                       record={recEmTratamento}
                       records={records}
-                      onBack={() => setTratamentoRecordId(null)}
+                      onBack={() => {
+                        setTratamentoRecordId(null);
+                        try {
+                          sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
+                          sessionStorage.removeItem('capri_ncac2_tratamento_etapa');
+                          sessionStorage.removeItem(`capri_ncac2_etapa_${recEmTratamento.id}`);
+                          sessionStorage.removeItem(`capri_ncac2_accordion_${recEmTratamento.id}`);
+                          sessionStorage.removeItem(`capri_ncac2_scroll_${recEmTratamento.id}`);
+                        } catch (_) {}
+                        resetModuleScroll();
+                      }}
                       onSaveRecord={handleSaveRecord}
                       onOpenDossieModal={(rec) => {
                         setDossieRecord(rec);

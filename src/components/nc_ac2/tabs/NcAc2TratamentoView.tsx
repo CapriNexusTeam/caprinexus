@@ -363,8 +363,26 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const nivelAtual: NcAc2Nivel = record.nivel || recomendarNivelNc(record.gravidade, semelhantes.length > 0, record.envolveMaquina);
   const exigencias = useMemo(() => getExigenciasCriticidade(record.gravidade || 'Média'), [record.gravidade]);
 
-  // Estados de controle das opções expansíveis da Etapa 3 (Investigação em Accordion Exclusivo)
-  const [activeInvestigacaoAccordion, setActiveInvestigacaoAccordion] = useState<'6m' | 'porques' | 'fmea' | null>(null);
+  // Estados de controle das opções expansíveis da Etapa 3 (Investigação em Accordion Exclusivo) com persistência
+  const [activeInvestigacaoAccordion, setActiveInvestigacaoAccordion] = useState<'6m' | 'porques' | 'fmea' | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(`capri_ncac2_accordion_${record.id}`);
+      if (saved && ['6m', 'porques', 'fmea'].includes(saved)) {
+        return saved as '6m' | 'porques' | 'fmea';
+      }
+    } catch (_) {}
+    return null;
+  });
+
+  useEffect(() => {
+    try {
+      if (activeInvestigacaoAccordion) {
+        sessionStorage.setItem(`capri_ncac2_accordion_${record.id}`, activeInvestigacaoAccordion);
+      } else {
+        sessionStorage.removeItem(`capri_ncac2_accordion_${record.id}`);
+      }
+    } catch (_) {}
+  }, [record.id, activeInvestigacaoAccordion]);
   const is6mOpen = activeInvestigacaoAccordion === '6m';
   const isPorquesOpen = activeInvestigacaoAccordion === 'porques';
   const desejaFmea = activeInvestigacaoAccordion === 'fmea';
@@ -602,11 +620,87 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     return { concluidasCount, percentual, e1, e2, e3, e4, e5, e6 };
   }, [record, isCausaConfirmada, statusAtual]);
 
-  // Aba / Etapa aberta para visualização/edição interna (posicionada na etapa operacional ativa do registro)
-  const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(determinacaoEtapa.etapa);
+  // Aba / Etapa aberta para visualização/edição interna (posicionada na etapa operacional salva ou ativa do registro)
+  const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(() => {
+    try {
+      const savedEtapa = sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`) || sessionStorage.getItem('capri_ncac2_tratamento_etapa');
+      if (savedEtapa) {
+        const num = parseInt(savedEtapa, 10);
+        if (num >= 1 && num <= 6) return num;
+      }
+    } catch (_) {}
+    return determinacaoEtapa.etapa;
+  });
 
   useEffect(() => {
+    try {
+      sessionStorage.setItem(`capri_ncac2_etapa_${record.id}`, String(etapaVisualizacao));
+      sessionStorage.setItem('capri_ncac2_tratamento_etapa', String(etapaVisualizacao));
+    } catch (_) {}
+  }, [record.id, etapaVisualizacao]);
+
+  useEffect(() => {
+    try {
+      const savedEtapa = sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`);
+      if (savedEtapa) {
+        const num = parseInt(savedEtapa, 10);
+        if (num >= 1 && num <= 6) {
+          setEtapaVisualizacao(num);
+          return;
+        }
+      }
+    } catch (_) {}
     setEtapaVisualizacao(determinacaoEtapa.etapa);
+  }, [record.id]);
+
+  // Preservação e restauração da posição de rolagem nesta ocorrência ao alternar abas
+  useEffect(() => {
+    let scrollTimer: NodeJS.Timeout | null = null;
+    const handleScroll = () => {
+      if (scrollTimer) clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        try {
+          const mainEl = document.querySelector('main');
+          const currentY = mainEl ? mainEl.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
+          if (currentY > 0) {
+            sessionStorage.setItem(`capri_ncac2_scroll_${record.id}`, String(currentY));
+          }
+        } catch (_) {}
+      }, 100);
+    };
+
+    const restoreScroll = () => {
+      try {
+        const savedScroll = sessionStorage.getItem(`capri_ncac2_scroll_${record.id}`);
+        if (savedScroll) {
+          const top = parseInt(savedScroll, 10);
+          if (top > 0) {
+            const mainEl = document.querySelector('main');
+            if (mainEl) {
+              mainEl.scrollTo({ top, behavior: 'instant' });
+            }
+            window.scrollTo({ top, behavior: 'instant' });
+          }
+        }
+      } catch (_) {}
+    };
+
+    const animTimer = setTimeout(restoreScroll, 60);
+
+    const mainEl = document.querySelector('main');
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    if (mainEl) {
+      mainEl.addEventListener('scroll', handleScroll, { passive: true });
+    }
+
+    return () => {
+      clearTimeout(animTimer);
+      if (scrollTimer) clearTimeout(scrollTimer);
+      window.removeEventListener('scroll', handleScroll);
+      if (mainEl) {
+        mainEl.removeEventListener('scroll', handleScroll);
+      }
+    };
   }, [record.id]);
 
   // Item solicitado (NCE Melhorias): Liberação progressiva para preenchimento

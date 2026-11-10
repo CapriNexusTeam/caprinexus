@@ -233,8 +233,22 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
-  // Alternador de Visualização: 'LISTA' | 'KANBAN'
-  const [viewMode, setViewMode] = useState<NcAc2ListaView>(initialView);
+  // Alternador de Visualização: 'LISTA' | 'CARDS' | 'KANBAN' (com persistência em sessionStorage)
+  const [viewMode, setViewMode] = useState<NcAc2ListaView>(() => {
+    try {
+      const saved = sessionStorage.getItem('capri_ncac2_view_mode');
+      if (saved && ['LISTA', 'CARDS', 'KANBAN'].includes(saved)) {
+        return saved as NcAc2ListaView;
+      }
+    } catch (_) {}
+    return initialView;
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('capri_ncac2_view_mode', viewMode);
+    } catch (_) {}
+  }, [viewMode]);
 
   // Menu Popover de Ações únicas desacoplado e protegido contra corte via createPortal
   const [activeAcoesMenu, setActiveAcoesMenu] = useState<{
