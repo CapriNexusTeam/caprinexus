@@ -1199,7 +1199,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     </div>
                   </th>
                   <th 
-                    className="py-3 px-3 text-left min-w-[240px] max-w-[420px] cursor-pointer select-none hover:bg-slate-900 transition-colors group"
+                    className="py-3 px-3 text-center min-w-[240px] max-w-[420px] cursor-pointer select-none hover:bg-slate-900 transition-colors group"
                     onClick={() => {
                       if (sortBy === 'id') {
                         setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc');
@@ -1210,7 +1210,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     }}
                     title={`Clique para ordenar numericamente por ID: atualmente ${sortBy === 'id' && sortOrder === 'desc' ? 'maior para menor' : 'menor para maior'}`}
                   >
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex items-center justify-center gap-1.5">
                       <span>ID / Título</span>
                       {sortBy === 'id' && (
                         <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs">
@@ -1259,7 +1259,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
                         </td>
 
-                        {/* 2. ID / TÍTULO (Duas linhas funcionais: Linha 1 = ID + Pendências; Linha 2 = Título -> Dossiê) */}
+                        {/* 2. ID / TÍTULO (Linha 1 = ID + Pendências; Linha 2 = Título -> Dossiê) */}
                         <td className="py-3 px-3 min-w-[240px] max-w-[420px] text-left">
                           {(() => {
                             const pendencias = calcularPendenciasDetalhesNcAc2(rec);
@@ -1268,7 +1268,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                             return (
                               <div className="flex flex-col space-y-1.5">
-                                {/* LINHA 1: ID clicável (Fluxo Operacional) + Badge de Pendências + Tags */}
+                                {/* LINHA 1: ID clicável (Fluxo Operacional) + Badge de Pendências */}
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   {/* Botão de ID -> Abre FLUXO OPERACIONAL DE TRATAMENTO */}
                                   <button
@@ -1297,29 +1297,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   >
                                     {totalPendencias === 1 ? '1 pendência' : `${totalPendencias} pendências`}
                                   </span>
-
-                                  {/* Tags contextuais de OS, Equipamento, Em Revisão */}
-                                  {rec.osVinculadaNumero && (
-                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-100 dark:bg-sky-950/80 px-1 py-0.2 rounded border border-sky-300/40" title="Ordem de Serviço vinculada">
-                                      🛠 {rec.osVinculadaNumero}
-                                    </span>
-                                  )}
-                                  {rec.equipamentoTag && (
-                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 py-0.2 rounded border border-slate-300/40" title={`Equipamento: ${rec.equipamentoTag} ${rec.equipamentoNome || ''}`}>
-                                      ⚙️ {rec.equipamentoTag}
-                                    </span>
-                                  )}
-                                  {rec.emRevisao && (
-                                    <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.2 rounded border border-amber-300/40" title={`Em Revisão por ${rec.revisaoResponsavel || 'Revisor'}`}>
-                                      <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />
-                                      Em Revisão
-                                    </span>
-                                  )}
-                                  {rec.aprovacao?.status === 'Aprovado' && (
-                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/80 dark:text-teal-300 px-1.5 py-0.2 rounded border border-teal-300/40" title={`Aprovado formalmente por ${rec.aprovacao.aprovador}`}>
-                                      ✓ Aprovado
-                                    </span>
-                                  )}
                                 </div>
 
                                 {/* LINHA 2: Título clicável -> Abre DOSSIÊ DA OCORRÊNCIA */}
@@ -1333,38 +1310,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                     {rec.titulo || rec.descricaoDesvio}
                                   </span>
                                 </button>
-
-                                {/* Informações complementares: Causa raiz e Link de Evidências */}
-                                <div className="flex items-center gap-2 text-[10px] text-slate-400 flex-wrap">
-                                  {(() => {
-                                    const causaHomologada = isCausaRaizConfirmada(rec) 
-                                      ? (rec.causaRaizFinal || rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) 
-                                      : null;
-                                    if (!causaHomologada) return null;
-                                    return (
-                                      <span className="font-semibold text-purple-700 dark:text-purple-300 flex items-center gap-1">
-                                        <Sparkles className="w-2.5 h-2.5 text-purple-500" />
-                                        <span className="truncate max-w-[220px]" title={causaHomologada}>
-                                          Causa: {causaHomologada}
-                                        </span>
-                                      </span>
-                                    );
-                                  })()}
-                                  {rec.evidenciasAnexo && isValidEvidenceUrl(rec.evidenciasAnexo) && (
-                                    <>
-                                      <span>•</span>
-                                      <a 
-                                        href={formatEvidenceUrl(rec.evidenciasAnexo)} 
-                                        target="_blank" 
-                                        rel="noopener noreferrer" 
-                                        className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        Ver evidências 🔗
-                                      </a>
-                                    </>
-                                  )}
-                                </div>
                               </div>
                             );
                           })()}

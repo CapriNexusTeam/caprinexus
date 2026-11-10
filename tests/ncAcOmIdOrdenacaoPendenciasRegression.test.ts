@@ -239,4 +239,35 @@ describe('NC/AC E OM — Ordenação Numérica de IDs, Badge de Pendências e Ro
       expect(destinoSection).not.toContain('📍');
     });
   });
+
+  describe('6. Cabeçalho e Conteúdo da Coluna ID / Título', () => {
+    it('garante que o cabeçalho ID / Título é centralizado e a célula mantém apenas ID, pendências e título', () => {
+      const fs = require('fs');
+      const path = require('path');
+      const tableFilePath = path.resolve(__dirname, '../src/components/nc_ac2/tabs/NcAc2ListaMestreTab.tsx');
+      const tableContent = fs.readFileSync(tableFilePath, 'utf-8');
+
+      // Verifica cabeçalho centralizado
+      const headerMatch = tableContent.match(/<th[\s\S]*?<span>ID \/ Título<\/span>[\s\S]*?<\/th>/);
+      expect(headerMatch).not.toBeNull();
+      const headerBlock = headerMatch ? headerMatch[0] : '';
+      expect(headerBlock).toContain('text-center');
+      expect(headerBlock).toContain('justify-center');
+
+      // Verifica célula da coluna 2: ID / Título
+      const cellMatch = tableContent.match(/\{\/\* 2\. ID \/ TÍTULO[\s\S]*?<\/td>/);
+      expect(cellMatch).not.toBeNull();
+      const cellBlock = cellMatch ? cellMatch[0] : '';
+
+      // Deve conter ID, Pendências e Título
+      expect(cellBlock).toContain('displayId');
+      expect(cellBlock).toContain('totalPendencias');
+      expect(cellBlock).toContain('rec.titulo || rec.descricaoDesvio');
+
+      // NÃO deve conter causa raiz nem tags adicionais
+      expect(cellBlock).not.toContain('Causa:');
+      expect(cellBlock).not.toContain('causaHomologada');
+      expect(cellBlock).not.toContain('Ver evidências');
+    });
+  });
 });
