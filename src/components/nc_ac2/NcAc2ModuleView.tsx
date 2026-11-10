@@ -151,7 +151,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return isMobile ? 'registros' : 'visao_geral';
   });
 
-  // NC/OM em tratamento individual (Página Única da NC/OM) - com persistência contínua entre abas e sessões
+  // NC/OM em tratamento individual (Página Única da NC/OM) - persistência contínua entre abas e sessões
   const [tratamentoRecordId, setTratamentoRecordId] = useState<string | null>(() => {
     try {
       const savedTratamentoId = 
@@ -274,7 +274,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   }, []);
 
   // Deep Link: Abrir ocorrência direta a partir de link compartilhado (?ncId=... ou #/nc_ac2?ncId=...)
+  // Executado estritamente uma única vez na inicialização, limpando o hash para evitar reaberturas forçadas
+  const deepLinkHandledRef = useRef(false);
+
   useEffect(() => {
+    if (deepLinkHandledRef.current) return;
+    if (records.length === 0) return;
+
     try {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
@@ -290,13 +296,30 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           targetId = sp.get('ncId') || sp.get('id') || sp.get('registroId');
         }
       }
+
       if (targetId) {
+        deepLinkHandledRef.current = true;
         const found = records.find(r => r.id === targetId || r.numRegistro === targetId);
         if (found) {
           setActiveRecordId(found.id);
           setActiveTab('registros');
           setTratamentoRecordId(found.id);
         }
+        // Remove ncId, id e registroId da barra de endereço imediatamente
+        if (typeof window !== 'undefined') {
+          const [pathPart, queryPart = ''] = hash.split('?');
+          const sp = new URLSearchParams(queryPart);
+          sp.delete('ncId');
+          sp.delete('id');
+          sp.delete('registroId');
+          const newQs = sp.toString();
+          const cleanHash = newQs ? `${pathPart}?${newQs}` : pathPart;
+          if (cleanHash !== hash) {
+            window.history.replaceState(null, '', cleanHash);
+          }
+        }
+      } else {
+        deepLinkHandledRef.current = true;
       }
     } catch (_) {}
   }, [records]);
@@ -758,50 +781,50 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     filterValue: string
   ) => {
     setTratamentoRecordId(null);
+    try {
+      sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
+    } catch (_) {}
+
     const newIntent: Partial<NcAc2FiltrosState> = {
       searchTerm: '',
+      statusFilter: 'TODOS',
+      tipoFilter: 'TODOS',
       origemFilter: 'TODAS',
       deptoFilter: 'TODOS',
+      setorEmitenteFilter: 'TODOS',
+      setorDestinoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
+      slaFilter: 'TODOS',
       planoFilter: null
     };
 
     if (filterKey === 'tipo') {
       newIntent.tipoFilter = filterValue as 'NC' | 'OM';
-      newIntent.statusFilter = 'TODOS';
     } else if (filterKey === 'status') {
       newIntent.statusFilter = filterValue;
     } else if (filterKey === 'departamento') {
       newIntent.deptoFilter = filterValue;
-      newIntent.statusFilter = 'TODOS';
+      newIntent.setorDestinoFilter = filterValue;
     } else if (filterKey === 'origem') {
       newIntent.origemFilter = filterValue;
-      newIntent.statusFilter = 'TODOS';
     } else if (filterKey === 'gravidade') {
       newIntent.gravidadeFilter = filterValue;
-      newIntent.statusFilter = 'TODOS';
+    } else if (filterKey === 'causa_raiz') {
+      newIntent.searchTerm = filterValue;
     } else if (filterKey === 'planoStatus') {
       newIntent.planoFilter = 'em_andamento';
-      newIntent.statusFilter = 'TODOS';
     } else if (filterKey === 'planoAtrasado') {
       newIntent.planoFilter = 'atrasadas';
-      newIntent.statusFilter = 'TODOS';
     } else if (filterKey === 'planoProximo') {
       newIntent.planoFilter = 'proximos';
-      newIntent.statusFilter = 'TODOS';
-    } else {
-      newIntent.statusFilter = 'TODOS';
     }
 
     setKpiNavigationIntent(newIntent);
-    setActiveFiltrosLista(prev => {
-      const merged = { ...prev, ...newIntent };
-      try {
-        sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(merged));
-      } catch (_) {}
-      return merged;
-    });
+    setActiveFiltrosLista(newIntent as NcAc2FiltrosState);
+    try {
+      sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(newIntent));
+    } catch (_) {}
 
     setActiveTab('registros');
     resetModuleScroll();

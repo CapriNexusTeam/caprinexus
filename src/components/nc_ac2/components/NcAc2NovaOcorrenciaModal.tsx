@@ -3,17 +3,17 @@
 // Totalmente integrado com Cadastros, Registro Patrimonial, O.S. e Lista Mestre
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { 
-  X, 
-  AlertTriangle, 
+import {
+  X,
+  AlertTriangle,
   CheckCircle2,
   Check,
-  Calendar, 
-  User, 
-  Building2, 
-  FileText, 
-  ShieldAlert, 
-  Layers, 
+  Calendar,
+  User,
+  Building2,
+  FileText,
+  ShieldAlert,
+  Layers,
   ShieldCheck,
   Clock,
   Send,
@@ -45,10 +45,10 @@ import {
   Sliders
 } from 'lucide-react';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
-import { 
-  NcAc2Record, 
-  NcAc2Type, 
-  NcAc2Severity, 
+import {
+  NcAc2Record,
+  NcAc2Type,
+  NcAc2Severity,
   NcAc2Origin,
   NcAc2Disposicao,
   NcAc2Setor,
@@ -62,7 +62,7 @@ import {
   NcAc2DisposicaoItem,
   NcAc2TipoFalhaItem
 } from '../../../types/ncAc2Types';
-import { 
+import {
   loadStoredNcAc2Setores,
   INITIAL_NCAC2_SETORES,
   loadStoredNcAc2Locais,
@@ -75,8 +75,8 @@ import {
   adicionarTipoFalhaSeInedito,
   notifyNcAc2CadastrosUpdated,
   loadStoredNcAc2TiposFalha,
-  addNcAc2Log, 
-  criarOsVinculadaNc, 
+  addNcAc2Log,
+  criarOsVinculadaNc,
   loadPatrimonioEquipamentos,
   isValidEvidenceUrl,
   saveStoredNcAc2Notificacoes,
@@ -91,7 +91,7 @@ import {
   uploadNcAc2FotoEvidencia,
   deleteNcAc2FotoEvidencia
 } from '../../../services/ncAc2Data';
-import { 
+import {
   calculateBusinessDeadline,
   parseDateSafe,
   formatCustomSlaJornada,
@@ -179,7 +179,7 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return options;
-    return options.filter(o => 
+    return options.filter(o =>
       o.nome.toLowerCase().includes(term)
     );
   }, [options, search]);
@@ -200,7 +200,7 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
       </label>
 
       {/* Caixa do Seletor */}
-      <div 
+      <div
         onClick={() => setIsOpen(prev => !prev)}
         className="relative flex items-center justify-between w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500 dark:hover:border-emerald-500 transition-colors cursor-pointer select-none"
       >
@@ -221,9 +221,9 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
               <X size={13} />
             </button>
           )}
-          <ChevronDown 
-            size={16} 
-            className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-emerald-500' : ''}`} 
+          <ChevronDown
+            size={16}
+            className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-emerald-500' : ''}`}
             aria-hidden="true"
           />
         </div>
@@ -317,11 +317,10 @@ const SearchableSelectBox: React.FC<SearchableSelectBoxProps> = ({
                         setIsOpen(false);
                         setSearch('');
                       }}
-                      className={`w-full text-left px-3 py-2 transition-colors flex items-center justify-between gap-2 border-b border-slate-100/50 dark:border-slate-800/50 last:border-b-0 cursor-pointer ${
-                        isSelected
+                      className={`w-full text-left px-3 py-2 transition-colors flex items-center justify-between gap-2 border-b border-slate-100/50 dark:border-slate-800/50 last:border-b-0 cursor-pointer ${isSelected
                           ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-bold'
                           : 'hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-300'
-                      }`}
+                        }`}
                     >
                       <div className="truncate">
                         <div className="text-xs flex items-center gap-1.5 truncate">
@@ -430,7 +429,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   const equipamentosPatrimonio = useMemo(() => {
     const map = new Map<string, any>();
-    
+
     // Base local e padrão do sistema
     const baseLocal = loadPatrimonioEquipamentos();
     baseLocal.forEach(eq => {
@@ -644,7 +643,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setFotosEvidencias(prev => {
       const target = prev.find(p => p.id === id);
       if (target?.previewUrl) {
-        try { URL.revokeObjectURL(target.previewUrl); } catch (_) {}
+        try { URL.revokeObjectURL(target.previewUrl); } catch (_) { }
       }
       return prev.filter(p => p.id !== id);
     });
@@ -696,8 +695,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       if (!e.clipboardData) return;
 
       const items = Array.from(e.clipboardData.items || []);
-      const temImagem = items.some(it => it.type.startsWith('image/')) || 
-                        Array.from(e.clipboardData.files || []).some(f => f.type.startsWith('image/'));
+      const temImagem = items.some(it => it.type.startsWith('image/')) ||
+        Array.from(e.clipboardData.files || []).some(f => f.type.startsWith('image/'));
 
       // Se há imagem no clipboard, intercepta e adiciona como foto de evidência
       if (temImagem) {
@@ -895,7 +894,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           return;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
     setHasDraft(false);
     setDraftSavedAt(null);
   }, [isOpen, initialTipo, tipo]);
@@ -999,7 +998,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         setToastDraftMsg('Progresso salvo com sucesso! Você pode fechar e continuar de onde parou a qualquer momento.');
         setTimeout(() => setToastDraftMsg(null), 3500);
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   // Auto-save inteligente a cada 1.2 segundos após alterações
@@ -1056,7 +1055,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       resetFormState();
       setToastDraftMsg('Rascunho descartado com sucesso. O formulário foi reiniciado do zero.');
       setTimeout(() => setToastDraftMsg(null), 3000);
-    } catch (_) {}
+    } catch (_) { }
   };
 
   // Atualiza dados da máquina selecionada
@@ -1106,7 +1105,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setSelectedEquipamentoTag('');
     setDescricaoFalhaMaquina('');
     setGerarOsSimultanea(false);
-        setShowAvancado(false);
+    setShowAvancado(false);
     setIsConfigSlaExpanded(false);
     setSlaCustomAtivo(false);
     setSlaHorasUteis(48);
@@ -1229,7 +1228,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     };
   }, [isOpen, isSubmitting, isLocalDropdownOpen, showConfirmDiscard, hasUnsavedChanges]);
 
-    // Ocorrências semelhantes em tempo real para alerta de reincidência (Item 28)
+  // Ocorrências semelhantes em tempo real para alerta de reincidência (Item 28)
   const ocorrenciasSemelhantes = useMemo(() => {
     if (!isOpen) return [];
     return encontrarOcorrenciasSemelhantes(
@@ -1322,7 +1321,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           } catch (uploadErr: any) {
             // Limpeza transacional imediata de fotos já enviadas para evitar órfãos
             for (const itemEnviado of evidenciasCadastradas) {
-              await deleteNcAc2FotoEvidencia(id, itemEnviado.id).catch(() => {});
+              await deleteNcAc2FotoEvidencia(id, itemEnviado.id).catch(() => { });
             }
             setIsSubmitting(false);
             setUploadProgressState(null);
@@ -1436,7 +1435,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
         disposicaoResponsavel: currentUserName,
         disposicaoData: hojeStr,
-        
+
         // Vínculo Patrimonial de Máquina
         envolveMaquina,
         equipamentoId: maquinaSelecionada?.id,
@@ -1490,7 +1489,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       if (disposicao === 'Outro' && disposicaoDescricaoOutro.trim()) {
         try {
           adicionarDisposicaoSeInedita(disposicaoDescricaoOutro.trim(), currentUserName);
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // Se marcou para gerar O.S. simultânea de manutenção
@@ -1559,7 +1558,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         localStorage.removeItem(currentDraftKey);
         setHasDraft(false);
         setDraftSavedAt(null);
-      } catch (_) {}
+      } catch (_) { }
 
       // Exibe a tela de confirmação de registro com feedback honesto
       setRegistroSucesso({
@@ -1577,7 +1576,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       // Limpeza de fotos enviadas se a gravação final falhou
       if (evidenciasCadastradas.length > 0) {
         for (const itemEnviado of evidenciasCadastradas) {
-          await deleteNcAc2FotoEvidencia(id, itemEnviado.id).catch(() => {});
+          await deleteNcAc2FotoEvidencia(id, itemEnviado.id).catch(() => { });
         }
       }
       setErro(saveError?.message || 'Falha ao registrar ocorrência. Todos os dados digitados foram preservados.');
@@ -1589,7 +1588,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn overflow-y-auto">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-3xl w-full my-6 overflow-hidden animate-scaleIn">
-        
+
         {/* =================================================================== */}
         {/* TELA DE CONFIRMAÇÃO DE REGISTRO REALIZADO COM SUCESSO (ITEM 3)     */}
         {/* =================================================================== */}
@@ -1606,29 +1605,27 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               <X className="w-5 h-5" />
             </button>
 
-            <div className={`w-16 h-16 rounded-3xl mx-auto flex items-center justify-center shadow-inner ${
-              registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
+            <div className={`w-16 h-16 rounded-3xl mx-auto flex items-center justify-center shadow-inner ${registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
                 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                 : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
-                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-            }`}>
+                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+              }`}>
               <CheckCircle2 className="w-10 h-10" />
             </div>
 
             <div className="space-y-2">
-              <span className={`text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${
-                registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
+              <span className={`text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full border ${registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
                   ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500/20'
                   : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
-                  ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border-amber-500/20'
-                  : 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 border-rose-500/20'
-              }`}>
+                    ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 border-amber-500/20'
+                    : 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 border-rose-500/20'
+                }`}>
                 {registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
                   ? 'Salvo e Confirmado na Nuvem'
                   : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
-                  ? 'Salvo Localmente • Envio Pendente'
-                  : 'Salvo Localmente • Erro no Envio Remoto'}
+                    ? 'Salvo Localmente • Envio Pendente'
+                    : 'Salvo Localmente • Erro no Envio Remoto'}
               </span>
               <h3 className="text-xl font-black text-slate-900 dark:text-white">
                 {isOM ? 'Oportunidade de Melhoria registrada com sucesso.' : 'Não Conformidade registrada com sucesso.'}
@@ -1637,8 +1634,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 {registroSucesso.statusEnvio === 'CONFIRMADO_NUVEM'
                   ? 'A ocorrência foi persistida e confirmada no Cloud Firestore, estando disponível em todas as sessões e relatórios autorizados.'
                   : registroSucesso.statusEnvio === 'LOCAL_PENDENTE'
-                  ? 'A ocorrência foi armazenada neste dispositivo com segurança. O envio para a nuvem ocorrerá automaticamente assim que a conexão for concluída.'
-                  : `A ocorrência foi salva localmente para evitar qualquer perda, mas o envio à nuvem reportou falha (${registroSucesso.erroEnvio || 'rede instável'}). Utilize o botão de sincronização no topo para reenviar.`}
+                    ? 'A ocorrência foi armazenada neste dispositivo com segurança. O envio para a nuvem ocorrerá automaticamente assim que a conexão for concluída.'
+                    : `A ocorrência foi salva localmente para evitar qualquer perda, mas o envio à nuvem reportou falha (${registroSucesso.erroEnvio || 'rede instável'}). Utilize o botão de sincronização no topo para reenviar.`}
               </p>
             </div>
 
@@ -1712,17 +1709,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           /* =================================================================== */
           <>
             {/* Cabeçalho do Modal */}
-            <div className={`px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between ${
-              isOM 
-                ? 'bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent' 
+            <div className={`px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between ${isOM
+                ? 'bg-gradient-to-r from-emerald-600/10 via-teal-600/5 to-transparent'
                 : 'bg-gradient-to-r from-amber-600/15 via-orange-600/10 to-transparent'
-            }`}>
+              }`}>
               <div className="flex items-center space-x-3">
-                <div className={`p-2.5 rounded-2xl text-white shadow-md ${
-                  isOM 
-                    ? 'bg-gradient-to-br from-emerald-600 to-teal-600 shadow-emerald-600/20' 
+                <div className={`p-2.5 rounded-2xl text-white shadow-md ${isOM
+                    ? 'bg-gradient-to-br from-emerald-600 to-teal-600 shadow-emerald-600/20'
                     : 'bg-gradient-to-br from-amber-600 to-orange-600 shadow-amber-600/20'
-                }`}>
+                  }`}>
                   {isOM ? <TrendingUp className="w-5 h-5" /> : <ShieldAlert className="w-5 h-5" />}
                 </div>
                 <div>
@@ -1730,16 +1725,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     <h3 className="text-base font-black text-slate-900 dark:text-white">
                       {isOM ? 'Abertura de Oportunidade de Melhoria' : 'Abertura de Não Conformidade'}
                     </h3>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                      isOM 
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' 
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${isOM
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                         : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                    }`}>
+                      }`}>
                       {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {isOM 
+                    {isOM
                       ? 'Registro de proposta de melhoria contínua, otimização de processo ou ação preventiva.'
                       : 'Registro central único: integra Lista Mestre, 6M, Pareto, FMEA e 5W2H.'}
                   </p>
@@ -1811,7 +1805,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 </div>
               )}
 
-              
+
               {erro && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center space-x-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -2007,8 +2001,8 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                         <div className="flex items-center gap-1.5 font-bold">
                           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                           <span>
-                            {isOM 
-                              ? `Proposta relacionada (${ocorrenciasSemelhantes.length} encontrada(s)):` 
+                            {isOM
+                              ? `Proposta relacionada (${ocorrenciasSemelhantes.length} encontrada(s)):`
                               : `Possível ocorrência semelhante (${ocorrenciasSemelhantes.length} encontrada(s)):`}
                           </span>
                         </div>
@@ -2037,34 +2031,32 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   <textarea
                     rows={3}
                     required
-                    placeholder={isOM 
-                      ? 'Ex: Sugiro automatizar a pesagem para reduzir o tempo de fila e evitar retrabalho...' 
+                    placeholder={isOM
+                      ? 'Ex: Sugiro automatizar a pesagem para reduzir o tempo de fila e evitar retrabalho...'
                       : 'Ex: Durante o recebimento, encontrei três sacos rasgados no palete.'}
                     value={descricaoDesvio}
                     onChange={(e) => setDescricaoDesvio(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${
-                      isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                      }`}
                   />
                 </div>
 
                 {/* Ação Imediata */}
                 <div>
                   <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                    {isOM 
-                      ? 'O que foi feito inicialmente? (quando aplicável)' 
+                    {isOM
+                      ? 'O que foi feito inicialmente? (quando aplicável)'
                       : 'O que você fez imediatamente? (Ação imediata de contenção)'}
                   </label>
                   <input
                     type="text"
-                    placeholder={isOM 
-                      ? 'Ex: Testar uma guia ajustável com a equipe do primeiro turno.' 
+                    placeholder={isOM
+                      ? 'Ex: Testar uma guia ajustável com a equipe do primeiro turno.'
                       : 'Ex: Separei o palete e avisei o responsável.'}
                     value={acaoImediataTexto}
                     onChange={(e) => setAcaoImediataTexto(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 ${
-                      isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
-                    }`}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 ${isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                      }`}
                   />
                 </div>
               </div>
@@ -2113,11 +2105,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     <select
                       value={gravidade}
                       onChange={(e) => setGravidade(e.target.value as NcAc2Severity)}
-                      className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${
-                        gravidade === 'Crítica' ? 'text-rose-600' :
-                        gravidade === 'Alta' ? 'text-orange-600' :
-                        gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
-                      }`}
+                      className={`w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none font-bold ${gravidade === 'Crítica' ? 'text-rose-600' :
+                          gravidade === 'Alta' ? 'text-orange-600' :
+                            gravidade === 'Média' ? 'text-amber-600' : 'text-emerald-600'
+                        }`}
                     >
                       <option value="Baixa">Baixa (Menor / Sem parada)</option>
                       <option value="Média">Média (Moderada)</option>
@@ -2313,11 +2304,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                                 setSlaHorasUteis(h);
                                 setSlaCustomAtivo(true);
                               }}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                                slaHorasUteis === h
+                              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${slaHorasUteis === h
                                   ? 'bg-emerald-600 text-white shadow-sm'
                                   : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
-                              }`}
+                                }`}
                             >
                               {h}h {h === 48 ? '(Padrão)' : ''}
                             </button>
@@ -2361,17 +2351,16 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                                 type="button"
                                 onClick={() => {
                                   setSlaCustomAtivo(true);
-                                  setSlaDiasUteis(prev => 
-                                    isChecked 
-                                      ? (prev.length > 1 ? prev.filter(x => x !== d.id) : prev) 
+                                  setSlaDiasUteis(prev =>
+                                    isChecked
+                                      ? (prev.length > 1 ? prev.filter(x => x !== d.id) : prev)
                                       : [...prev, d.id]
                                   );
                                 }}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                                  isChecked
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${isChecked
                                     ? 'bg-emerald-600 text-white'
                                     : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                                }`}
+                                  }`}
                               >
                                 {d.label}
                               </button>
@@ -2534,11 +2523,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   onDragLeave={() => setIsDraggingOverEvidencias(false)}
                   onClick={() => dropZoneRef.current?.focus()}
                   tabIndex={0}
-                  className={`relative p-3.5 rounded-xl border-2 border-dashed transition-all cursor-pointer outline-none select-none ${
-                    isDraggingOverEvidencias
+                  className={`relative p-3.5 rounded-xl border-2 border-dashed transition-all cursor-pointer outline-none select-none ${isDraggingOverEvidencias
                       ? 'border-emerald-500 bg-emerald-500/10 scale-[1.01]'
                       : 'border-slate-300 dark:border-slate-700 hover:border-emerald-500/70 bg-white/70 dark:bg-slate-900/60'
-                  } ${fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    } ${fotosEvidencias.length >= NCAC2_FOTOS_CONFIG.MAX_FOTOS ? 'opacity-50 cursor-not-allowed' : ''}`}
                   title="Clique aqui e pressione Ctrl + V ou clique com botão direito e escolha Colar para adicionar imagem copiada"
                 >
                   <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 text-center sm:text-left pointer-events-none">
@@ -2633,11 +2621,10 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               </div>
 
               {/* BLOCO 6 — MÁQUINA / EQUIPAMENTO CADASTRADO */}
-              <div className={`p-4 rounded-2xl border transition-all ${
-                envolveMaquina 
-                  ? 'bg-sky-500/10 border-sky-500/40' 
+              <div className={`p-4 rounded-2xl border transition-all ${envolveMaquina
+                  ? 'bg-sky-500/10 border-sky-500/40'
                   : 'bg-slate-50 dark:bg-slate-800/30 border-slate-200 dark:border-slate-800'
-              }`}>
+                }`}>
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <Wrench size={14} className={envolveMaquina ? "text-sky-600 dark:text-sky-400" : "text-slate-400"} />
@@ -2757,7 +2744,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       <span className="font-mono text-emerald-700 dark:text-emerald-400">{uploadProgressState.porcentagem}%</span>
                     </div>
                     <div className="w-full bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className="bg-emerald-600 dark:bg-emerald-500 h-full transition-all duration-300 ease-out rounded-full"
                         style={{ width: `${uploadProgressState.porcentagem}%` }}
                       />
@@ -2803,20 +2790,19 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className={`w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl text-white font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center space-x-2 transition disabled:opacity-50 cursor-pointer active:scale-98 ${
-                      isOM
+                    className={`w-full sm:w-auto px-6 py-3 min-h-[46px] rounded-xl text-white font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center space-x-2 transition disabled:opacity-50 cursor-pointer active:scale-98 ${isOM
                         ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-500/20'
                         : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-amber-500/20'
-                    }`}
+                      }`}
                   >
                     {isSubmitting ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
                         <span>
-                          {uploadProgressState 
-                            ? (uploadProgressState.stage === 'salvando' 
-                                ? (isOM ? 'Gravando melhoria...' : 'Gravando ocorrência...') 
-                                : `Enviando ${uploadProgressState.current}/${uploadProgressState.total}...`)
+                          {uploadProgressState
+                            ? (uploadProgressState.stage === 'salvando'
+                              ? (isOM ? 'Gravando melhoria...' : 'Gravando ocorrência...')
+                              : `Enviando ${uploadProgressState.current}/${uploadProgressState.total}...`)
                             : (isOM ? 'Registrando melhoria...' : 'Registrando ocorrência...')}
                         </span>
                       </>

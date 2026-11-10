@@ -745,7 +745,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         (r.ishikawa?.causaRaizConclusiva || '').toLowerCase().includes(term);
 
       // Tipo (NC vs OM)
-      const matchTipo = !tipoFilter || tipoFilter === 'TODOS' || (tipoFilter === 'OM' ? r.tipo === 'OM' : r.tipo !== 'OM');
+      const matchTipo = !tipoFilter || tipoFilter === 'TODOS' || (tipoFilter === 'OM' ? r.tipo === 'OM' : (r.tipo === 'NC' || !r.tipo));
 
       // Status
       const currentStatus = getStatusReal(r);
@@ -754,8 +754,16 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         currentStatus === statusFilter || 
         ((statusFilter === 'EM INVESTIGAÇÃO' || statusFilter === 'EM ANÁLISE') && (currentStatus === 'EM INVESTIGAÇÃO' || currentStatus === 'EM ANÁLISE' || currentStatus === 'Aguardando Plano de Ação')) ||
         ((statusFilter === 'PLANO DE AÇÃO' || statusFilter === 'EM PLANO DE AÇÃO') && (currentStatus === 'PLANO DE AÇÃO' || currentStatus === 'EM PLANO DE AÇÃO' || currentStatus === 'Aguardando Plano de Ação'));
-      const matchOrigem = origemFilter === 'TODAS' || r.origem === origemFilter;
-      const matchDepto = deptoFilter === 'TODOS' || r.departamento === deptoFilter;
+      const matchOrigem = !origemFilter || origemFilter === 'TODAS' || 
+        (Boolean(r.origem) && r.origem.trim().toLowerCase() === origemFilter.trim().toLowerCase()) ||
+        (origemFilter === 'Empresa/Parceiro' && (Boolean(r.empresaOrigem) || Boolean(r.origemEmpresa)));
+      const matchDepto = !deptoFilter || deptoFilter === 'TODOS' || 
+        r.departamento === deptoFilter ||
+        r.setorDestino === deptoFilter ||
+        r.setorEmitente === deptoFilter ||
+        (Boolean(r.departamento) && r.departamento.trim().toLowerCase() === deptoFilter.trim().toLowerCase()) ||
+        (Boolean(r.setorDestino) && r.setorDestino.trim().toLowerCase() === deptoFilter.trim().toLowerCase()) ||
+        (Boolean(r.setorEmitente) && r.setorEmitente.trim().toLowerCase() === deptoFilter.trim().toLowerCase());
       const matchGravidade = gravidadeFilter === 'TODAS' || r.gravidade === gravidadeFilter;
 
       // Período
@@ -799,14 +807,17 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       const matchSetorEmitente = !setorEmitenteFilter || setorEmitenteFilter === 'TODOS' ||
         r.setorEmitente === setorEmitenteFilter ||
         (r as any).setor_emitente_id === setorEmitenteFilter ||
-        (r as any).setorEmitenteId === setorEmitenteFilter;
+        (r as any).setorEmitenteId === setorEmitenteFilter ||
+        (Boolean(r.setorEmitente) && r.setorEmitente.trim().toLowerCase() === setorEmitenteFilter.trim().toLowerCase());
 
       // Filtro por Setor de Destino / Tratamento
       const matchSetorDestino = !setorDestinoFilter || setorDestinoFilter === 'TODOS' ||
         r.setorDestino === setorDestinoFilter ||
         r.departamento === setorDestinoFilter ||
         (r as any).assigned_sector_id === setorDestinoFilter ||
-        (r as any).setorDestinoId === setorDestinoFilter;
+        (r as any).setorDestinoId === setorDestinoFilter ||
+        (Boolean(r.setorDestino) && r.setorDestino.trim().toLowerCase() === setorDestinoFilter.trim().toLowerCase()) ||
+        (Boolean(r.departamento) && r.departamento.trim().toLowerCase() === setorDestinoFilter.trim().toLowerCase());
 
       return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla && matchSetorEmitente && matchSetorDestino;
     }).sort((a, b) => compareNcAc2Records(a, b, sortBy, sortOrder));

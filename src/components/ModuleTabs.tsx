@@ -78,7 +78,12 @@ export function buildTabHref(tabId: string, customHref?: string, paramName: stri
   const [pathPart, queryPart = ''] = rawHash.split('?');
   const params = new URLSearchParams(queryPart);
   params.set(paramName, tabId);
-  return `${pathPart}?${params.toString()}`;
+  // Remove referências a registros individuais ao alternar abas de módulo para evitar retenção de deep link
+  params.delete('ncId');
+  params.delete('id');
+  params.delete('registroId');
+  const qs = params.toString();
+  return qs ? `${pathPart}?${qs}` : pathPart;
 }
 
 /**

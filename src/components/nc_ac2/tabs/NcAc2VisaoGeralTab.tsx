@@ -251,7 +251,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
   const setorDist = useMemo(() => {
     const counts: Record<string, { total: number; ncs: number; oms: number }> = {};
     records.forEach(r => {
-      const dep = r.departamento || 'Não especificado';
+      const dep = r.setorDestino || r.departamento || r.setorEmitente || 'Não especificado';
       if (!counts[dep]) {
         counts[dep] = { total: 0, ncs: 0, oms: 0 };
       }
@@ -1194,44 +1194,62 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
                 <span className="text-emerald-600 font-bold">{paretoCalculo.vitalSummaryText}</span>
               </div>
               <div className="space-y-1.5 max-h-56 overflow-y-auto overscroll-contain pr-1">
-                {paretoCalculo.groups.map(p => (
-                  <div 
-                    key={p.id}
-                    className={`p-2 rounded-xl border text-xs flex items-center justify-between transition ${
-                      p.isVital 
-                        ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800' 
-                        : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <div className="space-y-0.5 max-w-[70%]">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-900 dark:text-white truncate" title={p.label}>
-                          {p.label}
-                        </span>
-                        {p.isVital && (
-                          <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-600 text-white">
-                            Vital
+                {paretoCalculo.groups.map(p => {
+                  const handleParetoClick = () => {
+                    if (paretoDimensao === 'causa_raiz') {
+                      onFilterNavigate('causa_raiz', p.label);
+                    } else if (paretoDimensao === 'tipo') {
+                      onFilterNavigate('tipo', p.label === 'Oportunidade de Melhoria' || p.label === 'OM' ? 'OM' : 'NC');
+                    } else if (paretoDimensao === 'setor') {
+                      onFilterNavigate('departamento', p.label);
+                    } else if (paretoDimensao === 'origem') {
+                      onFilterNavigate('origem', p.label);
+                    } else if (paretoDimensao === 'equipamento') {
+                      onFilterNavigate('causa_raiz', p.label);
+                    }
+                  };
+                  return (
+                    <button 
+                      key={p.id}
+                      type="button"
+                      onClick={handleParetoClick}
+                      className={`w-full text-left p-2 rounded-xl border text-xs flex items-center justify-between transition cursor-pointer hover:border-emerald-500 group ${
+                        p.isVital 
+                          ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800' 
+                          : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+                      }`}
+                      title={`Filtrar ocorrências por ${p.label}`}
+                    >
+                      <div className="space-y-0.5 max-w-[70%]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900 dark:text-white truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" title={p.label}>
+                            {p.label}
                           </span>
-                        )}
+                          {p.isVital && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-600 text-white shrink-0">
+                              Vital
+                            </span>
+                          )}
+                        </div>
+                        <div className="w-48 bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                          <div 
+                            className={`h-full rounded-full ${p.isVital ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                            style={{ width: `${p.percentage}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="w-48 bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
-                        <div 
-                          className={`h-full rounded-full ${p.isVital ? 'bg-emerald-500' : 'bg-slate-400'}`}
-                          style={{ width: `${p.percentage}%` }}
-                        />
-                      </div>
-                    </div>
 
-                    <div className="text-right">
-                      <div className="font-mono font-bold text-slate-900 dark:text-white">
-                        {p.count} <span className="text-[10px] font-normal text-slate-400">({p.percentage}%)</span>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-bold text-slate-900 dark:text-white">
+                          {p.count} <span className="text-[10px] font-normal text-slate-400">({p.percentage}%)</span>
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400">
+                          Acum: {p.cumulativePercentage}%
+                        </div>
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400">
-                        Acum: {p.cumulativePercentage}%
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
