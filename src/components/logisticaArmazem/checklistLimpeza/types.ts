@@ -93,19 +93,19 @@ export interface RegistroEtapaLimpeza {
   responsavel?: string;
   responsavelId?: string;
   responsavelUsername?: string;
-  dataHoraConclusao?: string; // ISO string
+  dataHoraInicio?: string; // ISO string real do início da etapa
+  dataHoraConclusao?: string; // ISO string real da conclusão da etapa
+  tempoGastoMs?: number; // Duração real em milissegundos entre início e conclusão
   foto?: FotoAnexo;
   fotos?: FotoAnexo[];
   observacoes?: string;
   motivoReprovacao?: string;
-  // Campos específicos Etapa 2
+  // Campos legados mantidos exclusivamente para compatibilidade de históricos antigos
   respostaDiaAnterior?: 'SIM' | 'NAO';
-  // Rastreabilidade de validação automática por continuidade da limpeza anterior (Etapas 2 a 6)
   validadaAutomaticamente?: boolean;
   checklistOrigemId?: string;
   loteOrigem?: string;
   dataOrigem?: string;
-  // Campos específicos Etapa 8
   tipoLimpeza?: 'SUPERFICIAL' | 'COMPLETA';
   itensLimpezaCompleta?: Record<string, ItemLimpezaCompletaEtapa8>;
 }
@@ -173,10 +173,13 @@ export interface ChecklistLimpezaLinha {
   criadoPorUsername?: string;
   horarioInicio: string; // HH:mm
   horarioConclusao?: string; // HH:mm
+  dataHoraInicio?: string; // ISO string real do início do checklist
+  dataHoraConclusao?: string; // ISO string real da conclusão (Etapa 8)
+  tempoTotalMs?: number; // Tempo total real decorrido em milissegundos
   status: ChecklistLimpezaStatus;
   etapaAtualLiberada: number; // 1 a 8
   etapas: Record<number, RegistroEtapaLimpeza>;
-  // Liberação da Linha para Recebimento (Etapa 7)
+  // Liberação da Linha para Recebimento / Aprovação Final (Etapa 8)
   linhaAptaParaRecebimento?: boolean;
   liberacaoRecebimento?: AprovacaoLiberacaoRecebimento;
   aprovacaoFinal?: AprovacaoFinalFilipe;
@@ -191,28 +194,21 @@ export interface ChecklistLimpezaLinha {
 export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
   {
     numero: 1,
-    titulo: 'Organização dos utensílios',
-    descricao: 'Confirmar que todos os utensílios, vassouras, pás e ferramentas estão organizados e prontos antes do início da limpeza.',
+    titulo: 'Verificação inicial da limpeza da linha',
+    descricao: 'Abrir a moega e inspecionar minuciosamente as condições iniciais de limpeza da linha antes de iniciar as intervenções.',
     tipo: 'check',
     fotoObrigatoria: false
   },
   {
     numero: 2,
-    titulo: 'Limpeza após o último recebimento do dia anterior',
-    descricao: 'Verificar se a limpeza foi realizada após o último recebimento do dia anterior com comprovação fotográfica e validação de registros.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    titulo: 'Limpeza externa da moega e varrição do chão',
+    descricao: 'Realizar a limpeza da estrutura externa da moega e varrer completamente o piso ao redor da área de recebimento.',
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto comprovando a limpeza externa da moega e varrição completa do chão na área de recebimento'
   },
   {
     numero: 3,
-    titulo: 'Limpeza externa da moega e varrição do chão',
-    descricao: 'Realizar a limpeza da estrutura externa da moega e varrer completamente o piso ao redor da área de descarga.',
-    tipo: 'foto',
-    fotoObrigatoria: true,
-    orientacaoFoto: 'Foto comprovando a limpeza externa da moega e varrição completa do chão'
-  },
-  {
-    numero: 4,
     titulo: 'Limpeza interna da moega',
     descricao: 'Executar a limpeza profunda das paredes internas e do fundo da moega para remoção de resíduos acumulados.',
     tipo: 'foto',
@@ -220,7 +216,7 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
     orientacaoFoto: 'Foto comprovando o interior limpo da moega sem resíduos de café'
   },
   {
-    numero: 5,
+    numero: 4,
     titulo: 'Limpeza do pé do elevador',
     descricao: 'Abrir e limpar detalhadamente o pé do elevador de canecas, eliminando grãos retidos e poeira.',
     tipo: 'foto',
@@ -228,25 +224,32 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
     orientacaoFoto: 'Foto comprovando a limpeza e desobstrução do pé do elevador'
   },
   {
-    numero: 6,
+    numero: 5,
     titulo: 'Limpeza da caixa com os batedores',
-    descricao: 'Limpar a caixa com os batedores e recolher todo o resíduo/película removido durante o processo.',
+    descricao: 'Limpar a caixa com os batedores e recolher todo o resíduo e película removido durante o processo.',
     tipo: 'foto',
     fotoObrigatoria: true,
     orientacaoFoto: 'Foto nítida do resíduo removido durante a limpeza da caixa de batedores'
   },
   {
-    numero: 7,
-    titulo: 'Aprovação e liberação da linha para recebimento de grãos',
-    descricao: 'Aprovação e liberação da linha para recebimento de grãos.',
+    numero: 6,
+    titulo: 'Limpeza dos ímãs da balança e embegadeira',
+    descricao: 'Descontaminar os ímãs de segurança da balança e embegadeira, removendo partículas ferrosas retidas.',
     tipo: 'foto',
     fotoObrigatoria: true,
-    orientacaoFoto: 'Foto comprovando a limpeza e desimpregnação dos ímãs'
+    orientacaoFoto: 'Foto comprovando a limpeza e desimpregnação dos ímãs da balança e embegadeira'
+  },
+  {
+    numero: 7,
+    titulo: 'Organização dos materiais e utensílios',
+    descricao: 'Confirmar que todos os materiais, utensílios, vassouras, pás e ferramentas foram devidamente higienizados e organizados antes do encerramento.',
+    tipo: 'check',
+    fotoObrigatoria: false
   },
   {
     numero: 8,
-    titulo: 'Limpeza após o último recebimento',
-    descricao: 'Registro da limpeza realizada após o último recebimento: Superficial ou Completa.',
+    titulo: 'Aprovação final e liberação da linha',
+    descricao: 'Conferência técnica final, aprovação e liberação oficial da linha para operação.',
     tipo: 'check_aprovacao',
     fotoObrigatoria: false
   }

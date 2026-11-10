@@ -40,12 +40,11 @@ describe('Checklist Limpeza da Linha — Conclusão da Etapa 7 e Liberação da 
         horarioInicio: '07:30'
       });
 
-      // Conclui etapas 1 e 2
+      // Conclui etapas 1 a 6 (Etapas 2 a 6 com foto)
       ChecklistLimpezaService.atualizarEtapa(checklist.id, 1, { concluida: true, responsavel: `Operador ${linha}` });
-      ChecklistLimpezaService.atualizarEtapa(checklist.id, 2, { concluida: true, responsavel: `Operador ${linha}` });
 
-      // Conclui etapas 3 a 6 com foto
-      for (let etapa = 3; etapa <= 6; etapa++) {
+      // Conclui etapas 2 a 6 com foto
+      for (let etapa = 2; etapa <= 6; etapa++) {
         const foto: FotoAnexo = {
           id: `FOTO-${linha}-${etapa}`,
           url: `data:image/jpeg;base64,mockfoto${etapa}`,
@@ -65,11 +64,11 @@ describe('Checklist Limpeza da Linha — Conclusão da Etapa 7 e Liberação da 
       assert.strictEqual(chkAntes7.etapaAtualLiberada, 7);
       assert.strictEqual(chkAntes7.etapas[7].statusEtapa, 'EM_ANDAMENTO');
 
-      // Anexa foto e preenche observações na Etapa 7
+      // Conclui Etapa 7 (Organização dos materiais e utensílios) com anotações
       const foto7: FotoAnexo = {
         id: `FOTO-ETAPA-7-${linha}`,
         url: `data:image/jpeg;base64,mockfoto7${linha}`,
-        nomeArquivo: `foto_imas_${linha.toLowerCase()}.jpg`,
+        nomeArquivo: `foto_organizacao_${linha.toLowerCase()}.jpg`,
         enviadoEm: new Date().toISOString()
       };
 
@@ -77,13 +76,13 @@ describe('Checklist Limpeza da Linha — Conclusão da Etapa 7 e Liberação da 
         concluida: true,
         responsavel: `Operador ${linha}`,
         foto: foto7,
-        observacoes: `Ímãs de segurança limpos e descontaminados na ${linha}.`
+        observacoes: `Materiais e utensílios organizados na linha ${linha}.`
       });
 
       assert.strictEqual(res7.success, true);
       assert.strictEqual(res7.checklist?.etapas[7].concluida, true);
       assert.strictEqual(res7.checklist?.etapas[7].statusEtapa, 'CONCLUIDA');
-      assert.strictEqual(res7.checklist?.etapas[7].foto?.nomeArquivo, `foto_imas_${linha.toLowerCase()}.jpg`);
+      assert.strictEqual(res7.checklist?.etapas[7].foto?.nomeArquivo, `foto_organizacao_${linha.toLowerCase()}.jpg`);
       assert.strictEqual(res7.checklist?.etapas[7].responsavel, `Operador ${linha}`);
       assert.ok(res7.checklist?.etapas[7].dataHoraConclusao);
 
@@ -110,8 +109,7 @@ describe('Checklist Limpeza da Linha — Conclusão da Etapa 7 e Liberação da 
 
       // Conclui 1 a 6
       ChecklistLimpezaService.atualizarEtapa(checklist.id, 1, { concluida: true, responsavel: `Fiscal ${linha}` });
-      ChecklistLimpezaService.atualizarEtapa(checklist.id, 2, { concluida: true, responsavel: `Fiscal ${linha}` });
-      for (let etapa = 3; etapa <= 6; etapa++) {
+      for (let etapa = 2; etapa <= 6; etapa++) {
         ChecklistLimpezaService.atualizarEtapa(checklist.id, etapa, {
           concluida: true,
           responsavel: `Fiscal ${linha}`,
@@ -119,10 +117,11 @@ describe('Checklist Limpeza da Linha — Conclusão da Etapa 7 e Liberação da 
         });
       }
 
-      // Conclui Etapa 7 sem foto nem anotação customizada: não bloqueia, conclui com parecer padrão
+      // Conclui Etapa 7 sem foto (etapa de verificação/organização): não bloqueia
       const res7 = ChecklistLimpezaService.atualizarEtapa(checklist.id, 7, {
         concluida: true,
-        responsavel: `Fiscal ${linha}`
+        responsavel: `Fiscal ${linha}`,
+        observacoes: 'Utensílios recolhidos e armazenados em local apropriado.'
       });
 
       assert.strictEqual(res7.success, true);

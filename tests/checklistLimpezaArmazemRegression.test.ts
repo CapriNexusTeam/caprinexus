@@ -150,9 +150,9 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
       responsavel: 'Fábio'
     });
 
-    // Conclui etapas 1 a 6
+    // Conclui etapas 1 a 6 (etapas 2 a 6 exigem foto)
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Fábio' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Fábio' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 4, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 5, { concluida: true, responsavel: 'Fábio', foto: fotoFake });
@@ -162,11 +162,10 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.strictEqual(antes7.etapaAtualLiberada, 7);
     assert.strictEqual(antes7.status, 'EM_ANDAMENTO');
 
-    // Conclui etapa 7 (Ímãs da balança/embegadeira com foto)
+    // Conclui etapa 7 (Organização dos materiais e utensílios)
     const res7 = ChecklistLimpezaService.atualizarEtapa(chk.id, 7, {
       concluida: true,
-      responsavel: 'Fábio',
-      foto: fotoFake
+      responsavel: 'Fábio'
     });
 
     assert.strictEqual(res7.success, true);
@@ -412,7 +411,7 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.strictEqual(corrigido.notificacaoFilipeEnviadaCiclo, 2);
 
     // Histórico registra os dois ciclos e as ações correspondentes
-    assert.ok(corrigido.historico.some(h => h.acao.includes('Alerta automático emitido para Filipe')));
+    assert.ok(corrigido.historico.some(h => h.acao.includes('Alerta automático emitido')));
     assert.ok(corrigido.historico.some(h => h.acao.includes('Correção solicitada por Filipe')));
   });
 
@@ -426,7 +425,7 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
 
     // Validação de Filipe na interface
     assert.ok(tabCode.includes('isAutorizadoFilipe'), 'Deve verificar se o usuário é autorizado a aprovar como Filipe');
-    assert.ok(tabCode.includes('Conferência Técnica Restrita ao Encarregado'), 'Deve exibir aviso para usuários sem permissão');
+    assert.ok(tabCode.includes('Conferência Final da Etapa 8'), 'Deve exibir aviso informativo para usuários sem permissão');
     assert.ok(!tabCode.includes("'Filipe' : `Etapa ${et.numero}`"), 'Etapa 8 não deve ser identificada como Filipe no seletor de etapas');
 
     // Histórico de pareceres anteriores
@@ -529,9 +528,9 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
       enviadoEm: new Date().toISOString()
     };
 
-    // 1. Conclui etapas 1 e 2
+    // 1. Conclui etapas 1 e 2 (etapa 2 com foto obrigatória)
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, foto: foto1 });
 
     // 2. Adiciona primeira foto na Etapa 3
     ChecklistLimpezaService.atualizarEtapa(chk.id, 3, {
@@ -627,7 +626,7 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
 
     // 4. Regra 14.1: Proibição de & em textos visíveis (usar "e")
     assert.ok(!tabCode.includes('Verificação Inicial & Moega'), 'Não deve conter & em rótulos visíveis');
-    assert.ok(tabCode.includes('Verificação Inicial e Moega'), 'Deve usar "e" conforme regra de terminologia oficial');
+    assert.ok(tabCode.includes('Verificação Inicial da Limpeza'), 'Deve usar terminologia oficial sem &');
   });
   it('14. Identificação, limpeza estrita de registros de teste e preservação integral dos registros reais', () => {
     // 1. Limpar storage de teste
@@ -730,9 +729,18 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
       horarioInicio: '10:00'
     });
 
-    // Conclui etapas 1 e 2
+    // Conclui etapas 1 e 2 (etapa 2 exige foto obrigatória)
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Operador Fábrica' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Operador Fábrica' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, {
+      concluida: true,
+      responsavel: 'Operador Fábrica',
+      foto: {
+        id: 'FOTO-CAM-ETAPA-2',
+        url: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...',
+        nomeArquivo: 'foto_camera_mobile_etapa_2.jpg',
+        enviadoEm: new Date().toISOString()
+      }
+    });
 
     // Etapa 3 liberada para foto
     const chkEt3 = ChecklistLimpezaService.getChecklistById(chk.id)!;
@@ -803,7 +811,11 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
 
     // 3. Execução sequencial até a Etapa 5 e envio de foto comprovando correção
     ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 1, { concluida: true, responsavel: 'Lucas' });
-    ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 2, { concluida: true, responsavel: 'Lucas' });
+    ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 2, {
+      concluida: true,
+      responsavel: 'Lucas',
+      foto: { id: 'F2', url: 'data:image/jpeg;base64,000', nomeArquivo: 'moega_ext_rec.jpg', enviadoEm: '2026-11-04T08:05:00.000Z' }
+    });
 
     // Etapa 3 com foto
     ChecklistLimpezaService.atualizarEtapa(checklistValido.id, 3, {
@@ -933,11 +945,17 @@ describe('Checklist Operacional de Limpeza da Linha — Responsável Automático
     assert.strictEqual(checklistAtualizadoParaA.responsavelLimpeza, 'João Silva', 'Responsável/Criador original do checklist deve ser preservado');
     assert.strictEqual(checklistAtualizadoParaA.etapaAtualLiberada, 2, 'Etapa 2 liberada para continuidade');
 
-    // 5. Usuário B conclui a Etapa 2 e anexa fotografia na Etapa 3
+    // 5. Usuário B conclui a Etapa 2 (com foto) e anexa fotografia na Etapa 3
     ChecklistLimpezaService.atualizarEtapa(checklistB.id, 2, {
       concluida: true,
       responsavel: usuarioB.name,
-      usuarioAtivo: { id: usuarioB.id, username: usuarioB.username, name: usuarioB.name }
+      usuarioAtivo: { id: usuarioB.id, username: usuarioB.username, name: usuarioB.name },
+      foto: {
+        id: 'FOTO-ETAPA-2-MARIA',
+        url: 'data:image/jpeg;base64,maria_evidence_et2',
+        nomeArquivo: 'moega_recebimento_maria.jpg',
+        enviadoEm: '2026-11-04T08:15:00.000Z'
+      }
     });
 
     const fotoMaria = {

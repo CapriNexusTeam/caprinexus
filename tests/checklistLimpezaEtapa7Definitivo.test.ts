@@ -37,12 +37,11 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
       horarioInicio: '08:00'
     });
 
-    // Conclui etapas 1 e 2
+    // Conclui etapa 1
     ChecklistLimpezaService.atualizarEtapa(checklist.id, 1, { concluida: true, responsavel: 'Carlos Operador' });
-    ChecklistLimpezaService.atualizarEtapa(checklist.id, 2, { concluida: true, responsavel: 'Carlos Operador' });
 
-    // Conclui etapas 3 a 6 com foto mock
-    for (let etapa = 3; etapa <= 6; etapa++) {
+    // Conclui etapas 2 a 6 com foto mock
+    for (let etapa = 2; etapa <= 6; etapa++) {
       const mockFoto: FotoAnexo = {
         id: `FOTO-${etapa}`,
         url: 'data:image/jpeg;base64,mockfoto',
@@ -57,7 +56,7 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
       assert.strictEqual(res.success, true, `Etapa ${etapa} deve concluir com foto`);
     }
 
-    // Conclusão da Etapa 7 sem foto direta nem anotação customizada: NÃO bloqueia o operador, preenche parecer padrão
+    // Conclusão da Etapa 7 (Organização dos materiais e utensílios) sem foto direta: NÃO bloqueia o operador
     const resDireto = ChecklistLimpezaService.atualizarEtapa(checklist.id, 7, {
       concluida: true,
       responsavel: 'Carlos Operador'
@@ -65,7 +64,6 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
     assert.strictEqual(resDireto.success, true, 'Etapa 7 deve concluir sem bloquear');
     assert.strictEqual(resDireto.checklist?.etapas[7]?.concluida, true);
     assert.strictEqual(resDireto.checklist?.etapas[7]?.statusEtapa, 'CONCLUIDA');
-    assert.ok(resDireto.checklist?.etapas[7]?.observacoes?.includes('Limpeza e desimpregnação'));
 
     // Etapa 8 liberada automaticamente e checklist em AGUARDANDO_APROVACAO
     assert.strictEqual(resDireto.checklist?.etapaAtualLiberada, 8);
@@ -76,12 +74,12 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
     const resComObs = ChecklistLimpezaService.atualizarEtapa(checklist.id, 7, {
       concluida: true,
       responsavel: 'Carlos Operador',
-      observacoes: 'Ímãs da balança inspecionados e descontaminados. Remoção de partículas ferrosas realizada com sucesso.'
+      observacoes: 'Utensílios e materiais de limpeza devidamente organizados em seus devidos locais.'
     });
     assert.strictEqual(resComObs.success, true);
     assert.strictEqual(resComObs.checklist?.etapas[7]?.concluida, true);
     assert.strictEqual(resComObs.checklist?.etapas[7]?.statusEtapa, 'CONCLUIDA');
-    assert.strictEqual(resComObs.checklist?.etapas[7]?.observacoes?.includes('Ímãs da balança'), true);
+    assert.strictEqual(resComObs.checklist?.etapas[7]?.observacoes?.includes('Utensílios e materiais'), true);
 
     // Etapa 8 deve permanecer liberada automaticamente e checklist entrar em AGUARDANDO_APROVACAO
     assert.strictEqual(resComObs.checklist?.etapaAtualLiberada, 8);
@@ -89,7 +87,7 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
     assert.strictEqual(resComObs.checklist?.status, 'AGUARDANDO_APROVACAO');
   });
 
-  it('2. A Etapa 7 deve aceitar upload de foto (Câmera ou Galeria) e salvar no registro', () => {
+  it('2. A Etapa 7 deve aceitar observações/evidências opcionais e salvar no registro', () => {
     const checklist = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Rebenefício',
       lote: 'LOTE-REB-702',
@@ -101,8 +99,7 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
 
     // Conclui etapas 1 a 6
     ChecklistLimpezaService.atualizarEtapa(checklist.id, 1, { concluida: true, responsavel: 'Juliana Operadora' });
-    ChecklistLimpezaService.atualizarEtapa(checklist.id, 2, { concluida: true, responsavel: 'Juliana Operadora' });
-    for (let etapa = 3; etapa <= 6; etapa++) {
+    for (let etapa = 2; etapa <= 6; etapa++) {
       ChecklistLimpezaService.atualizarEtapa(checklist.id, etapa, {
         concluida: true,
         responsavel: 'Juliana Operadora',
@@ -110,24 +107,24 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
       });
     }
 
-    // Anexa foto na Etapa 7
-    const fotoImas: FotoAnexo = {
-      id: 'FOTO-ETAPA-7-GALERIA',
-      url: 'data:image/jpeg;base64,fotoimasgaleria',
-      nomeArquivo: 'foto_imas_descontaminados.jpg',
+    // Anexa foto na Etapa 7 via câmera
+    const fotoOrganizacao: FotoAnexo = {
+      id: 'FOTO-ETAPA-7-CAMERA',
+      url: 'data:image/jpeg;base64,fotoorgcamera',
+      nomeArquivo: 'foto_organizacao_materiais.jpg',
       enviadoEm: new Date().toISOString()
     };
 
     const res = ChecklistLimpezaService.atualizarEtapa(checklist.id, 7, {
       concluida: true,
       responsavel: 'Juliana Operadora',
-      foto: fotoImas,
-      observacoes: 'Foto dos ímãs após varredura de segurança.'
+      foto: fotoOrganizacao,
+      observacoes: 'Utensílios e materiais conferidos e guardados.'
     });
 
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.checklist?.etapas[7]?.concluida, true);
-    assert.strictEqual(res.checklist?.etapas[7]?.foto?.nomeArquivo, 'foto_imas_descontaminados.jpg');
+    assert.strictEqual(res.checklist?.etapas[7]?.foto?.nomeArquivo, 'foto_organizacao_materiais.jpg');
     assert.strictEqual(res.checklist?.etapas[7]?.fotos?.length, 1);
     assert.strictEqual(res.checklist?.etapaAtualLiberada, 8);
   });
@@ -144,8 +141,7 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
 
     // Conclui etapas 1 a 7
     ChecklistLimpezaService.atualizarEtapa(checklist.id, 1, { concluida: true, responsavel: 'Pedro' });
-    ChecklistLimpezaService.atualizarEtapa(checklist.id, 2, { concluida: true, responsavel: 'Pedro' });
-    for (let i = 3; i <= 7; i++) {
+    for (let i = 2; i <= 7; i++) {
       ChecklistLimpezaService.atualizarEtapa(checklist.id, i, {
         concluida: true,
         responsavel: 'Pedro',
@@ -203,10 +199,13 @@ describe('Checklist Limpeza da Linha — Correção Definitiva da Etapa 7', () =
     }
   });
 
-  it('5. A Etapa 7 deve possuir o texto descritivo oficial de aprovação e liberação da linha', () => {
+  it('5. A Etapa 7 (Organização) e Etapa 8 (Aprovação Final) devem possuir os títulos oficiais atualizados', () => {
+    const etapa6Def = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === 6);
     const etapa7Def = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === 7);
-    assert.ok(etapa7Def, 'Etapa 7 deve existir na configuração');
-    assert.strictEqual(etapa7Def.titulo, 'Aprovação e liberação da linha para recebimento de grãos');
-    assert.strictEqual(etapa7Def.descricao, 'Aprovação e liberação da linha para recebimento de grãos.');
+    const etapa8Def = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === 8);
+    assert.ok(etapa6Def && etapa7Def && etapa8Def, 'Etapas 6, 7 e 8 devem existir na configuração');
+    assert.strictEqual(etapa6Def.titulo, 'Limpeza dos ímãs da balança e embegadeira');
+    assert.strictEqual(etapa7Def.titulo, 'Organização dos materiais e utensílios');
+    assert.strictEqual(etapa8Def.titulo, 'Aprovação final e liberação da linha');
   });
 });

@@ -58,17 +58,16 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       horarioInicio: '08:00'
     });
 
-    // Conclui todas as etapas no anterior
+    // Conclui todas as etapas no anterior (etapas 2 a 6 exigem foto)
     for (let i = 1; i <= 7; i++) {
       ChecklistLimpezaService.atualizarEtapa(chkAnterior.id, i, {
         concluida: true,
         responsavel: 'Operador Anterior',
-        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+        foto: i >= 2 && i <= 6 ? mockFoto(`etapa-${i}`) : undefined
       });
     }
 
     ChecklistLimpezaService.finalizarChecklistEtapa8(chkAnterior.id, {
-      tipoLimpeza: 'SUPERFICIAL',
       usuario: { id: 'u-ant', username: 'op.anterior', name: 'Operador Anterior' }
     });
 
@@ -235,16 +234,14 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       horarioInicio: '08:00'
     });
 
-    // Conclui etapas 1 e 2
+    // Conclui etapa 1 e etapas 2 a 7 (fotos de 2 a 6)
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Operador' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Operador' });
 
-    // Conclui etapas 3 a 7 com fotos
-    for (let i = 3; i <= 7; i++) {
+    for (let i = 2; i <= 7; i++) {
       ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
         concluida: true,
         responsavel: 'Operador',
-        foto: mockFoto(`etapa-${i}`)
+        foto: i <= 6 ? mockFoto(`etapa-${i}`) : undefined
       });
     }
 
@@ -279,7 +276,7 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
         concluida: true,
         responsavel: 'Operador',
-        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+        foto: i >= 2 && i <= 6 ? mockFoto(`etapa-${i}`) : undefined
       });
     }
 
@@ -307,7 +304,7 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
         concluida: true,
         responsavel: 'Operador',
-        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+        foto: i >= 2 && i <= 6 ? mockFoto(`etapa-${i}`) : undefined
       });
     }
 
@@ -322,7 +319,6 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
 
     // Permite preencher a etapa 8 agora
     const res8 = ChecklistLimpezaService.finalizarChecklistEtapa8(chkRecuperado.id, {
-      tipoLimpeza: 'SUPERFICIAL',
       usuario: { id: 'u2', username: 'operador.tarde', name: 'Operador Tarde' }
     });
 
@@ -330,11 +326,11 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     assert.strictEqual(res8.checklist?.status, 'APROVADO');
   });
 
-  // CENÁRIO 9: Etapa 8 com limpeza superficial
-  it('Cenário 9: Etapa 8 com limpeza superficial finaliza sem exigir as 5 fotos', () => {
+  // CENÁRIO 9: Finalização direta na Etapa 8 sem classificação Superficial/Completa
+  it('Cenário 9: Etapa 8 finaliza sem exigir classificação de limpeza superficial ou completa', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
-      lote: 'LOTE-SUPERF-009',
+      lote: 'LOTE-ETAPA8-009',
       responsavel: 'Operador',
       dataExecucao: '2026-11-06',
       horarioInicio: '08:00'
@@ -343,27 +339,25 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     for (let i = 1; i <= 7; i++) {
       ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
         concluida: true,
-        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+        foto: i >= 2 && i <= 6 ? mockFoto(`etapa-${i}`) : undefined
       });
     }
 
     const res = ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
-      tipoLimpeza: 'SUPERFICIAL',
       usuario: { id: 'op1', username: 'op.limpeza', name: 'Operador Limpeza' },
-      parecer: 'Limpeza superficial da área externa da moega e chão da balança realizada com sucesso.'
+      parecer: 'Limpeza da área externa da moega e recebimento concluída com sucesso.'
     });
 
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.checklist?.status, 'APROVADO');
     assert.strictEqual(res.checklist?.etapas[8].concluida, true);
-    assert.strictEqual(res.checklist?.etapas[8].tipoLimpeza, 'SUPERFICIAL');
   });
 
-  // CENÁRIO 10: Etapa 8 com limpeza completa e todas as 5 fotos
-  it('Cenário 10: Etapa 8 com limpeza completa e todas as 5 fotos finaliza com êxito', () => {
+  // CENÁRIO 10: Etapa 8 com parecer técnico e registro automático do tempo total
+  it('Cenário 10: Etapa 8 registra aprovação, liberação da linha e tempo total real', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Rebenefício',
-      lote: 'LOTE-COMPL-010',
+      lote: 'LOTE-FINAL-010',
       responsavel: 'Operador',
       dataExecucao: '2026-11-06',
       horarioInicio: '08:00'
@@ -372,32 +366,23 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     for (let i = 1; i <= 7; i++) {
       ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
         concluida: true,
-        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+        foto: i >= 2 && i <= 6 ? mockFoto(`etapa-${i}`) : undefined
       });
     }
 
-    const cincoItens: Record<string, any> = {
-      moega: { id: 'moega', numeroItem: 1, titulo: 'Moega', foto: mockFoto('moega'), concluido: true },
-      interna_moega: { id: 'interna_moega', numeroItem: 2, titulo: 'Interna Moega', foto: mockFoto('interna'), concluido: true },
-      pe_elevador: { id: 'pe_elevador', numeroItem: 3, titulo: 'Pé do Elevador', foto: mockFoto('elevador'), concluido: true },
-      caixa_batedores: { id: 'caixa_batedores', numeroItem: 4, titulo: 'Caixa Batedores', foto: mockFoto('caixa'), concluido: true },
-      imas_balanca: { id: 'imas_balanca', numeroItem: 5, titulo: 'Ímãs Balança', foto: mockFoto('imas'), concluido: true }
-    };
-
     const res = ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
-      tipoLimpeza: 'COMPLETA',
-      itensLimpezaCompleta: cincoItens,
-      usuario: { id: 'op1', username: 'op.completa', name: 'Operador Completa' }
+      usuario: { id: 'op1', username: 'op.completa', name: 'Operador Aprovador' },
+      parecer: 'Linha verificada integralmente da Etapa 1 à Etapa 7.'
     });
 
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.checklist?.status, 'APROVADO');
-    assert.strictEqual(res.checklist?.etapas[8].tipoLimpeza, 'COMPLETA');
-    assert.strictEqual(res.checklist?.etapas[8].fotos?.length, 5);
+    assert.strictEqual(res.checklist?.linhaAptaParaRecebimento, true);
+    assert.ok(res.checklist?.dataHoraConclusao);
   });
 
-  // CENÁRIO 11: Tentativa de finalizar limpeza completa sem alguma foto
-  it('Cenário 11: Tentativa de finalizar limpeza completa sem alguma foto deve ser impedida', () => {
+  // CENÁRIO 11: Tentativa de finalizar Etapa 8 com etapas pendentes deve ser impedida
+  it('Cenário 11: Tentativa de finalizar Etapa 8 sem concluir etapas obrigatórias deve ser impedida', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Expedição',
       lote: 'LOTE-INCOMPL-011',
@@ -406,28 +391,16 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       horarioInicio: '08:00'
     });
 
-    for (let i = 1; i <= 7; i++) {
-      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
-        concluida: true,
-        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
-      });
-    }
-
-    // Apenas 3 fotos preenchidas, 2 faltando
-    const itensFaltando: Record<string, any> = {
-      moega: { id: 'moega', numeroItem: 1, titulo: 'Moega', foto: mockFoto('moega'), concluido: true },
-      interna_moega: { id: 'interna_moega', numeroItem: 2, titulo: 'Interna Moega', foto: mockFoto('interna'), concluido: true },
-      pe_elevador: { id: 'pe_elevador', numeroItem: 3, titulo: 'Pé do Elevador', foto: mockFoto('elevador'), concluido: true }
-    };
+    // Conclui apenas etapas 1 e 2
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, foto: mockFoto('etapa-2') });
 
     const res = ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
-      tipoLimpeza: 'COMPLETA',
-      itensLimpezaCompleta: itensFaltando,
       usuario: { id: 'op1', username: 'op.teste', name: 'Operador Teste' }
     });
 
     assert.strictEqual(res.success, false);
-    assert.ok(res.error?.includes('5 fotos obrigatórias'));
+    assert.ok(res.error?.includes('Não é permitido finalizar o checklist enquanto houver pendências'));
   });
 
   // CENÁRIO 12: Exclusão de fotos permitida inclusive após a aprovação da etapa 7
@@ -444,7 +417,7 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     for (let i = 1; i <= 7; i++) {
       ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
         concluida: true,
-        foto: i === 3 ? fotoEtapa3 : (i >= 4 ? mockFoto(`etapa-${i}`) : undefined)
+        foto: i === 3 ? fotoEtapa3 : (i >= 2 && i <= 6 ? mockFoto(`etapa-${i}`) : undefined)
       });
     }
 
@@ -490,12 +463,11 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       for (let i = 1; i <= 7; i++) {
         ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
           concluida: true,
-          foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+          foto: i >= 2 && i <= 6 ? mockFoto(`etapa-${i}`) : undefined
         });
       }
 
       const res = ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
-        tipoLimpeza: 'SUPERFICIAL',
         usuario: usuarioTeste
       });
 
@@ -505,8 +477,8 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
     });
   });
 
-  // CENÁRIO 14: Salvar automaticamente fotos da Limpeza Completa (Etapa 8) com persistência ao sair e retornar
-  it('Cenário 14: Deve salvar automaticamente cada foto da Limpeza Completa e preservar o progresso ao sair e retornar', () => {
+  // CENÁRIO 14: Preservar fotos e progresso ao sair e retornar antes da aprovação final
+  it('Cenário 14: Deve salvar automaticamente cada foto das etapas e preservar o progresso ao sair e retornar', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
       lote: 'LOTE-COMPL-SALVAR-014',
@@ -515,65 +487,37 @@ describe('Checklist Limpeza da Linha — Reformulação Etapas 2, 7 e 8 (13 Cen�
       horarioInicio: '08:00'
     });
 
-    for (let i = 1; i <= 7; i++) {
-      ChecklistLimpezaService.atualizarEtapa(chk.id, i, {
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'João Operador' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, foto: mockFoto('foto-moega-rec'), responsavel: 'João Operador' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, foto: mockFoto('foto-interna'), responsavel: 'João Operador' });
+
+    // Simula saída do sistema / recarregamento do storage
+    (ChecklistLimpezaService as any).cachedChecklists = null;
+    const chkRecarregado = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id);
+    assert.ok(chkRecarregado);
+    assert.strictEqual(chkRecarregado.etapas[2].concluida, true);
+    assert.strictEqual(chkRecarregado.etapas[3].concluida, true);
+    assert.strictEqual(chkRecarregado.etapaAtualLiberada, 4);
+    assert.strictEqual(chkRecarregado.etapas[8].concluida, false, 'Etapa 8 não deve estar concluída antes do término das demais');
+
+    // Ao retornar, conclui etapas 4 a 7
+    for (let s = 4; s <= 7; s++) {
+      ChecklistLimpezaService.atualizarEtapa(chk.id, s, {
         concluida: true,
-        foto: i >= 3 ? mockFoto(`etapa-${i}`) : undefined
+        foto: s <= 6 ? mockFoto(`foto-etapa-${s}`) : undefined,
+        responsavel: 'João Operador'
       });
     }
 
-    ChecklistLimpezaService.aprovarLiberacaoLinhaEtapa7(chk.id, {
-      usuario: { id: 'ap1', username: 'aprovador', name: 'Aprovador' }
-    });
-
-    // Operador tira a foto da moega (atividade 1)
-    const fotoMoega = mockFoto('foto-moega-item1');
-    const resMoega = ChecklistLimpezaService.salvarFotoItemEtapa8(chk.id, 'moega', fotoMoega, {
-      id: 'op1',
-      username: 'op.joao',
-      name: 'João Operador'
-    });
-    assert.strictEqual(resMoega.success, true);
-    assert.strictEqual(resMoega.checklist?.etapas[8].itensLimpezaCompleta?.['moega']?.concluido, true);
-
-    // Operador tira a foto interna da moega (atividade 2)
-    const fotoInterna = mockFoto('foto-interna-item2');
-    const resInterna = ChecklistLimpezaService.salvarFotoItemEtapa8(chk.id, 'interna_moega', fotoInterna, {
-      id: 'op1',
-      username: 'op.joao',
-      name: 'João Operador'
-    });
-    assert.strictEqual(resInterna.success, true);
-
-    // Simula saída do sistema / recarregamento do storage
-    const chkRecarregado = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id);
-    assert.ok(chkRecarregado);
-    assert.strictEqual(chkRecarregado.etapas[8].tipoLimpeza, 'COMPLETA');
-    assert.strictEqual(chkRecarregado.etapas[8].itensLimpezaCompleta?.['moega']?.concluido, true);
-    assert.strictEqual(chkRecarregado.etapas[8].itensLimpezaCompleta?.['interna_moega']?.concluido, true);
-    assert.strictEqual(chkRecarregado.etapas[8].concluida, false, 'Etapa 8 não deve estar concluída antes das 5 fotos');
-
-    // Ao retornar, adiciona as 3 fotos restantes
-    ['pe_elevador', 'caixa_batedores', 'imas_balanca'].forEach(itemId => {
-      ChecklistLimpezaService.salvarFotoItemEtapa8(chk.id, itemId, mockFoto(`foto-${itemId}`), {
-        id: 'op1',
-        username: 'op.joao',
-        name: 'João Operador'
-      });
-    });
-
-    // Finaliza Etapa 8 com todas as 5 fotos salvas
-    const chkPronto = ChecklistLimpezaService.getChecklists().find(c => c.id === chk.id)!;
+    // Finaliza Etapa 8
     const resFinal = ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
-      tipoLimpeza: 'COMPLETA',
-      itensLimpezaCompleta: chkPronto.etapas[8].itensLimpezaCompleta,
       usuario: { id: 'op1', username: 'op.joao', name: 'João Operador' }
     });
 
     assert.strictEqual(resFinal.success, true);
     assert.strictEqual(resFinal.checklist?.status, 'APROVADO');
     assert.strictEqual(resFinal.checklist?.etapas[8].concluida, true);
-    assert.strictEqual(resFinal.checklist?.etapas[8].fotos?.length, 5);
+    assert.strictEqual(resFinal.checklist?.linhaAptaParaRecebimento, true);
   });
 
   // CENÁRIO 15: Exclusão de checklist por usuário com permissão e exclusão de foto individual

@@ -82,7 +82,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
 
     // Conclui 1, 2 e 3
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Op 1' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2', foto: mockFoto('etapa2') });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, responsavel: 'Op 3', foto: mockFoto('etapa3') });
 
     // Tenta concluir etapa 4 sem foto e sem observacao
@@ -93,7 +93,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
 
     assert.strictEqual(res.success, false, 'Conclusão sem foto ou justificativa deve falhar');
     assert.ok(
-      res.error?.includes('Limpeza interna da moega exige foto comprobatória'),
+      res.error?.includes('Limpeza do pé do elevador exige foto comprobatória'),
       `Mensagem de erro esperada: ${res.error}`
     );
   });
@@ -106,7 +106,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
 
     // Conclui 1, 2 e 3
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Op 1' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2', foto: mockFoto('etapa2') });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, responsavel: 'Op 3', foto: mockFoto('etapa3') });
 
     // Anexa foto na etapa 4 (simulando upload ou captura pela câmera na UI)
@@ -121,7 +121,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
     const res = ChecklistLimpezaService.atualizarEtapa(chk.id, 4, {
       concluida: true,
       responsavel: 'Operador Teste',
-      observacoes: 'Limpeza interna inspecionada e aprovada'
+      observacoes: 'Limpeza do pé do elevador inspecionada e aprovada'
     });
 
     assert.strictEqual(res.success, true, `Conclusão deve ter sucesso. Erro: ${res.error}`);
@@ -146,7 +146,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
 
     // Conclui 1, 2 e 3
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Op 1' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2', foto: mockFoto('etapa2') });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, responsavel: 'Op 3', foto: mockFoto('etapa3') });
 
     const foto = mockFoto('evidencia-moega-direta');
@@ -173,7 +173,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
     });
 
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Op 1' });
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2', foto: mockFoto('etapa2') });
     ChecklistLimpezaService.atualizarEtapa(chk.id, 3, { concluida: true, responsavel: 'Op 3', foto: mockFoto('etapa3') });
 
     const foto = mockFoto('foto-moega-persistente');
@@ -208,7 +208,7 @@ describe('Checklist Limpeza da Linha — Correção de Bug na Etapa 4', () => {
 
     ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Op 1' });
     // Etapa 2 concluída, mas etapa 3 NÃO
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 2, { concluida: true, responsavel: 'Op 2', foto: mockFoto('etapa2') });
 
     const res = ChecklistLimpezaService.atualizarEtapa(chk.id, 4, {
       concluida: true,

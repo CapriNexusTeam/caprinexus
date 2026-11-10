@@ -121,25 +121,31 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
       usuarioAtivo: usuarioOperadorA
     });
 
-    // Operador B conclui etapa 2
+    // Operador B conclui etapa 2 (com foto obrigatória)
     ChecklistLimpezaService.atualizarEtapa(chkRecebimento.id, 2, {
       concluida: true,
       responsavel: usuarioOperadorB.name,
-      usuarioAtivo: usuarioOperadorB
+      usuarioAtivo: usuarioOperadorB,
+      foto: {
+        id: 'foto-2',
+        url: 'data:image/jpeg;base64,mockfotoetapa2',
+        nomeArquivo: 'evidencia_etapa_2.jpg',
+        enviadoEm: new Date().toISOString()
+      }
     });
 
-    // Operador B anexa fotos e conclui etapas 3 a 7
+    // Operador B conclui etapas 3 a 7 (fotos de 3 a 6)
     for (let e = 3; e <= 7; e++) {
       ChecklistLimpezaService.atualizarEtapa(chkRecebimento.id, e, {
         concluida: true,
         responsavel: usuarioOperadorB.name,
         usuarioAtivo: usuarioOperadorB,
-        foto: {
+        foto: e <= 6 ? {
           id: `foto-${e}`,
           url: `data:image/jpeg;base64,mockfotoetapa${e}`,
           nomeArquivo: `evidencia_etapa_${e}.jpg`,
           enviadoEm: new Date().toISOString()
-        }
+        } : undefined
       });
     }
 
@@ -177,12 +183,12 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
       responsavel: usuario.name
     });
 
-    // Concluir 1 a 7
+    // Concluir 1 a 7 (etapas 2 a 6 com foto)
     for (let e = 1; e <= 7; e++) {
       ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
         concluida: true,
         responsavel: usuario.name,
-        foto: e >= 3 ? {
+        foto: e >= 2 && e <= 6 ? {
           id: `foto-${e}`,
           url: 'data:image/jpeg;base64,abc',
           nomeArquivo: 'foto.jpg',
@@ -288,7 +294,7 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
       ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
         concluida: true,
         responsavel: usuario.name,
-        foto: e >= 3 ? {
+        foto: e >= 2 && e <= 6 ? {
           id: `foto-${e}`,
           url: 'data:image/jpeg;base64,foto',
           nomeArquivo: 'foto.jpg',
@@ -318,7 +324,7 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
     assert.ok(finalizadosPosReload.some(f => f.id === chk.id));
   });
 
-  it('7. Deve permitir concluir o processo e liberar a linha SEM preencher a Etapa 8 (seção opcional)', () => {
+  it('7. Somente quando a Etapa 8 for aprovada o checklist é finalizado e a linha é liberada', () => {
     const operadorComum = {
       id: 'usr-operador-comum',
       username: 'marcelo.silva',
@@ -329,19 +335,19 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
     // Iniciar novo checklist na linha Recebimento
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
-      lote: 'LOTE-OPCIONAL-8',
+      lote: 'LOTE-FINAL-8',
       responsavel: operadorComum.name,
       responsavelId: operadorComum.id,
       responsavelUsername: operadorComum.username
     });
 
-    // Concluir apenas as etapas operacionais obrigatórias de 1 a 7
+    // Concluir apenas as etapas operacionais de 1 a 7 (fotos de 2 a 6)
     for (let e = 1; e <= 7; e++) {
       ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
         concluida: true,
         responsavel: operadorComum.name,
         usuarioAtivo: operadorComum,
-        foto: e >= 3 ? {
+        foto: e >= 2 && e <= 6 ? {
           id: `foto-op-${e}`,
           url: 'data:image/jpeg;base64,mock',
           nomeArquivo: 'foto.jpg',
@@ -351,26 +357,27 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
     }
 
     const pos7 = ChecklistLimpezaService.getChecklistById(chk.id)!;
-    // A etapa 8 NÃO foi concluída e não possui nenhum parecer ou assinatura
+    // Enquanto a Etapa 8 não for aprovada, NÃO deve estar finalizado nem ter a linha liberada
     assert.strictEqual(pos7.etapas[8]?.concluida, false);
+    assert.strictEqual(pos7.status, 'AGUARDANDO_APROVACAO');
+    assert.strictEqual(ChecklistLimpezaService.getStatusLinhasOperacao()['Recebimento'].status, 'AGUARDANDO_APROVACAO');
 
-    // O status de submissão deve indicar que já PODE aprovar/concluir
+    // A submissão das etapas 1 a 7 deve estar pronta para a aprovação final na Etapa 8
     const checagem = ChecklistLimpezaService.podeSubmeterAprovacao(pos7);
     assert.strictEqual(checagem.pode, true);
     assert.strictEqual(checagem.pendencias.length, 0);
 
-    // Operador comum clica diretamente em Aprovar e Liberar Linha SEM preencher Etapa 8
+    // Ao aprovar e finalizar na Etapa 8, o checklist conclui e libera a linha
     const resAprov = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
       decisao: 'APROVADO',
       usuarioAprovador: operadorComum
-      // Sem parecer técnico informado
     });
 
     assert.strictEqual(resAprov.success, true);
     assert.strictEqual(resAprov.checklist?.status, 'APROVADO');
     assert.strictEqual(resAprov.checklist?.etapas[8].concluida, true);
     assert.strictEqual(resAprov.checklist?.aprovacaoFinal?.nomeAprovador, 'Marcelo Silva');
-    assert.ok(resAprov.checklist?.aprovacaoFinal?.parecer?.includes('Etapa 8 não preenchida / opcional') || resAprov.checklist?.aprovacaoFinal?.parecer?.length > 0);
+    assert.ok(resAprov.checklist?.aprovacaoFinal?.parecer && resAprov.checklist.aprovacaoFinal.parecer.length > 0);
 
     // Linha Recebimento deve estar liberada para nova operação
     const statusLinhas = ChecklistLimpezaService.getStatusLinhasOperacao();
@@ -378,7 +385,7 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
     assert.strictEqual(statusLinhas['Recebimento'].checklistAtivo, undefined);
   });
 
-  it('8. Progresso das etapas deve atingir 100% e pendências ficam vazias ao finalizar as etapas obrigatórias de 1 a 7', () => {
+  it('8. Progresso das etapas deve atingir 100% e pendências ficam vazias após conclusão completa incluindo Etapa 8', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Expedição',
       lote: 'LOTE-PROG-100',
@@ -389,7 +396,7 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
       ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
         concluida: true,
         responsavel: 'Lucas Teste',
-        foto: e >= 3 ? {
+        foto: e >= 2 && e <= 6 ? {
           id: `foto-${e}`,
           url: 'data:image/jpeg;base64,mock',
           nomeArquivo: 'foto.jpg',
@@ -398,8 +405,18 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
       });
     }
 
-    const pos = ChecklistLimpezaService.getChecklistById(chk.id)!;
-    const prog = ChecklistLimpezaService.calcularProgresso(pos);
+    const pos7 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    const prog7 = ChecklistLimpezaService.calcularProgresso(pos7);
+    assert.strictEqual(prog7.concluidas, 7);
+    assert.strictEqual(prog7.porcentagem, 88);
+
+    // Finaliza a Etapa 8
+    ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
+      usuario: { id: 'adm-1', username: 'admin', name: 'Lucas Teste', role: 'admin' }
+    });
+
+    const pos8 = ChecklistLimpezaService.getChecklistById(chk.id)!;
+    const prog = ChecklistLimpezaService.calcularProgresso(pos8);
 
     assert.strictEqual(prog.porcentagem, 100);
     assert.strictEqual(prog.pendencias.length, 0);
@@ -519,14 +536,13 @@ describe('Checklist Limpeza da Linha — Fluxo de Aprovação, 3 Linhas e Usuár
       ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
         concluida: true,
         responsavel: 'Op Recebimento',
-        foto: e >= 3 ? { id: `f-${e}`, url: 'data:img', nomeArquivo: 'f.jpg', enviadoEm: new Date().toISOString() } : undefined
+        foto: e >= 2 && e <= 6 ? { id: `f-${e}`, url: 'data:img', nomeArquivo: 'f.jpg', enviadoEm: new Date().toISOString() } : undefined
       });
     }
 
     const resAprov = ChecklistLimpezaService.avaliarPorFilipe(chk.id, {
       decisao: 'APROVADO',
-      usuarioAprovador: usuarioAutorizado,
-      etapa8Preenchida: false
+      usuarioAprovador: usuarioAutorizado
     });
     assert.strictEqual(resAprov.success, true);
 

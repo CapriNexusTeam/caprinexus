@@ -71,11 +71,144 @@ export function isUsuarioAutorizadoAprovacaoEtapa8(user?: {
 // Alias de retrocompatibilidade
 export const isUsuarioAutorizadoAprovacaoFilipe = isUsuarioAutorizadoAprovacaoEtapa8;
 
+/**
+ * Calcula a diferença em milissegundos entre dois timestamps ISO válidos.
+ * Retorna undefined se algum horário real estiver ausente ou inválido (sem inventar tempos).
+ */
+export function calcularTempoDecorridoMs(inicioIso?: string, fimIso?: string): number | undefined {
+  if (!inicioIso || !fimIso) return undefined;
+  const inicioMs = new Date(inicioIso).getTime();
+  const fimMs = new Date(fimIso).getTime();
+  if (!Number.isFinite(inicioMs) || !Number.isFinite(fimMs)) return undefined;
+  return Math.max(0, fimMs - inicioMs);
+}
+
+/**
+ * Formata uma duração em milissegundos para exibição consistente em tela e PDF.
+ */
+export function formatarDuracaoLimpeza(ms?: number, modo: 'tabela' | 'total' = 'tabela'): string {
+  if (ms === undefined || ms === null || !Number.isFinite(ms)) {
+    return modo === 'total' ? 'Não registrado' : 'Não registrado';
+  }
+  const totalSegundos = Math.max(0, Math.round(ms / 1000));
+  const totalMinutos = Math.floor(totalSegundos / 60);
+
+  if (modo === 'total') {
+    if (totalMinutos < 1) {
+      return totalSegundos === 0 ? '0 minutos' : `< 1 minuto (${totalSegundos}s)`;
+    }
+    if (totalMinutos < 60) {
+      return `${totalMinutos} ${totalMinutos === 1 ? 'minuto' : 'minutos'}`;
+    }
+    const horas = Math.floor(totalMinutos / 60);
+    const mins = totalMinutos % 60;
+    return `${totalMinutos} minutos (${horas}h ${String(mins).padStart(2, '0')}min)`;
+  }
+
+  if (totalMinutos === 0 && totalSegundos > 0) {
+    return '< 1 min';
+  }
+  if (totalMinutos < 60) {
+    return `${String(totalMinutos).padStart(2, '0')} min`;
+  }
+  const horas = Math.floor(totalMinutos / 60);
+  const mins = totalMinutos % 60;
+  return `${horas}h ${String(mins).padStart(2, '0')}min`;
+}
+
 export class ChecklistLimpezaService {
   private static cachedChecklists: ChecklistLimpezaLinha[] | null = null;
+  private static quotaFallbackActive: boolean = false;
   private static listeners: Set<(checklists: ChecklistLimpezaLinha[]) => void> = new Set();
   private static unsubscribeFirestore: (() => void) | null = null;
   private static isSyncInitialized: boolean = false;
+
+  /**
+   * Resolve o timestamp real de início do checklist a partir dos registros persistidos.
+   * Nunca inventa datas ou horários ausentes em registros legados.
+   */
+  static resolverInicioRealChecklist(checklist: ChecklistLimpezaLinha): string | undefined {
+    if (!checklist) return undefined;
+    const reg1 = getRegistroEtapa(checklist.etapas, 1);
+    return checklist.dataHoraInicio || reg1?.dataHoraInicio || checklist.criadoEm || undefined;
+  }
+
+  /**
+   * Resolve o timestamp real de conclusão do checklist a partir da Etapa 8 / aprovação final.
+   */
+  static resolverConclusaoRealChecklist(checklist: ChecklistLimpezaLinha): string | undefined {
+    if (!checklist) return undefined;
+    const reg8 = getRegistroEtapa(checklist.etapas, 8);
+    return checklist.dataHoraConclusao || checklist.aprovacaoFinal?.dataHora || reg8?.dataHoraConclusao || undefined;
+  }
+
+  /**
+   * Resolve o timestamp real de início de uma etapa específica sem inventar horários anteriores:
+   * usa `dataHoraInicio` salvo ou, em último caso, o timestamp real de conclusão da etapa anterior (ou início do checklist na Etapa 1).
+   */
+  static resolverInicioEtapa(checklist: ChecklistLimpezaLinha, etapaNumero: number): string | undefined {
+    const reg = getRegistroEtapa(checklist.etapas, etapaNumero);
+    if (reg?.dataHoraInicio) return reg.dataHoraInicio;
+    if (etapaNumero === 1) {
+      return checklist.dataHoraInicio || checklist.criadoEm || undefined;
+    }
+    const regAnterior = getRegistroEtapa(checklist.etapas, etapaNumero - 1);
+    if (regAnterior?.dataHoraConclusao) {
+      return regAnterior.dataHoraConclusao;
+    }
+    return undefined;
+  }
+
+  /**
+   * Calcula todos os tempos reais (total e individual por etapa) de um checklist,
+   * compatível tanto com registros novos quanto com checklists iniciados antes desta atualização.
+   */
+  static calcularTemposChecklist(checklist: ChecklistLimpezaLinha): {
+    inicioRealIso?: string;
+    conclusaoRealIso?: string;
+    tempoTotalMs?: number;
+    etapas: Array<{
+      numero: number;
+      titulo: string;
+      inicioIso?: string;
+      conclusaoIso?: string;
+      tempoGastoMs?: number;
+      concluida: boolean;
+    }>;
+  } {
+    const inicioRealIso = this.resolverInicioRealChecklist(checklist);
+    const conclusaoRealIso = this.resolverConclusaoRealChecklist(checklist);
+    const tempoTotalMs =
+      checklist.tempoTotalMs !== undefined
+        ? checklist.tempoTotalMs
+        : calcularTempoDecorridoMs(inicioRealIso, conclusaoRealIso);
+
+    const etapasTempo = ETAPAS_LIMPEZA_CONFIG.map(cfg => {
+      const reg = getRegistroEtapa(checklist.etapas, cfg.numero);
+      const inicioIso = this.resolverInicioEtapa(checklist, cfg.numero);
+      const conclusaoIso = reg?.dataHoraConclusao;
+      const tempoGastoMs =
+        reg?.tempoGastoMs !== undefined
+          ? reg.tempoGastoMs
+          : calcularTempoDecorridoMs(inicioIso, conclusaoIso);
+
+      return {
+        numero: cfg.numero,
+        titulo: cfg.titulo,
+        inicioIso,
+        conclusaoIso,
+        tempoGastoMs,
+        concluida: Boolean(reg?.concluida)
+      };
+    });
+
+    return {
+      inicioRealIso,
+      conclusaoRealIso,
+      tempoTotalMs,
+      etapas: etapasTempo
+    };
+  }
 
   /**
    * Valida se um usuário possui permissão de acesso ao módulo Checklist de Limpeza da Linha.
@@ -178,17 +311,26 @@ export class ChecklistLimpezaService {
                   ...(remoteEtapa || localEtapa),
                   foto: localEtapa.foto || (remoteEtapa ? remoteEtapa.foto : undefined),
                   fotos: localFotos,
+                  dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio,
+                  dataHoraConclusao: localEtapa.dataHoraConclusao || remoteEtapa?.dataHoraConclusao,
+                  tempoGastoMs: localEtapa.tempoGastoMs ?? remoteEtapa?.tempoGastoMs,
                   concluida: localEtapa.concluida || Boolean(remoteEtapa?.concluida),
                   statusEtapa: localEtapa.concluida ? 'CONCLUIDA' : (remoteEtapa?.statusEtapa || localEtapa.statusEtapa)
                 };
                 precisaSyncNuvem = true;
               } else if (localEtapa.concluida && (!remoteEtapa || !remoteEtapa.concluida)) {
-                // Preserva conclusão local de etapa recente (ex: Etapa 4, 6 ou Etapa 7)
+                // Preserva conclusão local de etapa recente (ex: Etapa 4, 5, 6 ou Etapa 7)
                 mergedEtapas[num] = {
                   ...(remoteEtapa || {}),
-                  ...localEtapa
+                  ...localEtapa,
+                  dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio
                 };
                 precisaSyncNuvem = true;
+              } else if (localEtapa.dataHoraInicio && (!remoteEtapa || !remoteEtapa.dataHoraInicio)) {
+                mergedEtapas[num] = {
+                  ...(remoteEtapa || localEtapa),
+                  dataHoraInicio: localEtapa.dataHoraInicio
+                };
               }
             }
 
@@ -196,7 +338,8 @@ export class ChecklistLimpezaService {
             if (mergedEtapas[7]?.concluida && mergedEtapas[8] && !mergedEtapas[8].concluida) {
               mergedEtapas[8] = {
                 ...mergedEtapas[8],
-                statusEtapa: 'EM_ANDAMENTO'
+                statusEtapa: 'EM_ANDAMENTO',
+                dataHoraInicio: mergedEtapas[8].dataHoraInicio || mergedEtapas[7].dataHoraConclusao
               };
             }
 
@@ -226,7 +369,10 @@ export class ChecklistLimpezaService {
               etapas: mergedEtapas,
               etapaAtualLiberada: etapaLiberadaFinal,
               aprovacaoFinal: localItem.aprovacaoFinal || remoteItem.aprovacaoFinal,
-              horarioConclusao: localItem.horarioConclusao || remoteItem.horarioConclusao
+              horarioConclusao: localItem.horarioConclusao || remoteItem.horarioConclusao,
+              dataHoraInicio: localItem.dataHoraInicio || remoteItem.dataHoraInicio,
+              dataHoraConclusao: localItem.dataHoraConclusao || remoteItem.dataHoraConclusao,
+              tempoTotalMs: localItem.tempoTotalMs ?? remoteItem.tempoTotalMs
             };
 
             if (precisaSyncNuvem || localMaisAvancado) {
@@ -327,18 +473,22 @@ export class ChecklistLimpezaService {
   static getChecklists(): ChecklistLimpezaLinha[] {
     try {
       const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          this.cachedChecklists = parsed;
-          return parsed;
-        }
-      } else {
+      if (!raw) {
+        this.quotaFallbackActive = false;
         this.cachedChecklists = null;
         return [];
       }
+      if (this.quotaFallbackActive && this.cachedChecklists) {
+        return this.cachedChecklists;
+      }
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        this.cachedChecklists = parsed;
+        return parsed;
+      }
     } catch (e) {
       console.error('Erro ao ler checklists de limpeza do Armazém:', e);
+      if (this.cachedChecklists) return this.cachedChecklists;
     }
     this.cachedChecklists = null;
     return [];
@@ -352,9 +502,11 @@ export class ChecklistLimpezaService {
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(lista));
+        this.quotaFallbackActive = false;
       }
     } catch (e) {
-      console.error('Erro ao salvar checklists de limpeza do Armazém:', e);
+      this.quotaFallbackActive = true;
+      console.warn('Quota de armazenamento local atingida; mantendo cache em memória e sincronização Firestore:', e);
     }
     this.notificarListeners(lista);
   }
@@ -454,7 +606,8 @@ export class ChecklistLimpezaService {
     }
 
     const now = new Date();
-    const dataPadrao = params.dataExecucao || now.toISOString().slice(0, 10);
+    const agoraIso = now.toISOString();
+    const dataPadrao = params.dataExecucao || agoraIso.slice(0, 10);
     const horaPadrao =
       params.horarioInicio ||
       `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -465,7 +618,8 @@ export class ChecklistLimpezaService {
         numero: cfg.numero,
         concluida: false,
         statusEtapa: cfg.numero === 1 ? 'EM_ANDAMENTO' : 'BLOQUEADA',
-        lote: loteInformado
+        lote: loteInformado,
+        ...(cfg.numero === 1 ? { dataHoraInicio: agoraIso } : {})
       };
     });
 
@@ -473,7 +627,7 @@ export class ChecklistLimpezaService {
 
     const historicoInicial: HistoricoEventoLimpeza = {
       id: `EVT-${Date.now()}-1`,
-      dataHora: now.toISOString(),
+      dataHora: agoraIso,
       usuario: params.responsavel.trim(),
       acao: 'Checklist de limpeza iniciado — Etapa 1 liberada',
       detalhes: `Iniciado por ${params.responsavel.trim()}${params.responsavelUsername ? ` (@${params.responsavelUsername})` : ''} para a ${params.linha} (Lote: ${loteInformado}) às ${horaPadrao}. Etapa 1 disponível para execução.`,
@@ -493,14 +647,15 @@ export class ChecklistLimpezaService {
       criadoPorId: params.responsavelId,
       criadoPorUsername: params.responsavelUsername,
       horarioInicio: horaPadrao,
+      dataHoraInicio: agoraIso,
       status: 'EM_ANDAMENTO',
       etapaAtualLiberada: 1,
       etapas: etapasIniciais,
       cicloAprovacao: 1,
       historicoAprovacoes: [],
       historico: [historicoInicial],
-      criadoEm: now.toISOString(),
-      atualizadoEm: now.toISOString()
+      criadoEm: agoraIso,
+      atualizadoEm: agoraIso
     };
 
     const existentes = this.getChecklists();
@@ -564,6 +719,7 @@ export class ChecklistLimpezaService {
 
   /**
    * Calcula o progresso das 8 etapas e lista as pendências remanescentes.
+   * O checklist só atinge 100% (8 de 8) após a aprovação oficial na Etapa 8.
    */
   static calcularProgresso(checklist: ChecklistLimpezaLinha): {
     concluidas: number;
@@ -576,23 +732,25 @@ export class ChecklistLimpezaService {
     const pendencias: string[] = [];
     let concluidas = 0;
 
-    for (let num = 1; num <= 7; num++) {
+    for (let num = 1; num <= 8; num++) {
       const etapaConfig = ETAPAS_LIMPEZA_CONFIG.find(c => c.numero === num)!;
-      const registro = checklist.etapas[num];
+      const registro = getRegistroEtapa(checklist.etapas, num);
 
       if (!registro || !registro.concluida) {
         pendencias.push(`Etapa ${num}: ${etapaConfig.titulo}`);
-      } else if (etapaConfig.fotoObrigatoria && !registro.validadaAutomaticamente && getFotosEtapa(registro).length === 0 && !registro.observacoes?.trim()) {
+      } else if (
+        etapaConfig.fotoObrigatoria &&
+        !registro.validadaAutomaticamente &&
+        getFotosEtapa(registro).length === 0 &&
+        !registro.observacoes?.trim()
+      ) {
         pendencias.push(`Etapa ${num}: Foto comprobatória ou parecer técnico ausente`);
       } else {
         concluidas++;
       }
     }
 
-    // A Etapa 8 é não obrigatória/opcional. Se preenchida, é somada ao total de concluídas.
-    const reg8 = checklist.etapas[8];
-    const totalConcluidas = concluidas + (reg8?.concluida ? 1 : 0);
-    const porcentagem = Math.min(100, Math.round((concluidas / 7) * 100));
+    const porcentagem = Math.min(100, Math.round((concluidas / total) * 100));
 
     return {
       concluidas,
@@ -1033,8 +1191,8 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Verifica se o checklist pode ser submetido à aprovação final de liberação da linha.
-   * Exige que as etapas obrigatórias de 1 a 6 estejam devidamente concluídas e válidas.
+   * Verifica se o checklist pode ser submetido à aprovação final na Etapa 8.
+   * Exige que todas as etapas operacionais de 1 a 7 estejam devidamente concluídas e válidas.
    */
   static podeSubmeterAprovacao(checklist: ChecklistLimpezaLinha): {
     pode: boolean;
@@ -1043,13 +1201,11 @@ export class ChecklistLimpezaService {
   } {
     const pendencias: string[] = [];
 
-    for (let num = 1; num <= 6; num++) {
+    for (let num = 1; num <= 7; num++) {
       const etapaConfig = ETAPAS_LIMPEZA_CONFIG.find(c => c.numero === num)!;
       const reg = getRegistroEtapa(checklist.etapas, num);
 
-      if (num === 2 && reg?.respostaDiaAnterior === 'NAO') {
-        pendencias.push('Etapa 2 (Limpeza do dia anterior não realizada — resposta NÃO)');
-      } else if (!reg || !reg.concluida) {
+      if (!reg || !reg.concluida) {
         pendencias.push(`Etapa ${num} (${etapaConfig.titulo}) não foi confirmada.`);
       } else if (
         etapaConfig.fotoObrigatoria &&
@@ -1064,7 +1220,7 @@ export class ChecklistLimpezaService {
     if (pendencias.length > 0) {
       return {
         pode: false,
-        motivo: 'Existem pendências operacionais nas etapas de 1 a 6 que devem ser conferidas antes da aprovação.',
+        motivo: 'Existem pendências operacionais nas etapas de 1 a 7 que devem ser concluídas antes da aprovação final na Etapa 8.',
         pendencias
       };
     }
@@ -1076,9 +1232,8 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Anexa uma nova fotografia comprobatória a uma etapa em andamento (ex: Etapa 4),
-   * sem forçar a conclusão precipitada, vinculando a evidência, atualizando miniaturas
-   * e permitindo que o usuário clique no botão oficial de conclusão.
+   * Anexa uma nova fotografia comprobatória a uma etapa em andamento,
+   * vinculando a evidência e registrando o horário real de início caso ainda não exista.
    */
   static anexarFotoEtapa(
     checklistId: string,
@@ -1104,6 +1259,7 @@ export class ChecklistLimpezaService {
       return { success: false, error: 'Número de etapa inválido.' };
     }
 
+    const now = new Date();
     const reg = getRegistroEtapa(checklist.etapas, etapaNumero) || {
       numero: etapaNumero,
       concluida: false,
@@ -1121,9 +1277,13 @@ export class ChecklistLimpezaService {
       checklist.responsavelLimpeza
     ).trim();
 
+    const dataHoraInicioReal =
+      reg.dataHoraInicio || this.resolverInicioEtapa(checklist, etapaNumero) || now.toISOString();
+
     const etapaAtualizada: RegistroEtapaLimpeza = {
       ...reg,
       numero: etapaNumero,
+      dataHoraInicio: dataHoraInicioReal,
       foto: fotosNovas[0],
       fotos: fotosNovas,
       statusEtapa: reg.concluida ? 'CONCLUIDA' : 'EM_ANDAMENTO',
@@ -1137,7 +1297,6 @@ export class ChecklistLimpezaService {
       [etapaNumero]: etapaAtualizada
     };
 
-    const now = new Date();
     checklist.atualizadoEm = now.toISOString();
 
     checklist.historico = [
@@ -1292,7 +1451,7 @@ export class ChecklistLimpezaService {
         };
       }
 
-      // Regra de foto comprobatória ou parecer técnico para etapas operacionais (3 a 7)
+      // Regra de foto comprobatória ou parecer técnico para etapas operacionais com foto (2 a 6)
       if (etapaDef.fotoObrigatoria) {
         const regEtapaAtual = getRegistroEtapa(checklist.etapas, etapaNumero);
         const fotosExistentes = getFotosEtapa(regEtapaAtual);
@@ -1302,20 +1461,16 @@ export class ChecklistLimpezaService {
         const temObservacao = Boolean(obsTrim);
 
         if (!temFoto && !temObservacao) {
-          if (etapaNumero === 7) {
-            // Na Etapa 7, se o usuário confirmar sem foto nem anotação, preenche parecer padrão para não bloquear o fluxo operacional
-            dados.observacoes = 'Limpeza e desimpregnação dos ímãs concluída e conferida operacionalmente.';
-          } else {
-            return {
-              success: false,
-              error: `A ${etapaDef.titulo} exige foto comprobatória ou o registro de observações técnicas para ser concluída.`
-            };
-          }
+          return {
+            success: false,
+            error: `A ${etapaDef.titulo} exige foto comprobatória ou o registro de observações técnicas para ser concluída.`
+          };
         }
       }
     }
 
     const now = new Date();
+    const agoraIso = now.toISOString();
     const nomeExecutor = (
       dados.usuarioAtivo?.name ||
       dados.usuarioAtivo?.displayName ||
@@ -1333,6 +1488,12 @@ export class ChecklistLimpezaService {
       }
     }
 
+    // Controle automático de tempo real da etapa sem inventar horários anteriores
+    const inicioRealEtapa = regEtapaExistente?.dataHoraInicio || this.resolverInicioEtapa(checklist, etapaNumero);
+    const tempoGastoMs = dados.concluida
+      ? (inicioRealEtapa ? calcularTempoDecorridoMs(inicioRealEtapa, agoraIso) : undefined)
+      : undefined;
+
     const etapaAtualizada: RegistroEtapaLimpeza = {
       ...(regEtapaExistente || {}),
       numero: etapaNumero,
@@ -1342,7 +1503,9 @@ export class ChecklistLimpezaService {
       responsavel: nomeExecutor,
       responsavelId: dados.usuarioAtivo?.id,
       responsavelUsername: dados.usuarioAtivo?.username,
-      dataHoraConclusao: dados.concluida ? now.toISOString() : undefined,
+      dataHoraInicio: inicioRealEtapa || (!dados.concluida ? agoraIso : undefined),
+      dataHoraConclusao: dados.concluida ? agoraIso : undefined,
+      tempoGastoMs,
       foto: fotosNovas.length > 0 ? fotosNovas[0] : undefined,
       fotos: fotosNovas,
       observacoes: dados.observacoes !== undefined ? dados.observacoes.trim() : regEtapaExistente?.observacoes,
@@ -1360,10 +1523,14 @@ export class ChecklistLimpezaService {
       if (proximaEtapa <= 8) {
         checklist.etapaAtualLiberada = Math.max(checklist.etapaAtualLiberada || 1, proximaEtapa);
         const proxReg = getRegistroEtapa(checklist.etapas, proximaEtapa);
-        if (proxReg && !proxReg.concluida) {
+        if (!proxReg || !proxReg.concluida) {
           checklist.etapas[proximaEtapa] = {
-            ...proxReg,
-            statusEtapa: 'EM_ANDAMENTO'
+            ...(proxReg || {}),
+            numero: proximaEtapa,
+            concluida: false,
+            statusEtapa: 'EM_ANDAMENTO',
+            lote: checklist.lote,
+            dataHoraInicio: proxReg?.dataHoraInicio || agoraIso
           };
         }
       }
@@ -1372,26 +1539,30 @@ export class ChecklistLimpezaService {
       if (etapaNumero === 7) {
         checklist.status = 'AGUARDANDO_APROVACAO';
         checklist.etapaAtualLiberada = 8;
-        if (checklist.etapas[8] && !checklist.etapas[8].concluida) {
+        const reg8 = getRegistroEtapa(checklist.etapas, 8);
+        if (!reg8 || !reg8.concluida) {
           checklist.etapas[8] = {
-            ...checklist.etapas[8],
-            statusEtapa: 'EM_ANDAMENTO'
+            ...(reg8 || {}),
+            numero: 8,
+            concluida: false,
+            statusEtapa: 'EM_ANDAMENTO',
+            lote: checklist.lote,
+            dataHoraInicio: reg8?.dataHoraInicio || agoraIso
           };
         }
 
-        // Dispara notificação para Filipe se ainda não foi disparada neste ciclo
+        // Dispara notificação para aprovadores se ainda não foi disparada neste ciclo
         const cicloAtual = checklist.cicloAprovacao || 1;
         if (checklist.notificacaoFilipeEnviadaCiclo !== cicloAtual) {
           checklist.notificacaoFilipeEnviadaCiclo = cicloAtual;
-          // Emissão do alerta pelo NotificationEngine
           this.dispararNotificacaoFilipe(checklist);
 
           checklist.historico.unshift({
             id: `EVT-${Date.now()}-notif`,
-            dataHora: now.toISOString(),
+            dataHora: agoraIso,
             usuario: 'Sistema',
-            acao: 'Alerta automático emitido para Filipe',
-            detalhes: `Etapas 1 a 7 concluídas por ${nomeExecutor}. Notificação gerada para aprovação final da ${checklist.linha}.`,
+            acao: 'Alerta automático emitido para aprovação final',
+            detalhes: `Etapas 1 a 7 concluídas por ${nomeExecutor}. Notificação gerada para aprovação final na Etapa 8 (${checklist.linha}).`,
             etapaNumero: 8
           });
         }
@@ -1413,7 +1584,7 @@ export class ChecklistLimpezaService {
       }
     }
 
-    checklist.atualizadoEm = now.toISOString();
+    checklist.atualizadoEm = agoraIso;
 
     // Histórico de auditoria
     const historicoEvento: HistoricoEventoLimpeza = {
@@ -1455,10 +1626,9 @@ export class ChecklistLimpezaService {
 
   /**
    * Finalização oficial do Checklist de Limpeza da Linha na Etapa 8.
-   * Representa a limpeza realizada após o último recebimento.
-   * Suporta Opção A (Limpeza Superficial) e Opção B (Limpeza Completa com 5 atividades verticais e fotos).
-   * Liberado para qualquer usuário autenticado e autorizado do checklist.
-   * Conclui a Etapa 8, altera o status para 'APROVADO' (Finalizado), registra data/hora e responsável.
+   * Responsável pela aprovação final, liberação oficial da linha, cálculo do tempo da Etapa 8
+   * e cálculo do tempo total real da limpeza.
+   * Não permite concluir o checklist antes da aprovação desta etapa.
    */
   static finalizarChecklistEtapa8(
     checklistId: string,
@@ -1476,11 +1646,9 @@ export class ChecklistLimpezaService {
       nomeAprovador?: string;
       parecer?: string;
       horarioConclusao?: string;
-      tipoLimpeza?: 'SUPERFICIAL' | 'COMPLETA';
-      itensLimpezaCompleta?: Record<string, ItemLimpezaCompletaEtapa8>;
-      fotosLimpezaCompleta?: FotoAnexo[];
+      ignorarPendencias?: boolean;
     }
-  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
+  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string; pendencias?: string[] } {
     const todos = this.getChecklists();
     const idx = todos.findIndex(c => c.id === checklistId);
     if (idx === -1) {
@@ -1488,20 +1656,20 @@ export class ChecklistLimpezaService {
     }
 
     const checklist = { ...todos[idx] };
+    const statusAnterior = checklist.status;
 
-    // Valida apenas os requisitos reais obrigatórios das etapas anteriores (1 a 7)
-    // Se a linha já foi liberada para recebimento na Etapa 7, a condição está cumprida
-    if (!checklist.linhaAptaParaRecebimento) {
-      const checagem = this.podeSubmeterAprovacao(checklist);
-      if (!checagem.pode) {
-        return {
-          success: false,
-          error: `Não é permitido finalizar o checklist enquanto houver pendências: ${checagem.pendencias.join('; ')}`
-        };
-      }
+    // Valida requisitos obrigatórios das etapas de 1 a 7 antes da aprovação final
+    const checagem = this.podeSubmeterAprovacao(checklist);
+    if (!checagem.pode && !params.ignorarPendencias) {
+      return {
+        success: false,
+        error: `Não é permitido finalizar o checklist enquanto houver pendências: ${checagem.pendencias.join('; ')}`,
+        pendencias: checagem.pendencias
+      };
     }
 
     const now = new Date();
+    const agoraIso = now.toISOString();
     const horaConclusao =
       params.horarioConclusao ||
       `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -1515,51 +1683,32 @@ export class ChecklistLimpezaService {
       'Responsável da Linha'
     ).trim();
 
-    const tipoEscolhido = params.tipoLimpeza || 'SUPERFICIAL';
-
-    let fotosEtapa8: FotoAnexo[] = [];
-
-    if (tipoEscolhido === 'COMPLETA') {
-      // Validação estrita das 5 fotos para a limpeza completa
-      const itensCompletos = params.itensLimpezaCompleta || {};
-      const chavesObrigatorias = ['moega', 'interna_moega', 'pe_elevador', 'caixa_batedores', 'imas_balanca'];
-      
-      const pendenciasFotos: string[] = [];
-      chavesObrigatorias.forEach(chave => {
-        const item = itensCompletos[chave];
-        if (!item || !item.foto || !item.foto.url) {
-          const configItem = ITENS_LIMPEZA_COMPLETA_ETAPA8.find(it => it.id === chave);
-          pendenciasFotos.push(configItem?.titulo || chave);
-        } else {
-          fotosEtapa8.push(item.foto);
-        }
-      });
-
-      if (pendenciasFotos.length > 0) {
-        return {
-          success: false,
-          error: `A limpeza completa exige o envio de todas as 5 fotos obrigatórias. Pendente: ${pendenciasFotos.join('; ')}.`
-        };
-      }
-    } else {
-      // Limpeza Superficial: não exige as 5 fotos
-      if (params.fotosLimpezaCompleta && params.fotosLimpezaCompleta.length > 0) {
-        fotosEtapa8 = params.fotosLimpezaCompleta;
-      }
-    }
-
     const ehAutorizado = isUsuarioAutorizadoAprovacaoFilipe(
       params.usuario || (params.nomeAprovador ? { username: params.nomeAprovador, name: params.nomeAprovador } : null)
     );
 
-    const parecerFinal =
+    const parecerBase =
       params.parecer?.trim() ||
-      (tipoEscolhido === 'SUPERFICIAL'
-        ? 'Limpeza superficial da linha concluída (área externa da moega e chão da balança de bag).'
-        : 'Limpeza completa da linha concluída com todas as 5 evidências fotográficas registradas.');
+      (ehAutorizado
+        ? 'Linha inspecionada, aprovada e liberada oficialmente para operação.'
+        : 'Checklist conferido, aprovado e linha liberada após cumprimento das etapas de 1 a 7.');
 
-    // Conclui e registra formalmente a Etapa 8 com lote vinculado
+    const parecerFinal =
+      checagem.pendencias.length > 0 && params.ignorarPendencias
+        ? `${parecerBase} (Aprovado com pendências assumidas: ${checagem.pendencias.join('; ')})`
+        : parecerBase;
+
+    const reg8Existente = getRegistroEtapa(checklist.etapas, 8);
+    const fotosEtapa8 = getFotosEtapa(reg8Existente);
+    const inicioEtapa8 = reg8Existente?.dataHoraInicio || this.resolverInicioEtapa(checklist, 8);
+    const tempoEtapa8Ms = inicioEtapa8 ? calcularTempoDecorridoMs(inicioEtapa8, agoraIso) : undefined;
+
+    const inicioChecklistIso = this.resolverInicioRealChecklist(checklist);
+    const tempoTotalMs = inicioChecklistIso ? calcularTempoDecorridoMs(inicioChecklistIso, agoraIso) : undefined;
+
+    // Conclui e registra formalmente a Etapa 8 com tempos reais e lote vinculado
     checklist.etapas[8] = {
+      ...(reg8Existente || {}),
       numero: 8,
       concluida: true,
       statusEtapa: 'CONCLUIDA',
@@ -1567,25 +1716,38 @@ export class ChecklistLimpezaService {
       responsavel: nomeFinalizador,
       responsavelId: params.usuario?.id,
       responsavelUsername: params.usuario?.username,
-      dataHoraConclusao: now.toISOString(),
-      tipoLimpeza: tipoEscolhido,
-      itensLimpezaCompleta: params.itensLimpezaCompleta,
+      dataHoraInicio: inicioEtapa8,
+      dataHoraConclusao: agoraIso,
+      tempoGastoMs: tempoEtapa8Ms,
       foto: fotosEtapa8.length > 0 ? fotosEtapa8[0] : undefined,
       fotos: fotosEtapa8,
       observacoes: parecerFinal
     };
 
-    // Altera o status do processo para Finalizado (APROVADO)
+    // Altera o status do processo para Finalizado (APROVADO) e registra liberação oficial da linha
     checklist.status = 'APROVADO';
+    checklist.linhaAptaParaRecebimento = true;
     checklist.horarioConclusao = horaConclusao;
+    checklist.dataHoraInicio = checklist.dataHoraInicio || inicioChecklistIso;
+    checklist.dataHoraConclusao = agoraIso;
+    checklist.tempoTotalMs = tempoTotalMs;
     checklist.etapaAtualLiberada = 8;
+
+    checklist.liberacaoRecebimento = checklist.liberacaoRecebimento || {
+      aprovada: true,
+      aprovadoPor: nomeFinalizador,
+      aprovadorId: params.usuario?.id,
+      aprovadorUsername: params.usuario?.username,
+      dataHora: agoraIso,
+      parecer: parecerFinal
+    };
 
     const registroAprovacao: AprovacaoFinalFilipe = {
       conferidoPorFilipe: ehAutorizado,
       nomeAprovador: nomeFinalizador,
       aprovadorId: params.usuario?.id,
       aprovadorUsername: params.usuario?.username,
-      dataHora: now.toISOString(),
+      dataHora: agoraIso,
       parecer: parecerFinal,
       decisao: 'APROVADO'
     };
@@ -1596,17 +1758,18 @@ export class ChecklistLimpezaService {
     checklist.historico = [
       {
         id: `EVT-${Date.now()}-finalizado`,
-        dataHora: now.toISOString(),
+        dataHora: agoraIso,
         usuario: nomeFinalizador,
-        acao: `Limpeza após o último recebimento finalizada (${tipoEscolhido === 'COMPLETA' ? 'Completa' : 'Superficial'}) por ${nomeFinalizador}`,
+        acao: `Aprovação final concluída na Etapa 8 e linha liberada por ${nomeFinalizador}`,
         detalhes: parecerFinal,
-        statusAnterior: checklist.status,
+        statusAnterior,
         statusNovo: 'APROVADO',
         etapaNumero: 8
       },
       ...checklist.historico
     ];
 
+    checklist.atualizadoEm = agoraIso;
     todos[idx] = checklist;
     this.salvarChecklists(todos);
     this.salvarChecklistNoFirestore(checklist);
@@ -1640,8 +1803,9 @@ export class ChecklistLimpezaService {
       parecer?: string;
       horarioConclusao?: string;
       etapaReprovadaNumero?: number;
+      ignorarPendencias?: boolean;
     }
-  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
+  ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string; pendencias?: string[] } {
     const todos = this.getChecklists();
     const idx = todos.findIndex(c => c.id === checklistId);
     if (idx === -1) {
@@ -1649,6 +1813,7 @@ export class ChecklistLimpezaService {
     }
 
     const checklist = { ...todos[idx] };
+    const statusAnterior = checklist.status;
     const now = new Date();
 
     // REGRA DE SEGURANÇA BACKEND: Identificar se o usuário possui a permissão de aprovador técnico
@@ -1688,13 +1853,14 @@ export class ChecklistLimpezaService {
         usuario: userParaValidar || undefined,
         nomeAprovador,
         parecer: params.parecer,
-        horarioConclusao: params.horarioConclusao
+        horarioConclusao: params.horarioConclusao,
+        ignorarPendencias: params.ignorarPendencias
       });
     } else {
       // Reprovação / Solicitação de Correção com etapa alvo
       const etapaAlvo = params.etapaReprovadaNumero && params.etapaReprovadaNumero >= 1 && params.etapaReprovadaNumero <= 8
         ? params.etapaReprovadaNumero
-        : 7; // Recua por padrão para conferência dos ímãs/moega
+        : 6; // Recua por padrão para conferência dos ímãs da balança e embegadeira
 
       checklist.status = 'REPROVADO';
       checklist.etapaAtualLiberada = etapaAlvo;
@@ -1705,7 +1871,7 @@ export class ChecklistLimpezaService {
           ...checklist.etapas[etapaAlvo],
           concluida: false,
           statusEtapa: 'REPROVADA',
-          motivoReprovacao: params.parecer || 'Correção solicitada por Filipe.'
+          motivoReprovacao: params.parecer || 'Correção solicitada pelo aprovador.'
         };
       }
 
@@ -1744,7 +1910,7 @@ export class ChecklistLimpezaService {
         usuario: nomeAprovador,
         acao: `Correção solicitada por ${nomeAprovador} (Etapa ${etapaAlvo})`,
         detalhes: params.parecer || `Foram apontadas divergências na Etapa ${etapaAlvo}. Necessária nova limpeza antes da liberação.`,
-        statusAnterior: checklist.status,
+        statusAnterior,
         statusNovo: 'REPROVADO',
         etapaNumero: etapaAlvo
       });

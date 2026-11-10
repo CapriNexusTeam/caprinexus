@@ -40,8 +40,9 @@ describe('Checklist Limpeza da Linha — Refinamento Mobile e Integridade Funcio
     assert.match(content, /grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 border-b/, 'Sub-abas devem se ajustar perfeitamente no mobile');
     assert.match(content, /<span className="hidden sm:inline">Linhas e <\/span>Em Andamento/, 'Sub-aba Em Andamento deve ter texto responsivo curto no mobile');
 
-    // Verifica botões de foto e ação das etapas adaptados para coluna no mobile
-    assert.match(content, /grid grid-cols-2 gap-2 w-full sm:w-auto/, 'Botões de Câmera e Arquivo devem usar grid de 2 colunas no mobile');
+    // Verifica botão exclusivo de Câmera no mobile e remoção de Anexar Arquivo
+    assert.match(content, /Tirar Foto/, 'Botão exclusivo de câmera deve estar visível');
+    assert.strictEqual(content.includes('Anexar Arquivo'), false, 'Opção Anexar Arquivo deve estar completamente removida');
 
     // Verifica modais com contenção de altura para telas compactas
     assert.match(content, /max-h-\[92vh\] overflow-y-auto/, 'Modais devem possuir contenção max-h para telas compactas');
@@ -68,19 +69,12 @@ describe('Checklist Limpeza da Linha — Refinamento Mobile e Integridade Funcio
       assert.ok(chk.id, 'Checklist deve ser criado com ID');
       assert.strictEqual(chk.status, 'EM_ANDAMENTO');
 
-      // 2. Concluir etapas 1 a 6
+      // 2. Concluir etapas 1 a 6 (etapas 2 a 6 exigem foto)
       const res1 = ChecklistLimpezaService.atualizarEtapa(chk.id, 1, {
         concluida: true,
         responsavel: 'Operador Mobile'
       });
       assert.strictEqual(res1.success, true);
-
-      const res2 = ChecklistLimpezaService.atualizarEtapa(chk.id, 2, {
-        concluida: true,
-        respostaDiaAnterior: 'SIM',
-        responsavel: 'Operador Mobile'
-      });
-      assert.strictEqual(res2.success, true);
 
       const mockFoto: FotoAnexo = {
         id: 'FOTO-MOB-1',
@@ -89,10 +83,10 @@ describe('Checklist Limpeza da Linha — Refinamento Mobile e Integridade Funcio
         enviadoEm: new Date().toISOString()
       };
 
-      for (let e = 3; e <= 6; e++) {
+      for (let e = 2; e <= 6; e++) {
         const res = ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
           concluida: true,
-          foto: mockFoto,
+          foto: { ...mockFoto, id: `FOTO-MOB-${e}` },
           responsavel: 'Operador Mobile'
         });
         assert.strictEqual(res.success, true);

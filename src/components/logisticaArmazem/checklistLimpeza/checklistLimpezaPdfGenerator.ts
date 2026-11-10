@@ -11,6 +11,10 @@ import {
   ETAPAS_LIMPEZA_CONFIG,
   getFotosEtapa
 } from './types';
+import {
+  ChecklistLimpezaService,
+  formatarDuracaoLimpeza
+} from './checklistLimpezaService';
 
 /**
  * Converte data ISO ou YYYY-MM-DD para formato brasileiro dd/mm/aaaa
@@ -236,6 +240,107 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
   }
 
   // ==========================================
+  // 3.5. TEMPO DE EXECUÇÃO DA LIMPEZA
+  // ==========================================
+  const tempos = ChecklistLimpezaService.calcularTemposChecklist(checklist);
+  checkPageBreak(82);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('TEMPO DE EXECUÇÃO DA LIMPEZA', margin, currentY);
+  currentY += 4.5;
+
+  // Painel resumo início / conclusão / tempo total
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(margin, currentY, contentWidth, 14, 1.5, 1.5, 'FD');
+
+  const inicioTexto = tempos.inicioRealIso
+    ? formatarDataHoraBR(tempos.inicioRealIso)
+    : `${formatarDataBR(checklist.dataExecucao)} às ${checklist.horarioInicio || '—'}`;
+  const conclusaoTexto = tempos.conclusaoRealIso
+    ? formatarDataHoraBR(tempos.conclusaoRealIso)
+    : checklist.horarioConclusao
+    ? `${formatarDataBR(checklist.dataExecucao)} às ${checklist.horarioConclusao}`
+    : 'Em andamento';
+  const totalTexto =
+    tempos.tempoTotalMs !== undefined
+      ? formatarDuracaoLimpeza(tempos.tempoTotalMs, 'total')
+      : 'Em andamento';
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text('INÍCIO:', margin + 4, currentY + 5.5);
+  doc.text('CONCLUSÃO:', margin + 68, currentY + 5.5);
+  doc.text('TEMPO TOTAL:', margin + 132, currentY + 5.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(15, 23, 42);
+  doc.text(inicioTexto, margin + 4, currentY + 10.5);
+  doc.text(conclusaoTexto, margin + 68, currentY + 10.5);
+  doc.setTextColor(13, 148, 136); // teal-600
+  doc.text(totalTexto, margin + 132, currentY + 10.5);
+
+  currentY += 17;
+
+  // Cabeçalho da tabela de tempos por etapa
+  doc.setFillColor(15, 23, 42);
+  doc.rect(margin, currentY, contentWidth, 6.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text('ETAPA', margin + 4, currentY + 4.5);
+  doc.text('DESCRIÇÃO', margin + 22, currentY + 4.5);
+  doc.text('TEMPO GASTO', margin + contentWidth - 4, currentY + 4.5, { align: 'right' });
+  currentY += 6.5;
+
+  tempos.etapas.forEach((etTempo, idxRow) => {
+    checkPageBreak(7);
+    if (idxRow % 2 === 0) {
+      doc.setFillColor(248, 250, 252);
+    } else {
+      doc.setFillColor(255, 255, 255);
+    }
+    doc.setDrawColor(226, 232, 240);
+    doc.rect(margin, currentY, contentWidth, 6, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${etTempo.numero}`, margin + 6, currentY + 4.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(51, 65, 85);
+    const descSplit = doc.splitTextToSize(etTempo.titulo, contentWidth - 62);
+    doc.text(descSplit[0] || etTempo.titulo, margin + 22, currentY + 4.2);
+
+    const textoTempo =
+      etTempo.tempoGastoMs !== undefined
+        ? formatarDuracaoLimpeza(etTempo.tempoGastoMs, 'tabela')
+        : etTempo.concluida
+        ? 'Não registrado'
+        : 'Pendente';
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(etTempo.tempoGastoMs !== undefined ? 13 : 100, etTempo.tempoGastoMs !== undefined ? 148 : 116, etTempo.tempoGastoMs !== undefined ? 136 : 139);
+    doc.text(textoTempo, margin + contentWidth - 4, currentY + 4.2, { align: 'right' });
+    currentY += 6;
+  });
+
+  // Linha de destaque do Tempo Total
+  doc.setFillColor(240, 253, 250);
+  doc.setDrawColor(20, 184, 166);
+  doc.rect(margin, currentY, contentWidth, 7, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 118, 110);
+  doc.text(`Tempo total: ${totalTexto}.`, margin + 4, currentY + 4.8);
+  currentY += 12;
+
+  // ==========================================
   // 4. DETALHAMENTO DE TODAS AS 8 ETAPAS
   // ==========================================
   doc.setFont('helvetica', 'bold');
@@ -249,6 +354,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
     const isConcluida = Boolean(reg?.concluida);
     const fotos = getFotosEtapa(reg);
     const stEtapa = formatarStatusEtapa(reg?.statusEtapa, isConcluida);
+    const tempoEtapaInfo = tempos.etapas.find(t => t.numero === etapaDef.numero);
 
     // Estima altura base do bloco da etapa (sem fotos)
     const baseHeight = 18;
@@ -263,11 +369,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(15, 23, 42);
-    const tituloEtapa = etapaDef.numero === 7
-      ? 'Etapa 7 – Aprovação e liberação da linha para recebimento de grãos.'
-      : etapaDef.numero === 8
-      ? 'Etapa 8'
-      : `Etapa ${etapaDef.numero}: ${etapaDef.titulo}`;
+    const tituloEtapa = `Etapa ${etapaDef.numero}: ${etapaDef.titulo}`;
     doc.text(tituloEtapa, margin + 3, currentY + 5.5);
 
     // Badge Situação
@@ -281,48 +383,24 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
     currentY += 10;
 
     // Descrição da Etapa
-    if (etapaDef.numero !== 7) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(71, 85, 105);
-      const splitDesc = doc.splitTextToSize(etapaDef.descricao, contentWidth - 6);
-      doc.text(splitDesc, margin + 2, currentY + 2);
-      currentY += splitDesc.length * 3.5 + 2;
-    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    const splitDesc = doc.splitTextToSize(etapaDef.descricao, contentWidth - 6);
+    doc.text(splitDesc, margin + 2, currentY + 2);
+    currentY += splitDesc.length * 3.5 + 2;
 
-    // Informações de conclusão / responsável
+    // Informações de conclusão / responsável / tempo gasto
     if (isConcluida && reg?.dataHoraConclusao) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(16, 185, 129); // emerald-600
+      const tempoStr =
+        tempoEtapaInfo?.tempoGastoMs !== undefined
+          ? ` • Tempo gasto: ${formatarDuracaoLimpeza(tempoEtapaInfo.tempoGastoMs, 'tabela')}`
+          : '';
       doc.text(
-        `✓ Concluída por ${reg.responsavel || checklist.responsavelLimpeza} em ${formatarDataHoraBR(reg.dataHoraConclusao)}`,
-        margin + 2,
-        currentY + 2
-      );
-      currentY += 5;
-    }
-
-    // Detalhes da Etapa 2 (Limpeza do dia anterior)
-    if (etapaDef.numero === 2 && reg?.respostaDiaAnterior) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
-      doc.setTextColor(reg.respostaDiaAnterior === 'SIM' ? 16 : 239, reg.respostaDiaAnterior === 'SIM' ? 185 : 68, reg.respostaDiaAnterior === 'SIM' ? 129 : 68);
-      doc.text(
-        `Limpeza após último recebimento do dia anterior: ${reg.respostaDiaAnterior === 'SIM' ? 'SIM (Comprovada com foto)' : 'NÃO REALIZADA'}`,
-        margin + 2,
-        currentY + 2
-      );
-      currentY += 5;
-    }
-
-    // Detalhes da Etapa 8 (Modalidade de Limpeza)
-    if (etapaDef.numero === 8 && reg?.tipoLimpeza) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text(
-        `Modalidade de Limpeza Pós-Recebimento: ${reg.tipoLimpeza === 'COMPLETA' ? 'Limpeza Completa (5 atividades com fotos)' : 'Limpeza Superficial'}`,
+        `✓ Concluída por ${reg.responsavel || checklist.responsavelLimpeza} em ${formatarDataHoraBR(reg.dataHoraConclusao)}${tempoStr}`,
         margin + 2,
         currentY + 2
       );
@@ -437,8 +515,8 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
 
     currentY += 4;
 
-    // Entre a Etapa 7 e a Etapa 8: Liberação da Linha para Recebimento
-    if (etapaDef.numero === 7 && checklist.linhaAptaParaRecebimento) {
+    // Após a Etapa 8: Confirmação oficial de liberação da linha
+    if (etapaDef.numero === 8 && (checklist.linhaAptaParaRecebimento || checklist.status === 'APROVADO')) {
       checkPageBreak(22);
       doc.setFillColor(236, 253, 245); // emerald-50
       doc.setDrawColor(16, 185, 129); // emerald-500
@@ -447,7 +525,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9.5);
       doc.setTextColor(6, 95, 70); // emerald-800
-      doc.text('LINHA APTA PARA O RECEBIMENTO', margin + 4, currentY + 6.5);
+      doc.text('LINHA APROVADA E LIBERADA PARA OPERAÇÃO', margin + 4, currentY + 6.5);
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
@@ -455,7 +533,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
       const lib = checklist.liberacaoRecebimento;
       const descLib = lib
         ? `Aprovada por ${lib.aprovadoPor} em ${formatarDataHoraBR(lib.dataHora)}. Linha oficialmente liberada para operação de recebimento.`
-        : 'Linha oficialmente liberada para recebimento e apta para operação.';
+        : 'Linha oficialmente aprovada na Etapa 8 e apta para operação.';
       doc.text(descLib, margin + 4, currentY + 12);
       currentY += 20;
     }

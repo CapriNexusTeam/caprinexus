@@ -10,12 +10,14 @@ import {
   normalizarLinhaOperacao,
   EtapaStatus,
   getFotosEtapa,
-  getRegistroEtapa,
-  ITENS_LIMPEZA_COMPLETA_ETAPA8,
-  ItemLimpezaCompletaEtapa8
+  getRegistroEtapa
 } from './types';
 import { gerarRelatorioLimpezaLinhaPDF } from './checklistLimpezaPdfGenerator';
-import { ChecklistLimpezaService, isUsuarioAutorizadoAprovacaoFilipe } from './checklistLimpezaService';
+import {
+  ChecklistLimpezaService,
+  isUsuarioAutorizadoAprovacaoFilipe,
+  formatarDuracaoLimpeza
+} from './checklistLimpezaService';
 import { otimizarFotoMobile } from './fotoOptimizer';
 import { NovaModuloSugestaoModal } from '../../common/moduleExtras/NovaModuloSugestaoModal';
 import { ModuloSugestao } from '../../common/moduleExtras/types';
@@ -25,13 +27,11 @@ import {
   CheckCircle2,
   Clock,
   Camera,
-  Image as ImageIcon,
   Eye,
   AlertTriangle,
   XCircle,
   Plus,
   ShieldCheck,
-  ShieldAlert,
   Calendar,
   Layers,
   Lock,
@@ -43,8 +43,6 @@ import {
   ChevronRight,
   User,
   UserCheck,
-  SlidersHorizontal,
-  ChevronDown,
   FileDown,
   Trash2,
   Lightbulb,
@@ -54,8 +52,7 @@ import {
   Send,
   Check,
   RotateCcw,
-  FileText,
-  Upload
+  FileText
 } from 'lucide-react';
 
 export const ChecklistLimpezaLinhaTab: React.FC = () => {
@@ -121,32 +118,22 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
   // Formulário de Parecer Técnico
   const [parecerFilipe, setParecerFilipe] = useState('');
-  const [etapaReprovarSelecionada, setEtapaReprovarSelecionada] = useState<number>(7);
+  const [etapaReprovarSelecionada, setEtapaReprovarSelecionada] = useState<number>(6);
   const [erroOperacao, setErroOperacao] = useState<string | null>(null);
   const [sucessoOperacao, setSucessoOperacao] = useState<string | null>(null);
 
-  // File input refs por etapa para acionamento direto da Câmera e Galeria/Arquivo
+  // File input refs por etapa para acionamento direto da Câmera do dispositivo
   const cameraInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
-  const arquivoInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   // Observações locais editáveis por etapa
   const [observacoesEtapas, setObservacoesEtapas] = useState<Record<number, string>>({});
   const [salvandoObsEtapa, setSalvandoObsEtapa] = useState<number | null>(null);
 
-  // Estados para as Reformulações das Etapas 2, 7 e 8
-  const [modalNaoAutorizadoEtapa2, setModalNaoAutorizadoEtapa2] = useState<string | null>(null);
-  const [modalConfirmarNaoEtapa2, setModalConfirmarNaoEtapa2] = useState(false);
+  // Estados para modais de aprovação final da Etapa 8
   const [modalConfirmarAprovacaoLinha, setModalConfirmarAprovacaoLinha] = useState(false);
   const [modalAlertaPendenciasEtapa7, setModalAlertaPendenciasEtapa7] = useState(false);
   const [pendenciasAprovacaoEtapa7, setPendenciasAprovacaoEtapa7] = useState<string[]>([]);
   const [modalSucessoAprovacaoLinha, setModalSucessoAprovacaoLinha] = useState(false);
-
-  // Etapa 8: Limpeza Pós-Recebimento
-  const [tipoLimpezaEtapa8, setTipoLimpezaEtapa8] = useState<'SUPERFICIAL' | 'COMPLETA'>('SUPERFICIAL');
-  const [itensLimpezaCompletaDraft, setItensLimpezaCompletaDraft] = useState<Record<string, ItemLimpezaCompletaEtapa8>>({});
-  const [isProcessandoFotoItem8, setIsProcessandoFotoItem8] = useState<string | null>(null);
-  const cameraInputRefsItem8 = useRef<Record<string, HTMLInputElement | null>>({});
-  const arquivoInputRefsItem8 = useRef<Record<string, HTMLInputElement | null>>({});
 
   const carregarDados = () => {
     const lista = ChecklistLimpezaService.getChecklists();
@@ -210,7 +197,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     return checklists.find(c => c.id === selectedChecklistId) || null;
   }, [checklists, selectedChecklistId]);
 
-  // Sincroniza observações e dados da etapa com o checklist selecionado
+  // Sincroniza observações das etapas com o checklist selecionado
   useEffect(() => {
     if (checklistAtivo) {
       const mapaObs: Record<number, string> = {};
@@ -219,29 +206,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         mapaObs[i] = regI?.observacoes || '';
       }
       setObservacoesEtapas(mapaObs);
-
-      const reg8 = getRegistroEtapa(checklistAtivo.etapas, 8);
-      if (reg8?.tipoLimpeza) {
-        setTipoLimpezaEtapa8(reg8.tipoLimpeza);
-      }
-      if (reg8?.itensLimpezaCompleta && Object.keys(reg8.itensLimpezaCompleta).length > 0) {
-        setItensLimpezaCompletaDraft(reg8.itensLimpezaCompleta);
-      } else {
-        // Inicializa draft das 5 atividades verticais da Limpeza Completa
-        const draft: Record<string, ItemLimpezaCompletaEtapa8> = {};
-        ITENS_LIMPEZA_COMPLETA_ETAPA8.forEach(it => {
-          draft[it.id] = {
-            id: it.id,
-            numeroItem: it.numeroItem,
-            titulo: it.titulo,
-            orientacaoFoto: it.orientacaoFoto,
-            concluido: false
-          };
-        });
-        setItensLimpezaCompletaDraft(draft);
-      }
     }
   }, [checklistAtivo?.id, checklistAtivo?.atualizadoEm]);
+
+  const temposChecklistAtivo = useMemo(() => {
+    if (!checklistAtivo) return null;
+    return ChecklistLimpezaService.calcularTemposChecklist(checklistAtivo);
+  }, [checklistAtivo]);
 
   const checklistsFinalizados = useMemo(() => {
     return checklists.filter(c => c.status === 'APROVADO');
@@ -550,43 +521,16 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     setTimeout(() => setSucessoOperacao(null), 4000);
   };
 
-  const handleRemoverFoto = (numero: number, fotoId: string, url?: string, itemKeyEtapa8?: string) => {
-    setFotoParaExcluir({ etapaNumero: numero, fotoId, url, itemKeyEtapa8 });
+  const handleRemoverFoto = (numero: number, fotoId: string, url?: string) => {
+    setFotoParaExcluir({ etapaNumero: numero, fotoId, url });
   };
 
   const executarExclusaoFoto = (alvo: {
     etapaNumero: number;
     fotoId: string;
-    itemKeyEtapa8?: string;
   }) => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
-
-    if (alvo.itemKeyEtapa8) {
-      const res = ChecklistLimpezaService.removerFotoItemLimpezaCompletaEtapa8(
-        checklistAtivo.id,
-        alvo.itemKeyEtapa8
-      );
-      if (!res.success) {
-        setErroOperacao(res.error || 'Erro ao remover foto do item da Etapa 8.');
-        return;
-      }
-      setItensLimpezaCompletaDraft(prev => {
-        const copy = { ...prev };
-        if (copy[alvo.itemKeyEtapa8!]) {
-          copy[alvo.itemKeyEtapa8!] = {
-            ...copy[alvo.itemKeyEtapa8!],
-            foto: undefined,
-            concluido: false
-          };
-        }
-        return copy;
-      });
-      carregarDados();
-      setSucessoOperacao('Foto do item excluída com sucesso. Evidência pendente.');
-      setTimeout(() => setSucessoOperacao(null), 3000);
-      return;
-    }
 
     const res = ChecklistLimpezaService.removerFotoEtapa(checklistAtivo.id, alvo.etapaNumero, alvo.fotoId);
     if (!res.success) {
@@ -616,66 +560,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     }
   };
 
-  const handleIniciarEtapa2Sim = () => {
-    if (!checklistAtivo) return;
-    setErroOperacao(null);
+  const [ultimoChecklistFinalizado, setUltimoChecklistFinalizado] = useState<ChecklistLimpezaLinha | null>(null);
 
-    const res = ChecklistLimpezaService.responderEtapa2DiaAnterior(checklistAtivo.id, {
-      resposta: 'SIM',
-      usuario: {
-        id: idUsuarioLogado,
-        username: usernameLogado,
-        name: nomeUsuarioLogado,
-        role: user?.role
-      }
-    });
-
-    if (!res.success) {
-      setModalNaoAutorizadoEtapa2(
-        res.error ||
-          'AÇÃO NÃO AUTORIZADA: A etapa 8 da última limpeza do dia anterior não foi devidamente preenchida ou não possui as evidências comprobatórias necessárias.'
-      );
-      return;
-    }
-
-    carregarDados();
-    setSucessoOperacao(
-      'Limpeza anterior validada com sucesso! Etapas 2 a 6 preenchidas automaticamente por continuidade. Etapa 7 liberada para conferência e aprovação manual.'
-    );
-    setTimeout(() => {
-      handleAvancarProximaEtapa(7);
-    }, 400);
-    setTimeout(() => setSucessoOperacao(null), 4000);
-  };
-
-  const handleConfirmarEtapa2Nao = () => {
-    if (!checklistAtivo) return;
-    setErroOperacao(null);
-    const res = ChecklistLimpezaService.responderEtapa2DiaAnterior(checklistAtivo.id, {
-      resposta: 'NAO',
-      usuario: {
-        id: idUsuarioLogado,
-        username: usernameLogado,
-        name: nomeUsuarioLogado,
-        role: user?.role
-      }
-    });
-    setModalConfirmarNaoEtapa2(false);
-    if (!res.success) {
-      setErroOperacao(res.error || 'Erro ao registrar resposta.');
-      return;
-    }
-    carregarDados();
-    setSucessoOperacao(
-      'Resposta NÃO registrada como pendência. Limpeza não realizada ontem. Etapa 3 liberada para limpeza manual.'
-    );
-    setTimeout(() => {
-      handleAvancarProximaEtapa(3);
-    }, 400);
-    setTimeout(() => setSucessoOperacao(null), 4000);
-  };
-
-  const handleAbrirAprovacaoLinhaEtapa7 = () => {
+  const handleAbrirAprovacaoFinalEtapa8 = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
     setPendenciasAprovacaoEtapa7([]);
@@ -686,30 +573,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
-    // 1. Verifica as etapas preenchidas de 1 a 6
-    const pendencias: string[] = [];
-    for (let num = 1; num <= 6; num++) {
-      const reg = getRegistroEtapa(checklistAtivo.etapas, num);
-      const cfg = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === num)!;
-      if (num === 2 && reg?.respostaDiaAnterior === 'NAO') {
-        pendencias.push('Etapa 2 (Limpeza do dia anterior não realizada — resposta NÃO)');
-      } else if (!reg || !reg.concluida) {
-        pendencias.push(`Etapa ${num} (${cfg.titulo}) não concluída`);
-      } else if (cfg.fotoObrigatoria && !reg.validadaAutomaticamente && getFotosEtapa(reg).length === 0 && !reg.observacoes?.trim()) {
-        pendencias.push(`Etapa ${num} (${cfg.titulo}) sem foto comprobatória`);
-      }
-    }
-
+    const checagem = ChecklistLimpezaService.podeSubmeterAprovacao(checklistAtivo);
     setModalConfirmarAprovacaoLinha(false);
 
-    // 2. Se houver pendências, apresenta o alerta ao responsável
-    if (pendencias.length > 0) {
-      setPendenciasAprovacaoEtapa7(pendencias);
+    if (!checagem.pode && checagem.pendencias.length > 0) {
+      setPendenciasAprovacaoEtapa7(checagem.pendencias);
       setModalAlertaPendenciasEtapa7(true);
       return;
     }
 
-    // Se todas estiverem preenchidas, executa a aprovação diretamente
     executarAprovacaoFinalLinha(false);
   };
 
@@ -718,14 +590,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     setErroOperacao(null);
 
     const currentUser = user || {
-      id: idUsuarioLogado,
-      username: usernameLogado,
-      name: nomeUsuarioLogado,
-      displayName: nomeUsuarioLogado,
+      id: idUsuarioLogado || 'usr-sessao',
+      username: usernameLogado || 'usuario',
+      name: nomeUsuarioLogado || usernameLogado || 'Responsável Conectado',
+      displayName: nomeUsuarioLogado || usernameLogado || 'Responsável Conectado',
       role: 'operator'
     };
 
-    const res = ChecklistLimpezaService.aprovarLiberacaoLinhaEtapa7(checklistAtivo.id, {
+    const now = new Date();
+    const horaAgora = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const res = ChecklistLimpezaService.finalizarChecklistEtapa8(checklistAtivo.id, {
       usuario: {
         id: currentUser.id,
         username: currentUser.username,
@@ -736,185 +611,29 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         isMaster: (currentUser as any)?.isMaster
       },
       parecer: parecerFilipe.trim() || undefined,
+      horarioConclusao: horaAgora,
       ignorarPendencias
     });
 
     setModalAlertaPendenciasEtapa7(false);
     setModalConfirmarAprovacaoLinha(false);
 
-    if (!res.success) {
-      setErroOperacao(res.error || 'Não foi possível aprovar a liberação da linha.');
+    if (!res.success || !res.checklist) {
+      setErroOperacao(res.error || 'Não foi possível aprovar e finalizar o checklist na Etapa 8.');
       return;
     }
 
+    setUltimoChecklistFinalizado(res.checklist);
+    setParecerFilipe('');
     carregarDados();
+    setSelectedChecklistId(null);
     setModalSucessoAprovacaoLinha(true);
-  };
-
-  const handleUploadFotoItemEtapa8 = async (itemId: string, file: File) => {
-    if (!checklistAtivo) return;
-    setErroOperacao(null);
-
-    if (!file.type.startsWith('image/')) {
-      setErroOperacao('O arquivo selecionado deve ser uma imagem (JPG, PNG, WEBP).');
-      return;
-    }
-
-    setIsProcessandoFotoItem8(itemId);
-    try {
-      const dataUrl = await otimizarFotoMobile(file);
-      if (!dataUrl) {
-        setErroOperacao('Não foi possível processar a imagem. Tente novamente.');
-        return;
-      }
-
-      const fotoAnexo: FotoAnexo = {
-        id: `FOTO-ETP8-${itemId}-${Date.now()}`,
-        url: dataUrl,
-        nomeArquivo: file.name || `foto_etapa8_${itemId}.jpg`,
-        enviadoEm: new Date().toISOString(),
-        tamanhoBytes: Math.round((dataUrl.length * 3) / 4)
-      };
-
-      const itemConfig = ITENS_LIMPEZA_COMPLETA_ETAPA8.find(it => it.id === itemId);
-      const res = ChecklistLimpezaService.salvarFotoItemEtapa8(
-        checklistAtivo.id,
-        itemId,
-        fotoAnexo,
-        {
-          id: idUsuarioLogado,
-          username: usernameLogado,
-          name: nomeUsuarioLogado,
-          role: user?.role
-        }
-      );
-
-      if (!res.success || !res.checklist) {
-        setErroOperacao(res.error || 'Erro ao registrar e salvar foto da atividade da Etapa 8.');
-        return;
-      }
-
-      const reg8Atualizado = getRegistroEtapa(res.checklist.etapas, 8);
-      if (reg8Atualizado?.itensLimpezaCompleta) {
-        setItensLimpezaCompletaDraft(reg8Atualizado.itensLimpezaCompleta);
-      }
-
-      carregarDados();
-      setSucessoOperacao(
-        `Foto da atividade "${itemConfig?.titulo || itemId}" registrada e salva com sucesso!`
-      );
-      setTimeout(() => setSucessoOperacao(null), 3500);
-    } catch (err: any) {
-      console.error('Erro ao processar foto do item da Etapa 8:', err);
-      setErroOperacao('Falha ao processar e salvar a imagem.');
-    } finally {
-      setIsProcessandoFotoItem8(null);
-    }
-  };
-
-  const handleFinalizarLimpezaSuperficial = () => {
-    if (!checklistAtivo) return;
-    setErroOperacao(null);
-
-    const currentUser = user || {
-      id: idUsuarioLogado,
-      username: usernameLogado,
-      name: nomeUsuarioLogado,
-      displayName: nomeUsuarioLogado,
-      role: 'operator'
-    };
-
-    const res = ChecklistLimpezaService.finalizarChecklistEtapa8(checklistAtivo.id, {
-      tipoLimpeza: 'SUPERFICIAL',
-      usuario: {
-        id: currentUser.id,
-        username: currentUser.username,
-        name: nomeUsuarioLogado || currentUser.name || currentUser.username,
-        displayName: currentUser.displayName || nomeUsuarioLogado,
-        role: currentUser.role
-      },
-      parecer:
-        'Limpeza superficial da linha concluída (área externa da moega e chão da balança de bag).'
-    });
-
-    if (!res.success) {
-      setErroOperacao(res.error || 'Erro ao finalizar limpeza superficial.');
-      return;
-    }
-
-    const linhaFinalizada = checklistAtivo.linha;
-    carregarDados();
-    setSelectedChecklistId(null);
-    setSucessoOperacao(
-      `Limpeza superficial da ${linhaFinalizada} finalizada com sucesso por ${
-        nomeUsuarioLogado || currentUser.username
-      }! Checklist concluído e arquivado.`
-    );
-    setTimeout(() => setSucessoOperacao(null), 5000);
-  };
-
-  const handleFinalizarLimpezaCompleta = () => {
-    if (!checklistAtivo) return;
-    setErroOperacao(null);
-
-    const chavesObrigatorias = [
-      'moega',
-      'interna_moega',
-      'pe_elevador',
-      'caixa_batedores',
-      'imas_balanca'
-    ];
-    const pendentes = chavesObrigatorias.filter(c => !itensLimpezaCompletaDraft[c]?.foto?.url);
-
-    if (pendentes.length > 0) {
-      const nomesPendentes = pendentes
-        .map(c => ITENS_LIMPEZA_COMPLETA_ETAPA8.find(it => it.id === c)?.titulo || c)
-        .join('; ');
-      setErroOperacao(
-        `A limpeza completa exige o envio de todas as 5 fotos obrigatórias. Pendente(s): ${nomesPendentes}.`
-      );
-      return;
-    }
-
-    const currentUser = user || {
-      id: idUsuarioLogado,
-      username: usernameLogado,
-      name: nomeUsuarioLogado,
-      displayName: nomeUsuarioLogado,
-      role: 'operator'
-    };
-
-    const res = ChecklistLimpezaService.finalizarChecklistEtapa8(checklistAtivo.id, {
-      tipoLimpeza: 'COMPLETA',
-      itensLimpezaCompleta: itensLimpezaCompletaDraft,
-      usuario: {
-        id: currentUser.id,
-        username: currentUser.username,
-        name: nomeUsuarioLogado || currentUser.name || currentUser.username,
-        displayName: currentUser.displayName || nomeUsuarioLogado,
-        role: currentUser.role
-      },
-      parecer: 'Limpeza completa da linha concluída com todas as 5 fotos anexadas.'
-    });
-
-    if (!res.success) {
-      setErroOperacao(res.error || 'Erro ao finalizar limpeza completa.');
-      return;
-    }
-
-    const linhaFinalizada = checklistAtivo.linha;
-    carregarDados();
-    setSelectedChecklistId(null);
-    setSucessoOperacao(
-      `Limpeza completa da ${linhaFinalizada} finalizada com sucesso com todas as 5 evidências por ${
-        nomeUsuarioLogado || currentUser.username
-      }! Checklist concluído.`
-    );
-    setTimeout(() => setSucessoOperacao(null), 5000);
   };
 
   const handleUploadFotoEtapa = async (numero: number, file: File) => {
     if (!checklistAtivo) return;
+    const checklistIdAlvo = checklistAtivo.id;
+    const responsavelFallback = checklistAtivo.responsavelLimpeza;
     setErroOperacao(null);
 
     const isImage = file.type
@@ -922,14 +641,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       : /\.(jpe?g|png|webp|heic|bmp)$/i.test(file.name || '');
 
     if (!isImage) {
-      setErroOperacao('O arquivo selecionado deve ser uma imagem (JPG, PNG, WEBP).');
+      setErroOperacao('O arquivo selecionado deve ser uma imagem capturada pela câmera (JPG, PNG, WEBP).');
       return;
     }
 
     setIsProcessandoFotoEtapa(numero);
     try {
       // Otimização e compressão específica para câmeras mobile (Android/iOS)
-      // Evita o estouro de cota do localStorage (~5MB) reduzindo imagens de 10MB para ~70KB em alta fidelidade
       const dataUrl = await otimizarFotoMobile(file);
       if (!dataUrl) {
         setErroOperacao('Não foi possível processar a imagem da câmera. Tente novamente.');
@@ -944,64 +662,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         tamanhoBytes: Math.round((dataUrl.length * 3) / 4)
       };
 
-      const regEtapaAtiva = getRegistroEtapa(checklistAtivo.etapas, numero);
+      const checklistAtual = ChecklistLimpezaService.getChecklistById(checklistIdAlvo) || checklistAtivo;
+      const regEtapaAtiva = getRegistroEtapa(checklistAtual.etapas, numero);
       const obsAtual = observacoesEtapas[numero] ?? regEtapaAtiva?.observacoes ?? '';
 
-      // Tratamento específico para a Etapa 2: validação automática ao enviar foto de comprovação
-      if (numero === 2) {
-        const res2 = ChecklistLimpezaService.responderEtapa2DiaAnterior(checklistAtivo.id, {
-          resposta: 'SIM',
-          foto: fotoAnexo,
-          usuario: {
-            id: idUsuarioLogado,
-            username: usernameLogado,
-            name: nomeUsuarioLogado,
-            role: user?.role
-          },
-          observacoes: obsAtual
-        });
-
-        if (!res2.success) {
-          setModalNaoAutorizadoEtapa2(res2.error || 'Ação não autorizada na Etapa 2.');
-          return;
-        }
-
-        carregarDados();
-        setSucessoOperacao(
-          'Etapa 2 validada com sucesso! Limpeza do dia anterior comprovada com foto. Etapas 3 a 6 validadas automaticamente e Etapa 7 liberada para conferência.'
-        );
-        setTimeout(() => {
-          handleAvancarProximaEtapa(7);
-        }, 400);
-        setTimeout(() => setSucessoOperacao(null), 4000);
-        return;
-      }
-
-      // Tratamento específico para a Etapa 4: anexa a foto de evidência, exibe a miniatura e habilita conclusão
-      if (numero === 4) {
-        const res4 = ChecklistLimpezaService.anexarFotoEtapa(checklistAtivo.id, 4, fotoAnexo, {
-          id: idUsuarioLogado,
-          username: usernameLogado,
-          name: nomeUsuarioLogado,
-          role: user?.role
-        });
-
-        if (!res4.success) {
-          setErroOperacao(res4.error || 'Erro ao anexar foto da etapa 4.');
-          return;
-        }
-
-        carregarDados();
-        setSucessoOperacao(
-          'Foto da Etapa 4 anexada com sucesso como evidência! Clique em "Confirmar e Concluir Etapa 4" para salvar e liberar a próxima etapa.'
-        );
-        setTimeout(() => setSucessoOperacao(null), 5000);
-        return;
-      }
-
-      const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
+      const res = ChecklistLimpezaService.atualizarEtapa(checklistIdAlvo, numero, {
         concluida: true,
-        responsavel: nomeUsuarioLogado,
+        responsavel: nomeUsuarioLogado || responsavelFallback,
         observacoes: obsAtual,
         usuarioAtivo: {
           id: idUsuarioLogado,
@@ -1018,18 +685,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       }
 
       carregarDados();
-      if (numero === 6) {
-        setSucessoOperacao('Foto da Etapa 6 registrada com sucesso! Etapa 7 liberada para execução.');
-        setTimeout(() => {
-          handleAvancarProximaEtapa(6);
-        }, 300);
-      } else if (numero === 7) {
-        setSucessoOperacao('Etapa 7 concluída! Etapa 8 liberada e alerta enviado ao encarregado.');
+      if (numero === 7) {
+        setSucessoOperacao('Etapa 7 concluída! Etapa 8 liberada para aprovação final e liberação da linha.');
         setTimeout(() => {
           handleAvancarProximaEtapa(7);
         }, 300);
       } else {
-        setSucessoOperacao(`Foto da Etapa ${numero} registrada com sucesso! Clique em "Próxima Etapa" para avançar.`);
+        setSucessoOperacao(`Foto da Etapa ${numero} registrada e etapa concluída com sucesso! Próxima etapa liberada.`);
         setTimeout(() => {
           handleAvancarProximaEtapa(numero);
         }, 300);
@@ -1045,52 +707,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
   const handleFinalizarChecklist = (parecerCustom?: string) => {
     if (!checklistAtivo) return;
-    setErroOperacao(null);
-
-    const currentUser = user || {
-      id: idUsuarioLogado || 'usr-sessao',
-      username: usernameLogado || 'usuario',
-      name: nomeUsuarioLogado || usernameLogado || 'Responsável Conectado',
-      displayName: nomeUsuarioLogado || usernameLogado || 'Responsável Conectado',
-      role: 'operator'
-    };
-
-    const now = new Date();
-    const horaAgora = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const parecer = (parecerCustom !== undefined ? parecerCustom : parecerFilipe).trim();
-
-    const res = ChecklistLimpezaService.finalizarChecklistEtapa8(checklistAtivo.id, {
-      usuario: {
-        id: currentUser.id,
-        username: currentUser.username,
-        name: nomeUsuarioLogado || currentUser.name || currentUser.username,
-        displayName: currentUser.displayName || nomeUsuarioLogado,
-        role: currentUser.role,
-        cargo: (currentUser as any)?.cargo,
-        isMaster: (currentUser as any)?.isMaster
-      },
-      parecer: parecer || undefined,
-      horarioConclusao: horaAgora
-    });
-
-    if (!res.success) {
-      setErroOperacao(res.error || 'Não foi possível finalizar o checklist.');
-      return;
+    if (parecerCustom !== undefined) {
+      setParecerFilipe(parecerCustom);
     }
-
-    const linhaFinalizada = checklistAtivo.linha;
-    const loteFinalizado = checklistAtivo.lote;
-
-    carregarDados();
-    setParecerFilipe('');
-    // Retorno automático para a tela inicial da Limpeza da Linha e liberação da linha
-    setSelectedChecklistId(null);
-    setSucessoOperacao(`Checklist da linha ${linhaFinalizada} (Lote: ${loteFinalizado}) finalizado com sucesso por ${nomeUsuarioLogado || currentUser.username}! Linha liberada para nova operação e registro movido para Salvos e Finalizados.`);
-    setTimeout(() => setSucessoOperacao(null), 6000);
+    handleAbrirAprovacaoFinalEtapa8();
   };
 
   const handleAprovarPorFilipe = () => {
-    handleFinalizarChecklist(parecerFilipe);
+    handleAbrirAprovacaoFinalEtapa8();
   };
 
   const handleSolicitarCorrecaoPorFilipe = () => {
@@ -1406,6 +1030,14 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     <strong className="font-mono text-emerald-600 dark:text-emerald-400">{checklistAtivo.horarioConclusao}</strong>
                   </div>
                 )}
+                {temposChecklistAtivo?.tempoTotalMs !== undefined && (
+                  <div>
+                    <span className="block text-[10px] uppercase font-bold text-slate-400">Tempo Total</span>
+                    <strong className="font-mono text-teal-700 dark:text-teal-300">
+                      {formatarDuracaoLimpeza(temposChecklistAtivo.tempoTotalMs, 'total')}
+                    </strong>
+                  </div>
+                )}
                 <div className="col-span-2 sm:col-span-1">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Criado Por</span>
                   <strong className="font-semibold truncate block max-w-[150px]" title={checklistAtivo.criadoPor || checklistAtivo.responsavelLimpeza}>
@@ -1516,7 +1148,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               const isBloqueada = !isConcluida && !isLiberada && !isReprovada;
               const isEtapaFoto = etapaDef.fotoObrigatoria;
               const fotosEtapa = getFotosEtapa(reg);
-              const temFoto = fotosEtapa.length > 0;
+              const tempoEtapaInfo = temposChecklistAtivo?.etapas.find(t => t.numero === etapaDef.numero);
 
               return (
                 <React.Fragment key={etapaDef.numero}>
@@ -1558,11 +1190,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       <div className="space-y-1.5 flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words">
-                            {etapaDef.numero === 7
-                              ? 'Etapa 7 – Aprovação e liberação da linha para recebimento de grãos.'
-                              : etapaDef.numero === 8
-                              ? 'Etapa 8'
-                              : `${etapaDef.numero}. ${etapaDef.titulo}`}
+                            {`${etapaDef.numero}. ${etapaDef.titulo}`}
                           </h5>
 
                           {/* Identificação Permanente do Lote da Limpeza */}
@@ -1574,6 +1202,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           {isConcluida && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
                               ✓ Concluída
+                            </span>
+                          )}
+
+                          {isConcluida && tempoEtapaInfo?.tempoGastoMs !== undefined && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold font-mono bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700">
+                              <Clock size={10} className="text-teal-600 dark:text-teal-400" />
+                              {formatarDuracaoLimpeza(tempoEtapaInfo.tempoGastoMs, 'tabela')}
                             </span>
                           )}
 
@@ -1608,17 +1243,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           )}
 
                           {etapaDef.numero === 8 && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
-                              Opcional
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-700">
+                              Aprovação Final
                             </span>
                           )}
                         </div>
 
-                        {etapaDef.numero !== 7 && (
-                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                            {etapaDef.descricao}
-                          </p>
-                        )}
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {etapaDef.descricao}
+                        </p>
 
                         {/* Motivo de Reprovação (se houver) */}
                         {isReprovada && reg?.motivoReprovacao && (
@@ -1627,16 +1260,24 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           </div>
                         )}
 
-                        {/* Data/Hora de Conclusão */}
-                        {isConcluida && reg?.dataHoraConclusao && (
-                          <div className="flex items-center gap-2 pt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                            <span>Concluída por: <strong>{reg.responsavel || checklistAtivo.responsavelLimpeza}</strong></span>
-                            <span>•</span>
-                            <span className="font-mono">{new Date(reg.dataHoraConclusao).toLocaleString('pt-BR')}</span>
+                        {/* Data/Hora de Início e Conclusão */}
+                        {(tempoEtapaInfo?.inicioIso || (isConcluida && reg?.dataHoraConclusao)) && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-medium">
+                            {tempoEtapaInfo?.inicioIso && !isConcluida && (
+                              <span className="text-slate-500 dark:text-slate-400 font-mono">
+                                Iniciada em: {new Date(tempoEtapaInfo.inicioIso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            )}
+                            {isConcluida && reg?.dataHoraConclusao && (
+                              <span className="text-emerald-700 dark:text-emerald-400">
+                                Concluída por: <strong>{reg.responsavel || checklistAtivo.responsavelLimpeza}</strong> •{' '}
+                                <span className="font-mono">{new Date(reg.dataHoraConclusao).toLocaleString('pt-BR')}</span>
+                              </span>
+                            )}
                           </div>
                         )}
 
-                        {/* Indicador de Validação Automática por Continuidade da Limpeza Anterior */}
+                        {/* Indicador de Validação Automática por Continuidade (histórico/legado) */}
                         {reg?.validadaAutomaticamente && (
                           <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-2">
                             <div className="flex items-center gap-2">
@@ -1653,236 +1294,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           </div>
                         )}
 
-                        {/* ETAPA 2: FORMULÁRIO OBRIGATÓRIO DE LIMPEZA DO DIA ANTERIOR */}
-                        {etapaDef.numero === 2 && (
-                          <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                            {/* Inputs ocultos de câmera e arquivo exclusivos para a Etapa 2 */}
-                            <input
-                              id="camera-input-etapa-2"
-                              type="file"
-                              accept="image/*"
-                              capture="environment"
-                              ref={el => {
-                                cameraInputRefs.current[2] = el;
-                              }}
-                              onChange={e => {
-                                const file = e.target.files?.[0];
-                                if (file) handleUploadFotoEtapa(2, file);
-                                e.target.value = '';
-                              }}
-                              className="sr-only"
-                              aria-label="Tirar foto da limpeza do dia anterior"
-                            />
-                            <input
-                              id="arquivo-input-etapa-2"
-                              type="file"
-                              accept="image/*"
-                              ref={el => {
-                                arquivoInputRefs.current[2] = el;
-                              }}
-                              onChange={e => {
-                                const file = e.target.files?.[0];
-                                if (file) handleUploadFotoEtapa(2, file);
-                                e.target.value = '';
-                              }}
-                              className="sr-only"
-                              aria-label="Anexar arquivo de foto da limpeza do dia anterior"
-                            />
-
-                            <div className="p-4 rounded-2xl border-2 border-teal-500/50 bg-teal-50/50 dark:bg-teal-950/30 space-y-3.5 shadow-xs">
-                              <div className="flex items-start gap-3">
-                                <div className="p-2 rounded-xl bg-teal-600 text-white shrink-0 mt-0.5 shadow-xs">
-                                  <Clock size={18} />
-                                </div>
-                                <div>
-                                  <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
-                                    A limpeza foi realizada após o último recebimento do dia anterior?
-                                  </h4>
-                                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                                    Selecione SIM ou NÃO. A opção SIM verifica as evidências da limpeza anterior e valida automaticamente as etapas 2 a 6 por continuidade.
-                                  </p>
-                                </div>
-                              </div>
-
-                              {/* Checkboxes interativos táteis com visual de destaque */}
-                              <div className="flex flex-wrap items-center gap-3 pt-1">
-                                <button
-                                  type="button"
-                                  disabled={isBloqueada}
-                                  onClick={handleIniciarEtapa2Sim}
-                                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-xl border-2 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-xs active:scale-95 ${
-                                    reg?.respostaDiaAnterior === 'SIM'
-                                      ? 'border-emerald-600 bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 ring-2 ring-emerald-500/40'
-                                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-700 dark:text-slate-200 hover:border-teal-500'
-                                  }`}
-                                >
-                                  <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                                    reg?.respostaDiaAnterior === 'SIM' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-400'
-                                  }`}>
-                                    {reg?.respostaDiaAnterior === 'SIM' && <Check size={14} />}
-                                  </span>
-                                  <span>SIM</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  disabled={isBloqueada}
-                                  onClick={() => setModalConfirmarNaoEtapa2(true)}
-                                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-xl border-2 text-xs sm:text-sm font-black transition-all cursor-pointer shadow-xs active:scale-95 ${
-                                    reg?.respostaDiaAnterior === 'NAO'
-                                      ? 'border-amber-600 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 ring-2 ring-amber-500/40'
-                                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-850 text-slate-700 dark:text-slate-200 hover:border-amber-400'
-                                  }`}
-                                >
-                                  <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${
-                                    reg?.respostaDiaAnterior === 'NAO' ? 'border-amber-600 bg-amber-600 text-white' : 'border-slate-400'
-                                  }`}>
-                                    {reg?.respostaDiaAnterior === 'NAO' && <Check size={14} />}
-                                  </span>
-                                  <span>NÃO</span>
-                                </button>
-                              </div>
-
-                              {/* Se SIM selecionado: área de foto obrigatória */}
-                              {reg?.respostaDiaAnterior === 'SIM' && (
-                                <div className="pt-3 border-t border-teal-200/80 dark:border-teal-900 space-y-3 animate-in fade-in">
-                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                      <Camera size={15} className="text-teal-600 dark:text-teal-400" />
-                                      <span>Foto Comprobatória da Limpeza do Dia Anterior (Obrigatória)</span>
-                                    </span>
-                                    {getFotosEtapa(reg).length > 0 && (
-                                      <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-                                        ✓ Comprovação fotográfica registrada
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {/* Miniatura da foto anexada com clique para ampliação */}
-                                  {getFotosEtapa(reg).length > 0 && (
-                                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                                      {getFotosEtapa(reg).map((f, idx) => (
-                                        <div key={f.id || idx} className="relative group shrink-0">
-                                          <button
-                                            type="button"
-                                            onClick={() => setFotoVisualizando({
-                                              url: f.url,
-                                              titulo: `Etapa 2 — Limpeza do Dia Anterior (Foto ${idx + 1})`,
-                                              dataHora: f.enviadoEm
-                                            })}
-                                            className="w-16 h-16 rounded-xl overflow-hidden border-2 border-emerald-500 bg-slate-100 dark:bg-slate-800 shrink-0 cursor-pointer hover:ring-2 hover:ring-teal-400 transition"
-                                            title="Clique para ampliar a foto"
-                                          >
-                                            <img src={f.url} alt="Comprovante Etapa 2" className="w-full h-full object-cover" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              handleRemoverFoto(2, f.id, f.url);
-                                            }}
-                                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition z-10"
-                                            title="Excluir esta foto"
-                                          >
-                                            <Trash2 size={11} />
-                                          </button>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-
-                                  {/* Botões para Tirar Foto com Câmera ou Anexar Arquivo */}
-                                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                                    <label
-                                      htmlFor="camera-input-etapa-2"
-                                      role="button"
-                                      tabIndex={0}
-                                      className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 transition-all"
-                                    >
-                                      <Camera size={16} className="text-teal-600 dark:text-teal-400" />
-                                      <span>Tirar Foto</span>
-                                    </label>
-                                    <label
-                                      htmlFor="arquivo-input-etapa-2"
-                                      role="button"
-                                      tabIndex={0}
-                                      className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 transition-all"
-                                    >
-                                      <Upload size={16} className="text-teal-600 dark:text-teal-400" />
-                                      <span>Anexar Arquivo</span>
-                                    </label>
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Alerta se respondeu NÃO */}
-                              {reg?.respostaDiaAnterior === 'NAO' && (
-                                <div className="p-3 rounded-xl bg-amber-100/90 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-900 text-amber-900 dark:text-amber-200 text-xs space-y-1">
-                                  <strong className="block font-bold">Restrição Operacional Ativa</strong>
-                                  <span>A limpeza após o último recebimento do dia anterior não foi realizada. As etapas seguintes continuam bloqueadas.</span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* ETAPA 7: LIBERAÇÃO DA LINHA PARA RECEBIMENTO */}
-                        {etapaDef.numero === 7 && (
-                          <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
-                            <div className="p-4 rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-3">
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div className="flex items-center gap-3">
-                                  <div className="p-2.5 rounded-xl bg-emerald-600 text-white shrink-0 shadow-xs">
-                                    <ShieldCheck size={22} />
-                                  </div>
-                                  <div>
-                                    <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
-                                      Aprovação e Liberação da Linha para Recebimento
-                                    </h4>
-                                    <p className="text-xs text-slate-600 dark:text-slate-300">
-                                      A Etapa 7 é responsável pela aprovação e liberação oficial da linha para o recebimento de grãos. Não depende da Etapa 8.
-                                    </p>
-                                  </div>
-                                </div>
-
-                                {checklistAtivo.linhaAptaParaRecebimento ? (
-                                  <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 border-2 border-emerald-400 shadow-xs">
-                                    <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400" />
-                                    <span>LINHA APROVADA E LIBERADA</span>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={!submissaoStatus.pode}
-                                    onClick={handleAbrirAprovacaoLinhaEtapa7}
-                                    className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/30 cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
-                                    title={submissaoStatus.pode ? "Aprovar liberação da linha para recebimento" : "Conclua as etapas de 1 a 6 e anexe a foto da etapa 7 para aprovar a liberação"}
-                                  >
-                                    <ShieldCheck size={18} className="shrink-0" />
-                                    <span>Aprovar Liberação da Linha</span>
-                                  </button>
-                                )}
-                              </div>
-
-                              {checklistAtivo.liberacaoRecebimento?.aprovada && (
-                                <div className="p-3 rounded-xl bg-white dark:bg-slate-850 border border-emerald-300 dark:border-emerald-800 text-xs text-slate-700 dark:text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                                  <div>
-                                    <span>Liberada por: <strong>{checklistAtivo.liberacaoRecebimento.aprovadoPor}</strong></span>
-                                    {checklistAtivo.liberacaoRecebimento.parecer && (
-                                      <span className="block text-[11px] text-slate-500 italic mt-0.5">
-                                        &ldquo;{checklistAtivo.liberacaoRecebimento.parecer}&rdquo;
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className="text-[11px] font-mono text-slate-400">
-                                    {new Date(checklistAtivo.liberacaoRecebimento.dataHora).toLocaleString('pt-BR')}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
                         {/* Campo de Observações Técnicas da Etapa (Etapas 1 a 7) */}
                         {!isBloqueada && etapaDef.numero !== 8 && (
                           <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
@@ -1893,7 +1304,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               >
                                 <FileText size={13} className="text-teal-600 dark:text-teal-400" />
                                 <span>
-                                  {etapaDef.numero === 7
+                                  {etapaDef.numero === 6
                                     ? 'Observações Técnicas da Limpeza dos Ímãs'
                                     : `Observações da Etapa ${etapaDef.numero}`}
                                 </span>
@@ -1928,8 +1339,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 setObservacoesEtapas(prev => ({ ...prev, [etapaDef.numero]: val }));
                               }}
                               placeholder={
-                                etapaDef.numero === 7
-                                  ? 'Descreva as condições dos ímãs de segurança, desimpregnação de partículas ferrosas ou anotações técnicas...'
+                                etapaDef.numero === 6
+                                  ? 'Descreva as condições dos ímãs da balança e embegadeira, remoção de partículas ferrosas ou anotações técnicas...'
                                   : `Anotações e observações da etapa ${etapaDef.numero}...`
                               }
                               className="w-full text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 transition"
@@ -1938,303 +1349,54 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           </div>
                         )}
 
-                        {/* ETAPA 8: FORMULÁRIO COMPLETO — LIMPEZA PÓS-RECEBIMENTO (SUPERFICIAL OU COMPLETA) */}
+                        {/* ETAPA 8: APROVAÇÃO FINAL E LIBERAÇÃO OFICIAL DA LINHA */}
                         {etapaDef.numero === 8 && (
-                          <div className="mt-4 pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-4">
+                          <div className="mt-3.5 pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
                             {isConcluida ? (
-                              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-3">
+                              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                   <span className="text-xs font-black uppercase text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                                     <CheckCircle2 size={16} />
-                                    Modalidade Realizada: {reg?.tipoLimpeza === 'SUPERFICIAL' ? 'Limpeza Superficial' : 'Limpeza Completa'}
+                                    Linha Aprovada e Liberada Oficialmente
                                   </span>
                                   <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
                                     {reg?.dataHoraConclusao ? new Date(reg.dataHoraConclusao).toLocaleString('pt-BR') : ''}
                                   </span>
                                 </div>
-                                <p className="text-xs text-slate-700 dark:text-slate-300">
-                                  {reg?.tipoLimpeza === 'SUPERFICIAL'
-                                    ? 'Limpeza da área externa da moega e do chão da balança de bag concluída com sucesso.'
-                                    : 'Limpeza completa realizada com comprovação fotográfica dos 5 pontos operacionais obrigatórios.'}
-                                </p>
-                                {reg?.tipoLimpeza === 'COMPLETA' && reg?.itensLimpezaCompleta && (
-                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
-                                    {ITENS_LIMPEZA_COMPLETA_ETAPA8.map(itemCfg => {
-                                      const itemSalvo = reg.itensLimpezaCompleta?.[itemCfg.id];
-                                      return (
-                                        <div key={itemCfg.id} className="p-2 rounded-lg bg-white dark:bg-slate-850 border border-emerald-200 dark:border-emerald-800 text-[11px] space-y-1">
-                                          <span className="font-bold block truncate text-slate-800 dark:text-slate-200" title={itemCfg.titulo}>
-                                            {itemCfg.numeroItem}. {itemCfg.titulo.split('—')[0]}
-                                          </span>
-                                          {itemSalvo?.foto?.url && (
-                                            <button
-                                              type="button"
-                                              onClick={() => setFotoVisualizando({
-                                                url: itemSalvo.foto!.url,
-                                                titulo: itemCfg.titulo,
-                                                dataHora: itemSalvo.dataHora
-                                              })}
-                                              className="w-full h-16 rounded overflow-hidden border border-emerald-300 dark:border-emerald-700 block cursor-pointer hover:ring-2 hover:ring-teal-500"
-                                            >
-                                              <img src={itemSalvo.foto.url} alt={itemCfg.titulo} className="w-full h-full object-cover" />
-                                            </button>
-                                          )}
-                                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold block">✓ Concluído</span>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
+                                {reg?.observacoes && (
+                                  <p className="text-xs text-slate-700 dark:text-slate-300">{reg.observacoes}</p>
                                 )}
                               </div>
                             ) : isBloqueada ? (
                               <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 flex items-center gap-2">
                                 <Lock size={15} className="shrink-0 text-slate-400" />
-                                <span>Esta etapa fica disponível para preenchimento após a aprovação da linha (Etapa 7) e conclusão do recebimento.</span>
+                                <span>Conclua as etapas 1 a 7 para liberar a aprovação final e encerramento oficial da limpeza.</span>
                               </div>
                             ) : (
-                              <div className="space-y-4">
-                                {/* Pergunta Obrigatória */}
-                                <div className="space-y-2">
-                                  <label className="block text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
-                                    Qual tipo de limpeza foi realizada?
-                                  </label>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => setTipoLimpezaEtapa8('SUPERFICIAL')}
-                                      className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                        tipoLimpezaEtapa8 === 'SUPERFICIAL'
-                                          ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/50 ring-2 ring-teal-500/30'
-                                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
-                                      }`}
-                                    >
-                                      <div className="flex items-center justify-between mb-1">
-                                        <strong className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
-                                          Opção A — Limpeza Superficial
-                                        </strong>
-                                        <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                          tipoLimpezaEtapa8 === 'SUPERFICIAL' ? 'border-teal-600 bg-teal-600' : 'border-slate-300'
-                                        }`}>
-                                          {tipoLimpezaEtapa8 === 'SUPERFICIAL' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                        </span>
-                                      </div>
-                                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                        Limpeza da área externa da moega e do chão da balança de bag. Não exige as 5 fotos.
-                                      </p>
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      onClick={() => setTipoLimpezaEtapa8('COMPLETA')}
-                                      className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                        tipoLimpezaEtapa8 === 'COMPLETA'
-                                          ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/50 ring-2 ring-teal-500/30'
-                                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300'
-                                      }`}
-                                    >
-                                      <div className="flex items-center justify-between mb-1">
-                                        <strong className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
-                                          Opção B — Limpeza Completa
-                                        </strong>
-                                        <span className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                          tipoLimpezaEtapa8 === 'COMPLETA' ? 'border-teal-600 bg-teal-600' : 'border-slate-300'
-                                        }`}>
-                                          {tipoLimpezaEtapa8 === 'COMPLETA' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                        </span>
-                                      </div>
-                                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                        Exige o cumprimento dos 5 itens obrigatórios com comprovação fotográfica individual.
-                                      </p>
-                                    </button>
+                              <div className="p-4 rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/40 dark:bg-emerald-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                  <div className="p-2.5 rounded-xl bg-emerald-600 text-white shrink-0 shadow-xs">
+                                    <ShieldCheck size={20} />
+                                  </div>
+                                  <div>
+                                    <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
+                                      Pronta para Aprovação Final e Liberação
+                                    </h4>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                                      Ao aprovar a Etapa 8, o checklist é finalizado automaticamente, os tempos são contabilizados e o relatório PDF fica completo.
+                                    </p>
                                   </div>
                                 </div>
 
-                                {/* Conteúdo da Limpeza Superficial */}
-                                {tipoLimpezaEtapa8 === 'SUPERFICIAL' && (
-                                  <div className="p-3.5 rounded-xl border border-teal-200 dark:border-teal-900 bg-teal-50/50 dark:bg-teal-950/30 text-xs space-y-3">
-                                    <div className="flex items-start gap-2.5">
-                                      <CheckCircle2 size={18} className="text-teal-600 shrink-0 mt-0.5" />
-                                      <div>
-                                        <strong className="text-slate-800 dark:text-slate-100 block">
-                                          Procedimento de Limpeza Superficial
-                                        </strong>
-                                        <span className="text-slate-600 dark:text-slate-300 text-[11px]">
-                                          Varrição e higienização da área externa da moega e do chão ao redor da balança de bag. A finalização deste procedimento não exige o envio de fotos dos 5 pontos internos.
-                                        </span>
-                                      </div>
-                                    </div>
-
-                                    <div className="flex justify-end pt-1">
-                                      <button
-                                        type="button"
-                                        onClick={handleFinalizarLimpezaSuperficial}
-                                        className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-black shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
-                                      >
-                                        <CheckCircle2 size={16} />
-                                        <span>Confirmar e Finalizar Limpeza Superficial</span>
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* Conteúdo da Limpeza Completa (Lista Vertical de 5 Itens) */}
-                                {tipoLimpezaEtapa8 === 'COMPLETA' && (
-                                  <div className="space-y-3 pt-1">
-                                    <div className="flex items-center justify-between pb-1">
-                                      <span className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider">
-                                        5 Itens Obrigatórios com Comprovação Fotográfica
-                                      </span>
-                                      <span className="text-xs font-bold text-teal-700 dark:text-teal-300">
-                                        {Object.values(itensLimpezaCompletaDraft).filter(it => it.foto?.url).length} de 5 concluídos
-                                      </span>
-                                    </div>
-
-                                    <div className="space-y-2.5">
-                                      {ITENS_LIMPEZA_COMPLETA_ETAPA8.map(itemCfg => {
-                                        const itemDraft = itensLimpezaCompletaDraft[itemCfg.id];
-                                        const temFotoItem = Boolean(itemDraft?.foto?.url);
-                                        const isProcessando = isProcessandoFotoItem8 === itemCfg.id;
-
-                                        return (
-                                          <div
-                                            key={itemCfg.id}
-                                            className={`p-3 sm:p-3.5 rounded-xl border transition-all ${
-                                              temFotoItem
-                                                ? 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/30 dark:bg-emerald-950/20'
-                                                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850'
-                                            }`}
-                                          >
-                                            {/* Inputs ocultos de câmera e arquivo para cada item */}
-                                            <input
-                                              type="file"
-                                              accept="image/*"
-                                              capture="environment"
-                                              ref={el => { cameraInputRefsItem8.current[itemCfg.id] = el; }}
-                                              onChange={e => {
-                                                const file = e.target.files?.[0];
-                                                if (file) handleUploadFotoItemEtapa8(itemCfg.id, file);
-                                                e.target.value = '';
-                                              }}
-                                              className="sr-only"
-                                            />
-                                            <input
-                                              type="file"
-                                              accept="image/*"
-                                              ref={el => { arquivoInputRefsItem8.current[itemCfg.id] = el; }}
-                                              onChange={e => {
-                                                const file = e.target.files?.[0];
-                                                if (file) handleUploadFotoItemEtapa8(itemCfg.id, file);
-                                                e.target.value = '';
-                                              }}
-                                              className="sr-only"
-                                            />
-
-                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                                                <span className={`w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
-                                                  temFotoItem
-                                                    ? 'bg-emerald-600 text-white'
-                                                    : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
-                                                }`}>
-                                                  {itemCfg.numeroItem}
-                                                </span>
-                                                <div className="min-w-0">
-                                                  <div className="flex flex-wrap items-center gap-2">
-                                                    <strong className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
-                                                      {itemCfg.titulo}
-                                                    </strong>
-                                                    {temFotoItem ? (
-                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
-                                                        ✓ Concluído
-                                                      </span>
-                                                    ) : (
-                                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300">
-                                                        ● Pendente
-                                                      </span>
-                                                    )}
-                                                  </div>
-                                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                                    {itemCfg.orientacaoFoto}
-                                                  </p>
-                                                </div>
-                                              </div>
-
-                                              <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                                                {/* Miniatura se já possuir foto */}
-                                                {temFotoItem && itemDraft?.foto?.url && (
-                                                  <div className="relative group shrink-0">
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => setFotoVisualizando({
-                                                        url: itemDraft.foto!.url,
-                                                        titulo: itemCfg.titulo,
-                                                        dataHora: itemDraft.dataHora
-                                                      })}
-                                                      className="w-11 h-11 rounded-lg overflow-hidden border-2 border-emerald-500 bg-slate-100 dark:bg-slate-800 shrink-0 cursor-pointer hover:ring-2 hover:ring-teal-400 transition"
-                                                      title="Visualizar foto ampliada"
-                                                    >
-                                                      <img src={itemDraft.foto.url} alt={itemCfg.titulo} className="w-full h-full object-cover" />
-                                                    </button>
-                                                    <button
-                                                      type="button"
-                                                      onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleRemoverFoto(8, itemDraft.foto!.id, itemDraft.foto!.url, itemCfg.id);
-                                                      }}
-                                                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow-md cursor-pointer opacity-90 group-hover:opacity-100 transition z-10"
-                                                      title="Excluir esta foto"
-                                                    >
-                                                      <Trash2 size={11} />
-                                                    </button>
-                                                  </div>
-                                                )}
-
-                                                {/* Botões de foto para o item */}
-                                                <button
-                                                  type="button"
-                                                  disabled={isProcessando}
-                                                  onClick={() => cameraInputRefsItem8.current[itemCfg.id]?.click()}
-                                                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 transition-all"
-                                                  title="Tirar foto com a câmera"
-                                                >
-                                                  {isProcessando ? (
-                                                    <RefreshCw size={14} className="animate-spin text-teal-600" />
-                                                  ) : (
-                                                    <Camera size={14} className="text-teal-600 dark:text-teal-400" />
-                                                  )}
-                                                  <span>Foto</span>
-                                                </button>
-
-                                                <button
-                                                  type="button"
-                                                  disabled={isProcessando}
-                                                  onClick={() => arquivoInputRefsItem8.current[itemCfg.id]?.click()}
-                                                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 transition-all"
-                                                  title="Anexar arquivo de foto"
-                                                >
-                                                  <Upload size={14} className="text-teal-600 dark:text-teal-400" />
-                                                  <span>Anexar</span>
-                                                </button>
-                                              </div>
-                                            </div>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
-
-                                    {/* Ação de Finalização da Limpeza Completa */}
-                                    <div className="flex justify-end pt-2">
-                                      <button
-                                        type="button"
-                                        onClick={handleFinalizarLimpezaCompleta}
-                                        className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-black shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
-                                      >
-                                        <CheckCircle2 size={17} />
-                                        <span>Finalizar Limpeza Completa ({Object.values(itensLimpezaCompletaDraft).filter(it => it.foto?.url).length}/5 Fotos)</span>
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
+                                <button
+                                  type="button"
+                                  disabled={!submissaoStatus.pode}
+                                  onClick={handleAbrirAprovacaoFinalEtapa8}
+                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+                                >
+                                  <ShieldCheck size={17} className="shrink-0" />
+                                  <span>Aprovar e Liberar Linha</span>
+                                </button>
                               </div>
                             )}
                           </div>
@@ -2252,23 +1414,23 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                       )}
 
-                      {/* ETAPA 1: CHECK SIMPLES COM NAVEGAÇÃO */}
-                      {etapaDef.numero === 1 && !isBloqueada && (
+                      {/* ETAPAS TIPO CHECK (1 e 7): CHECK SIMPLES COM NAVEGAÇÃO */}
+                      {etapaDef.tipo === 'check' && !isBloqueada && (
                         <div className="flex items-center gap-2 w-full sm:w-auto">
                           {isConcluida ? (
                             <>
                               <button
                                 type="button"
-                                onClick={() => handleReabrirEtapa(1)}
+                                onClick={() => handleReabrirEtapa(etapaDef.numero)}
                                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
-                                title="Reabrir etapa 1"
+                                title={`Reabrir etapa ${etapaDef.numero}`}
                               >
                                 <RotateCcw size={14} className="shrink-0" />
                                 <span>Reabrir</span>
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleAvancarProximaEtapa(1)}
+                                onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
                                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
                                 title="Avançar para a próxima etapa"
                               >
@@ -2279,7 +1441,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => handleConcluirEtapa(1)}
+                              onClick={() => handleConcluirEtapa(etapaDef.numero)}
                               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95"
                             >
                               <CheckCircle2 size={16} className="shrink-0" />
@@ -2289,42 +1451,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
                       )}
 
-                      {/* ETAPA 2: NAVEGAÇÃO CONDICIONAL (VALIDAÇÃO AUTOMÁTICA VIA FOTO) */}
-                      {etapaDef.numero === 2 && !isBloqueada && (
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
-                          {isConcluida ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleReabrirEtapa(2)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
-                                title="Reabrir etapa 2"
-                              >
-                                <RotateCcw size={14} className="shrink-0" />
-                                <span>Reabrir</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleAvancarProximaEtapa(2)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
-                                title="Avançar para a próxima etapa"
-                              >
-                                <span>Próxima Etapa</span>
-                                <ChevronRight size={17} className="shrink-0" />
-                              </button>
-                            </>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700">
-                              <Clock size={14} /> Aguardando SIM ou NÃO
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {/* ETAPAS 3 A 7: FOTOS COMPROBATÓRIAS E CONCLUSÃO / LIBERAÇÃO DA LINHA */}
+                      {/* ETAPAS 2 A 6: CAPTURA FOTOGRÁFICA PELA CÂMERA E CONCLUSÃO */}
                       {isEtapaFoto && !isBloqueada && (
                         <div className="flex flex-col gap-3 w-full sm:w-auto">
-                          {/* Inputs de Câmera direta e Galeria / Arquivo */}
+                          {/* Input exclusivo de Câmera direta */}
                           <input
                             id={`camera-input-etapa-${etapaDef.numero}`}
                             type="file"
@@ -2341,26 +1471,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             className="sr-only"
                             aria-label={`Tirar foto da etapa ${etapaDef.numero}`}
                           />
-                          <input
-                            id={`arquivo-input-etapa-${etapaDef.numero}`}
-                            type="file"
-                            accept="image/*"
-                            ref={el => {
-                              arquivoInputRefs.current[etapaDef.numero] = el;
-                            }}
-                            onChange={e => {
-                              const file = e.target.files?.[0];
-                              if (file) handleUploadFotoEtapa(etapaDef.numero, file);
-                              e.target.value = '';
-                            }}
-                            className="sr-only"
-                            aria-label={`Anexar imagem da etapa ${etapaDef.numero}`}
-                          />
 
                           {/* Miniaturas das Fotos Anexadas */}
-                          {getFotosEtapa(reg).length > 0 && (
+                          {fotosEtapa.length > 0 && (
                             <div className="flex flex-wrap items-center gap-2">
-                              {getFotosEtapa(reg).map((f, idx) => (
+                              {fotosEtapa.map((f, idx) => (
                                 <div key={f.id || idx} className="relative group shrink-0">
                                   <button
                                     type="button"
@@ -2401,133 +1516,69 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </div>
                           )}
 
-                          {/* Botões de Inserção de Foto e Botão de Ação */}
+                          {/* Botão Tirar Foto pela Câmera e Botão de Ação */}
                           <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-                            {/* Inputs de Câmera e Arquivo em 2 colunas no mobile */}
-                            <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
-                              {/* Botão Tirar Foto (Câmera) */}
-                              <label
-                                htmlFor={`camera-input-etapa-${etapaDef.numero}`}
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => {
-                                  if (isProcessandoFotoEtapa === etapaDef.numero) {
-                                    e.preventDefault();
-                                  }
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    cameraInputRefs.current[etapaDef.numero]?.click();
-                                  }
-                                }}
-                                className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap transition-all ${
-                                  isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
-                                }`}
-                                title="Tirar foto diretamente com a câmera"
-                              >
-                                {isProcessandoFotoEtapa === etapaDef.numero ? (
-                                  <RefreshCw size={15} className="animate-spin shrink-0" />
-                                ) : (
-                                  <Camera size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />
-                                )}
-                                <span>Tirar Foto</span>
-                              </label>
-
-                              {/* Botão Anexar Arquivo */}
-                              <label
-                                htmlFor={`arquivo-input-etapa-${etapaDef.numero}`}
-                                role="button"
-                                tabIndex={0}
-                                onClick={(e) => {
-                                  if (isProcessandoFotoEtapa === etapaDef.numero) {
-                                    e.preventDefault();
-                                  }
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    arquivoInputRefs.current[etapaDef.numero]?.click();
-                                  }
-                                }}
-                                className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap transition-all ${
-                                  isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
-                                }`}
-                                title="Anexar foto salva no computador ou dispositivo"
-                              >
-                                <Upload size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />
-                                <span>Anexar Arquivo</span>
-                              </label>
-                            </div>
-
-                            {/* Ações Específicas: Etapa 7 possui ação de Aprovação para Liberação da Linha */}
-                            {etapaDef.numero === 7 ? (
-                              <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto">
-                                {!isConcluida && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleConcluirEtapa(7)}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-teal-500/80 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 text-xs font-bold hover:bg-teal-100 dark:hover:bg-teal-900 shadow-xs cursor-pointer active:scale-95 transition-all whitespace-nowrap"
-                                    title="Confirmar a higienização dos ímãs"
-                                  >
-                                    <CheckCircle2 size={15} className="shrink-0" />
-                                    <span>Concluir Ímãs</span>
-                                  </button>
-                                )}
-
-                                {checklistAtivo.linhaAptaParaRecebimento ? (
-                                  <span className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 shadow-xs">
-                                    <CheckCircle2 size={16} /> Linha Aprovada e Liberada
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={!submissaoStatus.pode}
-                                    onClick={handleAbrirAprovacaoLinhaEtapa7}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black shadow-md shadow-emerald-600/20 cursor-pointer transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
-                                    title={submissaoStatus.pode ? "Aprovar e liberar a linha para recebimento" : "Conclua as etapas anteriores de 1 a 6 e anexe a foto da etapa 7 para aprovar a liberação"}
-                                  >
-                                    <ShieldCheck size={17} className="shrink-0" />
-                                    <span>Aprovar Liberação da Linha</span>
-                                  </button>
-                                )}
-                              </div>
-                            ) : (
-                              /* Ação de Conclusão / Reabertura para Etapas 3 a 6 */
-                              isConcluida ? (
-                                <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReabrirEtapa(etapaDef.numero)}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
-                                    title={`Reabrir etapa ${etapaDef.numero} para edição`}
-                                  >
-                                    <RotateCcw size={14} className="shrink-0" />
-                                    <span>Reabrir</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
-                                    title="Avançar para a próxima etapa"
-                                  >
-                                    <span>Próxima Etapa</span>
-                                    <ChevronRight size={17} className="shrink-0" />
-                                  </button>
-                                </div>
+                            <label
+                              htmlFor={`camera-input-etapa-${etapaDef.numero}`}
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                if (isProcessandoFotoEtapa === etapaDef.numero) {
+                                  e.preventDefault();
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  cameraInputRefs.current[etapaDef.numero]?.click();
+                                }
+                              }}
+                              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none whitespace-nowrap transition-all ${
+                                isProcessandoFotoEtapa === etapaDef.numero ? 'opacity-50 pointer-events-none' : ''
+                              }`}
+                              title="Tirar foto diretamente com a câmera do dispositivo"
+                            >
+                              {isProcessandoFotoEtapa === etapaDef.numero ? (
+                                <RefreshCw size={15} className="animate-spin shrink-0" />
                               ) : (
+                                <Camera size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />
+                              )}
+                              <span>{isProcessandoFotoEtapa === etapaDef.numero ? 'Salvando Foto...' : 'Tirar Foto'}</span>
+                            </label>
+
+                            {isConcluida ? (
+                              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                                 <button
                                   type="button"
-                                  onClick={() => handleConcluirEtapa(etapaDef.numero)}
-                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95"
-                                  title={`Confirmar e concluir a etapa ${etapaDef.numero}`}
+                                  onClick={() => handleReabrirEtapa(etapaDef.numero)}
+                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all whitespace-nowrap"
+                                  title={`Reabrir etapa ${etapaDef.numero} para edição`}
                                 >
-                                  <CheckCircle2 size={16} className="shrink-0" />
-                                  <span>
-                                    <span className="hidden sm:inline">Confirmar e </span>Concluir Etapa {etapaDef.numero}
-                                  </span>
+                                  <RotateCcw size={14} className="shrink-0" />
+                                  <span>Reabrir</span>
                                 </button>
-                              )
+                                <button
+                                  type="button"
+                                  onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
+                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+                                  title="Avançar para a próxima etapa"
+                                >
+                                  <span>Próxima Etapa</span>
+                                  <ChevronRight size={17} className="shrink-0" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleConcluirEtapa(etapaDef.numero)}
+                                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95"
+                                title={`Confirmar e concluir a etapa ${etapaDef.numero}`}
+                              >
+                                <CheckCircle2 size={16} className="shrink-0" />
+                                <span>
+                                  <span className="hidden sm:inline">Confirmar e </span>Concluir Etapa {etapaDef.numero}
+                                </span>
+                              </button>
                             )}
                           </div>
                         </div>
@@ -2536,8 +1587,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   </div>
                 </div>
 
-                {/* BANNER OFICIAL DESTACADO ENTRE ETAPA 7 E ETAPA 8: LINHA APTA PARA O RECEBIMENTO */}
-                {etapaDef.numero === 7 && checklistAtivo.linhaAptaParaRecebimento && (
+                {/* BANNER OFICIAL APÓS ETAPA 8: LINHA APROVADA E LIBERADA */}
+                {etapaDef.numero === 8 && (checklistAtivo.status === 'APROVADO' || checklistAtivo.linhaAptaParaRecebimento) && (
                   <div className="p-4 sm:p-5 rounded-2xl border-2 border-emerald-500 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-emerald-950/50 text-emerald-950 dark:text-emerald-100 shadow-md flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in my-3">
                     <div className="flex items-center gap-3.5">
                       <div className="p-3 rounded-2xl bg-emerald-600 text-white shadow-md shrink-0">
@@ -2548,12 +1599,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           Operação Autorizada
                         </div>
                         <h4 className="text-base sm:text-lg font-black tracking-tight text-emerald-900 dark:text-emerald-100 uppercase">
-                          LINHA APTA PARA O RECEBIMENTO
+                          LINHA APROVADA E LIBERADA PARA OPERAÇÃO
                         </h4>
                         <p className="text-xs text-emerald-800 dark:text-emerald-300">
-                          Aprovada por <strong>{checklistAtivo.liberacaoRecebimento?.aprovadoPor || checklistAtivo.responsavelLimpeza}</strong> em{' '}
-                          {checklistAtivo.liberacaoRecebimento?.dataHora ? new Date(checklistAtivo.liberacaoRecebimento.dataHora).toLocaleString('pt-BR') : 'agora'}.
-                          A linha está liberada para o descarregamento e recebimento de grãos. O preenchimento da Etapa 8 pode ser realizado após a conclusão do recebimento.
+                          Aprovada por <strong>{checklistAtivo.aprovacaoFinal?.nomeAprovador || checklistAtivo.liberacaoRecebimento?.aprovadoPor || checklistAtivo.responsavelLimpeza}</strong> em{' '}
+                          {checklistAtivo.aprovacaoFinal?.dataHora ? new Date(checklistAtivo.aprovacaoFinal.dataHora).toLocaleString('pt-BR') : 'agora'}.
                         </p>
                       </div>
                     </div>
@@ -2564,7 +1614,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             })}
           </div>
 
-          {/* 4. PAINEL CENTRALIZADO: CONFERÊNCIA E APROVAÇÃO FINAL DO FILIPE */}
+          {/* 4. PAINEL CENTRALIZADO: CONFERÊNCIA E APROVAÇÃO FINAL — ETAPA 8 */}
           <div className="p-4 sm:p-6 rounded-2xl border-2 border-teal-400/80 dark:border-teal-700 bg-gradient-to-br from-teal-50/70 via-white to-slate-50 dark:from-teal-950/30 dark:via-slate-900 dark:to-slate-900 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-teal-100 dark:border-teal-900/60">
               <div className="flex items-center gap-3">
@@ -2573,10 +1623,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
-                    Conferência Técnica e Aprovação Final — Etapa 8 (Opcional)
+                    Conferência Técnica e Aprovação Final — Etapa 8
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Inspeção presencial dos pontos críticos e parecer técnico (seção opcional para liberação da linha).
+                    Etapa final obrigatória para aprovação oficial da limpeza, liberação da linha e registro do tempo total.
                   </p>
                 </div>
               </div>
@@ -2613,9 +1663,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300">
                 <ShieldCheck size={18} className="text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="block font-bold">Conferência Técnica Restrita ao Encarregado (Opcional)</strong>
+                  <strong className="block font-bold">Conferência Final da Etapa 8</strong>
                   <span>
-                    O preenchimento desta seção não é obrigatório para concluir o checklist e liberar a linha. Usuários com a permissão "Aprovador Etapa 8 — Limpeza" podem emitir parecer técnico ou solicitar correções. Conectado como <strong>{nomeUsuarioLogado}</strong>.
+                    Usuários com a permissão "Aprovador Etapa 8 — Limpeza" podem emitir parecer técnico e solicitar correções. Conectado como <strong>{nomeUsuarioLogado}</strong>.
                   </span>
                 </div>
               </div>
@@ -2660,7 +1710,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </div>
             )}
 
-            {/* Formulário de Ação do Filipe */}
+            {/* Formulário de Ação do Aprovador */}
             <div className="space-y-3 pt-1">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -2693,7 +1743,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Parecer Técnico ou Observações (Opcional)
                   </label>
-                  <span className="text-[10px] text-slate-400 font-semibold">Não obrigatório</span>
+                  <span className="text-[10px] text-slate-400 font-semibold">Opcional</span>
                 </div>
                 <textarea
                   rows={2}
@@ -2707,17 +1757,17 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               {/* Seção de Reprovação de Etapa Específica */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                    Se solicitar correção, apontar etapa:
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400 shrink-0">
+                    Se solicitar correção:
                   </span>
                   <select
                     disabled={!isAutorizadoFilipe}
                     value={etapaReprovarSelecionada}
                     onChange={e => setEtapaReprovarSelecionada(Number(e.target.value))}
-                    className="text-xs font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-50"
+                    className="w-full sm:w-auto text-xs font-bold px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-50"
                   >
-                    {ETAPAS_LIMPEZA_CONFIG.map(et => (
-                      <option key={et.numero} value={et.numero}>{et.numero === 8 ? 'Etapa 8' : `Etapa ${et.numero} — ${et.titulo}`}</option>
+                    {ETAPAS_LIMPEZA_CONFIG.filter(et => et.numero < 8).map(et => (
+                      <option key={et.numero} value={et.numero}>{`Etapa ${et.numero} — ${et.titulo}`}</option>
                     ))}
                   </select>
                 </div>
@@ -2863,7 +1913,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     return {
                       icone: <Truck size={22} className="text-blue-500" />,
                       fundoIcone: 'bg-blue-100 dark:bg-blue-950/60',
-                      descricao: 'Moega de recebimento, descarga e fluxo inicial de grãos.'
+                      descricao: 'Moega de recebimento e fluxo inicial de grãos.'
                     };
                   case 'Rebenefício':
                     return {
@@ -2983,10 +2033,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
                         >
                           <span>
-                            {chkAtivoLinha.linhaAptaParaRecebimento
-                              ? 'Acessar Etapa 8 — Limpeza Final'
-                              : chkAtivoLinha.status === 'AGUARDANDO_APROVACAO'
-                              ? 'Conferir e Liberar Linha'
+                            {chkAtivoLinha.status === 'AGUARDANDO_APROVACAO'
+                              ? 'Aprovar Etapa 8 e Liberar'
                               : 'Continuar Limpeza'}
                           </span>
                           <ChevronRight size={16} className="shrink-0" />
@@ -3088,10 +2136,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-xs active:scale-95 transition-all"
                         >
                           <span>
-                            {chk.linhaAptaParaRecebimento
-                              ? 'Acessar Etapa 8'
-                              : chk.status === 'AGUARDANDO_APROVACAO'
-                              ? 'Conferir e Liberar'
+                            {chk.status === 'AGUARDANDO_APROVACAO'
+                              ? 'Aprovar Etapa 8'
                               : 'Continuar Limpeza'}
                           </span>
                           <ChevronRight size={16} className="shrink-0" />
@@ -3199,7 +2245,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
           return (
             <div className="grid grid-cols-1 gap-3.5">
-              {filtrados.map(chk => (
+              {filtrados.map(chk => {
+                const temposItem = ChecklistLimpezaService.calcularTemposChecklist(chk);
+                const tempoTotalLabel =
+                  temposItem.tempoTotalMs !== undefined
+                    ? formatarDuracaoLimpeza(temposItem.tempoTotalMs, 'total')
+                    : 'Não registrado';
+                return (
                 <div
                   key={chk.id}
                   className="p-4 sm:p-5 rounded-2xl border border-emerald-200/90 dark:border-emerald-900/60 bg-white dark:bg-slate-900 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-emerald-400 transition"
@@ -3215,16 +2267,25 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
                         <CheckCircle2 size={12} /> Aprovado e Linha Liberada
                       </span>
+                      {temposItem.tempoTotalMs !== undefined && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                          <Clock size={11} /> {tempoTotalLabel}
+                        </span>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-600 dark:text-slate-400 pt-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs text-slate-600 dark:text-slate-400 pt-1">
                       <div>
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.dataExecucao.split('-').reverse().join('/')}</span>
                       </div>
                       <div>
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Início / Conclusão</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.horarioInicio} → {chk.horarioConclusao || '12:00'}</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{chk.horarioInicio} → {chk.horarioConclusao || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">Tempo Total</span>
+                        <span className="font-bold font-mono text-teal-700 dark:text-teal-300">{tempoTotalLabel}</span>
                       </div>
                       <div>
                         <span className="block text-[10px] uppercase font-bold text-slate-400">Criado Por</span>
@@ -3269,7 +2330,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           );
         })()}
@@ -3394,7 +2456,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </div>
 
                       <div className="mt-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-slate-500">
-                        <span>Data: {chk.dataExecucao.split('-').reverse().join('/')} ({chk.horarioInicio}) • Lote: <strong className="font-mono text-teal-600 dark:text-teal-400">{chk.lote || '—'}</strong></span>
+                        <span>
+                          Data: {chk.dataExecucao.split('-').reverse().join('/')} ({chk.horarioInicio}{chk.horarioConclusao ? ` → ${chk.horarioConclusao}` : ''}) • Lote: <strong className="font-mono text-teal-600 dark:text-teal-400">{chk.lote || '—'}</strong>
+                          {chk.tempoTotalMs !== undefined && (
+                            <> • <strong className="font-mono text-teal-700 dark:text-teal-300">{formatarDuracaoLimpeza(chk.tempoTotalMs, 'tabela')}</strong></>
+                          )}
+                        </span>
                         <span className="font-semibold text-slate-700 dark:text-slate-300">Por {chk.criadoPor || chk.responsavelLimpeza}</span>
                       </div>
 
@@ -3754,10 +2821,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           onClose={() => setIsSugestaoModalOpen(false)}
           onSave={handleSalvarSugestao}
           ondeSeAplicaPresets={[
-            'Etapa 1 — Organização dos Utensílios',
-            'Etapa 2 — Verificação Inicial e Moega',
-            'Etapas 3 a 7 — Limpeza e Fotos',
-            'Etapa 8 — Aprovação Técnica',
+            'Etapa 1 — Verificação Inicial da Limpeza',
+            'Etapa 2 — Limpeza Externa da Moega (Recebimento)',
+            'Etapas 3 a 6 — Limpeza Interna, Elevador, Batedores e Ímãs',
+            'Etapa 7 — Organização dos Materiais e Utensílios',
+            'Etapa 8 — Aprovação Final e Liberação',
             'Relatório em PDF',
             'Geral do Checklist'
           ]}
@@ -3766,7 +2834,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       )}
 
       {/* MODAL: DETALHES COMPLETOS DO CHECKLIST SALVO / FINALIZADO */}
-      {checklistModalDetalhes && (
+      {checklistModalDetalhes && (() => {
+        const temposDet = ChecklistLimpezaService.calcularTemposChecklist(checklistModalDetalhes);
+        const tempoTotalDet =
+          temposDet.tempoTotalMs !== undefined
+            ? formatarDuracaoLimpeza(temposDet.tempoTotalMs, 'total')
+            : 'Não registrado';
+        return (
         <div
           onClick={() => setChecklistModalDetalhes(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in cursor-pointer"
@@ -3803,7 +2877,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             {/* Corpo do Modal */}
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
               {/* Metadados */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div>
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Lote da Limpeza</span>
                   <strong className="font-mono text-teal-700 dark:text-teal-300 font-bold block truncate" title={checklistModalDetalhes.lote || '—'}>
@@ -3811,20 +2885,24 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] uppercase font-bold text-slate-400">Data</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-semibold">{checklistModalDetalhes.dataExecucao.split('-').reverse().join('/')}</strong>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Data e Horários</span>
+                  <strong className="text-slate-800 dark:text-slate-200 font-semibold">
+                    {checklistModalDetalhes.dataExecucao.split('-').reverse().join('/')} ({checklistModalDetalhes.horarioInicio} → {checklistModalDetalhes.horarioConclusao || '—'})
+                  </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] uppercase font-bold text-slate-400">Início / Conclusão</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-semibold">{checklistModalDetalhes.horarioInicio} → {checklistModalDetalhes.horarioConclusao || '12:00'}</strong>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Tempo Total</span>
+                  <strong className="font-mono font-bold text-teal-700 dark:text-teal-300">
+                    {tempoTotalDet}
+                  </strong>
                 </div>
                 <div>
-                  <span className="block text-[10px] uppercase font-bold text-slate-400">Criado / Executado Por</span>
+                  <span className="block text-[10px] uppercase font-bold text-slate-400">Criado e Executado Por</span>
                   <strong className="text-slate-800 dark:text-slate-200 font-semibold truncate block" title={checklistModalDetalhes.criadoPor || checklistModalDetalhes.responsavelLimpeza}>
                     {checklistModalDetalhes.criadoPor || checklistModalDetalhes.responsavelLimpeza}
                   </strong>
                 </div>
-                <div>
+                <div className="col-span-2">
                   <span className="block text-[10px] uppercase font-bold text-slate-400">Aprovador Técnico</span>
                   <strong className="text-emerald-700 dark:text-emerald-400 font-semibold truncate block" title={checklistModalDetalhes.aprovacaoFinal?.nomeAprovador || 'Aprovador'}>
                     {checklistModalDetalhes.aprovacaoFinal?.nomeAprovador || 'Aprovador'}
@@ -3844,31 +2922,40 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </div>
               )}
 
-              {/* Lista das 8 Etapas */}
+              {/* Lista das 8 Etapas com Tempo Individual */}
               <div className="space-y-2.5">
                 <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300">
-                  Conferência das 8 Etapas
+                  Conferência das 8 Etapas e Tempos
                 </h4>
                 {ETAPAS_LIMPEZA_CONFIG.map(et => {
-                  const reg = checklistModalDetalhes.etapas[et.numero];
+                  const reg = getRegistroEtapa(checklistModalDetalhes.etapas, et.numero);
                   const fotos = getFotosEtapa(reg);
+                  const tempoEt = temposDet.etapas.find(t => t.numero === et.numero);
                   return (
                     <div
                       key={et.numero}
                       className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 space-y-2"
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="w-6 h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center font-bold text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-6 h-6 rounded-lg bg-emerald-500 text-white flex items-center justify-center font-bold text-xs shrink-0">
                             <CheckCircle2 size={14} />
                           </span>
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            {et.numero === 8 ? 'Etapa 8' : `Etapa ${et.numero}: ${et.titulo}`}
+                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate">
+                            {`Etapa ${et.numero}: ${et.titulo}`}
                           </span>
                         </div>
-                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                          Concluída
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {tempoEt?.tempoGastoMs !== undefined && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                              <Clock size={10} className="text-teal-600" />
+                              {formatarDuracaoLimpeza(tempoEt.tempoGastoMs, 'tabela')}
+                            </span>
+                          )}
+                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                            {reg?.concluida ? 'Concluída' : 'Pendente'}
+                          </span>
+                        </div>
                       </div>
 
                       {fotos.length > 0 && (
@@ -3910,70 +2997,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
-      {/* MODAL 1: ALERTA DE AÇÃO NÃO AUTORIZADA (ETAPA 2) */}
-      {modalNaoAutorizadoEtapa2 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border-2 border-rose-500/80 space-y-4 text-center max-h-[92vh] overflow-y-auto">
-            <div className="w-14 h-14 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto shadow-xs">
-              <ShieldAlert size={32} />
-            </div>
-            <div className="space-y-2">
-              <h3 className="text-base sm:text-lg font-black uppercase text-rose-600 dark:text-rose-400 tracking-tight">
-                Ação Não Autorizada
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-semibold">
-                {modalNaoAutorizadoEtapa2}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setModalNaoAutorizadoEtapa2(null)}
-              className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 shadow-md"
-            >
-              OK, Entendido
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: CONFIRMAÇÃO DE RESPOSTA NÃO (ETAPA 2) */}
-      {modalConfirmarNaoEtapa2 && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 text-center max-h-[92vh] overflow-y-auto">
-            <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto shadow-xs">
-              <AlertTriangle size={32} />
-            </div>
-            <div className="space-y-2">
-              <h3 className="text-base sm:text-lg font-black uppercase text-slate-900 dark:text-slate-100 tracking-tight">
-                Confirmar Resposta: NÃO
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Confirma que a limpeza após o último recebimento do dia anterior <strong>NÃO</strong> foi realizada? A limpeza não será considerada como concluída e a linha permanecerá com restrições operacionais, mantendo as etapas seguintes bloqueadas.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalConfirmarNaoEtapa2(false)}
-                className="w-full sm:flex-1 h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer active:scale-95"
-              >
-                Voltar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmarEtapa2Nao}
-                className="w-full sm:flex-1 h-11 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black shadow-md shadow-amber-600/20 transition cursor-pointer active:scale-95"
-              >
-                Sim, Confirmar NÃO
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 3: CONFIRMAÇÃO DE APROVAÇÃO E LIBERAÇÃO DA LINHA (ETAPA 7) */}
+      {/* MODAL: CONFIRMAÇÃO DE APROVAÇÃO FINAL E LIBERAÇÃO DA LINHA (ETAPA 8) */}
       {modalConfirmarAprovacaoLinha && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-emerald-500 space-y-5 text-center max-h-[92vh] overflow-y-auto">
@@ -3982,7 +3009,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-xs font-black uppercase tracking-wider">
-                Aprovação e Liberação da Linha
+                Aprovação Final — Etapa 8
               </span>
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 leading-snug">
                 Todas as etapas foram devidamente preenchidas e revisadas?
@@ -4011,7 +3038,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 3.1: ALERTA DE ETAPAS INCOMPLETAS COM OPÇÃO DE PROSSEGUIR */}
+      {/* MODAL: ALERTA DE ETAPAS INCOMPLETAS COM OPÇÃO DE PROSSEGUIR */}
       {modalAlertaPendenciasEtapa7 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-amber-500 space-y-5 max-h-[92vh] overflow-y-auto">
@@ -4059,7 +3086,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 4: SUCESSO DA APROVAÇÃO DA LINHA (ETAPA 7) */}
+      {/* MODAL: SUCESSO DA APROVAÇÃO FINAL DA ETAPA 8 */}
       {modalSucessoAprovacaoLinha && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-7 shadow-2xl border-2 border-emerald-500 space-y-5 text-center max-h-[92vh] overflow-y-auto">
@@ -4068,25 +3095,42 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-xs font-black uppercase tracking-wider">
-                Aprovação Confirmada
+                Etapa 8 Concluída
               </span>
               <h3 className="text-lg sm:text-xl font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-tight">
-                LINHA APTA PARA O RECEBIMENTO
+                CHECKLIST FINALIZADO E LINHA LIBERADA
               </h3>
               <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed font-semibold">
-                Linha aprovada e liberada para recebimento com sucesso!
+                Aprovação final registrada com sucesso! O checklist foi arquivado em Salvos e Finalizados.
               </p>
+              {ultimoChecklistFinalizado && (
+                <p className="text-xs font-mono font-bold text-teal-700 dark:text-teal-300">
+                  Tempo total: {formatarDuracaoLimpeza(ChecklistLimpezaService.calcularTemposChecklist(ultimoChecklistFinalizado).tempoTotalMs, 'total')}
+                </p>
+              )}
               <p className="text-[11px] text-slate-400 pt-1">
                 Aprovado por: <strong>{nomeUsuarioLogado}</strong> às {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setModalSucessoAprovacaoLinha(false)}
-              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black transition cursor-pointer active:scale-95 shadow-md shadow-emerald-600/20"
-            >
-              Continuar Operação
-            </button>
+            <div className="flex flex-col sm:flex-row items-center gap-2.5">
+              {ultimoChecklistFinalizado && (
+                <button
+                  type="button"
+                  onClick={() => gerarRelatorioLimpezaLinhaPDF(ultimoChecklistFinalizado)}
+                  className="w-full sm:flex-1 h-11 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition cursor-pointer active:scale-95"
+                >
+                  <FileDown size={16} />
+                  <span>Gerar PDF</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setModalSucessoAprovacaoLinha(false)}
+                className="w-full sm:flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-black transition cursor-pointer active:scale-95 shadow-md shadow-emerald-600/20"
+              >
+                Concluir
+              </button>
+            </div>
           </div>
         </div>
       )}
