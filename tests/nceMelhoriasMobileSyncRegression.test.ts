@@ -280,7 +280,7 @@ test('NCE Melhorias — Mobile-First, Cadastros Dinâmicos, SLA e Sincronizaçã
     // "+ Adicionar" renderizado no topo antes dos itens filtrados
     assert.match(modalCode, /showAddNew/);
     assert.match(modalCode, /sticky top-0/);
-    assert.match(modalCode, /\+ Adicionar/);
+    assert.match(modalCode, /Adicionar/);
 
     // Todos os 6 campos suportam criação inline
     assert.match(modalCode, /adicionarSetorSeInedito/);
@@ -328,10 +328,10 @@ test('NCE Melhorias — Mobile-First, Cadastros Dinâmicos, SLA e Sincronizaçã
     assert.match(listaTabCode, /matchSetorDestino/);
 
     // 3. Ordem e otimização das colunas da tabela Desktop
-    assert.match(listaTabCode, /min-w-\[90px\]\s+w-24/); // Data compacta
-    assert.match(listaTabCode, /w-14\s+min-w-\[56px\]/); // Ações compacta
-    assert.match(listaTabCode, /<th[^>]*>Emitente<\/th>/);
-    assert.match(listaTabCode, /<th[^>]*>Destino<\/th>/);
+    assert.match(listaTabCode, /colWidths\.data/); // Data compacta
+    assert.match(listaTabCode, /colWidths\.acoes/); // Ações compacta
+    assert.match(listaTabCode, /<th[^>]*>[\s\S]*?Emitente[\s\S]*?<\/th>/);
+    assert.match(listaTabCode, /<th[^>]*>[\s\S]*?Destino[\s\S]*?<\/th>/);
 
     // 4. Cards mobile exibindo Emitente e Destino
     assert.match(listaTabCode, /Emitente:[\s\S]*?rec\.setorEmitente/);

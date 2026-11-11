@@ -4868,7 +4868,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 Aberto por: {record.opened_by_name || record.emitente || 'Não informado'}
               </div>
               <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 truncate">
-                SLA 48h: {slaCalc.isClosed ? (slaCalc.isAtrasado ? 'Concluído com Atraso' : 'Concluído no Prazo') : (slaCalc.isAtrasado ? `Atrasado: +${slaCalc.formattedDelay}` : `${slaCalc.formattedRemaining}`)}
+                SLA 48h: {slaCalc.isClosed ? (slaCalc.isAtrasado ? 'Concluído com Atraso' : 'Concluído no Prazo') : (slaCalc.isAtrasado ? `Atrasado: ${slaCalc.formattedDelay}` : `${slaCalc.formattedRemaining}`)}
               </div>
             </div>
           </div>

@@ -149,7 +149,7 @@ describe('BusinessTimeService — Regras Oficiais de 48h Úteis para NCE Melhori
     assert.strictEqual(slaLate.isAtrasado, true);
     assert.strictEqual(slaLate.atrasoMinutos, 120);
     assert.strictEqual(slaLate.slaStatus, 'ATRASADO');
-    assert.strictEqual(slaLate.formatDelayTime, '+2h úteis de atraso');
+    assert.strictEqual(slaLate.formatDelayTime, '2h úteis de atraso');
   });
 
   it('7. (Teste 76) Atraso no fim de semana não é acrescido (respeita estritamente horas úteis)', () => {
@@ -183,7 +183,7 @@ describe('BusinessTimeService — Regras Oficiais de 48h Úteis para NCE Melhori
     const mondayOneHour = new Date('2026-11-16T08:30:00-03:00');
     const slaMondayPlus = calculateRecordSla({ opened_at: openedAt.toISOString() }, mondayOneHour);
     assert.strictEqual(slaMondayPlus.atrasoMinutos, 180);
-    assert.strictEqual(slaMondayPlus.formatDelayTime, '+3h úteis de atraso');
+    assert.strictEqual(slaMondayPlus.formatDelayTime, '3h úteis de atraso');
   });
 
   it('8. (Teste 77) Conclusão do registro congela o contador do SLA em closed_at', () => {
@@ -226,6 +226,52 @@ describe('BusinessTimeService — Regras Oficiais de 48h Úteis para NCE Melhori
     assert.deepStrictEqual(slaNc.deadline, slaOm.deadline);
     assert.deepStrictEqual(slaNc.slaStatus, slaOm.slaStatus);
     assert.deepStrictEqual(slaNc.formatRemainingTime, slaOm.formatRemainingTime);
+  });
+
+  it('10. Quando registro for encerrado, SLA para de computar contra Date.now() e congela no encerramento', () => {
+    // Registro aberto 03/11 e encerrado 04/11 (apenas dataEncerramento, sem closed_at explícito)
+    const recordEncerrado = {
+      tipo: 'NC',
+      dataAbertura: '2026-11-03',
+      dataEncerramento: '2026-11-04',
+      status: 'ENCERRADA',
+      workflowStage: 'encerrada',
+      statusGeral: 'Concluído'
+    };
+
+    // Consulta realizada muito tempo depois (ex: 2026-11-30)
+    const futureDate = new Date('2026-11-30T10:00:00-03:00');
+    const sla = calculateRecordSla(recordEncerrado, futureDate);
+
+    assert.strictEqual(sla.isClosed, true);
+    assert.strictEqual(sla.isAtrasado, false);
+    assert.strictEqual(sla.slaStatus, 'CONCLUIDO_NO_PRAZO');
+    assert.strictEqual(sla.formatDelayTime, 'Sem atraso');
+
+    // Se já gravado como CONCLUIDO_NO_PRAZO, nunca altera para atrasado
+    const recordComSituacaoFinal = {
+      tipo: 'NC',
+      dataAbertura: '2026-11-03',
+      dataEncerramento: '2026-11-11',
+      status: 'ENCERRADA',
+      sla_situacao_final: 'CONCLUIDO_NO_PRAZO' as const
+    };
+    const slaGravado = calculateRecordSla(recordComSituacaoFinal, futureDate);
+    assert.strictEqual(slaGravado.slaStatus, 'CONCLUIDO_NO_PRAZO');
+    assert.strictEqual(slaGravado.isAtrasado, false);
+  });
+
+  it('11. Ocorrência atrasada formata tempo sem "+" ou "++"', () => {
+    const openedAt = new Date('2026-11-03T07:30:00-03:00');
+    // 48h úteis vencem em 09/11 às 15:30. Em 09/11 às 17:30 tem 2h de atraso
+    const lateRef = new Date('2026-11-09T17:30:00-03:00');
+    const sla = calculateRecordSla({ opened_at: openedAt.toISOString(), status: 'ABERTA' }, lateRef);
+
+    assert.strictEqual(sla.isAtrasado, true);
+    assert.strictEqual(sla.atrasoMinutos, 120);
+    assert.strictEqual(sla.formattedDelay, '2h úteis de atraso');
+    assert.ok(!sla.formattedDelay.startsWith('+'), 'Não pode conter prefixo +');
+    assert.ok(!sla.formattedDelay.includes('++'), 'Não pode conter ++');
   });
 
 });

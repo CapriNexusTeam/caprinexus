@@ -10,6 +10,7 @@ import {
   NcAc2EficaciaStatus,
   NcAc2Status
 } from '../../../types/ncAc2Types';
+import { calculateRecordSla } from '../../../services/businessTimeService';
 import { 
   Target, 
   Plus, 
@@ -684,6 +685,15 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         finalAprovacao = activeRecord.aprovacao;
       }
 
+      const nowIso = new Date().toISOString();
+      const finalSla = calculateRecordSla({
+        ...activeRecord,
+        closed_at: nowIso,
+        dataEncerramento: hojeStr,
+        status: 'ENCERRADA',
+        statusGeral: 'Concluído'
+      }, new Date(nowIso));
+
       const updatedRecord: NcAc2Record = {
         ...activeRecord,
         status: 'ENCERRADA',
@@ -691,6 +701,12 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
         statusGeral: 'Concluído',
         dataEncerramento: hojeStr,
         encerradoPor: currentUserName,
+        closed_at: nowIso,
+        closed_by_name: currentUserName,
+        sla_status: finalSla.slaStatus,
+        sla_tempo_util_minutos: finalSla.tempoUtilMinutos,
+        sla_atraso_minutos: finalSla.atrasoMinutos,
+        sla_situacao_final: finalSla.situacaoFinal,
         evidencias: novasEvidencias,
         eficacia: {
           status: 'Eficaz',
@@ -700,7 +716,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           evidencias: eficaciaEvidencias.trim() || undefined
         },
         aprovacao: finalAprovacao,
-        atualizadoEm: new Date().toISOString(),
+        atualizadoEm: nowIso,
         atualizadoPor: currentUserName
       };
 

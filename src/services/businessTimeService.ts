@@ -129,6 +129,21 @@ export function parseDateSafe(input?: string | Date | null): Date {
     return new Date(`${formatted}-03:00`);
   }
 
+  // Se for formato brasileiro DD/MM/YYYY
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(clean)) {
+    const [dia, mes, ano] = clean.split('/');
+    return new Date(`${ano}-${mes}-${dia}T07:30:00-03:00`);
+  }
+
+  // Se for formato brasileiro DD/MM/YYYY HH:mm ou DD/MM/YYYY HH:mm:ss
+  if (/^\d{2}\/\d{2}\/\d{4}[ T]\d{2}:\d{2}(:\d{2})?$/.test(clean)) {
+    const parts = clean.split(/[ T]/);
+    const [dia, mes, ano] = parts[0].split('/');
+    const time = parts[1];
+    const fullTime = time.length === 5 ? `${time}:00` : time;
+    return new Date(`${ano}-${mes}-${dia}T${fullTime}-03:00`);
+  }
+
   const d = new Date(clean);
   return isNaN(d.getTime()) ? new Date() : d;
 }
@@ -431,6 +446,14 @@ export function calculateRecordSla(
     dataEncerramento?: string;
     status?: string;
     statusGeral?: string;
+    workflowStage?: string;
+    sla_situacao_final?: 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO';
+    sla_status?: 'DENTRO_DO_PRAZO' | 'PROXIMO_DO_VENCIMENTO' | 'ATRASADO' | 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO';
+    sla_atraso_minutos?: number;
+    sla_tempo_util_minutos?: number;
+    atualizadoEm?: string;
+    eficacia?: { dataValidacao?: string };
+    aprovacao?: { dataAprovacao?: string };
     slaCustomConfig?: CustomSlaConfig;
   },
   referenceNow: Date = new Date(),
@@ -452,25 +475,87 @@ export function calculateRecordSla(
     record.closed_at || 
     record.dataEncerramento || 
     record.status === 'ENCERRADA' || 
-    record.statusGeral === 'Concluído'
+    record.statusGeral === 'Concluído' ||
+    record.workflowStage === 'encerrada' ||
+    record.workflowStage === 'encerrado'
   );
 
+  const totalLimitMinutes = Math.round(activeHours * 60);
+
+  // Se o registro é fechado e já possui situação gravada como CONCLUIDO_NO_PRAZO, congela permanentemente
+  if (isClosed && (record.sla_situacao_final === 'CONCLUIDO_NO_PRAZO' || record.sla_status === 'CONCLUIDO_NO_PRAZO')) {
+    const rawClosed = 
+      record.closed_at || 
+      record.dataEncerramento || 
+      record.eficacia?.dataValidacao || 
+      record.aprovacao?.dataAprovacao || 
+      record.atualizadoEm || 
+      record.dataAbertura || 
+      record.criadoEm;
+    const closedAt = parseDateSafe(rawClosed);
+    const tempoUtil = record.sla_tempo_util_minutos ?? Math.min(totalLimitMinutes, calculateBusinessMinutesElapsed(openedAt, closedAt, activeConfig));
+
+    return {
+      openedAt,
+      deadline,
+      closedAt,
+      isClosed: true,
+      tempoUtilMinutos: tempoUtil,
+      tempoRestanteMinutos: 0,
+      atrasoMinutos: 0,
+      isAtrasado: false,
+      slaStatus: 'CONCLUIDO_NO_PRAZO',
+      situacaoFinal: 'CONCLUIDO_NO_PRAZO',
+      formatRemainingTime: '0 min',
+      formatElapsedTime: `${formatBusinessHoursAndMinutes(tempoUtil)} / ${activeHours}h úteis`,
+      formatDelayTime: 'Sem atraso',
+      badgeVariant: 'success',
+      slaColor: 'verde',
+      formattedRemaining: '0 min',
+      formattedDelay: 'Sem atraso',
+      formattedTotalBusinessTime: formatBusinessHoursAndMinutes(tempoUtil),
+      formattedBusinessTimeElapsed: formatBusinessHoursAndMinutes(tempoUtil),
+      customConfig: activeConfig,
+      formattedJornada: formatCustomSlaJornada(activeConfig),
+      formattedHorasUteis: `${activeHours}h úteis`
+    };
+  }
+
+  // Ponto de corte para contagem do tempo:
+  // Se fechado, o SLA PARA DE COMPUTAR no momento do encerramento (closed_at / dataEncerramento / validacao / atualizadoEm).
+  // NUNCA avança para a data/hora atual (referenceNow).
   let closedAt: Date | undefined = undefined;
   if (isClosed) {
-    const rawClosed = record.closed_at || record.dataEncerramento || record.criadoEm || new Date().toISOString();
+    const rawClosed = 
+      record.closed_at || 
+      record.dataEncerramento || 
+      record.eficacia?.dataValidacao || 
+      record.aprovacao?.dataAprovacao || 
+      record.atualizadoEm || 
+      record.dataAbertura || 
+      record.criadoEm;
     closedAt = parseDateSafe(rawClosed);
   }
 
-  // Ponto de corte para contagem do tempo: data de encerramento se fechado, ou 'referenceNow' se aberto
   const calculationEndpoint = isClosed && closedAt ? closedAt : referenceNow;
 
-  // Minutos úteis decorridos desde a abertura até o ponto de corte
-  const tempoUtilMinutos = calculateBusinessMinutesElapsed(openedAt, calculationEndpoint, activeConfig);
-  const totalLimitMinutes = Math.round(activeHours * 60);
+  // Minutos úteis decorridos desde a abertura até o ponto de corte congelado
+  let tempoUtilMinutos: number;
+  let isAtrasado: boolean;
+  let atrasoMinutos: number;
+  let tempoRestanteMinutos: number;
 
-  const isAtrasado = tempoUtilMinutos > totalLimitMinutes;
-  const atrasoMinutos = isAtrasado ? tempoUtilMinutos - totalLimitMinutes : 0;
-  const tempoRestanteMinutos = isAtrasado ? 0 : totalLimitMinutes - tempoUtilMinutos;
+  if (isClosed && record.sla_situacao_final === 'CONCLUIDO_COM_ATRASO' && typeof record.sla_atraso_minutos === 'number') {
+    atrasoMinutos = Math.max(0, record.sla_atraso_minutos);
+    tempoUtilMinutos = record.sla_tempo_util_minutos ?? (totalLimitMinutes + atrasoMinutos);
+    isAtrasado = atrasoMinutos > 0;
+    tempoRestanteMinutos = 0;
+  } else {
+    tempoUtilMinutos = calculateBusinessMinutesElapsed(openedAt, calculationEndpoint, activeConfig);
+    isAtrasado = tempoUtilMinutos > totalLimitMinutes;
+    atrasoMinutos = isAtrasado ? tempoUtilMinutos - totalLimitMinutes : 0;
+    tempoRestanteMinutos = isAtrasado ? 0 : totalLimitMinutes - tempoUtilMinutos;
+  }
 
   // Determinação do status do SLA
   let slaStatus: 'DENTRO_DO_PRAZO' | 'PROXIMO_DO_VENCIMENTO' | 'ATRASADO' | 'CONCLUIDO_NO_PRAZO' | 'CONCLUIDO_COM_ATRASO';
@@ -503,7 +588,7 @@ export function calculateRecordSla(
     slaColor = isAtrasado ? 'vermelho' : 'verde';
   }
 
-  // Strings formatadas
+  // Strings formatadas (sem prefixo '+' ou '++')
   const formatRemainingTime = isAtrasado
     ? 'Prazo esgotado'
     : `${formatBusinessHoursAndMinutes(tempoRestanteMinutos)} restantes`;
@@ -511,7 +596,7 @@ export function calculateRecordSla(
   const formatElapsedTime = `${formatBusinessHoursAndMinutes(tempoUtilMinutos)} / ${activeHours}h úteis`;
 
   const formatDelayTime = isAtrasado
-    ? `+${formatBusinessHoursAndMinutes(atrasoMinutos)} de atraso`
+    ? `${formatBusinessHoursAndMinutes(atrasoMinutos)} de atraso`
     : 'Sem atraso';
 
   return {

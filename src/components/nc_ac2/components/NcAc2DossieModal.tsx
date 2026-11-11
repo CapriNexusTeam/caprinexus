@@ -768,7 +768,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 const isNaoExigida = record.aprovacao?.status === 'NaoExigida' || (!record.aprovacao && !requerAprovacao);
                 const isAprovado = record.aprovacao?.status === 'Aprovado';
                 const isRejeitado = record.aprovacao?.status === 'Rejeitado';
-                const isEncerrada = record.status === 'ENCERRADA' || record.workflowStage === 'encerrado' || record.workflowStage === 'encerrada';
+                const isEncerrada = record.status === 'ENCERRADA' || record.workflowStage === 'encerrada';
                 const temAditivo = Boolean(record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0);
 
                 let statusBadgeText = 'Não Exigida (SGQ)';

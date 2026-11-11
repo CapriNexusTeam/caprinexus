@@ -926,7 +926,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   const exigencias = getExigenciasCriticidade(record.gravidade || 'Média');
   const requerAprovacao = exigencias.requerAprovacaoFormal; // Exigida exclusivamente para criticidade Crítica (ISO 9001 / SGQ)
   const temAprovacaoRegistrada = Boolean(record.aprovacao && (record.aprovacao.status || record.aprovacao.aprovador || record.aprovacao.parecer));
-  const isEncerradaOcorrencia = isEncerrada || record.status === 'ENCERRADA' || record.workflowStage === 'encerrado' || record.workflowStage === 'encerrada';
+  const isEncerradaOcorrencia = isEncerrada || record.status === 'ENCERRADA' || record.workflowStage === 'encerrada';
   const temAditivo = Boolean(record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0);
 
   // A aprovação NÃO é exigida se o status explicitamente for NaoExigida OU se a regra da criticidade não a exigir
