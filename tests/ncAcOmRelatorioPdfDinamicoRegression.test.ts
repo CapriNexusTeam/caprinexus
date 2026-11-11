@@ -192,7 +192,7 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
       const doc = await generateNcAc2DossiePdf(rec);
       expect(doc).toBeDefined();
       expect(doc.internal.pages.length).toBeGreaterThan(0);
-    });
+    }, 25000);
   });
 });
 

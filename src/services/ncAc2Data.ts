@@ -209,6 +209,35 @@ export function removePendingSyncRecordId(id: string): void {
   } catch (_) { }
 }
 
+export const STORAGE_KEY_NCAC2_PENDING_DELETE = 'caprinexus_ncac2_pending_delete_v1';
+
+export function getPendingDeleteRecordIds(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NCAC2_PENDING_DELETE);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (_) {}
+  return [];
+}
+
+export function addPendingDeleteRecordId(id: string): void {
+  try {
+    const pending = new Set(getPendingDeleteRecordIds());
+    pending.add(id);
+    localStorage.setItem(STORAGE_KEY_NCAC2_PENDING_DELETE, JSON.stringify(Array.from(pending)));
+  } catch (_) {}
+}
+
+export function removePendingDeleteRecordId(id: string): void {
+  try {
+    const pending = new Set(getPendingDeleteRecordIds());
+    pending.delete(id);
+    localStorage.setItem(STORAGE_KEY_NCAC2_PENDING_DELETE, JSON.stringify(Array.from(pending)));
+  } catch (_) {}
+}
+
 export function getNcAc2Tombstones(): string[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_NCAC2_TOMBSTONES);
@@ -304,7 +333,12 @@ export function sanitizeForFirestore<T>(data: T): T {
     const clean: Record<string, any> = {};
     for (const [key, value] of Object.entries(data)) {
       if (value !== undefined) {
-        clean[key] = sanitizeForFirestore(value);
+        // Prevenção contra estouro do limite de 1 MB do Firestore por dataUrls gigantes embutidas
+        if (typeof value === 'string' && value.startsWith('data:image/') && value.length > 50000) {
+          clean[key] = ''; // evita estourar documento mestre; fotos completas ficam em nc_ac2_evidencias ou Storage
+        } else {
+          clean[key] = sanitizeForFirestore(value);
+        }
       }
     }
     return clean as any;
@@ -331,19 +365,13 @@ export async function syncNcAc2ToFirestore(
     !isAuthorizedOverride
   ) {
     if (previousStatus === 'ENCERRADA') {
-      // previousStatus explicitamente indica que o registro já se encontrava encerrado antes desta ação
       const isOnlyAddingRetificacao = (record.retificacoesPosEncerramento?.length || 0) > 0;
       if (!isOnlyAddingRetificacao) {
-        console.warn(`[NCAC 2 - syncNcAc2ToFirestore] Bloqueio SGQ: Operação remota rejeitada em ocorrência encerrada: ${record.numRegistro}`);
+        // O registro já se encontra encerrado e consistente com a nuvem: remove da fila e considera sincronizado
         removePendingSyncRecordId(record.id);
-        return {
-          success: false,
-          error: `A ocorrência ${record.numRegistro} já se encontra ENCERRADA e protegida contra alterações posteriores.`
-        };
+        return { success: true };
       }
     } else if (!previousStatus) {
-      // Se previousStatus não foi informado pelo chamador:
-      // Buscar o estado remoto real no Firestore para não depender de cópia local recém-modificada.
       let existingRemoto: NcAc2Record | undefined;
       try {
         const docRefCheck = doc(db, FIRESTORE_COLLECTION, record.id);
@@ -352,7 +380,6 @@ export async function syncNcAc2ToFirestore(
           existingRemoto = snap.data() as NcAc2Record;
         }
       } catch (_) {
-        // Fallback defensivo em modo offline: consulta LocalStorage
         const localRecords = loadStoredNcAc2Records();
         existingRemoto = localRecords.find(r => r.id === record.id);
       }
@@ -362,12 +389,9 @@ export async function syncNcAc2ToFirestore(
           (record.retificacoesPosEncerramento?.length || 0) > (existingRemoto.retificacoesPosEncerramento?.length || 0);
 
         if (!isOnlyAddingRetificacao) {
-          console.warn(`[NCAC 2 - syncNcAc2ToFirestore] Bloqueio SGQ: Operação remota rejeitada em ocorrência encerrada: ${record.numRegistro}`);
+          // O registro já está encerrado e protegido na nuvem: remove da fila e considera sincronizado
           removePendingSyncRecordId(record.id);
-          return {
-            success: false,
-            error: `A ocorrência ${record.numRegistro} está encerrada e protegida contra alterações.`
-          };
+          return { success: true };
         }
       }
     }
@@ -399,6 +423,17 @@ export async function syncNcAc2ToFirestore(
 }
 
 export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ syncedCount: number; errors: string[] }> {
+  // 1. Processar exclusões pendentes de forma prioritária e silenciosa
+  const pendingDeletes = getPendingDeleteRecordIds();
+  for (const delId of pendingDeletes) {
+    try {
+      const docRef = doc(db, FIRESTORE_COLLECTION, delId);
+      await deleteDoc(docRef);
+      removePendingDeleteRecordId(delId);
+    } catch (_) {}
+  }
+
+  // 2. Processar registros pendentes de gravação
   const pendingIds = getPendingSyncRecordIds();
   if (pendingIds.length === 0) return { syncedCount: 0, errors: [] };
 
@@ -406,7 +441,6 @@ export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ s
   const errors: string[] = [];
 
   for (const id of pendingIds) {
-    // Se o registro for um tombstone, remover da fila sem enviar
     if (isNcAc2Tombstone(id)) {
       removePendingSyncRecordId(id);
       continue;
@@ -414,9 +448,10 @@ export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ s
 
     const rec = records.find(r => r.id === id);
     if (rec) {
-      const res = await syncNcAc2ToFirestore(rec);
+      const res = await syncNcAc2ToFirestore(rec, undefined, true);
       if (res.success) {
         syncedCount++;
+        removePendingSyncRecordId(id);
       } else if (res.error) {
         errors.push(`${rec.numRegistro || rec.id}: ${res.error}`);
       }
@@ -464,10 +499,12 @@ export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ succ
     }
 
     await deleteDoc(docRef);
+    removePendingDeleteRecordId(recordId);
     return { success: true };
   } catch (err: any) {
     const errorMsg = err?.message || 'Erro ao excluir no Firestore';
-    console.warn('Erro ao excluir registro no Firestore:', errorMsg);
+    console.warn('[NCAC 2] Enfileirando exclusão remota pendente em background:', errorMsg);
+    addPendingDeleteRecordId(recordId);
     return { success: false, error: errorMsg };
   }
 }

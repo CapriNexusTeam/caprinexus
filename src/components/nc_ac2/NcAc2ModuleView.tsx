@@ -534,6 +534,38 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     };
   }, [carregarDadosCloud]);
 
+  // Sincronização Automática e 100% Silenciosa em Background (Auto-Retry com Listener Online e Intervalo)
+  useEffect(() => {
+    let isFlushing = false;
+
+    const runSilentSync = async () => {
+      if (isFlushing) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      isFlushing = true;
+      try {
+        const localRecords = loadStoredNcAc2Records();
+        await flushPendingSyncQueue(localRecords);
+      } catch (_) {}
+      finally {
+        isFlushing = false;
+      }
+    };
+
+    // Retry periódico silencioso a cada 10 segundos em background
+    const timer = setInterval(runSilentSync, 10000);
+
+    const handleOnline = () => {
+      runSilentSync();
+    };
+
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+
   // Reenvio manual da fila de sincronização
   const handleRetrySync = async () => {
     setSyncState('syncing');
@@ -736,25 +768,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       return updated;
     });
 
-    setSyncState('syncing');
-    try {
-      const delRes = await deleteNcAc2FromFirestore(id);
-      setPendingSyncCount(getPendingSyncRecordIds().length);
+    // Dispara exclusão remota silenciosa em segundo plano (preserva Optimistic UI sem rollback destrutivo)
+    deleteNcAc2FromFirestore(id).then(delRes => {
       if (delRes.success) {
-        setSyncState('saved_cloud');
         systemSyncService.publishSystemUpdate('CONFIG', 'nc_ac2', { deletedId: id }).catch(() => {});
-      } else {
-        setRecords(previousSnapshot);
-        saveStoredNcAc2Records(previousSnapshot);
-        setSyncState('error_cloud');
-        setSyncErrorMessage(delRes.error || 'Erro ao excluir da nuvem');
       }
-    } catch (e: any) {
-      setRecords(previousSnapshot);
-      saveStoredNcAc2Records(previousSnapshot);
-      setSyncState('error_cloud');
-      setSyncErrorMessage(e?.message || 'Falha de conexão ao excluir');
-    }
+    }).catch(() => {});
 
     refreshLogs();
   };
@@ -957,31 +976,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           backgroundImage="/nc_ac_bg.jpg?v=1"
           actions={
             <div className="flex items-center space-x-2.5 sm:space-x-3">
-              {/* Indicador de Status de Sincronização em Andamento */}
-              {syncState === 'syncing' && (
-                <div 
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30 animate-pulse backdrop-blur-md"
-                  title="Sincronizando registros com o Cloud Firestore..."
-                >
-                  <RotateCw className="w-3.5 h-3.5 animate-spin text-sky-400" />
-                  <span className="hidden sm:inline">Sincronizando...</span>
-                </div>
-              )}
-
-              {(syncState === 'error_cloud' || pendingSyncCount > 0) && (
-                <button
-                  type="button"
-                  onClick={handleRetrySync}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 backdrop-blur-md cursor-pointer transition-colors shadow-xs"
-                  title={syncErrorMessage || 'Clique para reenviar registros pendentes para o Firestore'}
-                >
-                  <CloudOff className="w-3.5 h-3.5 text-amber-300" />
-                  <span>
-                    {pendingSyncCount > 0 ? `${pendingSyncCount} Pendente(s) • Sincronizar` : 'Falha na Sincronização • Reenviar'}
-                  </span>
-                </button>
-              )}
-
               {/* Popover de Notificações Específicas */}
               <NcAc2NotificacoesPopover
                 records={records}
