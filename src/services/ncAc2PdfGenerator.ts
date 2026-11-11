@@ -923,54 +923,88 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   }
 
   // Aprovação Formal da Eficácia / Liderança
-  const requerAprovacao = record.gravidade === 'Alta' || record.gravidade === 'Crítica';
+  const exigencias = getExigenciasCriticidade(record.gravidade || 'Média');
+  const requerAprovacao = exigencias.requerAprovacaoFormal; // Exigida exclusivamente para criticidade Crítica (ISO 9001 / SGQ)
   const temAprovacaoRegistrada = Boolean(record.aprovacao && (record.aprovacao.status || record.aprovacao.aprovador || record.aprovacao.parecer));
+  const isEncerradaOcorrencia = isEncerrada || record.status === 'ENCERRADA' || record.workflowStage === 'encerrado' || record.workflowStage === 'encerrada';
+  const temAditivo = Boolean(record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0);
 
-  if (temAprovacaoRegistrada || requerAprovacao) {
-    const isNaoExigida = record.aprovacao?.status === 'NaoExigida' || (!record.aprovacao && !requerAprovacao);
-    let statusAprovacao = isNaoExigida ? 'Não Exigida (SGQ)' : (record.aprovacao?.status || 'Pendente de Aprovação');
-    if (statusAprovacao === 'Aprovado') statusAprovacao = 'Aprovado Formalmente';
+  // A aprovação NÃO é exigida se o status explicitamente for NaoExigida OU se a regra da criticidade não a exigir
+  const isNaoExigida = record.aprovacao?.status === 'NaoExigida' || (!record.aprovacao && !requerAprovacao);
 
-    const aprovadorNome = record.aprovacao?.aprovador?.trim() || (record.aprovacao as any)?.aprovadoPor || (isNaoExigida ? 'Não exigido' : 'Pendente');
-    const dataAprovacaoStr = record.aprovacao?.dataAprovacao ? formatLocalDateBr(record.aprovacao.dataAprovacao) : (isNaoExigida ? 'N/A' : 'Pendente');
-    const parecerAprovacao = isNaoExigida
-      ? `Aprovação formal de liderança não exigida para ${isOM ? 'proposta' : 'ocorrência'} de ${isOM ? 'prioridade' : 'criticidade'} ${record.gravidade || 'Média'}.`
-      : (record.aprovacao?.parecer?.trim() || (record.aprovacao?.status === 'Aprovado' ? 'Aprovação registrada formalmente pela liderança.' : 'Aguardando parecer formal da liderança.'));
+  let statusAprovacao = 'Não Exigida (SGQ)';
+  let corStatus: [number, number, number] = [71, 85, 105]; // slate-600
 
-    const aprovacaoBody: RowInput[] = [
-      [
-        { content: 'Aprovação Formal Liderança / SGQ:', styles: { fontStyle: 'bold', cellWidth: 45 } },
-        { 
-          content: statusAprovacao, 
-          styles: { 
-            fontStyle: 'bold', 
-            textColor: record.aprovacao?.status === 'Aprovado' ? [16, 185, 129] : (record.aprovacao?.status === 'Rejeitado' ? [225, 29, 72] : [217, 119, 6]),
-            cellWidth: 90 
-          } 
-        },
-        { content: 'Aprovador Responsável:', styles: { fontStyle: 'bold', cellWidth: 45 } },
-        { content: aprovadorNome, styles: { cellWidth: 97 } }
-      ],
-      [
-        { content: 'Data da Aprovação:', styles: { fontStyle: 'bold' } },
-        { content: dataAprovacaoStr },
-        { content: 'Regra de Homologação:', styles: { fontStyle: 'bold' } },
-        { content: requerAprovacao ? 'Obrigatória (Criticidade Alta / Crítica)' : 'Simplificada (Baixa / Média)' }
-      ],
-      [
-        { content: 'Parecer da Aprovação:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252] } },
-        { content: parecerAprovacao, colSpan: 3 }
-      ]
-    ];
-
-    renderAutoTable({
-      startY: currentY,
-      body: aprovacaoBody,
-      theme: 'grid',
-      styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
-      rowPageBreak: 'avoid'
-    }, { title: isOM ? 'Avaliação de Eficácia e Ganhos da Proposta' : 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
+  if (record.aprovacao?.status === 'Aprovado') {
+    statusAprovacao = 'Aprovado Formalmente';
+    corStatus = [16, 185, 129]; // emerald-500
+  } else if (record.aprovacao?.status === 'Rejeitado') {
+    statusAprovacao = 'Rejeitado';
+    corStatus = [225, 29, 72]; // rose-600
+  } else if (isNaoExigida) {
+    statusAprovacao = 'Não Exigida (SGQ)';
+    corStatus = [71, 85, 105]; // slate-600
+  } else if (isEncerradaOcorrencia || temAditivo) {
+    // Se a ocorrência já foi formalmente encerrada ou retificada por aditivo
+    statusAprovacao = 'Homologado no Encerramento';
+    corStatus = [16, 185, 129]; // emerald-500
+  } else {
+    statusAprovacao = record.aprovacao?.status || 'Pendente de Aprovação';
+    corStatus = [217, 119, 6]; // amber-600
   }
+
+  const aprovadorNome = record.aprovacao?.aprovador?.trim() 
+    || (record.aprovacao as any)?.aprovadoPor 
+    || (isNaoExigida ? 'Não exigido' : (isEncerradaOcorrencia || temAditivo ? (record.encerradoPor || record.atualizadoPor || 'Liderança SGQ') : 'Pendente'));
+
+  const dataAprovacaoStr = record.aprovacao?.dataAprovacao 
+    ? formatLocalDateBr(record.aprovacao.dataAprovacao) 
+    : (isNaoExigida ? 'N/A' : (isEncerradaOcorrencia && record.dataEncerramento ? formatLocalDateBr(record.dataEncerramento) : 'N/A'));
+
+  const parecerAprovacao = isNaoExigida
+    ? `Aprovação formal de liderança não exigida para ${isOM ? 'proposta' : 'ocorrência'} de ${isOM ? 'prioridade' : 'criticidade'} ${record.gravidade || 'Média'}.`
+    : (record.aprovacao?.parecer?.trim() 
+      || (record.aprovacao?.status === 'Aprovado' || isEncerradaOcorrencia || temAditivo 
+        ? 'Aprovação e homologação formal registradas no encerramento da ocorrência.' 
+        : 'Aguardando parecer formal da liderança.'));
+
+  const regraHomologacao = requerAprovacao 
+    ? 'Obrigatória (Criticidade Crítica)' 
+    : `Não exigida para Criticidade ${record.gravidade || 'Média'} (SGQ)`;
+
+  const aprovacaoBody: RowInput[] = [
+    [
+      { content: 'Aprovação Formal Liderança / SGQ:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+      { 
+        content: statusAprovacao, 
+        styles: { 
+          fontStyle: 'bold', 
+          textColor: corStatus,
+          cellWidth: 90 
+        } 
+      },
+      { content: 'Aprovador Responsável:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+      { content: aprovadorNome, styles: { cellWidth: 97 } }
+    ],
+    [
+      { content: 'Data da Aprovação:', styles: { fontStyle: 'bold' } },
+      { content: dataAprovacaoStr },
+      { content: 'Regra de Homologação:', styles: { fontStyle: 'bold' } },
+      { content: regraHomologacao }
+    ],
+    [
+      { content: 'Parecer da Aprovação:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252] } },
+      { content: parecerAprovacao, colSpan: 3 }
+    ]
+  ];
+
+  renderAutoTable({
+    startY: currentY,
+    body: aprovacaoBody,
+    theme: 'grid',
+    styles: { fontSize: 7.5, cellPadding: 2, textColor: [30, 41, 59], lineColor: [226, 232, 240] },
+    rowPageBreak: 'avoid'
+  }, { title: isOM ? 'Avaliação de Eficácia e Ganhos da Proposta' : 'Avaliação de Eficácia e Aprovação Formal', stepNumber: '5' });
 
   // =========================================================================
   // SEÇÃO 6: ENCERRAMENTO E AUDITORIA / CONCLUSÃO DA MELHORIA

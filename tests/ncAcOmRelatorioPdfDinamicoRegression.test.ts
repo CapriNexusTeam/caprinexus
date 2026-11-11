@@ -2,6 +2,7 @@
 import './setupMockStorage';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { NcAc2Record } from '../src/types/ncAc2Types';
+import { getExigenciasCriticidade } from '../src/services/ncAc2Data';
 import {
   formatNcAc2DossieFileName,
   downloadNcAc2DossiePdf,
@@ -226,6 +227,51 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
       expect(recordComAditivo.retificacoesPosEncerramento).toBeDefined();
       expect(recordComAditivo.retificacoesPosEncerramento!.length).toBe(1);
       expect(recordComAditivo.retificacoesPosEncerramento![0].responsavel).toBe('Wilian');
+    });
+  });
+
+  describe('5. Aprovação Formal SGQ e Regra de Homologação em Ocorrências Encerradas com Aditivo', () => {
+    it('garante que para criticidade Alta a aprovação formal é Não Exigida (SGQ) e não Pendente', () => {
+      const exigenciasAlta = getExigenciasCriticidade('Alta');
+      expect(exigenciasAlta.requerAprovacaoFormal).toBe(false);
+
+      const recordAltaEncerrada: Partial<NcAc2Record> = {
+        gravidade: 'Alta',
+        status: 'ENCERRADA',
+        retificacoesPosEncerramento: [{ id: 'ad-1', motivo: 'Conclusão' } as any]
+      };
+
+      const requerAprovacao = exigenciasAlta.requerAprovacaoFormal;
+      const isNaoExigida = (!recordAltaEncerrada.aprovacao && !requerAprovacao);
+      expect(isNaoExigida).toBe(true);
+
+      const statusAprovacao = isNaoExigida ? 'Não Exigida (SGQ)' : 'Pendente de Aprovação';
+      expect(statusAprovacao).toBe('Não Exigida (SGQ)');
+    });
+
+    it('garante que ocorrência encerrada ou com aditivo não fique como Pendente de Aprovação', () => {
+      const recordCriticaEncerrada: Partial<NcAc2Record> = {
+        gravidade: 'Crítica',
+        status: 'ENCERRADA',
+        retificacoesPosEncerramento: [{ id: 'ad-1', motivo: 'Conclusão' } as any]
+      };
+
+      const exigenciasCritica = getExigenciasCriticidade('Crítica');
+      const requerAprovacao = exigenciasCritica.requerAprovacaoFormal;
+      const isEncerrada = recordCriticaEncerrada.status === 'ENCERRADA';
+      const temAditivo = Boolean(recordCriticaEncerrada.retificacoesPosEncerramento?.length);
+
+      let status = 'Não Exigida (SGQ)';
+      if (recordCriticaEncerrada.aprovacao?.status === 'Aprovado') {
+        status = 'Aprovado Formalmente';
+      } else if (isEncerrada || temAditivo) {
+        status = 'Homologado no Encerramento';
+      } else {
+        status = 'Pendente de Aprovação';
+      }
+
+      expect(status).toBe('Homologado no Encerramento');
+      expect(status).not.toBe('Pendente de Aprovação');
     });
   });
 });

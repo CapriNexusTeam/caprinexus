@@ -5,7 +5,6 @@
 import React, { useState } from 'react';
 import {
   X,
-  Printer,
   Camera,
   Maximize2,
   ShieldCheck,
@@ -93,33 +92,6 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
     } finally {
       setIsGeneratingPdf(false);
     }
-  };
-
-  const handlePrint = async () => {
-    if (!record) return;
-    const originalTitle = document.title;
-    const printTitle = formatNcAc2DossieFileName(record, '');
-    document.title = printTitle;
-
-    // Aguarda decodificação/carregamento das fotos antes de disparar o print do navegador
-    const printableElement = document.getElementById('ncac2-dossie-printable');
-    if (printableElement) {
-      const imgs = Array.from(printableElement.querySelectorAll('img'));
-      await Promise.all(
-        imgs.map(img => {
-          if (img.complete) return Promise.resolve();
-          return new Promise(resolve => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-    }
-
-    window.print();
-    setTimeout(() => {
-      document.title = originalTitle;
-    }, 2000);
   };
 
   const totalPlanos = record.planos5W2H?.length || 0;
@@ -233,15 +205,6 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 <Download className="w-4 h-4" />
               )}
               <span>{isGeneratingPdf ? 'Gerando...' : 'Baixar PDF Oficial'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
-              title="Imprimir Relatório (Layout A4 Paisagem)"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Imprimir Navegador</span>
             </button>
             <button
               type="button"
@@ -801,9 +764,25 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               {/* Aprovação Formal de Liderança da Qualidade */}
               {(() => {
                 const exigencias = getExigenciasCriticidade(record.gravidade || 'Média');
-                const isNaoExigida = record.aprovacao?.status === 'NaoExigida' || (!record.aprovacao && !exigencias.requerAprovacaoFormal);
+                const requerAprovacao = exigencias.requerAprovacaoFormal;
+                const isNaoExigida = record.aprovacao?.status === 'NaoExigida' || (!record.aprovacao && !requerAprovacao);
                 const isAprovado = record.aprovacao?.status === 'Aprovado';
                 const isRejeitado = record.aprovacao?.status === 'Rejeitado';
+                const isEncerrada = record.status === 'ENCERRADA' || record.workflowStage === 'encerrado' || record.workflowStage === 'encerrada';
+                const temAditivo = Boolean(record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0);
+
+                let statusBadgeText = 'Não Exigida (SGQ)';
+                if (isAprovado) {
+                  statusBadgeText = 'Aprovado Formalmente';
+                } else if (isRejeitado) {
+                  statusBadgeText = 'Rejeitado';
+                } else if (isNaoExigida) {
+                  statusBadgeText = 'Não Exigida (SGQ)';
+                } else if (isEncerrada || temAditivo) {
+                  statusBadgeText = 'Homologado no Encerramento';
+                } else {
+                  statusBadgeText = record.aprovacao?.status || 'Pendente de Aprovação';
+                }
 
                 return (
                   <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
@@ -812,20 +791,21 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                         <span className="font-bold text-slate-700 dark:text-slate-300 text-xs">
                           Aprovação Formal de Fechamento:
                         </span>
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-bold text-xs ${isNaoExigida
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-bold text-xs ${
+                          isNaoExigida
                             ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                            : isAprovado
+                            : (isAprovado || statusBadgeText === 'Homologado no Encerramento')
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                               : isRejeitado
                                 ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
                                 : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                          }`}>
-                          {isNaoExigida ? 'Não Exigida (SGQ)' : (record.aprovacao?.status || 'Pendente de Aprovação')}
+                        }`}>
+                          {statusBadgeText}
                         </span>
                       </div>
-                      {record.aprovacao?.dataAprovacao && (
+                      {(record.aprovacao?.dataAprovacao || (isEncerrada && record.dataEncerramento)) && (
                         <span className="text-[11px] text-slate-400 font-mono">
-                          Data: {formatLocalDateBr(record.aprovacao.dataAprovacao)}
+                          Data: {formatLocalDateBr(record.aprovacao?.dataAprovacao || record.dataEncerramento)}
                         </span>
                       )}
                     </div>
@@ -835,14 +815,14 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                       </p>
                     ) : (
                       <>
-                        {record.aprovacao?.aprovador && (
+                        {(record.aprovacao?.aprovador || record.encerradoPor) && (
                           <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                            Aprovador responsável: <strong>{record.aprovacao.aprovador}</strong>
+                            Aprovador responsável: <strong>{record.aprovacao?.aprovador || record.encerradoPor}</strong>
                           </p>
                         )}
-                        {record.aprovacao?.parecer && (
+                        {(record.aprovacao?.parecer || isEncerrada || temAditivo) && (
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 italic">
-                            Parecer: "{record.aprovacao.parecer}"
+                            Parecer: "{record.aprovacao?.parecer || 'Aprovação e homologação formal registradas no encerramento da ocorrência.'}"
                           </p>
                         )}
                       </>
