@@ -39,7 +39,11 @@ import {
   formatNcAc2DisplayId
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
-import { downloadNcAc2DossiePdf } from '../../../services/ncAc2PdfGenerator';
+import {
+  downloadNcAc2DossiePdf,
+  formatNcAc2DossieFileName,
+  exportDossieHtmlToPdf
+} from '../../../services/ncAc2PdfGenerator';
 
 interface NcAc2DossieModalProps {
   isOpen: boolean;
@@ -65,20 +69,52 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
     dataHora?: string;
   } | null>(null);
 
+  const isOM =
+    record.tipo === 'OM' ||
+    String(record.id || '').toUpperCase().startsWith('OM') ||
+    String(record.numRegistro || '').toUpperCase().startsWith('OM');
+
+  const modalTitle = isOM ? 'Relatório de OM' : 'Relatório de NC';
+  const modalSubtitle = isOM
+    ? 'Relatório Oficial de Oportunidade de Melhoria (SGQ)'
+    : 'Relatório Integrado SGQ (Abertura, 6M Ishikawa, 5W2H, Eficácia e Manutenção)';
+  const docHeaderTitle = isOM
+    ? 'Caprinexus • GESTÃO DE OPORTUNIDADES DE MELHORIA'
+    : 'Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE';
+  const docSubtitle = isOM
+    ? 'Relatório de Melhoria Contínua / Oportunidade de Melhoria'
+    : 'Relatório 8D / Tratamento Sistemático de Não Conformidade';
+
   const handleDownloadPdf = async () => {
     if (!record || isGeneratingPdf) return;
     setIsGeneratingPdf(true);
     try {
-      await downloadNcAc2DossiePdf(record);
+      const fileName = formatNcAc2DossieFileName(record, '.pdf');
+      const printableElement = document.getElementById('ncac2-dossie-printable');
+      if (printableElement) {
+        await exportDossieHtmlToPdf(printableElement, fileName, record);
+      } else {
+        await downloadNcAc2DossiePdf(record);
+      }
     } catch (err) {
       console.error('Erro ao gerar PDF do Dossiê:', err);
+      try {
+        await downloadNcAc2DossiePdf(record);
+      } catch (_) { }
     } finally {
       setIsGeneratingPdf(false);
     }
   };
 
   const handlePrint = () => {
+    if (!record) return;
+    const originalTitle = document.title;
+    const printTitle = formatNcAc2DossieFileName(record, '');
+    document.title = printTitle;
     window.print();
+    setTimeout(() => {
+      document.title = originalTitle;
+    }, 2000);
   };
 
   const totalPlanos = record.planos5W2H?.length || 0;
@@ -91,7 +127,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
         @media print {
           @page {
             size: A4 portrait;
-            margin: 12mm;
+            margin: 14mm 12mm 14mm 12mm;
           }
           body * {
             visibility: hidden;
@@ -101,19 +137,20 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             visibility: visible;
           }
           #ncac2-dossie-modal-overlay {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
+            position: static !important;
+            display: block !important;
             width: 100% !important;
             height: auto !important;
-            min-height: 100% !important;
+            min-height: auto !important;
             background: white !important;
             padding: 0 !important;
             margin: 0 !important;
             overflow: visible !important;
-            z-index: 999999 !important;
+            inset: auto !important;
+            z-index: auto !important;
           }
           #ncac2-dossie-card {
+            position: static !important;
             max-height: none !important;
             height: auto !important;
             overflow: visible !important;
@@ -126,16 +163,21 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             background: white !important;
           }
           #ncac2-dossie-printable {
+            position: static !important;
             overflow: visible !important;
             height: auto !important;
             max-height: none !important;
-            padding: 0 !important;
+            padding-top: 6mm !important;
+            padding-bottom: 8mm !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
             color: #0f172a !important;
+            background: white !important;
           }
           .print\\:hidden {
             display: none !important;
           }
-          section, .rounded-xl, tr {
+          section, .rounded-xl, tr, .avoid-break {
             break-inside: avoid !important;
             page-break-inside: avoid !important;
           }
@@ -151,13 +193,13 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span>Dossiê da Ocorrência</span>
+                <span>{modalTitle}</span>
                 <span className="font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-xs border border-emerald-500/20">
                   {formatNcAc2DisplayId(record.numRegistro, record.tipo)}
                 </span>
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Relatório Integrado SGQ (Abertura, 6M Ishikawa, 5W2H, Eficácia e Manutenção)
+                {modalSubtitle}
               </p>
             </div>
           </div>
@@ -204,7 +246,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-black tracking-widest text-emerald-600 dark:text-emerald-400 uppercase">
-                  Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE
+                  {docHeaderTitle}
                 </span>
 
               </div>
@@ -212,7 +254,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 {record.titulo || `Ocorrência ${record.numRegistro}`}
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Relatório 8D / Tratamento Sistemático de Não Conformidade
+                {docSubtitle}
               </p>
             </div>
 
@@ -391,7 +433,8 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                                 src={displayUrl}
                                 alt={foto.descricao || foto.nomeArquivo || 'Foto da evidência'}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                                loading="lazy"
+                                loading="eager"
+                                crossOrigin="anonymous"
                               />
                               <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                                 <Maximize2 className="w-4 h-4 drop-shadow" />

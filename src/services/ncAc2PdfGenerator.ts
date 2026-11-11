@@ -4,9 +4,11 @@
 
 import jsPDF from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
+import html2canvas from 'html2canvas';
 
 const JsPDFConstructor: any = (jsPDF as any).default || (jsPDF as any).jsPDF || jsPDF;
 const autoTableFn: any = (autoTable as any).default || autoTable;
+const safeHtml2Canvas: any = (html2canvas as any)?.default || html2canvas;
 import { NcAc2Record } from '../types/ncAc2Types';
 import { 
   formatLocalDateBr, 
@@ -1085,12 +1087,190 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   return doc;
 }
 
+/**
+ * Formata o nome do arquivo de exportação e impressão de acordo com o padrão homologado:
+ * [TIPO] [NÚMERO] - [TÍTULO DA OCORRÊNCIA].pdf
+ * Exemplos:
+ * "NC 01 - Lote de entrada contaminado - EISA - 23/343FEX/26.pdf"
+ * "OM 01 - Manutenção Preventiva do Moinho.pdf"
+ */
+export function formatNcAc2DossieFileName(record: NcAc2Record, extension: string = '.pdf'): string {
+  const isOM =
+    record.tipo === 'OM' ||
+    String(record.id || '').toUpperCase().startsWith('OM') ||
+    String(record.numRegistro || '').toUpperCase().startsWith('OM');
+
+  const tipoPrefix = isOM ? 'OM' : 'NC';
+
+  // Extrair o número sequencial (ex.: "01" a partir de "NC01", "NC 01", "NC/AC-2026-001", etc.)
+  let numeroStr = '01';
+  const numLimpo = String(record.numRegistro || record.id || '').trim();
+  const matchNum = numLimpo.match(/(\d+)/);
+  if (matchNum) {
+    const parsed = parseInt(matchNum[1], 10);
+    if (!isNaN(parsed)) {
+      numeroStr = String(parsed).padStart(2, '0');
+    }
+  }
+
+  const codigo = `${tipoPrefix} ${numeroStr}`;
+
+  // Tratar apenas caracteres estritamente proibidos em nomes de arquivo (\ / : * ? " < > |)
+  const rawTitulo = (record.titulo || '').trim() || `Ocorrência ${record.numRegistro || numeroStr}`;
+  const tituloSanitizado = rawTitulo
+    .replace(/[/\\?%*:|"<>]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const ext = extension ? (extension.startsWith('.') ? extension : `.${extension}`) : '';
+  return `${codigo} - ${tituloSanitizado}${ext}`;
+}
+
+/**
+ * Exporta o elemento DOM imprimível diretamente para PDF A4 multipáginas,
+ * garantindo exatamente a mesma fidelidade visual, cores, margens e diagramação do modo de impressão.
+ */
+export async function exportDossieHtmlToPdf(
+  element: HTMLElement,
+  fileName: string,
+  record: NcAc2Record
+): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    await downloadNcAc2DossiePdf(record);
+    return;
+  }
+
+  // Capturar o elemento com alta resolução (scale: 2) forçando tema claro e margens adequadas
+  const canvas = await safeHtml2Canvas(element, {
+    scale: 2,
+    useCORS: true,
+    logging: false,
+    backgroundColor: '#ffffff',
+    windowWidth: 1024,
+    onclone: (clonedDoc: Document) => {
+      clonedDoc.documentElement.classList.remove('dark');
+      if (clonedDoc.body) {
+        clonedDoc.body.classList.remove('dark');
+        clonedDoc.body.style.backgroundColor = '#ffffff';
+      }
+      const cloneCard = clonedDoc.getElementById('ncac2-dossie-card');
+      if (cloneCard) {
+        cloneCard.classList.remove('dark');
+        cloneCard.style.backgroundColor = '#ffffff';
+        cloneCard.style.color = '#0f172a';
+        cloneCard.style.boxShadow = 'none';
+        cloneCard.style.border = 'none';
+      }
+      const clonePrintable = clonedDoc.getElementById('ncac2-dossie-printable');
+      if (clonePrintable) {
+        clonePrintable.classList.remove('dark');
+        clonePrintable.style.backgroundColor = '#ffffff';
+        clonePrintable.style.color = '#0f172a';
+        clonePrintable.style.padding = '24px';
+        clonePrintable.style.paddingTop = '32px';
+        clonePrintable.style.overflow = 'visible';
+        clonePrintable.style.maxHeight = 'none';
+        clonePrintable.style.height = 'auto';
+        clonePrintable.style.width = '800px';
+      }
+    }
+  });
+
+  const pdf = new JsPDFConstructor({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = pdf.internal.pageSize.getWidth(); // 210mm
+  const pageHeight = pdf.internal.pageSize.getHeight(); // 297mm
+  const marginX = 12; // 12mm margem lateral
+  const marginY = 12; // 12mm margem superior e inferior
+  const contentWidth = pageWidth - (marginX * 2); // 186mm
+  const contentHeight = pageHeight - (marginY * 2); // 273mm
+
+  const pxToMm = contentWidth / canvas.width;
+  const pageHeightPx = contentHeight / pxToMm;
+
+  if (canvas.height <= pageHeightPx) {
+    // Cabe em uma única página
+    const imgData = canvas.toDataURL('image/jpeg', 0.98);
+    const renderedHeightMm = canvas.height * pxToMm;
+    pdf.addImage(imgData, 'JPEG', marginX, marginY, contentWidth, renderedHeightMm);
+    pdf.save(fileName);
+    return;
+  }
+
+  // Multipáginas: calcular pontos de corte evitando quebrar elementos no meio
+  const blocks = Array.from(
+    element.querySelectorAll('h1, h2, h3, .grid, .rounded-xl, section, tr, .p-3, .p-3\\.5, .p-4')
+  ) as HTMLElement[];
+
+  const containerRect = element.getBoundingClientRect();
+  const ratio = canvas.width / element.offsetWidth;
+
+  const blockBoundaries: { top: number; bottom: number }[] = blocks.map(b => {
+    const r = b.getBoundingClientRect();
+    const top = (r.top - containerRect.top) * ratio;
+    const bottom = (r.bottom - containerRect.top) * ratio;
+    return { top, bottom };
+  });
+
+  let currentY = 0;
+  let pageIdx = 0;
+
+  while (currentY < canvas.height) {
+    let targetY = currentY + pageHeightPx;
+    if (targetY >= canvas.height) {
+      targetY = canvas.height;
+    } else {
+      for (const block of blockBoundaries) {
+        if (block.top < targetY && block.bottom > targetY) {
+          if (block.top > currentY + 150) {
+            targetY = block.top;
+          }
+          break;
+        }
+      }
+    }
+
+    const sliceHeight = targetY - currentY;
+    if (sliceHeight <= 0) break;
+
+    const sliceCanvas = document.createElement('canvas');
+    sliceCanvas.width = canvas.width;
+    sliceCanvas.height = sliceHeight;
+    const ctx = sliceCanvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+      ctx.drawImage(
+        canvas,
+        0, currentY, canvas.width, sliceHeight,
+        0, 0, canvas.width, sliceHeight
+      );
+    }
+
+    if (pageIdx > 0) {
+      pdf.addPage();
+    }
+
+    const imgData = sliceCanvas.toDataURL('image/jpeg', 0.98);
+    const sliceHeightMm = sliceHeight * pxToMm;
+    pdf.addImage(imgData, 'JPEG', marginX, marginY, contentWidth, sliceHeightMm);
+
+    currentY = targetY;
+    pageIdx++;
+  }
+
+  pdf.save(fileName);
+}
 
 /**
  * Dispara o download automático do PDF estruturado do Dossiê.
  */
 export async function downloadNcAc2DossiePdf(record: NcAc2Record): Promise<void> {
   const doc = await generateNcAc2DossiePdf(record);
-  const cleanId = (record.numRegistro || 'NCAC').replace(/[^a-zA-Z0-9-_]/g, '_');
-  doc.save(`Dossie_${cleanId}.pdf`);
+  const fileName = formatNcAc2DossieFileName(record, '.pdf');
+  doc.save(fileName);
 }

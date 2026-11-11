@@ -1950,9 +1950,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           type="button"
                           onClick={(e) => handleOpenDossie(rec, e)}
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
-                          title="Abrir Dossiê da Ocorrência"
+                          title={rec.tipo === 'OM' || String(rec.id || '').toUpperCase().startsWith('OM') ? 'Abrir Relatório de OM' : 'Abrir Relatório de NC'}
                         >
-                          <span>Ver Dossiê</span>
+                          <span>{rec.tipo === 'OM' || String(rec.id || '').toUpperCase().startsWith('OM') ? 'Relatório de OM' : 'Relatório de NC'}</span>
                           <FileText size={12} />
                         </button>
                       </div>
@@ -2860,7 +2860,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                       className="w-full px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-slate-800 flex items-center gap-2 font-medium transition cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5 text-sky-400" />
-                      <span>Dossiê Completo / PDF</span>
+                      <span>{rec.tipo === 'OM' || String(rec.id || '').toUpperCase().startsWith('OM') ? 'Relatório de OM / PDF' : 'Relatório de NC / PDF'}</span>
                     </button>
                   )}
 
