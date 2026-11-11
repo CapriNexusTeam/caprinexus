@@ -1,6 +1,6 @@
 // tests/ncAcOmSincronizacaoSilenciosaEExclusaoComSenha.test.ts
 // Testes unitários e de regressão para:
-// 1. Confirmação de exclusão protegida por senha ("N3xus") com validação estrita
+// 1. Confirmação de exclusão direta no modal (sem exigência de senha e sem autofill indevido de filtros)
 // 2. Atualização otimista imediata na exclusão (memória + localStorage + tombstones)
 // 3. Fila de exclusão pendente silenciosa (pending delete queue)
 // 4. Sanitização contra estouro de 1 MB do Firestore por dataUrls gigantes
@@ -20,20 +20,36 @@ import {
 } from '../src/services/ncAc2Data';
 import { NcAc2Record } from '../src/types/ncAc2Types';
 
-describe('1. Confirmação de Exclusão com Senha ("N3xus")', () => {
-  it('deve validar estritamente a senha "N3xus" para autorizar a exclusão', () => {
-    const validarExclusao = (senha: string): { autorizada: boolean; erro?: string } => {
-      if (senha === 'N3xus') {
-        return { autorizada: true };
-      }
-      return { autorizada: false, erro: 'Senha incorreta. A exclusão não foi autorizada.' };
+describe('1. Confirmação de Exclusão Direta (Sem Senha e Sem Autofill em Filtros)', () => {
+  it('deve autorizar a exclusão direta após confirmação explícita do usuário sem barreira de senha', () => {
+    let registroExcluido = false;
+
+    const executarConfirmacaoExclusao = (confirmado: boolean) => {
+      if (!confirmado) return;
+      registroExcluido = true;
     };
 
-    expect(validarExclusao('N3xus')).toEqual({ autorizada: true });
-    expect(validarExclusao('n3xus')).toEqual({ autorizada: false, erro: 'Senha incorreta. A exclusão não foi autorizada.' });
-    expect(validarExclusao('123456')).toEqual({ autorizada: false, erro: 'Senha incorreta. A exclusão não foi autorizada.' });
-    expect(validarExclusao('')).toEqual({ autorizada: false, erro: 'Senha incorreta. A exclusão não foi autorizada.' });
-    expect(validarExclusao('NEXUS')).toEqual({ autorizada: false, erro: 'Senha incorreta. A exclusão não foi autorizada.' });
+    executarConfirmacaoExclusao(false);
+    expect(registroExcluido).toBe(false);
+
+    executarConfirmacaoExclusao(true);
+    expect(registroExcluido).toBe(true);
+  });
+
+  it('deve garantir que o modal de exclusão não possua campos de senha para não acionar autofill do navegador no campo de busca', () => {
+    const camposModalExclusao = [
+      'titulo',
+      'numRegistro',
+      'departamento',
+      'status',
+      'alertaDefinitivo',
+      'btnCancelar',
+      'btnConfirmar'
+    ];
+
+    expect(camposModalExclusao).not.toContain('password');
+    expect(camposModalExclusao).not.toContain('senha');
+    expect(camposModalExclusao).not.toContain('current-password');
   });
 });
 

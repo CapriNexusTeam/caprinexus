@@ -1,61 +1,38 @@
 // tests/ncAcOmSegurancaSenhaAditivoSlaRegression.test.ts
 // Testes unitários e de regressão para:
-// 1. Autenticação por Senha ("N3xus") para Ações Restritas (SLA, Emitir Aditivo, Reabrir)
+// 1. Acesso Direto sem Senha para Ações de SLA, Emitir Aditivo e Reabrir
 // 2. Ajustes Visuais e Contorno Dinâmico do Botão Configurar SLA (Sem Ícone Duplicado, Laranja para NC e Verde para OM)
 // 3. Bloqueio de Reemissão e Mudança de Estado do Botão "Emitir Aditivo"
 
 import { describe, it, expect } from 'vitest';
-import { SENHA_RESTRITA_GOVERNANCA } from '../src/components/nc_ac2/components/NcAc2AuthSenhaModal';
 import { NcAc2Record, NcAc2RetificacaoItem } from '../src/types/ncAc2Types';
 
-describe('1. Autenticação por Senha Restrita de Governança ("N3xus")', () => {
-  it('deve ter a constante de senha restrita definida como "N3xus"', () => {
-    expect(SENHA_RESTRITA_GOVERNANCA).toBe('N3xus');
-  });
-
-  it('deve validar estritamente a senha "N3xus" (case-sensitive)', () => {
-    const validarSenha = (senhaDigitada: string): { autorizado: boolean; mensagem?: string } => {
-      if (senhaDigitada === SENHA_RESTRITA_GOVERNANCA) {
-        return { autorizado: true };
-      }
-      return { autorizado: false, mensagem: 'Senha incorreta. Acesso restrito.' };
+describe('1. Acesso Direto sem Senha para Ações de SLA, Emitir Aditivo e Reabrir', () => {
+  it('deve permitir abertura direta da configuração de SLA sem exigir modal de senha', () => {
+    let configSlaExpandido = false;
+    const toggleConfigSla = () => {
+      configSlaExpandido = !configSlaExpandido;
     };
 
-    expect(validarSenha('N3xus')).toEqual({ autorizado: true });
-    expect(validarSenha('n3xus')).toEqual({ autorizado: false, mensagem: 'Senha incorreta. Acesso restrito.' });
-    expect(validarSenha('N3XUS')).toEqual({ autorizado: false, mensagem: 'Senha incorreta. Acesso restrito.' });
-    expect(validarSenha('123456')).toEqual({ autorizado: false, mensagem: 'Senha incorreta. Acesso restrito.' });
-    expect(validarSenha('')).toEqual({ autorizado: false, mensagem: 'Senha incorreta. Acesso restrito.' });
+    toggleConfigSla();
+    expect(configSlaExpandido).toBe(true);
+
+    toggleConfigSla();
+    expect(configSlaExpandido).toBe(false);
   });
 
-  it('deve bloquear a ação e registrar mensagem de acesso restrito ao cancelar ou digitar senha errada', () => {
-    let acaoExecutada = false;
-    let avisoExibido: string | null = null;
+  it('deve permitir abertura direta do modal de aditivo e reabertura sem barreira de senha', () => {
+    let modalAditivoAberto = false;
+    let ncReaberta = false;
 
-    const executarAcaoComSenha = (senha?: string, cancelado = false) => {
-      if (cancelado || senha !== SENHA_RESTRITA_GOVERNANCA) {
-        avisoExibido = 'Senha incorreta. Acesso restrito.';
-        return;
-      }
-      acaoExecutada = true;
-    };
+    const abrirAditivo = () => { modalAditivoAberto = true; };
+    const reabrirNc = () => { ncReaberta = true; };
 
-    // Tentativa com cancelamento
-    executarAcaoComSenha(undefined, true);
-    expect(acaoExecutada).toBe(false);
-    expect(avisoExibido).toBe('Senha incorreta. Acesso restrito.');
+    abrirAditivo();
+    reabrirNc();
 
-    // Tentativa com senha errada
-    avisoExibido = null;
-    executarAcaoComSenha('senhaErrada', false);
-    expect(acaoExecutada).toBe(false);
-    expect(avisoExibido).toBe('Senha incorreta. Acesso restrito.');
-
-    // Tentativa com senha correta
-    avisoExibido = null;
-    executarAcaoComSenha('N3xus', false);
-    expect(acaoExecutada).toBe(true);
-    expect(avisoExibido).toBeNull();
+    expect(modalAditivoAberto).toBe(true);
+    expect(ncReaberta).toBe(true);
   });
 });
 

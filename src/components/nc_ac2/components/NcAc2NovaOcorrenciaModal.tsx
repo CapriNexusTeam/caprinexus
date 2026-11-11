@@ -97,7 +97,6 @@ import {
   formatCustomSlaJornada,
   CustomSlaConfig
 } from '../../../services/businessTimeService';
-import { NcAc2AuthSenhaModal } from './NcAc2AuthSenhaModal';
 
 interface NcAc2NovaOcorrenciaModalProps {
   isOpen: boolean;
@@ -495,28 +494,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   // Configuração Personalizada de SLA no Item 4 (Padrão: 48h úteis, Seg-Sex, 07:30 às 17:30, ignora feriados)
   const [isConfigSlaExpanded, setIsConfigSlaExpanded] = useState(false);
-  const [isAuthSenhaOpen, setIsAuthSenhaOpen] = useState(false);
-  const [authErroAviso, setAuthErroAviso] = useState<string | null>(null);
 
   const handleToggleConfigSla = () => {
-    if (isConfigSlaExpanded) {
-      setIsConfigSlaExpanded(false);
-    } else {
-      setIsAuthSenhaOpen(true);
+    setIsConfigSlaExpanded(prev => !prev);
+    if (!slaCustomAtivo && !isConfigSlaExpanded) {
+      setSlaCustomAtivo(true);
     }
-  };
-
-  const handleAuthSenhaSuccess = () => {
-    setAuthErroAviso(null);
-    setIsConfigSlaExpanded(true);
-    if (!slaCustomAtivo) setSlaCustomAtivo(true);
-  };
-
-  const handleAuthSenhaCancel = () => {
-    setAuthErroAviso('Senha incorreta. Acesso restrito.');
-    setTimeout(() => {
-      setAuthErroAviso(null);
-    }, 4500);
   };
   const [slaCustomAtivo, setSlaCustomAtivo] = useState(false);
   const [slaHorasUteis, setSlaHorasUteis] = useState<number>(48);
@@ -2400,7 +2383,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       className={isOM
                         ? "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 border-emerald-500 hover:border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20 hover:ring-emerald-500/40 text-xs font-bold transition shadow-sm cursor-pointer"
                         : "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 border-orange-500 hover:border-orange-400 bg-orange-50/40 dark:bg-orange-950/30 text-orange-700 dark:text-orange-300 ring-2 ring-orange-500/20 hover:ring-orange-500/40 text-xs font-bold transition shadow-sm cursor-pointer"}
-                      title="Configuração personalizada de SLA (requer autorização de governança)"
+                      title="Configuração personalizada de SLA"
                     >
                       <Settings size={13} className={isOM ? (slaCustomAtivo ? "text-emerald-600 dark:text-emerald-400" : "text-emerald-500") : (slaCustomAtivo ? "text-orange-600 dark:text-orange-400" : "text-orange-500")} />
                       <span>{isConfigSlaExpanded ? 'Recolher Configuração de SLA' : (slaCustomAtivo ? 'SLA Personalizado (Configurado)' : 'Configurar SLA')}</span>
@@ -2412,13 +2395,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       </span>
                     )}
                   </div>
-
-                  {authErroAviso && (
-                    <div className="mt-2 px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-1.5 animate-fadeIn">
-                      <AlertTriangle size={13} className="shrink-0" />
-                      <span>{authErroAviso}</span>
-                    </div>
-                  )}
 
                   {isConfigSlaExpanded && (
                     <div className="mt-3 p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-3 animate-fadeIn">
@@ -2980,15 +2956,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           </>
         )}
 
-
-        {/* Modal de Autenticação Restrita por Senha ("N3xus") */}
-        <NcAc2AuthSenhaModal
-          isOpen={isAuthSenhaOpen}
-          onClose={() => setIsAuthSenhaOpen(false)}
-          onSuccess={handleAuthSenhaSuccess}
-          onCancel={handleAuthSenhaCancel}
-          acaoNome="Configurar SLA"
-        />
 
         {/* Diálogo de confirmação de descarte de alterações não salvas */}
         {showConfirmDiscard && (
