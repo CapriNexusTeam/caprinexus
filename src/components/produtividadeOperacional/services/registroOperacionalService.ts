@@ -2,6 +2,7 @@
 // Persistência em Firestore e LocalStorage • Cálculos automáticos de Chão de Fábrica
 
 import { db } from '../../../services/firebaseConfig';
+import { systemSyncService } from '../../../services/systemSyncService';
 import { GuiaRebeneficio } from '../../classificacao/types';
 import { normalizarNomeCliente } from '../../classificacao/calculations';
 import { 
@@ -12,7 +13,57 @@ import {
 } from '../types';
 
 export const REGISTRO_OPERACIONAL_STORAGE_KEY = 'talos_rebeneficio_registros_operacionais_v1';
+export const REGISTRO_OPERACIONAL_OUTBOX_KEY = 'talos_rebeneficio_registros_operacionais_outbox_v1';
 export const REGISTRO_OPERACIONAL_COLLECTION = 'rebeneficio_registros_operacionais';
+
+const loadOutboxRegistros = (): Record<string, RegistroOperacionalGuia> => {
+  try {
+    const raw = localStorage.getItem(REGISTRO_OPERACIONAL_OUTBOX_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (_) {}
+  return {};
+};
+
+const saveOutboxRegistros = (outbox: Record<string, RegistroOperacionalGuia>) => {
+  try {
+    localStorage.setItem(REGISTRO_OPERACIONAL_OUTBOX_KEY, JSON.stringify(outbox));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('talos_registro_operacional_sync_status', {
+        detail: { pendingCount: Object.keys(outbox).length }
+      }));
+    }
+  } catch (_) {}
+};
+
+export const flushPendingRegistrosOperacionais = async (): Promise<number> => {
+  if (!db) return 0;
+  const outbox = loadOutboxRegistros();
+  const keys = Object.keys(outbox);
+  if (keys.length === 0) return 0;
+
+  let synced = 0;
+  for (const docId of keys) {
+    try {
+      await db.collection(REGISTRO_OPERACIONAL_COLLECTION).doc(docId).set(outbox[docId], { merge: true });
+      delete outbox[docId];
+      synced++;
+    } catch (_) {}
+  }
+  saveOutboxRegistros(outbox);
+  if (synced > 0) {
+    systemSyncService.publishSystemUpdate('CONFIG', REGISTRO_OPERACIONAL_COLLECTION, { synced }).catch(() => {});
+  }
+  return synced;
+};
+
+if (typeof window !== 'undefined') {
+  const tryFlush = () => { void flushPendingRegistrosOperacionais(); };
+  window.addEventListener('online', tryFlush);
+  window.addEventListener('focus', tryFlush);
+}
 
 // Carregar todos os registros do LocalStorage (resiliente para offline)
 export const loadLocalRegistrosOperacionais = (): Record<string, RegistroOperacionalGuia> => {
@@ -50,31 +101,50 @@ export const getLocalRegistroPorGuia = (guiaId: string): RegistroOperacionalGuia
   return records[guiaId] || null;
 };
 
-// Salvar ou atualizar registro de uma guia específica no LocalStorage e no Firestore
+// Salvar ou atualizar registro de uma guia específica no LocalStorage e no Firestore (com outbox offline resiliente)
 export const saveRegistroOperacional = async (registro: RegistroOperacionalGuia): Promise<void> => {
-  // 1. Atualiza LocalStorage imediatamente (instantâneo e offline)
-  const current = loadLocalRegistrosOperacionais();
-  current[registro.guiaId] = {
+  const atualizado: RegistroOperacionalGuia = {
     ...registro,
     cliente: normalizarNomeCliente(registro.cliente),
     atualizadoEm: new Date().toISOString()
   };
+
+  // 1. Atualiza LocalStorage imediatamente (instantâneo e offline)
+  const current = loadLocalRegistrosOperacionais();
+  current[registro.guiaId] = atualizado;
   saveLocalRegistrosOperacionais(current);
 
-  // Disparar evento para componentes sincronizarem
   try {
     window.dispatchEvent(new CustomEvent('talos_registro_operacional_updated', {
       detail: { guiaId: registro.guiaId }
     }));
   } catch (_) {}
 
-  // 2. Persiste no Firestore em segundo plano
+  // 2. Persiste no Firestore (ou enfileira em outbox para reenvio automático na reconexão)
   try {
     if (db) {
-      await db.collection(REGISTRO_OPERACIONAL_COLLECTION).doc(registro.id).set(registro, { merge: true });
+      await db.collection(REGISTRO_OPERACIONAL_COLLECTION).doc(atualizado.id).set(atualizado, { merge: true });
+      const outbox = loadOutboxRegistros();
+      if (outbox[atualizado.id]) {
+        delete outbox[atualizado.id];
+        saveOutboxRegistros(outbox);
+      }
+      systemSyncService.publishSystemUpdate('CONFIG', REGISTRO_OPERACIONAL_COLLECTION, { id: atualizado.id }).catch(() => {});
+      void flushPendingRegistrosOperacionais();
     }
-  } catch (err) {
-    console.warn('Erro ao sincronizar registro operacional com Firestore (mantido local):', err);
+  } catch (err: any) {
+    console.warn('Erro ao sincronizar registro operacional com Firestore (enfileirado em outbox para reenvio):', err);
+    const outbox = loadOutboxRegistros();
+    outbox[atualizado.id] = atualizado;
+    saveOutboxRegistros(outbox);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('talos_registro_operacional_sync_status', {
+        detail: {
+          pendingCount: Object.keys(outbox).length,
+          error: err?.message || 'Alteração salva localmente aguardando reconexão.'
+        }
+      }));
+    }
   }
 };
 

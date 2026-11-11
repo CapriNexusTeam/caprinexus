@@ -20,6 +20,8 @@ import {
 import { notificationEngine, EmitNotificationParams } from '../../../services/notificationEngine';
 
 const STORAGE_KEY = 'capricornio_armazem_checklist_limpeza_v1';
+const TOMBSTONES_KEY = 'capricornio_armazem_checklist_limpeza_tombstones_v1';
+const KNOWN_REMOTE_KEY = 'capricornio_armazem_checklist_limpeza_known_remote_v1';
 export const CHECKLIST_LIMPEZA_COLLECTION = 'checklist_limpeza_linha';
 
 /**
@@ -122,7 +124,88 @@ export class ChecklistLimpezaService {
   private static quotaFallbackActive: boolean = false;
   private static listeners: Set<(checklists: ChecklistLimpezaLinha[]) => void> = new Set();
   private static unsubscribeFirestore: (() => void) | null = null;
+  private static cleanupWindowListeners: (() => void) | null = null;
   private static isSyncInitialized: boolean = false;
+
+  private static getTombstones(): Set<string> {
+    try {
+      if (typeof localStorage === 'undefined') return new Set();
+      const raw = localStorage.getItem(TOMBSTONES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  private static markTombstone(id: string): void {
+    try {
+      if (typeof localStorage === 'undefined' || !id) return;
+      const set = this.getTombstones();
+      set.add(id);
+      localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(Array.from(set).slice(-300)));
+    } catch (_) {}
+  }
+
+  private static getKnownRemoteIds(): Set<string> {
+    try {
+      if (typeof localStorage === 'undefined') return new Set();
+      const raw = localStorage.getItem(KNOWN_REMOTE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  private static saveKnownRemoteIds(ids: Set<string>): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(KNOWN_REMOTE_KEY, JSON.stringify(Array.from(ids).slice(-500)));
+    } catch (_) {}
+  }
+
+  private static extrairFotosChecklist(chk: ChecklistLimpezaLinha): FotoAnexo[] {
+    const fotos: FotoAnexo[] = [];
+    for (let num = 1; num <= 8; num++) {
+      const reg = getRegistroEtapa(chk.etapas, num);
+      if (!reg) continue;
+      fotos.push(...getFotosEtapa(reg, chk.id, num));
+      if (reg.itensLimpezaCompleta) {
+        Object.values(reg.itensLimpezaCompleta).forEach(it => {
+          if (it?.foto) fotos.push(it.foto);
+        });
+      }
+    }
+    return fotos;
+  }
+
+  private static sincronizarChecklistEmSegundoPlano(checklist: ChecklistLimpezaLinha): void {
+    if (typeof window === 'undefined' && !(this as any).serverPersistOverride) return;
+    void this.confirmarPersistenciaNoServidor(checklist).then(persisted => {
+      if (persisted.success && persisted.checklist) {
+        const atuais = this.getChecklists();
+        const pos = atuais.findIndex(c => c.id === persisted.checklist!.id);
+        if (pos >= 0) {
+          atuais[pos] = persisted.checklist;
+          this.salvarChecklists(atuais);
+        }
+      }
+    }).catch(() => {});
+  }
+
+  private static excluirFotosNoStorage(fotos: Array<FotoAnexo | undefined>): void {
+    if (typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') return;
+    const paths = new Set<string>();
+    fotos.forEach(f => {
+      if (f?.storagePath) paths.add(f.storagePath);
+    });
+    paths.forEach(p => {
+      try {
+        storage.ref(p).delete().catch(() => {});
+      } catch (_) {}
+    });
+  }
 
   /**
    * Clona com profundidade segura um objeto FotoAnexo vinculando-o estritamente ao checklist e etapa de origem.
@@ -422,156 +505,307 @@ export class ChecklistLimpezaService {
     this.isSyncInitialized = true;
 
     try {
-      this.migrarRegistrosLocaisParaNuvem().catch(() => {});
+      const processarSnapshotDocs = (docs: Array<{ id: string; data: () => any }>, fromServer: boolean) => {
+        const tombstones = this.getTombstones();
+        const knownRemote = this.getKnownRemoteIds();
+        const remoteList: ChecklistLimpezaLinha[] = [];
+        const remoteIds = new Set<string>();
 
-      this.unsubscribeFirestore = db.collection(CHECKLIST_LIMPEZA_COLLECTION).onSnapshot(
-        snapshot => {
-          const remoteList: ChecklistLimpezaLinha[] = [];
-          snapshot.forEach(doc => {
-            const data = doc.data() as ChecklistLimpezaLinha;
-            remoteList.push({
-              ...data,
-              id: doc.id || data.id
-            });
+        docs.forEach(doc => {
+          const docId = doc.id || (doc.data() as any)?.id;
+          if (!docId) return;
+          remoteIds.add(docId);
+          // Evita ressuscitar item recém-excluído localmente enquanto delete assíncrono conclui
+          if (tombstones.has(docId)) return;
+          const data = doc.data() as ChecklistLimpezaLinha;
+          remoteList.push({
+            ...data,
+            id: docId
           });
+        });
 
-          // Fusão inteligente com o cache local para prevenir que fotos recém-anexadas
-          // ou etapas concluídas localmente sejam sobrescritas por snapshots remotos intermediários
-          const localList = this.getChecklists();
-          const localMap = new Map<string, ChecklistLimpezaLinha>();
-          localList.forEach(c => localMap.set(c.id, c));
+        // Se o snapshot veio confirmado do servidor e um ID conhecido sumiu remotamente,
+        // significa que outro dispositivo o excluiu — registra tombstone para impedir ressurreição
+        if (fromServer) {
+          knownRemote.forEach(prevId => {
+            if (!remoteIds.has(prevId)) {
+              this.markTombstone(prevId);
+              tombstones.add(prevId);
+            }
+          });
+          this.saveKnownRemoteIds(remoteIds);
+        }
 
-          let pendenteReenvioNuvem = false;
-          const mergedList = remoteList.map(remoteItem => {
-            const localItem = localMap.get(remoteItem.id);
-            if (!localItem) return remoteItem;
+        const localList = this.getChecklists();
+        const localMap = new Map<string, ChecklistLimpezaLinha>();
+        localList.forEach(c => localMap.set(c.id, c));
 
-            const mergedEtapas = { ...(remoteItem.etapas || {}) };
-            let precisaSyncNuvem = false;
+        const mergedList = remoteList.map(remoteItem => {
+          const localItem = localMap.get(remoteItem.id);
+          if (!localItem) return remoteItem;
 
-            for (let num = 1; num <= 8; num++) {
-              const localEtapa = getRegistroEtapa(localItem.etapas, num);
-              const remoteEtapa = getRegistroEtapa(remoteItem.etapas, num);
+          const tLocal = new Date(localItem.atualizadoEm || localItem.criadoEm || 0).getTime() || 0;
+          const tRemote = new Date(remoteItem.atualizadoEm || remoteItem.criadoEm || 0).getTime() || 0;
 
-              if (!localEtapa) continue;
+          const mergedEtapas = { ...(remoteItem.etapas || {}) };
+          let precisaSyncNuvem = false;
 
-              const localFotos = getFotosEtapa(localEtapa, localItem.id, num);
-              const remoteFotos = remoteEtapa ? getFotosEtapa(remoteEtapa, remoteItem.id, num) : [];
+          for (let num = 1; num <= 8; num++) {
+            const localEtapa = getRegistroEtapa(localItem.etapas, num);
+            const remoteEtapa = getRegistroEtapa(remoteItem.etapas, num);
 
-              // Preserva fotos locais exclusivamente deste checklist se o snapshot remoto ainda não as recebeu
-              if (localFotos.length > remoteFotos.length) {
-                const localFotosVinculadas = localFotos.map(f =>
-                  this.vincularFotoAoChecklistEEtapa(f, remoteItem.id, num)
-                );
-                mergedEtapas[num] = {
-                  ...(remoteEtapa || localEtapa),
-                  checklistId: remoteItem.id,
-                  etapaId: `${remoteItem.id}_etapa_${num}`,
-                  foto: localFotosVinculadas[0],
-                  fotos: localFotosVinculadas,
-                  dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio,
-                  dataHoraConclusao: localEtapa.dataHoraConclusao || remoteEtapa?.dataHoraConclusao,
-                  tempoGastoMs: localEtapa.tempoGastoMs ?? remoteEtapa?.tempoGastoMs,
-                  concluida: localEtapa.concluida || Boolean(remoteEtapa?.concluida),
-                  statusEtapa: localEtapa.concluida ? 'CONCLUIDA' : (remoteEtapa?.statusEtapa || localEtapa.statusEtapa)
-                };
-                precisaSyncNuvem = true;
-              } else if (localEtapa.concluida && (!remoteEtapa || !remoteEtapa.concluida)) {
-                // Preserva conclusão local de etapa recente (ex: Etapa 4, 5, 6 ou Etapa 7)
-                mergedEtapas[num] = {
-                  ...(remoteEtapa || {}),
-                  ...localEtapa,
-                  dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio
-                };
-                precisaSyncNuvem = true;
-              } else if (localEtapa.dataHoraInicio && (!remoteEtapa || !remoteEtapa.dataHoraInicio)) {
-                mergedEtapas[num] = {
-                  ...(remoteEtapa || localEtapa),
-                  dataHoraInicio: localEtapa.dataHoraInicio
-                };
+            if (!localEtapa) continue;
+
+            // Mesclagem granular item-a-item da Etapa 8 (evita perda concorrente de itens/fotos entre Desktop e Mobile)
+            if (num === 8 && (localEtapa.itensLimpezaCompleta || remoteEtapa?.itensLimpezaCompleta)) {
+              const localItens = localEtapa.itensLimpezaCompleta || {};
+              const remoteItens = remoteEtapa?.itensLimpezaCompleta || {};
+              const todasChaves = Array.from(new Set([
+                ...ITENS_LIMPEZA_COMPLETA_ETAPA8.map(i => i.id),
+                ...Object.keys(remoteItens),
+                ...Object.keys(localItens)
+              ]));
+              const mergedItens: Record<string, ItemLimpezaCompletaEtapa8> = {};
+              let alterouRemotoEtapa8 = false;
+
+              for (const itemKey of todasChaves) {
+                const lIt = localItens[itemKey];
+                const rIt = remoteItens[itemKey];
+                if (!lIt && !rIt) continue;
+
+                const lFotoValida = lIt?.foto && isFotoAnexoValida(lIt.foto, remoteItem.id, 8)
+                  ? this.vincularFotoAoChecklistEEtapa(lIt.foto, remoteItem.id, 8)
+                  : undefined;
+                const rFotoValida = rIt?.foto && isFotoAnexoValida(rIt.foto, remoteItem.id, 8)
+                  ? this.vincularFotoAoChecklistEEtapa(rIt.foto, remoteItem.id, 8)
+                  : undefined;
+
+                if (lIt && !rIt) {
+                  mergedItens[itemKey] = lFotoValida ? { ...lIt, foto: lFotoValida } : lIt;
+                  if (lIt.concluido || lFotoValida) alterouRemotoEtapa8 = true;
+                  continue;
+                }
+                if (rIt && !lIt) {
+                  mergedItens[itemKey] = rFotoValida ? { ...rIt, foto: rFotoValida } : rIt;
+                  continue;
+                }
+                if (lIt && rIt) {
+                  const lPendente = lIt.foto?.salvaNoServidor === false;
+                  const tL = new Date(lIt.dataHora || 0).getTime() || 0;
+                  const tR = new Date(rIt.dataHora || 0).getTime() || 0;
+
+                  let escolherLocal = false;
+                  if (lPendente) {
+                    escolherLocal = true;
+                  } else if (lIt.concluido && !rIt.concluido && (tL >= tR || tLocal > tRemote)) {
+                    escolherLocal = true;
+                  } else if (lIt.concluido === rIt.concluido && tL > tR) {
+                    escolherLocal = true;
+                  } else if (!rFotoValida && lFotoValida) {
+                    escolherLocal = true;
+                  }
+
+                  const baseEscolhido = escolherLocal ? lIt : rIt;
+                  const fotoEscolhida = escolherLocal ? (lFotoValida || rFotoValida) : (rFotoValida || lFotoValida);
+                  mergedItens[itemKey] = fotoEscolhida
+                    ? { ...baseEscolhido, foto: fotoEscolhida }
+                    : { ...baseEscolhido, foto: undefined };
+
+                  if (escolherLocal && (lIt.concluido !== rIt.concluido || lFotoValida?.id !== rFotoValida?.id || lPendente)) {
+                    alterouRemotoEtapa8 = true;
+                  }
+                }
               }
+
+              const fotosDosItens: FotoAnexo[] = Object.values(mergedItens)
+                .map(it => it.foto)
+                .filter((f): f is FotoAnexo => Boolean(f && isFotoAnexoValida(f, remoteItem.id, 8)));
+
+              const mapaFotos = new Map<string, FotoAnexo>();
+              const baseRemotaFotos = remoteEtapa ? getFotosEtapa(remoteEtapa, remoteItem.id, 8) : [];
+              const baseLocalFotos = getFotosEtapa(localEtapa, localItem.id, 8);
+              [...baseRemotaFotos, ...baseLocalFotos, ...fotosDosItens].forEach((f) => {
+                if (!isFotoAnexoValida(f, remoteItem.id, 8)) return;
+                const vinculada = this.vincularFotoAoChecklistEEtapa(f, remoteItem.id, 8);
+                const existente = mapaFotos.get(vinculada.id);
+                if (!existente || (vinculada.url.startsWith('https://') && !existente.url.startsWith('https://')) || (vinculada.salvaNoServidor === false && tLocal > tRemote)) {
+                  mapaFotos.set(vinculada.id, vinculada);
+                }
+              });
+              const fotosMescladas = Array.from(mapaFotos.values());
+
+              mergedEtapas[8] = {
+                ...(remoteEtapa || localEtapa),
+                checklistId: remoteItem.id,
+                etapaId: `${remoteItem.id}_etapa_8`,
+                itensLimpezaCompleta: mergedItens,
+                foto: fotosMescladas[0] || remoteEtapa?.foto || localEtapa.foto,
+                fotos: fotosMescladas.length > 0 ? fotosMescladas : (remoteEtapa?.fotos || localEtapa.fotos),
+                dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio,
+                dataHoraConclusao: remoteEtapa?.dataHoraConclusao || localEtapa.dataHoraConclusao,
+                tempoGastoMs: remoteEtapa?.tempoGastoMs ?? localEtapa.tempoGastoMs,
+                concluida: Boolean(remoteEtapa?.concluida || localEtapa.concluida),
+                statusEtapa: (remoteEtapa?.concluida || localEtapa.concluida)
+                  ? 'CONCLUIDA'
+                  : (remoteEtapa?.statusEtapa || localEtapa.statusEtapa || 'EM_ANDAMENTO')
+              };
+              if (alterouRemotoEtapa8) {
+                precisaSyncNuvem = true;
+              }
+              continue;
             }
 
-            // Se a Etapa 7 foi concluída, a Etapa 8 deve estar liberada para avanço
-            if (mergedEtapas[7]?.concluida && mergedEtapas[8] && !mergedEtapas[8].concluida) {
-              mergedEtapas[8] = {
-                ...mergedEtapas[8],
-                statusEtapa: 'EM_ANDAMENTO',
-                dataHoraInicio: mergedEtapas[8].dataHoraInicio || mergedEtapas[7].dataHoraConclusao
+            const localFotos = getFotosEtapa(localEtapa, localItem.id, num);
+            const remoteFotos = remoteEtapa ? getFotosEtapa(remoteEtapa, remoteItem.id, num) : [];
+            const temFotoLocalPendente = localFotos.some(f => f.salvaNoServidor === false);
+
+            // Só preserva fotos locais sobre remotas se ainda estiverem pendentes de envio ou se a edição local for mais recente
+            if (localFotos.length > remoteFotos.length && (temFotoLocalPendente || tLocal > tRemote)) {
+              const localFotosVinculadas = localFotos.map(f =>
+                this.vincularFotoAoChecklistEEtapa(f, remoteItem.id, num)
+              );
+              mergedEtapas[num] = {
+                ...(remoteEtapa || localEtapa),
+                checklistId: remoteItem.id,
+                etapaId: `${remoteItem.id}_etapa_${num}`,
+                foto: localFotosVinculadas[0],
+                fotos: localFotosVinculadas,
+                dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio,
+                dataHoraConclusao: localEtapa.dataHoraConclusao || remoteEtapa?.dataHoraConclusao,
+                tempoGastoMs: localEtapa.tempoGastoMs ?? remoteEtapa?.tempoGastoMs,
+                concluida: localEtapa.concluida || Boolean(remoteEtapa?.concluida),
+                statusEtapa: localEtapa.concluida ? 'CONCLUIDA' : (remoteEtapa?.statusEtapa || localEtapa.statusEtapa)
+              };
+              precisaSyncNuvem = true;
+            } else if (localEtapa.concluida && (!remoteEtapa || !remoteEtapa.concluida) && tLocal > tRemote) {
+              mergedEtapas[num] = {
+                ...(remoteEtapa || {}),
+                ...localEtapa,
+                dataHoraInicio: localEtapa.dataHoraInicio || remoteEtapa?.dataHoraInicio
+              };
+              precisaSyncNuvem = true;
+            } else if (localEtapa.dataHoraInicio && (!remoteEtapa || !remoteEtapa.dataHoraInicio)) {
+              mergedEtapas[num] = {
+                ...(remoteEtapa || localEtapa),
+                dataHoraInicio: localEtapa.dataHoraInicio
               };
             }
+          }
 
-            // Determina a etapa máxima liberada com base nas etapas concluídas
-            let maxLiberadaEtapas = 1;
-            for (let s = 1; s <= 7; s++) {
-              if (mergedEtapas[s]?.concluida) {
-                maxLiberadaEtapas = s + 1;
-              }
-            }
-
-            // Preserva status e etapaAtualLiberada do item local se mais avançado
-            const localMaisAvancado = (localItem.etapaAtualLiberada || 1) > (remoteItem.etapaAtualLiberada || 1) ||
-              (localItem.status === 'AGUARDANDO_APROVACAO' && remoteItem.status === 'EM_ANDAMENTO') ||
-              (localItem.status === 'APROVADO' && remoteItem.status !== 'APROVADO');
-
-            const etapaLiberadaFinal = Math.max(
-              remoteItem.etapaAtualLiberada || 1,
-              localItem.etapaAtualLiberada || 1,
-              maxLiberadaEtapas,
-              mergedEtapas[7]?.concluida ? 8 : 1
-            );
-
-            const mergedChecklist: ChecklistLimpezaLinha = {
-              ...remoteItem,
-              status: localMaisAvancado ? localItem.status : remoteItem.status,
-              etapas: mergedEtapas,
-              etapaAtualLiberada: etapaLiberadaFinal,
-              aprovacaoFinal: localItem.aprovacaoFinal || remoteItem.aprovacaoFinal,
-              horarioConclusao: localItem.horarioConclusao || remoteItem.horarioConclusao,
-              dataHoraInicio: localItem.dataHoraInicio || remoteItem.dataHoraInicio,
-              dataHoraConclusao: localItem.dataHoraConclusao || remoteItem.dataHoraConclusao,
-              tempoTotalMs: localItem.tempoTotalMs ?? remoteItem.tempoTotalMs
+          if (mergedEtapas[7]?.concluida && mergedEtapas[8] && !mergedEtapas[8].concluida) {
+            mergedEtapas[8] = {
+              ...mergedEtapas[8],
+              statusEtapa: 'EM_ANDAMENTO',
+              dataHoraInicio: mergedEtapas[8].dataHoraInicio || mergedEtapas[7].dataHoraConclusao
             };
+          }
 
-            if (precisaSyncNuvem || localMaisAvancado) {
-              pendenteReenvioNuvem = true;
-              setTimeout(() => {
-                this.salvarChecklistNoFirestore(mergedChecklist);
-              }, 300);
+          let maxLiberadaEtapas = 1;
+          for (let s = 1; s <= 7; s++) {
+            if (mergedEtapas[s]?.concluida) {
+              maxLiberadaEtapas = s + 1;
             }
+          }
 
-            return mergedChecklist;
-          });
+          const localMaisAvancado = tLocal > tRemote && (
+            (localItem.etapaAtualLiberada || 1) > (remoteItem.etapaAtualLiberada || 1) ||
+            (localItem.status === 'AGUARDANDO_APROVACAO' && remoteItem.status === 'EM_ANDAMENTO') ||
+            (localItem.status === 'APROVADO' && remoteItem.status !== 'APROVADO')
+          );
 
-          // Preserva itens locais em andamento que ainda não subiram para o Firestore
-          const remoteIds = new Set(remoteList.map(r => r.id));
-          const localApenas = localList.filter(l => !remoteIds.has(l.id));
-          const listaFinal = this.normalizarListaIsolamento([...mergedList, ...localApenas]);
+          const etapaLiberadaFinal = Math.max(
+            remoteItem.etapaAtualLiberada || 1,
+            tLocal > tRemote ? (localItem.etapaAtualLiberada || 1) : 1,
+            maxLiberadaEtapas,
+            mergedEtapas[7]?.concluida ? 8 : 1
+          );
 
-          // Ordenação pelo registro mais recente
-          listaFinal.sort((a, b) => {
-            const timeA = new Date(a.criadoEm || a.dataExecucao).getTime();
-            const timeB = new Date(b.criadoEm || b.dataExecucao).getTime();
-            return timeB - timeA;
-          });
+          const mergedChecklist: ChecklistLimpezaLinha = {
+            ...remoteItem,
+            status: localMaisAvancado ? localItem.status : remoteItem.status,
+            etapas: mergedEtapas,
+            etapaAtualLiberada: etapaLiberadaFinal,
+            aprovacaoFinal: remoteItem.aprovacaoFinal || localItem.aprovacaoFinal,
+            horarioConclusao: remoteItem.horarioConclusao || localItem.horarioConclusao,
+            dataHoraInicio: localItem.dataHoraInicio || remoteItem.dataHoraInicio,
+            dataHoraConclusao: remoteItem.dataHoraConclusao || localItem.dataHoraConclusao,
+            tempoTotalMs: remoteItem.tempoTotalMs ?? localItem.tempoTotalMs
+          };
 
-          this.cachedChecklists = listaFinal;
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(listaFinal));
-          } catch (_) {}
-          this.notificarListeners(listaFinal.map(c => this.clonarChecklist(c)));
+          if (precisaSyncNuvem || localMaisAvancado) {
+            setTimeout(() => {
+              this.confirmarPersistenciaNoServidor(mergedChecklist).catch(() => {});
+            }, 300);
+          }
+
+          return mergedChecklist;
+        });
+
+        // Preserva apenas itens verdadeiramente novos locais (nunca conhecidos no servidor e não excluídos)
+        const localApenas = localList.filter(
+          l => !remoteIds.has(l.id) && !tombstones.has(l.id) && !knownRemote.has(l.id)
+        );
+        const listaFinal = this.normalizarListaIsolamento([...mergedList, ...localApenas]);
+
+        listaFinal.sort((a, b) => {
+          const timeA = new Date(a.criadoEm || a.dataExecucao).getTime();
+          const timeB = new Date(b.criadoEm || b.dataExecucao).getTime();
+          return timeB - timeA;
+        });
+
+        this.cachedChecklists = listaFinal;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(listaFinal));
+        } catch (_) {}
+        this.notificarListeners(listaFinal.map(c => this.clonarChecklist(c)));
+      };
+
+      let revalidatedMigration = false;
+      this.unsubscribeFirestore = db.collection(CHECKLIST_LIMPEZA_COLLECTION).onSnapshot(
+        snapshot => {
+          const fromServer = !snapshot.metadata?.fromCache;
+          processarSnapshotDocs(snapshot.docs, fromServer);
+          if (!revalidatedMigration && fromServer) {
+            revalidatedMigration = true;
+            this.migrarRegistrosLocaisParaNuvem().catch(() => {});
+          }
         },
         error => {
           console.warn('[ChecklistLimpezaService] Erro Firestore onSnapshot (mantendo cache local):', error);
         }
       );
+
+      // Despertar imediato em Mobile/PWA após retorno de segundo plano ou reconexão
+      let lastRevalidateAt = 0;
+      const revalidateFromServer = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        const now = Date.now();
+        if (now - lastRevalidateAt < 2500) return;
+        lastRevalidateAt = now;
+        db.collection(CHECKLIST_LIMPEZA_COLLECTION)
+          .get({ source: 'server' })
+          .then(snap => processarSnapshotDocs(snap.docs, true))
+          .catch(() => {});
+      };
+      window.addEventListener('focus', revalidateFromServer);
+      window.addEventListener('online', revalidateFromServer);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', revalidateFromServer);
+      }
+      this.cleanupWindowListeners = () => {
+        window.removeEventListener('focus', revalidateFromServer);
+        window.removeEventListener('online', revalidateFromServer);
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', revalidateFromServer);
+        }
+      };
     } catch (e) {
       console.warn('[ChecklistLimpezaService] Falha ao configurar onSnapshot central:', e);
     }
   }
 
   /**
-   * Migração segura dos registros já criados localmente para a coleção central do Firestore.
+   * Migração segura apenas de registros locais inéditos (nunca vistos no servidor e sem tombstone).
    */
   static async migrarRegistrosLocaisParaNuvem(): Promise<void> {
     try {
@@ -581,13 +815,19 @@ export class ChecklistLimpezaService {
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed) || parsed.length === 0) return;
       const locais = this.normalizarListaIsolamento(parsed);
+      const tombstones = this.getTombstones();
+      const knownRemote = this.getKnownRemoteIds();
+
+      const snap = await db.collection(CHECKLIST_LIMPEZA_COLLECTION).get({ source: 'server' });
+      const remoteIds = new Set(snap.docs.map(d => d.id));
 
       const batch = db.batch();
       let migrouAlgum = false;
       for (const item of locais) {
-        if (item && item.id) {
+        if (item && item.id && !remoteIds.has(item.id) && !tombstones.has(item.id) && !knownRemote.has(item.id)) {
+          const preparado = await this.offloadFotosParaStorageSeNecessario(item);
           const docRef = db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(item.id);
-          batch.set(docRef, sanitizeFirestoreDoc(item), { merge: true });
+          batch.set(docRef, sanitizeFirestoreDoc(preparado), { merge: true });
           migrouAlgum = true;
         }
       }
@@ -623,9 +863,36 @@ export class ChecklistLimpezaService {
   ): Promise<ChecklistLimpezaLinha> {
     const copia = this.normalizarChecklistIsolamento(checklist);
     const tamanhoEstimado = JSON.stringify(copia).length;
-    if (tamanhoEstimado <= 850_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
+    if (tamanhoEstimado <= 700_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
       return copia;
     }
+
+    const subirFoto = async (f: FotoAnexo, num: number, subPath?: string): Promise<FotoAnexo> => {
+      if (!f.url.startsWith('data:image/')) return f;
+      try {
+        const suffix = subPath ? `${subPath}_${f.id}` : f.id;
+        const path = `checklist_limpeza_fotos/${copia.id}/etapa_${num}/${suffix}.jpg`;
+        const ref = storage.ref(path);
+        await ref.putString(f.url, 'data_url', {
+          contentType: 'image/jpeg',
+          customMetadata: {
+            checklistId: copia.id,
+            etapaNumero: String(num),
+            etapaId: `${copia.id}_etapa_${num}`,
+            fotoId: f.id
+          }
+        });
+        const downloadUrl = await ref.getDownloadURL();
+        return this.vincularFotoAoChecklistEEtapa(
+          { ...f, url: downloadUrl, storagePath: path, salvaNoServidor: true },
+          copia.id,
+          num,
+          true
+        );
+      } catch (_) {
+        return f;
+      }
+    };
 
     for (let num = 1; num <= 8; num++) {
       const reg = copia.etapas[num];
@@ -633,35 +900,23 @@ export class ChecklistLimpezaService {
       const fotos = getFotosEtapa(reg, copia.id, num);
       const atualizadas: FotoAnexo[] = [];
       for (const f of fotos) {
-        if (f.url.startsWith('data:image/')) {
-          try {
-            const path = `checklist_limpeza_fotos/${copia.id}/etapa_${num}/${f.id}.jpg`;
-            const ref = storage.ref(path);
-            await ref.putString(f.url, 'data_url', {
-              contentType: 'image/jpeg',
-              customMetadata: {
-                checklistId: copia.id,
-                etapaNumero: String(num),
-                etapaId: `${copia.id}_etapa_${num}`,
-                fotoId: f.id
-              }
-            });
-            const downloadUrl = await ref.getDownloadURL();
-            atualizadas.push(
-              this.vincularFotoAoChecklistEEtapa(
-                { ...f, url: downloadUrl, storagePath: path, salvaNoServidor: true },
-                copia.id,
-                num,
-                true
-              )
-            );
-            continue;
-          } catch (_) {
-            // Mantém dataUrl se Storage estiver indisponível e tenta persistir no Firestore
+        atualizadas.push(await subirFoto(f, num));
+      }
+
+      if (reg.itensLimpezaCompleta) {
+        const urlMap = new Map<string, FotoAnexo>();
+        atualizadas.forEach(a => urlMap.set(a.id, a));
+        for (const [k, item] of Object.entries(reg.itensLimpezaCompleta)) {
+          if (item?.foto) {
+            const enviada = urlMap.get(item.foto.id) || (await subirFoto(item.foto, num, `item8_${k}`));
+            reg.itensLimpezaCompleta[k] = { ...item, foto: enviada };
+            if (!atualizadas.some(a => a.id === enviada.id)) {
+              atualizadas.push(enviada);
+            }
           }
         }
-        atualizadas.push(f);
       }
+
       reg.fotos = atualizadas;
       reg.foto = atualizadas[0];
     }
@@ -1288,7 +1543,7 @@ export class ChecklistLimpezaService {
     checklist.atualizadoEm = now.toISOString();
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    this.sincronizarChecklistEmSegundoPlano(checklist);
 
     return { success: true, checklist };
   }
@@ -1625,7 +1880,7 @@ export class ChecklistLimpezaService {
 
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    this.sincronizarChecklistEmSegundoPlano(checklist);
 
     return { success: true, checklist };
   }
@@ -1652,7 +1907,7 @@ export class ChecklistLimpezaService {
       return { success: false, error: 'Checklist não encontrado.' };
     }
 
-    const checklist = { ...todos[idx] };
+    const checklist = this.clonarChecklist(todos[idx]);
     const reg8 = getRegistroEtapa(checklist.etapas, 8) || {
       numero: 8,
       concluida: false,
@@ -1660,6 +1915,7 @@ export class ChecklistLimpezaService {
       lote: checklist.lote
     };
 
+    const fotoVinculada = this.vincularFotoAoChecklistEEtapa(foto, checklist.id, 8, false);
     const itemConfig = ITENS_LIMPEZA_COMPLETA_ETAPA8.find(it => it.id === itemId);
     const itensAtuais: Record<string, ItemLimpezaCompletaEtapa8> = { ...(reg8.itensLimpezaCompleta || {}) };
 
@@ -1668,7 +1924,7 @@ export class ChecklistLimpezaService {
       numeroItem: itemConfig?.numeroItem || 1,
       titulo: itemConfig?.titulo || itemId,
       orientacaoFoto: itemConfig?.orientacaoFoto || '',
-      foto,
+      foto: fotoVinculada,
       concluido: true,
       dataHora: new Date().toISOString()
     };
@@ -1713,7 +1969,7 @@ export class ChecklistLimpezaService {
 
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    this.sincronizarChecklistEmSegundoPlano(checklist);
 
     return { success: true, checklist };
   }
@@ -1739,7 +1995,8 @@ export class ChecklistLimpezaService {
       };
       foto?: FotoAnexo;
       observacoes?: string;
-    }
+    },
+    options?: { pularSyncAssincrono?: boolean }
   ): { success: boolean; checklist?: ChecklistLimpezaLinha; error?: string } {
     const todos = this.getChecklists();
     const idx = todos.findIndex(c => c.id === checklistId);
@@ -1964,7 +2221,9 @@ export class ChecklistLimpezaService {
 
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    if (!options?.pularSyncAssincrono) {
+      this.sincronizarChecklistEmSegundoPlano(checklist);
+    }
 
     return { success: true, checklist };
   }
@@ -1991,7 +2250,7 @@ export class ChecklistLimpezaService {
     }
   ): Promise<{ success: boolean; checklist?: ChecklistLimpezaLinha; error?: string }> {
     const snapshotAnterior = this.getChecklists();
-    const res = this.atualizarEtapa(checklistId, etapaNumero, dados);
+    const res = this.atualizarEtapa(checklistId, etapaNumero, dados, { pularSyncAssincrono: true });
     if (!res.success || !res.checklist) {
       return res;
     }
@@ -2163,7 +2422,7 @@ export class ChecklistLimpezaService {
     checklist.atualizadoEm = agoraIso;
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    this.sincronizarChecklistEmSegundoPlano(checklist);
 
     return { success: true, checklist };
   }
@@ -2310,7 +2569,7 @@ export class ChecklistLimpezaService {
     checklist.atualizadoEm = now.toISOString();
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    this.sincronizarChecklistEmSegundoPlano(checklist);
 
     return { success: true, checklist };
   }
@@ -2341,6 +2600,7 @@ export class ChecklistLimpezaService {
     }
 
     const fotosAtuais = getFotosEtapa(reg, checklist.id, etapaNumero);
+    const fotosRemovidas = fotosAtuais.filter(f => f.id === fotoId);
     const fotosRestantes = fotosAtuais.filter(f => f.id !== fotoId);
     const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === etapaNumero)!;
 
@@ -2379,7 +2639,8 @@ export class ChecklistLimpezaService {
 
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    this.excluirFotosNoStorage(fotosRemovidas);
+    this.sincronizarChecklistEmSegundoPlano(checklist);
 
     return { success: true, checklist };
   }
@@ -2397,13 +2658,14 @@ export class ChecklistLimpezaService {
       return { success: false, error: 'Checklist não encontrado.' };
     }
 
-    const checklist = { ...todos[idx] };
+    const checklist = this.clonarChecklist(todos[idx]);
     const reg8 = getRegistroEtapa(checklist.etapas, 8);
     if (!reg8 || !reg8.itensLimpezaCompleta) {
       return { success: false, error: 'Registro da Etapa 8 não encontrado.' };
     }
 
     const itensAtuais = { ...reg8.itensLimpezaCompleta };
+    const fotoRemovida = itensAtuais[itemId]?.foto;
     if (itensAtuais[itemId]) {
       itensAtuais[itemId] = {
         ...itensAtuais[itemId],
@@ -2428,7 +2690,8 @@ export class ChecklistLimpezaService {
     checklist.atualizadoEm = now.toISOString();
     todos[idx] = checklist;
     this.salvarChecklists(todos);
-    this.salvarChecklistNoFirestore(checklist);
+    if (fotoRemovida) this.excluirFotosNoStorage([fotoRemovida]);
+    this.sincronizarChecklistEmSegundoPlano(checklist);
 
     return { success: true, checklist };
   }
@@ -2559,9 +2822,11 @@ export class ChecklistLimpezaService {
       };
     }
 
+    this.markTombstone(id);
     todos.splice(idx, 1);
     this.salvarChecklists(todos);
-    this.excluirChecklistDoFirestore(id);
+    this.excluirFotosNoStorage(this.extrairFotosChecklist(item));
+    void this.excluirChecklistDoFirestore(id);
 
     // Limpar notificações órfãs associadas a este checklist no cache local
     try {
@@ -2597,9 +2862,11 @@ export class ChecklistLimpezaService {
     });
 
     if (removidos.length > 0) {
+      removidos.forEach(r => this.markTombstone(r.id));
       this.salvarChecklists(mantidos);
       removidos.forEach(r => {
-        this.excluirChecklistDoFirestore(r.id);
+        this.excluirFotosNoStorage(this.extrairFotosChecklist(r));
+        void this.excluirChecklistDoFirestore(r.id);
       });
 
       // Limpar notificações órfãs de cada registro de teste removido

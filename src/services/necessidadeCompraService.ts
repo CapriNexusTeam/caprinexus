@@ -43,6 +43,27 @@ if (typeof window !== 'undefined') {
   window.addEventListener('capri_clear_operational_caches', clearMemCaches);
 }
 
+function wrapWithFocusRevalidation(unsubscribe: () => void, revalidate: () => Promise<void>): () => void {
+  if (typeof window === 'undefined') return unsubscribe;
+  let lastRun = 0;
+  const handleWakeup = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const now = Date.now();
+    if (now - lastRun < 2500) return;
+    lastRun = now;
+    revalidate().catch(() => {});
+  };
+  window.addEventListener('focus', handleWakeup);
+  window.addEventListener('online', handleWakeup);
+  document.addEventListener('visibilitychange', handleWakeup);
+  return () => {
+    unsubscribe();
+    window.removeEventListener('focus', handleWakeup);
+    window.removeEventListener('online', handleWakeup);
+    document.removeEventListener('visibilitychange', handleWakeup);
+  };
+}
+
 function loadLocalImports(): NecessidadeCompraImportRecord[] {
   if (memoryImportsCache) return memoryImportsCache;
   try {
@@ -200,7 +221,9 @@ export const necessidadeCompraService = {
           console.warn('[necessidadeCompraService] Erro no listener do Firestore:', err);
         });
 
-      return unsubscribe;
+      return wrapWithFocusRevalidation(unsubscribe, async () => {
+        callback(await this.getImports());
+      });
     } catch (e) {
       console.warn('[necessidadeCompraService] Falha ao configurar onSnapshot:', e);
       return () => {};
@@ -460,7 +483,7 @@ export const necessidadeCompraService = {
   subscribeSugestoes(callback: (items: ModuloSugestao[]) => void): () => void {
     callback(loadLocalSugestoes());
     try {
-      return db.collection(COLS.SUGESTOES).onSnapshot(snapshot => {
+      const unsubscribe = db.collection(COLS.SUGESTOES).onSnapshot(snapshot => {
         const items: ModuloSugestao[] = [];
         snapshot.forEach(doc => {
           items.push({ id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
@@ -470,6 +493,9 @@ export const necessidadeCompraService = {
         callback(items);
       }, err => {
         console.warn('[necessidadeCompraService] Erro onSnapshot sugestões:', err);
+      });
+      return wrapWithFocusRevalidation(unsubscribe, async () => {
+        callback(await this.getSugestoes());
       });
     } catch {
       return () => {};
@@ -589,7 +615,7 @@ export const necessidadeCompraService = {
   subscribeLogs(callback: (items: ModuloLog[]) => void): () => void {
     callback(loadLocalLogs());
     try {
-      return db.collection(COLS.LOGS).onSnapshot(snapshot => {
+      const unsubscribe = db.collection(COLS.LOGS).onSnapshot(snapshot => {
         const items: ModuloLog[] = [];
         snapshot.forEach(doc => {
           items.push({ id: doc.id, ...(doc.data() as any) } as ModuloLog);
@@ -599,6 +625,9 @@ export const necessidadeCompraService = {
         callback(items);
       }, err => {
         console.warn('[necessidadeCompraService] Erro onSnapshot logs:', err);
+      });
+      return wrapWithFocusRevalidation(unsubscribe, async () => {
+        callback(await this.getLogs());
       });
     } catch {
       return () => {};

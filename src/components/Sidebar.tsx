@@ -9,6 +9,9 @@ import {
   notifyNcAc2CadastrosUpdated 
 } from '../services/ncAc2Data';
 import { updateCheckerService } from '../services/updateCheckerService';
+import { systemSyncService } from '../services/systemSyncService';
+import { flushPendingRegistrosOperacionais, REGISTRO_OPERACIONAL_OUTBOX_KEY } from './produtividadeOperacional/services/registroOperacionalService';
+import { MercadoInternoService } from './classificacao/mercadoInterno/mercadoInternoService';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
 import { requestModuleAccess } from '../services/userAccessService';
@@ -504,24 +507,81 @@ const Sidebar: React.FC<SidebarProps> = ({
     const handleManualSync = async () => {
       if (isManualSyncing) return;
       setIsManualSyncing(true);
+      let pendenciasRestantes = 0;
+      let teveFalhaParcial = false;
+
       try {
         if (user?.id) {
           try {
-            await db.collection('users').doc(user.id).get();
-          } catch (_) {}
+            await db.collection('users').doc(user.id).get({ source: 'server' });
+          } catch (_) {
+            try {
+              await db.collection('users').doc(user.id).get();
+            } catch (_) {}
+          }
         }
+
+        // 1. Verifica revisão global entre dispositivos e descarrega filas offline (outboxes)
+        await systemSyncService.checkRemoteRevision().catch(() => {
+          teveFalhaParcial = true;
+        });
+
+        try {
+          await flushPendingRegistrosOperacionais();
+          const rawOpOutbox = typeof localStorage !== 'undefined' ? localStorage.getItem(REGISTRO_OPERACIONAL_OUTBOX_KEY) : null;
+          if (rawOpOutbox) {
+            const parsedOp = JSON.parse(rawOpOutbox);
+            if (parsedOp && typeof parsedOp === 'object') {
+              pendenciasRestantes += Object.keys(parsedOp).length;
+            }
+          }
+        } catch (_) {
+          teveFalhaParcial = true;
+        }
+
+        try {
+          await MercadoInternoService.flushOutbox();
+          const rawMiOutbox = typeof localStorage !== 'undefined' ? localStorage.getItem('capri_mercado_interno_outbox_v1') : null;
+          if (rawMiOutbox) {
+            const parsedMi = JSON.parse(rawMiOutbox);
+            if (parsedMi && typeof parsedMi === 'object') {
+              pendenciasRestantes += Object.keys(parsedMi).length;
+            }
+          }
+        } catch (_) {
+          teveFalhaParcial = true;
+        }
+
+        // 2. Dispara eventos globais para revalidação imediata dos módulos ativos (Pátio, Checklist, Fog, Compras)
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('online'));
+          window.dispatchEvent(new CustomEvent('capri_manual_sync', { detail: { timestamp: Date.now() } }));
+        }
+
         await fetchNcAc2CadastrosFromFirestore();
         notifyNcAc2CadastrosUpdated();
 
         const res = await fetchNcAc2FromFirestoreDetailed();
         if (res.success && res.data) {
           saveStoredNcAc2Records(res.data);
+        } else {
+          teveFalhaParcial = true;
         }
 
         await updateCheckerService.checkForUpdates();
 
         if (addNotification) {
-          addNotification('Sincronização concluída com sucesso! Dados e cadastros atualizados.', 'success', 'Sincronização');
+          if (pendenciasRestantes > 0 || teveFalhaParcial) {
+            addNotification(
+              pendenciasRestantes > 0
+                ? `Sincronização parcial: ${pendenciasRestantes} item(ns) ainda aguardando envio na fila offline.`
+                : 'Sincronização concluída com avisos de rede em alguns módulos.',
+              'warning',
+              'Sincronização'
+            );
+          } else {
+            addNotification('Sincronização global concluída com sucesso! Dados, cadastros e filas atualizados.', 'success', 'Sincronização');
+          }
         }
       } catch (err: any) {
         console.warn('[Sidebar] Falha na sincronização manual:', err);

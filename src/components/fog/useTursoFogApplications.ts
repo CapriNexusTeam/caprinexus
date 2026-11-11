@@ -7,8 +7,16 @@ import {
   deleteFogApplicationFromTurso,
   batchSaveFogApplicationsToTurso
 } from '../../services/tursoService';
+import { systemSyncService } from '../../services/systemSyncService';
 
 const CACHE_KEY = 'capri_nexus_fog_applications_cache_v4';
+const SEEDED_FLAG_KEY = 'capri_nexus_fog_seeded_v1';
+
+const saveLocalCache = (list: FogApplication[]) => {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(list));
+  } catch {}
+};
 
 export function useTursoFogApplications(options: { isPublic?: boolean; enabled?: boolean } = {}) {
   const { isPublic = false, enabled = true } = options;
@@ -19,45 +27,63 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
       const cached = localStorage.getItem(CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       }
     } catch {}
-    return INITIAL_FOG_APPLICATIONS;
+    return [];
   });
 
   const [loading, setLoading] = useState<boolean>(true);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const isMounted = useRef<boolean>(true);
+  const lastSyncRef = useRef<number>(0);
 
-  const syncFromTurso = useCallback(async () => {
+  const syncFromTurso = useCallback(async (force = false) => {
     if (!enabled) {
       setApplications(INITIAL_FOG_APPLICATIONS);
       setLoading(false);
       return;
     }
+    const now = Date.now();
+    if (!force && now - lastSyncRef.current < 1500) return;
+    lastSyncRef.current = now;
 
     try {
       const tursoData = await fetchFogApplicationsFromTurso();
       if (!isMounted.current) return;
 
-      if (tursoData && tursoData.length > 0) {
+      setSyncError(null);
+      if (Array.isArray(tursoData) && tursoData.length > 0) {
+        try {
+          localStorage.setItem(SEEDED_FLAG_KEY, '1');
+        } catch {}
         setApplications(tursoData);
-        try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(tursoData));
-        } catch {}
+        saveLocalCache(tursoData);
       } else {
-        // Se Turso estiver vazio, sincroniza os registros oficiais iniciais de 2026
-        setApplications(INITIAL_FOG_APPLICATIONS);
-        try {
-          localStorage.setItem(CACHE_KEY, JSON.stringify(INITIAL_FOG_APPLICATIONS));
-          if (INITIAL_FOG_APPLICATIONS.length > 0) {
-            batchSaveFogApplicationsToTurso(INITIAL_FOG_APPLICATIONS).catch(() => {});
-          }
-        } catch {}
+        const alreadySeeded = (() => {
+          try { return Boolean(localStorage.getItem(SEEDED_FLAG_KEY)); } catch { return true; }
+        })();
+
+        if (!alreadySeeded && !isPublic && INITIAL_FOG_APPLICATIONS.length > 0) {
+          try {
+            localStorage.setItem(SEEDED_FLAG_KEY, '1');
+          } catch {}
+          setApplications(INITIAL_FOG_APPLICATIONS);
+          saveLocalCache(INITIAL_FOG_APPLICATIONS);
+          batchSaveFogApplicationsToTurso(INITIAL_FOG_APPLICATIONS).catch(() => {});
+        } else {
+          // Respeita base vazia (não ressuscita registros de exemplo após exclusão)
+          setApplications([]);
+          saveLocalCache([]);
+        }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[Turso FOG Hook] Erro ao sincronizar dados do Turso:', err);
+      if (isMounted.current) {
+        setSyncError(err?.message || 'Falha ao sincronizar cronograma com o servidor.');
+      }
     } finally {
       if (isMounted.current) {
         setLoading(false);
@@ -72,16 +98,34 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
     }
 
     isMounted.current = true;
-    syncFromTurso();
+    syncFromTurso(true);
 
-    // Polling em tempo real a cada 15 segundos (para sincronização contínua com a página pública e outros usuários)
+    // Polling a cada 15 segundos + revalidação imediata ao voltar do segundo plano/reconexão/sync bus
     const interval = setInterval(() => {
-      syncFromTurso();
+      syncFromTurso(false);
     }, 15000);
+
+    const handleWakeup = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      syncFromTurso(false);
+    };
+
+    window.addEventListener('focus', handleWakeup);
+    window.addEventListener('online', handleWakeup);
+    document.addEventListener('visibilitychange', handleWakeup);
+    const unsubSync = systemSyncService.subscribe((msg) => {
+      if (msg.scope === 'fog_applications') {
+        syncFromTurso(true);
+      }
+    });
 
     return () => {
       isMounted.current = false;
       clearInterval(interval);
+      window.removeEventListener('focus', handleWakeup);
+      window.removeEventListener('online', handleWakeup);
+      document.removeEventListener('visibilitychange', handleWakeup);
+      unsubSync();
     };
   }, [enabled, syncFromTurso]);
 
@@ -92,20 +136,25 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
       id: newId
     };
 
+    let prevSnapshot: FogApplication[] = [];
     setApplications(prev => {
+      prevSnapshot = prev;
       const updated = [newApp, ...prev];
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(updated));
-      } catch {}
+      saveLocalCache(updated);
       return updated;
     });
 
     try {
       await saveFogApplicationToTurso(newApp);
-    } catch (err) {
-      console.error('[Turso FOG Hook] Erro ao salvar novo agendamento no Turso:', err);
+      setSyncError(null);
+      systemSyncService.publishSystemUpdate('CONFIG', 'fog_applications', { id: newId }).catch(() => {});
+      return newApp;
+    } catch (err: any) {
+      setApplications(prevSnapshot);
+      saveLocalCache(prevSnapshot);
+      setSyncError(err?.message || 'Não foi possível salvar a aplicação no servidor.');
+      throw err;
     }
-    return newApp;
   }, []);
 
   const batchAddApplications = useCallback(async (appsData: Omit<FogApplication, 'id'>[]) => {
@@ -115,61 +164,77 @@ export function useTursoFogApplications(options: { isPublic?: boolean; enabled?:
       id: `fog-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`
     }));
 
+    let prevSnapshot: FogApplication[] = [];
     setApplications(prev => {
+      prevSnapshot = prev;
       const updated = [...newApps, ...prev];
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(updated));
-      } catch {}
+      saveLocalCache(updated);
       return updated;
     });
 
     try {
       await batchSaveFogApplicationsToTurso(newApps);
-    } catch (err) {
-      console.error('[Turso FOG Hook] Erro ao salvar múltiplos agendamentos no Turso:', err);
+      setSyncError(null);
+      systemSyncService.publishSystemUpdate('CONFIG', 'fog_applications', { batchCount: newApps.length }).catch(() => {});
+      return newApps;
+    } catch (err: any) {
+      setApplications(prevSnapshot);
+      saveLocalCache(prevSnapshot);
+      setSyncError(err?.message || 'Não foi possível salvar os agendamentos no servidor.');
+      throw err;
     }
-    return newApps;
   }, []);
 
   const updateApplication = useCallback(async (updatedApp: FogApplication) => {
+    let prevSnapshot: FogApplication[] = [];
     setApplications(prev => {
+      prevSnapshot = prev;
       const updated = prev.map(a => (a.id === updatedApp.id ? updatedApp : a));
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(updated));
-      } catch {}
+      saveLocalCache(updated);
       return updated;
     });
 
     try {
       await saveFogApplicationToTurso(updatedApp);
-    } catch (err) {
-      console.error('[Turso FOG Hook] Erro ao atualizar agendamento no Turso:', err);
+      setSyncError(null);
+      systemSyncService.publishSystemUpdate('CONFIG', 'fog_applications', { id: updatedApp.id }).catch(() => {});
+    } catch (err: any) {
+      setApplications(prevSnapshot);
+      saveLocalCache(prevSnapshot);
+      setSyncError(err?.message || 'Não foi possível atualizar a aplicação no servidor.');
+      throw err;
     }
   }, []);
 
   const deleteApplication = useCallback(async (id: string) => {
+    let prevSnapshot: FogApplication[] = [];
     setApplications(prev => {
+      prevSnapshot = prev;
       const updated = prev.filter(a => a.id !== id);
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(updated));
-      } catch {}
+      saveLocalCache(updated);
       return updated;
     });
 
     try {
       await deleteFogApplicationFromTurso(id);
-    } catch (err) {
-      console.error('[Turso FOG Hook] Erro ao excluir agendamento no Turso:', err);
+      setSyncError(null);
+      systemSyncService.publishSystemUpdate('CONFIG', 'fog_applications', { deletedId: id }).catch(() => {});
+    } catch (err: any) {
+      setApplications(prevSnapshot);
+      saveLocalCache(prevSnapshot);
+      setSyncError(err?.message || 'Não foi possível excluir a aplicação no servidor.');
+      throw err;
     }
   }, []);
 
   return {
     applications,
     loading,
+    syncError,
     addApplication,
     batchAddApplications,
     updateApplication,
     deleteApplication,
-    refresh: syncFromTurso
+    refresh: () => syncFromTurso(true)
   };
 }

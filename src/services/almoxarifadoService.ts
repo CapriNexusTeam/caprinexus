@@ -666,11 +666,11 @@ class AlmoxarifadoService {
 
       if (cachedItens) {
         const parsed = JSON.parse(cachedItens);
-        if (Array.isArray(parsed)) this.itens = parsed;
+        if (Array.isArray(parsed)) this.itens = parsed.filter((i: any) => i?.status !== 'EXCLUIDO');
       }
       if (cachedMovs) {
         const parsed = JSON.parse(cachedMovs);
-        if (Array.isArray(parsed)) this.movimentacoes = parsed;
+        if (Array.isArray(parsed)) this.movimentacoes = parsed.filter((m: any) => m?.statusEstorno !== 'EXCLUIDO_LOGICO');
       }
       if (cachedSols) {
         const parsed = JSON.parse(cachedSols);
@@ -699,7 +699,9 @@ class AlmoxarifadoService {
         if (snap.empty) {
           this.itens = [];
         } else {
-          const loaded = snap.docs.map(doc => {
+          const loaded = snap.docs
+            .filter(doc => doc.data()?.status !== 'EXCLUIDO')
+            .map(doc => {
             const data = doc.data();
             const estoque = Number(data.estoqueAtual ?? data.quantidade ?? 0);
             const cMedio = Number(data.custoMedio ?? data.precoMedio ?? 0);
@@ -736,6 +738,7 @@ class AlmoxarifadoService {
           if (seenIds.has(doc.id)) return;
           seenIds.add(doc.id);
           const data = doc.data();
+          if (data?.statusEstorno === 'EXCLUIDO_LOGICO') return;
           const sRes = Number(data.saldoResultante ?? data.saldoNovo ?? 0);
           const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
           uniqueMovs.push({
@@ -918,7 +921,20 @@ class AlmoxarifadoService {
   }
 
   public async deleteItem(id: string): Promise<void> {
-    await db.collection(COLS.ITENS).doc(id).delete();
+    try {
+      await db.collection(COLS.ITENS).doc(id).delete();
+    } catch (err: any) {
+      const code = String(err?.code || err?.message || '').toLowerCase();
+      if (code.includes('permission') || code.includes('denied')) {
+        // Fallback compatível com firestore.rules (allow delete: if false): inativação lógica sincronizada
+        await db.collection(COLS.ITENS).doc(id).update(sanitizeFirestoreDoc({
+          status: 'EXCLUIDO',
+          atualizadoEm: new Date().toISOString(),
+        }));
+      } else {
+        throw err;
+      }
+    }
     this.itens = this.itens.filter(i => i.id !== id);
     this.saveToCache();
     this.notify();
@@ -1150,53 +1166,95 @@ class AlmoxarifadoService {
 
   public async deleteMovimentacao(id: string, reverterSaldo: boolean = true): Promise<void> {
     const mov = this.movimentacoes.find(m => m.id === id);
-    if (!mov) {
-      // Se não encontrou no cache em memória, tenta excluir direto do Firestore
-      await db.collection(COLS.MOVIMENTACOES).doc(id).delete();
-      this.movimentacoes = this.movimentacoes.filter(m => m.id !== id);
-      this.saveToCache();
-      this.notify();
-      return;
-    }
+    const nowIso = new Date().toISOString();
 
-    const item = this.getItem(mov.itemId || mov.codigo || '');
-    if (item && reverterSaldo) {
-      let novoSaldo = item.estoqueAtual ?? 0;
-      const qtd = Math.abs(Number(mov.quantidade || 0));
+    const resolverNovoSaldo = (movData: any, itemData: any): { novoSaldo: number; qtd: number; novoStatus: string } => {
+      const saldoAtual = Number(itemData.estoqueAtual ?? itemData.quantidade ?? 0);
+      const qtd = Math.abs(Number(movData.quantidade || 0));
+      let novoSaldo = saldoAtual;
 
-      if (mov.tipo === 'ENTRADA') {
-        // Estorno de Entrada: subtrai o que havia sido adicionado
-        novoSaldo = Math.max(0, novoSaldo - qtd);
-      } else if (mov.tipo === 'SAIDA') {
-        // Estorno de Saída: devolve apenas o saldo remanescente que ainda não foi estornado
-        const infoSaldo = this.calcularSaldoEstornavelSaida(mov);
-        const saldoRemanescente = infoSaldo.saldoEstornavel;
-        novoSaldo = novoSaldo + saldoRemanescente;
-      } else if (mov.tipo === 'AJUSTE') {
-        // Estorno de Ajuste: se houver saldo anterior registrado, restaura-o
-        if (mov.saldoAnterior !== undefined && mov.saldoAnterior !== null) {
-          novoSaldo = Math.max(0, Number(mov.saldoAnterior));
-        }
+      if (movData.tipo === 'ENTRADA') {
+        novoSaldo = Math.max(0, saldoAtual - qtd);
+      } else if (movData.tipo === 'SAIDA') {
+        const infoSaldo = this.calcularSaldoEstornavelSaida(movData as AlmoxarifadoMovimentacao);
+        novoSaldo = saldoAtual + infoSaldo.saldoEstornavel;
+      } else if (movData.tipo === 'AJUSTE' && movData.saldoAnterior !== undefined && movData.saldoAnterior !== null) {
+        novoSaldo = Math.max(0, Number(movData.saldoAnterior));
       }
 
-      const novoStatus = calcularStatusEstoque(novoSaldo, item.estoqueMinimo);
-      const nowIso = new Date().toISOString();
+      const novoStatus = calcularStatusEstoque(novoSaldo, Number(itemData.estoqueMinimo || 0));
+      return { novoSaldo, qtd, novoStatus };
+    };
 
-      await db.collection(COLS.ITENS).doc(item.id).update(sanitizeFirestoreDoc({
-        estoqueAtual: novoSaldo,
-        status: novoStatus,
-        atualizadoEm: nowIso,
-        atualizadoPor: 'Estorno Operacional',
-      }));
+    const executarTransacaoExclusao = async (usarSoftDelete: boolean) => {
+      await db.runTransaction(async (tx) => {
+        const movRef = db.collection(COLS.MOVIMENTACOES).doc(id);
+        const movSnap = await tx.get(movRef);
+        const movData = (movSnap.exists ? movSnap.data() : mov) as any;
 
-      item.estoqueAtual = novoSaldo;
-      item.status = novoStatus;
+        if (!movData || movData.statusEstorno === 'EXCLUIDO_LOGICO') {
+          return;
+        }
+
+        const itemIdTarget = movData.itemId || mov?.itemId || this.getItem(movData.codigo || mov?.codigo || '')?.id;
+        let qtdMov = Math.abs(Number(movData.quantidade || 0));
+
+        if (reverterSaldo && itemIdTarget && !movData.isEstornadoTotal) {
+          const itemRef = db.collection(COLS.ITENS).doc(itemIdTarget);
+          const itemSnap = await tx.get(itemRef);
+          if (itemSnap.exists) {
+            const itemData = itemSnap.data() || {};
+            const calc = resolverNovoSaldo(movData, itemData);
+            qtdMov = calc.qtd;
+            tx.update(itemRef, sanitizeFirestoreDoc({
+              estoqueAtual: calc.novoSaldo,
+              quantidade: calc.novoSaldo,
+              status: calc.novoStatus,
+              atualizadoEm: nowIso,
+              atualizadoPor: 'Estorno Operacional',
+            }));
+          }
+        }
+
+        if (usarSoftDelete) {
+          if (movSnap.exists) {
+            tx.update(movRef, sanitizeFirestoreDoc({
+              quantidadeEstornada: qtdMov,
+              saldoEstornavel: 0,
+              isEstornadoTotal: true,
+              statusEstorno: 'EXCLUIDO_LOGICO',
+              motivoEstornoHistorico: 'Exclusão operacional sincronizada',
+              updatedAt: nowIso,
+            }));
+          }
+        } else {
+          tx.delete(movRef);
+        }
+      });
+    };
+
+    try {
+      await executarTransacaoExclusao(false);
+    } catch (err: any) {
+      const code = String(err?.code || err?.message || '').toLowerCase();
+      if (code.includes('permission') || code.includes('denied')) {
+        // Regras atuais bloqueiam delete físico em almoxarifado_movimentacoes: usa estorno lógico atômico permitido
+        await executarTransacaoExclusao(true);
+      } else {
+        throw err;
+      }
     }
 
-    // Exclui a movimentação do Firestore
-    await db.collection(COLS.MOVIMENTACOES).doc(id).delete();
+    if (mov && reverterSaldo && !(mov as any).isEstornadoTotal) {
+      const item = this.getItem(mov.itemId || mov.codigo || '');
+      if (item) {
+        const calc = resolverNovoSaldo(mov, item);
+        item.estoqueAtual = calc.novoSaldo;
+        item.status = calc.novoStatus as AlmoxarifadoItem['status'];
+      }
+    }
 
-    // Remove do cache local
+    // Remove do cache local apenas após confirmação transacional no servidor
     this.movimentacoes = this.movimentacoes.filter(m => m.id !== id);
     this.saveToCache();
     this.notify();

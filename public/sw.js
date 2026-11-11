@@ -5,6 +5,7 @@ const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
   '/',
+  '/?source=pwa',
   '/index.html',
   '/manifest.json',
   '/favicon.ico',
@@ -99,9 +100,18 @@ self.addEventListener('fetch', (event) => {
           }
         };
 
+        const resolverFallbackShell = () =>
+          caches.match(event.request).then((exactCached) => {
+            if (exactCached) return exactCached;
+            return caches.match('/index.html', { ignoreSearch: true }).then((indexCached) => {
+              if (indexCached) return indexCached;
+              return caches.match('/', { ignoreSearch: true }).then((rootCached) => rootCached || Response.error());
+            });
+          });
+
         const timeoutId = setTimeout(() => {
-          caches.match('/index.html').then((cached) => {
-            if (cached) finish(cached);
+          resolverFallbackShell().then((cached) => {
+            if (cached && cached.type !== 'error') finish(cached);
           });
         }, 4000);
 
@@ -110,20 +120,16 @@ self.addEventListener('fetch', (event) => {
             clearTimeout(timeoutId);
             if (networkResponse && networkResponse.status === 200) {
               const copy = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put('/index.html', copy);
+              });
             }
             finish(networkResponse);
           })
           .catch(() => {
             clearTimeout(timeoutId);
-            caches.match('/index.html').then((cached) => {
-              if (cached) {
-                finish(cached);
-              } else {
-                caches.match('/').then((rootCached) => {
-                  finish(rootCached || Response.error());
-                });
-              }
+            resolverFallbackShell().then((fallbackResponse) => {
+              finish(fallbackResponse || Response.error());
             });
           });
       })

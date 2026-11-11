@@ -134,7 +134,7 @@ class UpdateCheckerService {
             });
           }
         });
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }
 
@@ -158,7 +158,7 @@ class UpdateCheckerService {
     // Notifica imediatamente o ouvinte sobre o estado atual
     try {
       listener(this.getStatusPayload());
-    } catch (_) {}
+    } catch (_) { }
     return () => {
       this.listeners.delete(listener);
     };
@@ -209,23 +209,21 @@ class UpdateCheckerService {
     // Se já estiver aplicando a atualização, não interrompe
     if (this.currentState === 'APLICANDO_ATUALIZACAO') return true;
 
-    // 1. Verifica se há Service Worker em espera no registro
+    let waitingRegWorker: ServiceWorker | null = null;
+
+    // 1. Solicita verificação de novo sw.js e inspeciona workers em espera sem curto-circuitar /version.json
     if ('serviceWorker' in navigator) {
       try {
         const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.update().catch(() => { })));
         for (const reg of regs) {
           if (reg.waiting) {
+            waitingRegWorker = reg.waiting;
             this.waitingWorker = reg.waiting;
-            this.triggerUpdate({
-              version: 'Nova Versão PWA',
-              buildId: 'SW-WAITING',
-              buildTime: new Date().toISOString(),
-              description: 'Nova versão instalada e aguardando confirmação.'
-            });
-            return true;
+            break;
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // 2. Consulta o version.json do servidor com no-cache
@@ -238,17 +236,28 @@ class UpdateCheckerService {
         }
       });
 
-      if (!response.ok) return false;
+      if (response.ok) {
+        const remoteInfo: RemoteVersionInfo = await response.json();
 
-      const remoteInfo: RemoteVersionInfo = await response.json();
-
-      if (remoteInfo.buildId && remoteInfo.buildId !== TALOS_BUILD_ID) {
-        console.log(`[UpdateChecker] 🚀 Nova versão detectada! Atual: ${TALOS_BUILD_ID} -> Remota: ${remoteInfo.buildId}`);
-        this.triggerUpdate(remoteInfo);
-        return true;
+        if (remoteInfo.buildId && remoteInfo.buildId !== TALOS_BUILD_ID) {
+          console.log(`[UpdateChecker] 🚀 Nova versão detectada! Atual: ${TALOS_BUILD_ID} -> Remota: ${remoteInfo.buildId}`);
+          this.triggerUpdate(remoteInfo);
+          return true;
+        }
       }
     } catch (_) {
       // Ignora erros momentâneos de rede sem quebrar a execução
+    }
+
+    // 3. Fallback caso exista SW em espera mas version.json ainda não diferenciou (ou offline)
+    if (waitingRegWorker) {
+      this.triggerUpdate({
+        version: 'Nova Versão PWA',
+        buildId: 'SW-WAITING',
+        buildTime: new Date().toISOString(),
+        description: 'Nova versão instalada e aguardando confirmação.'
+      });
+      return true;
     }
 
     return false;
@@ -285,15 +294,49 @@ class UpdateCheckerService {
 
     try {
       // 2. Autoriza o novo Service Worker a assumir controle (SKIP_WAITING explícito)
+      // Coordena via flag global para evitar reload duplo do listener controllerchange em main.tsx
+      if (typeof window !== 'undefined') {
+        (window as any).__CAPRI_APPLYING_UPDATE__ = true;
+      }
+
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
+        let hasWaitingOrInstalling = false;
+
+        const waitForController = navigator.serviceWorker.controller
+          ? new Promise<void>((resolve) => {
+            let settled = false;
+            const onControllerChange = () => {
+              if (!settled) {
+                settled = true;
+                navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+                resolve();
+              }
+            };
+            navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+            setTimeout(() => {
+              if (!settled) {
+                settled = true;
+                navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+                resolve();
+              }
+            }, 1200);
+          })
+          : Promise.resolve();
+
         for (const reg of regs) {
           if (reg.waiting) {
+            hasWaitingOrInstalling = true;
             reg.waiting.postMessage({ type: 'SKIP_WAITING' });
           }
           if (reg.installing) {
+            hasWaitingOrInstalling = true;
             reg.installing.postMessage({ type: 'SKIP_WAITING' });
           }
+        }
+
+        if (hasWaitingOrInstalling) {
+          await waitForController;
         }
       }
 
@@ -311,7 +354,7 @@ class UpdateCheckerService {
       this.notifyListeners();
 
       // 4. Aguarda breve intervalo para finalização da escrita e recarrega de forma controlada com cache-busting
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await new Promise((resolve) => setTimeout(resolve, 250));
       try {
         const currentUrl = new URL(window.location.href);
         currentUrl.searchParams.set('_v', Date.now().toString());

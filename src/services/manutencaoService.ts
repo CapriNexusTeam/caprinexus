@@ -230,7 +230,9 @@ class ManutencaoService {
     try {
       // 1. Snapshot de Ordens de Serviço (carregamento completo e ordenação em memória segura)
       const unsubOrdens = db.collection(COLS.ORDENS).onSnapshot(snap => {
-        const loaded = snap.docs.map(doc => {
+        const loaded = snap.docs
+          .filter(doc => doc.data()?.excluido !== true)
+          .map(doc => {
           const data = doc.data();
           const rawNum = String(data.numeroOS || data.numeroOs || doc.id).replace(/\D/g, '');
           const numInt = parseInt(rawNum, 10) || 0;
@@ -604,7 +606,7 @@ class ManutencaoService {
 
     // Atualiza sequenciador mestre
     try {
-      await db.collection('_configuracoes').doc('sequenciador_os').set({
+      await db.collection('system_config').doc('sequenciador_os').set({
         proximoNumero: curNum,
         ultimoNumero: curNum - 1,
         atualizadoEm: nowIso
@@ -1229,7 +1231,39 @@ class ManutencaoService {
     const ord = this.ordens.find(o => o.id === id || String(o.numeroOs) === id);
     if (!ord) return;
 
-    // 1. Regra de Estorno Automático no Almoxarifado:
+    const nowIso = new Date().toISOString();
+    const ordRef = db.collection(COLS.ORDENS).doc(ord.id);
+
+    // 0. Garante primeiro no servidor (via transação) que a ordem não foi excluída por outro dispositivo antes de estornar estoque
+    let jaExcluidaNoServidor = false;
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ordRef);
+      if (!snap.exists || snap.data()?.excluido === true) {
+        jaExcluidaNoServidor = true;
+        return;
+      }
+      tx.update(ordRef, sanitizeFirestoreDoc({
+        excluido: true,
+        status: 'CANCELADA',
+        excluidoEm: nowIso,
+        excluidoPor: usuarioResponsavel,
+        atualizadoEm: nowIso,
+      }));
+    });
+
+    if (jaExcluidaNoServidor) {
+      this.ordens = this.ordens.filter(o => o.id !== ord.id);
+      this.saveToCache();
+      this.notify();
+      return;
+    }
+
+    // 1. Tenta remover fisicamente se permitido pelas regras; se bloqueado (allow delete: if false), mantém soft-delete sincronizado acima
+    try {
+      await ordRef.delete();
+    } catch (_) {}
+
+    // 2. Regra de Estorno Automático no Almoxarifado:
     // Devolve ao estoque disponível qualquer peça cuja baixa tenha sido efetivada
     const pecasBaixadas = (ord.pecasUtilizadas || []).filter(p => p.baixadaNoAlmoxarifado);
     for (const p of pecasBaixadas) {
@@ -1252,13 +1286,10 @@ class ManutencaoService {
       }
     }
 
-    // 2. Se a O.S estava concluída, reverte contadores e custos no Inventário Patrimonial
+    // 3. Se a O.S estava concluída, reverte contadores e custos no Inventário Patrimonial
     if (ord.status === 'CONCLUIDA' || ord.status === 'Concluído') {
       await this.reverterIndicadoresAtivoPatrimonial(ord);
     }
-
-    // 3. Remove o documento da coleção no Firestore
-    await db.collection(COLS.ORDENS).doc(ord.id).delete();
 
     // 4. Atualiza cache local e notifica os ouvintes
     this.ordens = this.ordens.filter(o => o.id !== ord.id);
@@ -1448,7 +1479,7 @@ class ManutencaoService {
     const maxNum = allNums.length > 0 ? Math.max(...allNums) : 1;
 
     try {
-      await db.collection('_configuracoes').doc('sequenciador_os').set({
+      await db.collection('system_config').doc('sequenciador_os').set({
         proximoNumero: maxNum + 1,
         ultimoNumero: maxNum,
         atualizadoEm: nowIso

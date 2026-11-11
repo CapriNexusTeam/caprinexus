@@ -28,8 +28,11 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isLocalDev
   const hadControllerOnLoad = Boolean(navigator.serviceWorker.controller);
 
   // Recarrega apenas se for uma atualização de versão sobre um controller pré-existente,
-  // evitando o duplo load na primeira visita ou primeira instalação do Service Worker.
+  // evitando o duplo load na primeira visita ou durante applyUpdateAndActivate().
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if ((window as any).__CAPRI_APPLYING_UPDATE__) {
+      return;
+    }
     if (hadControllerOnLoad && !isRefreshing) {
       isRefreshing = true;
       console.log('[TALOS PWA] Novo Service Worker assumiu o controle. Recarregando para aplicar atualizações...');
@@ -113,6 +116,13 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
         try {
           sessionStorage.setItem(storageKey, String(now));
         } catch (_) {}
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then((regs) => {
+            regs.forEach((reg) => {
+              if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            });
+          }).catch(() => {});
+        }
         if ('caches' in window) {
           caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).catch(() => {});
         }
@@ -122,6 +132,14 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   handleReload = async () => {
+    if ('serviceWorker' in navigator) {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        regs.forEach((reg) => {
+          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        });
+      } catch (_) {}
+    }
     if ('caches' in window) {
       try {
         const keys = await caches.keys();

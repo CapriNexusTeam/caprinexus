@@ -1,7 +1,8 @@
 // src/components/patioLogistica/patioLogisticaService.ts
 // Serviço central de sincronização em nuvem (Firestore) para o módulo CapriFlow Pátio & Logística
 
-import { db } from '../../services/firebaseConfig';
+import { db, storage } from '../../services/firebaseConfig';
+import { systemSyncService } from '../../services/systemSyncService';
 import {
   fetchPatioDocumentosFromTurso,
   savePatioDocumentoToTurso,
@@ -17,6 +18,8 @@ import {
 } from '../../services/tursoService';
 import {
   DocumentacaoEmbarque,
+  FotoEvidencia,
+  PdfVinculadoItem,
   VeiculoPatio,
   RegistroChecklistAcesso,
   CadastroMotoristaHistorico
@@ -51,6 +54,112 @@ export function sanitizeFirestoreDoc<T extends Record<string, any>>(obj: T): T {
     }
   }
   return result;
+}
+
+/**
+ * Garante que fotografias acima do limite seguro de documento (~750KB) sejam enviadas ao Firebase Storage
+ * sem truncamento silencioso (slice), preservando todas as fotos entre Desktop e Mobile.
+ */
+async function offloadFotosPatioParaStorage(
+  entidade: string,
+  registroId: string,
+  fotos: FotoEvidencia[] | undefined,
+  tamanhoDocEstimado: number
+): Promise<FotoEvidencia[]> {
+  if (!Array.isArray(fotos) || fotos.length === 0) return [];
+  if (tamanhoDocEstimado <= 750_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
+    return fotos;
+  }
+
+  const resultado: FotoEvidencia[] = [];
+  for (let i = 0; i < fotos.length; i++) {
+    const f = fotos[i];
+    if (f?.url && typeof f.url === 'string' && f.url.startsWith('data:image/')) {
+      try {
+        const fotoKey = (f.id || `foto_${i}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const path = `patio_fotos/${entidade}/${registroId}/${fotoKey}.jpg`;
+        const ref = storage.ref(path);
+        await ref.putString(f.url, 'data_url', {
+          contentType: 'image/jpeg',
+          customMetadata: { entidade, registroId, fotoId: fotoKey }
+        });
+        const downloadUrl = await ref.getDownloadURL();
+        resultado.push({ ...f, url: downloadUrl });
+        continue;
+      } catch (err) {
+        console.warn('[PatioService] Aviso ao enviar foto para Storage:', err);
+      }
+    }
+    resultado.push(f);
+  }
+  return resultado;
+}
+
+/**
+ * Envia PDFs vinculados pesados (>150KB em base64) ao Firebase Storage quando o documento excede ~750KB,
+ * mantendo a URL remota e removendo o base64 inline apenas após confirmação do upload.
+ */
+async function offloadPdfsPatioParaStorage(
+  registroId: string,
+  pdfs: PdfVinculadoItem[] | undefined,
+  tamanhoDocEstimado: number
+): Promise<PdfVinculadoItem[]> {
+  if (!Array.isArray(pdfs) || pdfs.length === 0) return [];
+  if (tamanhoDocEstimado <= 750_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
+    return pdfs;
+  }
+
+  const resultado: PdfVinculadoItem[] = [];
+  for (let i = 0; i < pdfs.length; i++) {
+    const pdf = pdfs[i];
+    if (pdf?.base64 && typeof pdf.base64 === 'string' && pdf.base64.length > 150_000) {
+      try {
+        const pdfKey = (pdf.id || `pdf_${i}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const path = `patio_pdfs/${registroId}/${pdfKey}.pdf`;
+        const ref = storage.ref(path);
+        const format = pdf.base64.startsWith('data:') ? 'data_url' : 'base64';
+        await ref.putString(pdf.base64, format, {
+          contentType: 'application/pdf',
+          customMetadata: { registroId, pdfId: pdfKey, nome: pdf.nome || pdfKey }
+        });
+        const downloadUrl = await ref.getDownloadURL();
+        const { base64: _dropped, ...pdfSemBase64 } = pdf;
+        resultado.push({ ...pdfSemBase64, url: downloadUrl });
+        continue;
+      } catch (err) {
+        console.warn('[PatioService] Aviso ao enviar PDF vinculado para Storage:', err);
+      }
+    }
+    resultado.push(pdf);
+  }
+  return resultado;
+}
+
+/**
+ * Realiza união determinística entre Turso e Firestore usando o timestamp mais recente (sem sobrescrever edição nova com dado velho).
+ */
+function mergeTursoAndFirestoreByTimestamp<T extends Record<string, any>>(
+  tursoItems: T[],
+  firestoreItems: T[],
+  getKey: (item: T) => string | undefined,
+  getTs: (item: T) => number
+): T[] {
+  const map = new Map<string, T>();
+  for (const t of tursoItems) {
+    const k = t ? getKey(t) : undefined;
+    if (k) map.set(k, t);
+  }
+  for (const f of firestoreItems) {
+    const k = f ? getKey(f) : undefined;
+    if (!k) continue;
+    const existing = map.get(k);
+    if (!existing) {
+      map.set(k, f);
+    } else if (getTs(f) >= getTs(existing)) {
+      map.set(k, f);
+    }
+  }
+  return Array.from(map.values());
 }
 
 // -------------------------------------------------------------
@@ -310,7 +419,7 @@ export function subscribePatioDocumentos(
             const tE = existing.atualizadoEm ? new Date(existing.atualizadoEm).getTime() : 0;
             if (f.excluido && !existing.excluido && tF >= tE) {
               mapDocs.set(f.id, f);
-            } else if (tF >= tE || ((f.photos?.length || 0) > (existing.photos?.length || 0))) {
+            } else if (tF >= tE) {
               mapDocs.set(f.id, f);
             }
           }
@@ -353,6 +462,11 @@ export function subscribePatioDocumentos(
   window.addEventListener('focus', handleFocus);
   window.addEventListener('online', handleFocus);
   document.addEventListener('visibilitychange', handleFocus);
+  const unsubSyncBus = systemSyncService.subscribe((msg) => {
+    if (!isUnmounted && msg.scope === PATIO_COLLECTIONS.DOCUMENTOS) {
+      syncDocumentos();
+    }
+  });
 
   // Escuta onSnapshot do Firestore para disparar ressincronização imediata sem sobrescrever Turso
   let unsubFirestore = () => {};
@@ -371,6 +485,7 @@ export function subscribePatioDocumentos(
     window.removeEventListener('focus', handleFocus);
     window.removeEventListener('online', handleFocus);
     document.removeEventListener('visibilitychange', handleFocus);
+    unsubSyncBus();
     unsubFirestore();
   };
 }
@@ -387,14 +502,23 @@ export function subscribePatioVeiculos(
   const syncVeiculos = async () => {
     if (isUnmounted) return;
     try {
-      const tursoVeiculos = await fetchPatioVeiculosFromTurso();
-      
-      const mapVeiculos = new Map<string, VeiculoPatio>();
-      for (const t of tursoVeiculos) {
-        if (t && t.id) mapVeiculos.set(t.id, t);
-      }
+      const [tursoVeiculos, firestoreSnap] = await Promise.all([
+        fetchPatioVeiculosFromTurso().catch(() => [] as VeiculoPatio[]),
+        db.collection(PATIO_COLLECTIONS.VEICULOS).get().catch(() => null)
+      ]);
+      const firestoreVeiculos: VeiculoPatio[] = firestoreSnap
+        ? firestoreSnap.docs.map(d => ({ id: d.id, ...d.data() }) as VeiculoPatio)
+        : [];
 
-      const combined = Array.from(mapVeiculos.values());
+      const getUpdatedTs = (v: any) =>
+        v?.atualizadoEm ? new Date(v.atualizadoEm).getTime() : (v?.criadoEm ? new Date(v.criadoEm).getTime() : 0);
+
+      const combined = mergeTursoAndFirestoreByTimestamp(
+        tursoVeiculos,
+        firestoreVeiculos,
+        v => v.id,
+        getUpdatedTs
+      ).filter((v: any) => !v?.excluido);
       combined.sort((a, b) => {
         const getTs = (v: VeiculoPatio) => {
           if (v.criadoEm) {
@@ -427,6 +551,11 @@ export function subscribePatioVeiculos(
   window.addEventListener('focus', handleFocus);
   window.addEventListener('online', handleFocus);
   document.addEventListener('visibilitychange', handleFocus);
+  const unsubSyncBus = systemSyncService.subscribe((msg) => {
+    if (!isUnmounted && msg.scope === PATIO_COLLECTIONS.VEICULOS) {
+      syncVeiculos();
+    }
+  });
 
   let unsubFirestore = () => {};
   try {
@@ -444,6 +573,7 @@ export function subscribePatioVeiculos(
     window.removeEventListener('focus', handleFocus);
     window.removeEventListener('online', handleFocus);
     document.removeEventListener('visibilitychange', handleFocus);
+    unsubSyncBus();
     unsubFirestore();
   };
 }
@@ -460,13 +590,23 @@ export function subscribePatioChecklists(
   const syncChecklists = async () => {
     if (isUnmounted) return;
     try {
-      const tursoChecklists = await fetchPatioChecklistsFromTurso();
-      const mapChecklists = new Map<string, RegistroChecklistAcesso>();
-      for (const t of tursoChecklists) {
-        if (t && t.id) mapChecklists.set(t.id, t);
-      }
+      const [tursoChecklists, firestoreSnap] = await Promise.all([
+        fetchPatioChecklistsFromTurso().catch(() => [] as RegistroChecklistAcesso[]),
+        db.collection(PATIO_COLLECTIONS.CHECKLISTS).get().catch(() => null)
+      ]);
+      const firestoreChecklists: RegistroChecklistAcesso[] = firestoreSnap
+        ? firestoreSnap.docs.map(d => ({ id: d.id, ...d.data() }) as RegistroChecklistAcesso)
+        : [];
 
-      const combined = Array.from(mapChecklists.values());
+      const getUpdatedTs = (c: any) =>
+        c?.atualizadoEm ? new Date(c.atualizadoEm).getTime() : (c?.criadoEm ? new Date(c.criadoEm).getTime() : 0);
+
+      const combined = mergeTursoAndFirestoreByTimestamp(
+        tursoChecklists,
+        firestoreChecklists,
+        c => c.id,
+        getUpdatedTs
+      );
       if (!isUnmounted) {
         onData(combined);
         try {
@@ -484,6 +624,11 @@ export function subscribePatioChecklists(
   window.addEventListener('focus', handleFocus);
   window.addEventListener('online', handleFocus);
   document.addEventListener('visibilitychange', handleFocus);
+  const unsubSyncBus = systemSyncService.subscribe((msg) => {
+    if (!isUnmounted && msg.scope === PATIO_COLLECTIONS.CHECKLISTS) {
+      syncChecklists();
+    }
+  });
 
   let unsubFirestore = () => {};
   try {
@@ -501,6 +646,7 @@ export function subscribePatioChecklists(
     window.removeEventListener('focus', handleFocus);
     window.removeEventListener('online', handleFocus);
     document.removeEventListener('visibilitychange', handleFocus);
+    unsubSyncBus();
     unsubFirestore();
   };
 }
@@ -517,14 +663,20 @@ export function subscribePatioMotoristas(
   const syncMotoristas = async () => {
     if (isUnmounted) return;
     try {
-      const tursoMotoristas = await fetchPatioMotoristasFromTurso();
-      const mapMotoristas = new Map<string, CadastroMotoristaHistorico>();
-      for (const t of tursoMotoristas) {
-        const k = (t.placa || '').toUpperCase().trim();
-        if (k) mapMotoristas.set(k, t);
-      }
+      const [tursoMotoristas, firestoreSnap] = await Promise.all([
+        fetchPatioMotoristasFromTurso().catch(() => [] as CadastroMotoristaHistorico[]),
+        db.collection(PATIO_COLLECTIONS.MOTORISTAS).get().catch(() => null)
+      ]);
+      const firestoreMotoristas: CadastroMotoristaHistorico[] = firestoreSnap
+        ? firestoreSnap.docs.map(d => ({ ...(d.data() as any) }) as CadastroMotoristaHistorico)
+        : [];
 
-      const combined = Array.from(mapMotoristas.values());
+      const combined = mergeTursoAndFirestoreByTimestamp(
+        tursoMotoristas,
+        firestoreMotoristas,
+        m => (m.placa || '').toUpperCase().trim() || undefined,
+        (m: any) => (m?.atualizadoEm ? new Date(m.atualizadoEm).getTime() : (m?.ultimaPassagem ? new Date(m.ultimaPassagem).getTime() : 0))
+      );
       if (!isUnmounted) {
         onData(combined);
         try {
@@ -542,6 +694,11 @@ export function subscribePatioMotoristas(
   window.addEventListener('focus', handleFocus);
   window.addEventListener('online', handleFocus);
   document.addEventListener('visibilitychange', handleFocus);
+  const unsubSyncBus = systemSyncService.subscribe((msg) => {
+    if (!isUnmounted && msg.scope === PATIO_COLLECTIONS.MOTORISTAS) {
+      syncMotoristas();
+    }
+  });
 
   let unsubFirestore = () => {};
   try {
@@ -559,6 +716,7 @@ export function subscribePatioMotoristas(
     window.removeEventListener('focus', handleFocus);
     window.removeEventListener('online', handleFocus);
     document.removeEventListener('visibilitychange', handleFocus);
+    unsubSyncBus();
     unsubFirestore();
   };
 }
@@ -614,12 +772,25 @@ export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promi
   // Limitar histórico para não estourar payload
   const historicoLimitado = eventos.slice(-30);
 
-  const docParaSalvar: DocumentacaoEmbarque = {
+  let docParaSalvar: DocumentacaoEmbarque = {
     ...saneado,
     historicoEventos: historicoLimitado,
     atualizadoEm: nowIso,
     dataAtualizacao: nowIso
   };
+
+  try {
+    let tamanhoDoc = JSON.stringify(docParaSalvar).length;
+    if (tamanhoDoc > 750_000 && Array.isArray(docParaSalvar.photos) && docParaSalvar.photos.length > 0) {
+      const fotosOffloaded = await offloadFotosPatioParaStorage('documentacao', docParaSalvar.id, docParaSalvar.photos, tamanhoDoc);
+      docParaSalvar = { ...docParaSalvar, photos: fotosOffloaded };
+      tamanhoDoc = JSON.stringify(docParaSalvar).length;
+    }
+    if (tamanhoDoc > 750_000 && Array.isArray(docParaSalvar.pdfsVinculados) && docParaSalvar.pdfsVinculados.length > 0) {
+      const pdfsOffloaded = await offloadPdfsPatioParaStorage(docParaSalvar.id, docParaSalvar.pdfsVinculados, tamanhoDoc);
+      docParaSalvar = { ...docParaSalvar, pdfsVinculados: pdfsOffloaded };
+    }
+  } catch (_) {}
 
   // 1. Gravação no Turso Cloud DB e no Firestore com verificação real de confirmação
   let savedTurso = false;
@@ -635,15 +806,7 @@ export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promi
   }
 
   try {
-    let clean = sanitizeFirestoreDoc(docParaSalvar);
-    const jsonStr = JSON.stringify(clean);
-    if (jsonStr.length > 920_000 && clean.photos && Array.isArray(clean.photos) && clean.photos.length > 0) {
-      const fotosSeguras = clean.photos.slice(-10);
-      clean = sanitizeFirestoreDoc({
-        ...docParaSalvar,
-        photos: fotosSeguras
-      });
-    }
+    const clean = sanitizeFirestoreDoc(docParaSalvar);
     await db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(doc.id).set(clean, { merge: true });
     savedFirestore = true;
   } catch (fsErr) {
@@ -653,6 +816,7 @@ export async function salvarDocumentoFirestore(doc: DocumentacaoEmbarque): Promi
   if (!savedTurso && !savedFirestore) {
     throw lastError || new Error('Não foi possível salvar a documentação no servidor.');
   }
+  systemSyncService.publishSystemUpdate('CONFIG', PATIO_COLLECTIONS.DOCUMENTOS, { id: doc.id }).catch(() => {});
 
   // 2. Atualiza cache local somente após confirmação do servidor
   try {
@@ -736,6 +900,7 @@ export async function excluirDocumentoFirestore(
   if (!deletedTurso && !deletedFirestore) {
     throw lastError || new Error('Não foi possível excluir a documentação no servidor.');
   }
+  systemSyncService.publishSystemUpdate('CONFIG', PATIO_COLLECTIONS.DOCUMENTOS, { id, deleted: true }).catch(() => {});
 
   // Remove da lista ativa no LocalStorage somente após confirmação no servidor
   try {
@@ -751,10 +916,18 @@ export async function excluirDocumentoFirestore(
 }
 
 export async function salvarVeiculoFirestore(veiculo: VeiculoPatio): Promise<void> {
-  const veiculoParaSalvar = {
+  let veiculoParaSalvar = {
     ...veiculo,
     atualizadoEm: new Date().toISOString()
   };
+
+  try {
+    const tamanhoV = JSON.stringify(veiculoParaSalvar).length;
+    if (tamanhoV > 750_000 && Array.isArray(veiculoParaSalvar.fotos) && veiculoParaSalvar.fotos.length > 0) {
+      const fotosOffloaded = await offloadFotosPatioParaStorage('veiculos', veiculoParaSalvar.id, veiculoParaSalvar.fotos, tamanhoV);
+      veiculoParaSalvar = { ...veiculoParaSalvar, fotos: fotosOffloaded };
+    }
+  } catch (_) {}
 
   let savedTurso = false;
   let savedFirestore = false;
@@ -778,6 +951,7 @@ export async function salvarVeiculoFirestore(veiculo: VeiculoPatio): Promise<voi
   if (!savedTurso && !savedFirestore) {
     throw lastError || new Error('Não foi possível salvar o veículo no servidor.');
   }
+  systemSyncService.publishSystemUpdate('CONFIG', PATIO_COLLECTIONS.VEICULOS, { id: veiculo.id }).catch(() => {});
 }
 
 export async function excluirVeiculoFirestore(id: string): Promise<void> {
@@ -802,13 +976,22 @@ export async function excluirVeiculoFirestore(id: string): Promise<void> {
   if (!deletedTurso && !deletedFirestore) {
     throw lastError || new Error('Não foi possível excluir o veículo no servidor.');
   }
+  systemSyncService.publishSystemUpdate('CONFIG', PATIO_COLLECTIONS.VEICULOS, { id, deleted: true }).catch(() => {});
 }
 
 export async function salvarChecklistFirestore(checklist: RegistroChecklistAcesso): Promise<void> {
-  const checklistParaSalvar = {
+  let checklistParaSalvar = {
     ...checklist,
     atualizadoEm: new Date().toISOString()
   };
+
+  try {
+    const tamanhoChk = JSON.stringify(checklistParaSalvar).length;
+    if (tamanhoChk > 750_000 && Array.isArray(checklistParaSalvar.fotos) && checklistParaSalvar.fotos.length > 0) {
+      const fotosOffloaded = await offloadFotosPatioParaStorage('checklists', checklistParaSalvar.id, checklistParaSalvar.fotos, tamanhoChk);
+      checklistParaSalvar = { ...checklistParaSalvar, fotos: fotosOffloaded };
+    }
+  } catch (_) {}
 
   let savedTurso = false;
   let savedFirestore = false;
@@ -822,15 +1005,7 @@ export async function salvarChecklistFirestore(checklist: RegistroChecklistAcess
   }
 
   try {
-    let clean = sanitizeFirestoreDoc(checklistParaSalvar);
-    const jsonStr = JSON.stringify(clean);
-    if (jsonStr.length > 880_000 && clean.fotos && Array.isArray(clean.fotos) && clean.fotos.length > 0) {
-      const fotosSeguras = clean.fotos.slice(-8);
-      clean = sanitizeFirestoreDoc({
-        ...checklistParaSalvar,
-        fotos: fotosSeguras
-      });
-    }
+    const clean = sanitizeFirestoreDoc(checklistParaSalvar);
     await db.collection(PATIO_COLLECTIONS.CHECKLISTS).doc(checklist.id).set(clean, { merge: true });
     savedFirestore = true;
   } catch (err) {
@@ -840,6 +1015,7 @@ export async function salvarChecklistFirestore(checklist: RegistroChecklistAcess
   if (!savedTurso && !savedFirestore) {
     throw lastError || new Error('Não foi possível salvar o checklist de acesso no servidor.');
   }
+  systemSyncService.publishSystemUpdate('CONFIG', PATIO_COLLECTIONS.CHECKLISTS, { id: checklist.id }).catch(() => {});
 }
 
 export async function salvarMotoristaFirestore(motorista: CadastroMotoristaHistorico): Promise<void> {
@@ -890,16 +1066,18 @@ export async function sincronizarPendenciasLocaisParaNuvem(documentosLocais: Doc
 
     for (const doc of documentosLocais) {
       if (doc && doc.id) {
-        let clean = sanitizeFirestoreDoc(doc);
-        try {
-          const jsonStr = JSON.stringify(clean);
-          if (jsonStr.length > 920_000 && clean.photos && Array.isArray(clean.photos) && clean.photos.length > 0) {
-            clean = sanitizeFirestoreDoc({
-              ...doc,
-              photos: clean.photos.slice(-10)
-            });
-          }
-        } catch (_) {}
+        let docAtualizado: DocumentacaoEmbarque = doc;
+        let tamanhoDoc = JSON.stringify(docAtualizado).length;
+        if (tamanhoDoc > 750_000 && Array.isArray(docAtualizado.photos) && docAtualizado.photos.length > 0) {
+          const fotosSeguras = await offloadFotosPatioParaStorage('documentacao', docAtualizado.id, docAtualizado.photos, tamanhoDoc);
+          docAtualizado = { ...docAtualizado, photos: fotosSeguras };
+          tamanhoDoc = JSON.stringify(docAtualizado).length;
+        }
+        if (tamanhoDoc > 750_000 && Array.isArray(docAtualizado.pdfsVinculados) && docAtualizado.pdfsVinculados.length > 0) {
+          const pdfsSeguros = await offloadPdfsPatioParaStorage(docAtualizado.id, docAtualizado.pdfsVinculados, tamanhoDoc);
+          docAtualizado = { ...docAtualizado, pdfsVinculados: pdfsSeguros };
+        }
+        const clean = sanitizeFirestoreDoc(docAtualizado);
         const ref = db.collection(PATIO_COLLECTIONS.DOCUMENTOS).doc(doc.id);
         batch.set(ref, clean, { merge: true });
         count++;

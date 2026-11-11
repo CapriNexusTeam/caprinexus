@@ -42,27 +42,43 @@ export const FogModuleView: React.FC = () => {
 
   // Handlers Turso DB
   const handleAddApplication = async (appData: Omit<FogApplication, 'id'>) => {
-    const newApp = await addApplication(appData);
-    showToast(`Aplicação registrada para ${newApp.galpaoSetor || 'Armazém'}!`);
+    try {
+      const newApp = await addApplication(appData);
+      showToast(`Aplicação registrada para ${newApp.galpaoSetor || 'Armazém'}!`);
+    } catch {
+      showToast('Erro ao salvar aplicação no servidor. Verifique sua conexão e tente novamente.', 'error');
+    }
   };
 
   const handleBatchAddApplications = async (appsData: Omit<FogApplication, 'id'>[]) => {
-    const newApps = await batchAddApplications(appsData);
-    if (newApps.length === 1) {
-      showToast(`Aplicação registrada para ${newApps[0].galpaoSetor || 'Armazém'}!`);
-    } else {
-      showToast(`${newApps.length} aplicações agendadas com sucesso!`);
+    try {
+      const newApps = await batchAddApplications(appsData);
+      if (newApps.length === 1) {
+        showToast(`Aplicação registrada para ${newApps[0].galpaoSetor || 'Armazém'}!`);
+      } else {
+        showToast(`${newApps.length} aplicações agendadas com sucesso!`);
+      }
+    } catch {
+      showToast('Erro ao sincronizar agendamentos em lote com o servidor.', 'error');
     }
   };
 
   const handleUpdateApplication = async (updatedApp: FogApplication) => {
-    await updateApplication(updatedApp);
-    showToast('Registro de aplicação atualizado.');
+    try {
+      await updateApplication(updatedApp);
+      showToast('Registro de aplicação atualizado.');
+    } catch {
+      showToast('Erro ao atualizar aplicação no servidor. Alteração não aplicada.', 'error');
+    }
   };
 
   const handleDeleteApplication = async (id: string) => {
-    await deleteApplication(id);
-    showToast('Registro de aplicação excluído.', 'info');
+    try {
+      await deleteApplication(id);
+      showToast('Registro de aplicação excluído.', 'info');
+    } catch {
+      showToast('Erro ao excluir aplicação no servidor. Tente novamente.', 'error');
+    }
   };
 
   const handleSelectForPrint = (app: FogApplication) => {

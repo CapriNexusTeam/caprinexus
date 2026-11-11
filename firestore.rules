@@ -417,6 +417,14 @@ service cloud.firestore {
       allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('classificacao_necessidade_compra'));
       allow delete: if isAdmin() || hasPermission('classificacao_necessidade_compra');
     }
+    match /necessidade_compra_sugestoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('classificacao_necessidade_compra'));
+    }
+    match /necessidade_compra_logs/{docId} {
+      allow read, create: if isAuthenticated() && (isAdmin() || hasPermission('classificacao_necessidade_compra'));
+      allow update: if false; // Logs imutáveis
+      allow delete: if isAdmin() || hasPermission('classificacao_necessidade_compra');
+    }
 
     match /recebimento_guias/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /recebimento_producao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
@@ -588,7 +596,74 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------
-    // 13. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
+    // 13. DEMAIS MÓDULOS OPERACIONAIS, RH, FINANCEIRO E NOTIFICAÇÕES PUSH
+    // -------------------------------------------------------------
+    match /manutencao_preventivas/{docId} {
+      allow read, create, update: if isAuthenticated() && (hasPatrimonioAccess() || hasPermission('ordens_servico'));
+      allow delete: if isAdmin() || hasPermission('ordens_servico');
+    }
+
+    match /boletim_producao/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('boletim_producao'));
+    }
+
+    match /warehouse_sugestoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('boletim_producao'));
+    }
+
+    match /warehouse_logs/{docId} {
+      allow read, create: if isAuthenticated() && (isAdmin() || hasPermission('boletim_producao'));
+      allow update: if false; // Logs imutáveis
+      allow delete: if isAdmin();
+    }
+
+    match /rdv_records/{docId} {
+      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('rdv'));
+      allow delete: if isAdmin() || hasPermission('rdv');
+    }
+
+    match /rdv_sugestoes/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('rdv'));
+    }
+
+    match /rdv_logs/{docId} {
+      allow read, create: if isAuthenticated() && (isAdmin() || hasPermission('rdv'));
+      allow update: if false; // Logs imutáveis
+      allow delete: if isAdmin();
+    }
+
+    match /absenteismo_registros/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('absenteismo'));
+    }
+
+    match /absenteismo_ferias/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('absenteismo'));
+    }
+
+    match /absenteismo_desligados/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('absenteismo'));
+    }
+
+    match /avaliacao_desempenho/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('avaliacao_desempenho'));
+    }
+
+    match /cafe_terceiros/{docId} {
+      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('cafe_terceiros'));
+    }
+
+    match /user_push_subscriptions/{subId} {
+      allow read, create, update: if isAdmin() || (
+        isAuthenticated() && (
+          request.resource.data.userEmail == request.auth.token.email ||
+          resource.data.userEmail == request.auth.token.email
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------
+    // 14. PADRÃO FECHADO POR DEFAULT (NENHUM MATCH GENÉRICO PERMISSIVO)
     // -------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;

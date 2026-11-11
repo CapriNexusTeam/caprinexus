@@ -1,4 +1,5 @@
 import { db } from '../../../services/firebaseConfig';
+import { systemSyncService } from '../../../services/systemSyncService';
 import { 
   MercadoInternoProcesso, 
   MercadoInternoStageId, 
@@ -14,6 +15,64 @@ import {
 } from './constants';
 
 export class MercadoInternoService {
+  private static OUTBOX_KEY = 'capri_mercado_interno_outbox_v1';
+
+  private static loadOutbox(): Record<string, { op: 'upsert' | 'delete'; data?: MercadoInternoProcesso }> {
+    try {
+      const raw = localStorage.getItem(this.OUTBOX_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  private static saveOutbox(outbox: Record<string, { op: 'upsert' | 'delete'; data?: MercadoInternoProcesso }>): void {
+    try {
+      localStorage.setItem(this.OUTBOX_KEY, JSON.stringify(outbox));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('capri_mercado_interno_sync_status', {
+          detail: { pendingCount: Object.keys(outbox).length }
+        }));
+      }
+    } catch (_) {}
+  }
+
+  static async flushOutbox(): Promise<number> {
+    if (!db) return 0;
+    const outbox = this.loadOutbox();
+    const ids = Object.keys(outbox);
+    if (ids.length === 0) return 0;
+
+    let synced = 0;
+    for (const id of ids) {
+      const item = outbox[id];
+      try {
+        if (item.op === 'delete') {
+          await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(id).delete();
+        } else if (item.data) {
+          await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(id).set(item.data, { merge: true });
+        }
+        delete outbox[id];
+        synced++;
+      } catch (_) {}
+    }
+    this.saveOutbox(outbox);
+    if (synced > 0) {
+      systemSyncService.publishSystemUpdate('CONFIG', FIRESTORE_COLLECTION_PROCESSO_MI, { synced }).catch(() => {});
+    }
+    return synced;
+  }
+
+  static registerAutoFlush(): void {
+    if (typeof window === 'undefined' || (this as any)._autoFlushRegistered) return;
+    (this as any)._autoFlushRegistered = true;
+    const tryFlush = () => { void this.flushOutbox(); };
+    window.addEventListener('online', tryFlush);
+    window.addEventListener('focus', tryFlush);
+  }
+
   /**
    * Carrega os processos persistidos no LocalStorage (cache offline resiliente)
    */
@@ -71,13 +130,23 @@ export class MercadoInternoService {
     }
     this.saveLocalProcessos(atualizados);
 
-    // 2. Persiste no Firestore
+    // 2. Persiste no Firestore (ou enfileira em outbox para reenvio automático)
     try {
       if (db) {
         await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(processo.id).set(processo, { merge: true });
+        const outbox = this.loadOutbox();
+        if (outbox[processo.id]) {
+          delete outbox[processo.id];
+          this.saveOutbox(outbox);
+        }
+        systemSyncService.publishSystemUpdate('CONFIG', FIRESTORE_COLLECTION_PROCESSO_MI, { id: processo.id }).catch(() => {});
+        void this.flushOutbox();
       }
-    } catch (err) {
-      console.warn('[MercadoInternoService] Falha ao persistir no Firestore, mantido no LocalStorage:', err);
+    } catch (err: any) {
+      console.warn('[MercadoInternoService] Falha ao persistir no Firestore, enfileirado em outbox:', err);
+      const outbox = this.loadOutbox();
+      outbox[processo.id] = { op: 'upsert', data: processo };
+      this.saveOutbox(outbox);
     }
   }
 
@@ -91,9 +160,19 @@ export class MercadoInternoService {
     try {
       if (db) {
         await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(processoId).delete();
+        const outbox = this.loadOutbox();
+        if (outbox[processoId]) {
+          delete outbox[processoId];
+          this.saveOutbox(outbox);
+        }
+        systemSyncService.publishSystemUpdate('CONFIG', FIRESTORE_COLLECTION_PROCESSO_MI, { deletedId: processoId }).catch(() => {});
+        void this.flushOutbox();
       }
-    } catch (err) {
-      console.warn('[MercadoInternoService] Falha ao excluir do Firestore:', err);
+    } catch (err: any) {
+      console.warn('[MercadoInternoService] Falha ao excluir do Firestore, enfileirado em outbox:', err);
+      const outbox = this.loadOutbox();
+      outbox[processoId] = { op: 'delete' };
+      this.saveOutbox(outbox);
     }
   }
 
@@ -257,4 +336,8 @@ export class MercadoInternoService {
     await this.persistProcesso(processoAtualizado);
     return processoAtualizado;
   }
+}
+
+if (typeof window !== 'undefined') {
+  MercadoInternoService.registerAutoFlush();
 }

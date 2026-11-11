@@ -21,54 +21,54 @@ type FirebaseUser = firebase.User;
 const firestoreDate = () => new Date();
 
 enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
+    CREATE = 'create',
+    UPDATE = 'update',
+    DELETE = 'delete',
+    LIST = 'list',
+    GET = 'get',
+    WRITE = 'write',
 }
 
 interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId: string | undefined;
-    email: string | null | undefined;
-    emailVerified: boolean | undefined;
-    isAnonymous: boolean | undefined;
-    tenantId: string | null | undefined;
-    providerInfo: {
-      providerId: string;
-      displayName: string | null;
-      email: string | null;
-      photoUrl: string | null;
-    }[];
-  }
+    error: string;
+    operationType: OperationType;
+    path: string | null;
+    authInfo: {
+        userId: string | undefined;
+        email: string | null | undefined;
+        emailVerified: boolean | undefined;
+        isAnonymous: boolean | undefined;
+        tenantId: string | null | undefined;
+        providerInfo: {
+            providerId: string;
+            displayName: string | null;
+            email: string | null;
+            photoUrl: string | null;
+        }[];
+    }
 }
 
 function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData.map(provider => ({
-        providerId: provider.providerId,
-        displayName: provider.displayName,
-        email: provider.email,
-        photoUrl: provider.photoURL
-      })) || []
-    },
-    operationType,
-    path
-  }
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+    const errInfo: FirestoreErrorInfo = {
+        error: error instanceof Error ? error.message : String(error),
+        authInfo: {
+            userId: auth.currentUser?.uid,
+            email: auth.currentUser?.email,
+            emailVerified: auth.currentUser?.emailVerified,
+            isAnonymous: auth.currentUser?.isAnonymous,
+            tenantId: auth.currentUser?.tenantId,
+            providerInfo: auth.currentUser?.providerData.map(provider => ({
+                providerId: provider.providerId,
+                displayName: provider.displayName,
+                email: provider.email,
+                photoUrl: provider.photoURL
+            })) || []
+        },
+        operationType,
+        path
+    }
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+    throw new Error(JSON.stringify(errInfo));
 }
 
 // Helper seguro para obter milissegundos de Date ou Timestamp para ordenação
@@ -100,9 +100,9 @@ const mapDocToData = <T>(doc: any): T => {
 
 // --- TRASH / RECYCLE BIN LOGIC ---
 export const moveToTrash = async (
-    collectionPath: string, 
-    docId: string, 
-    itemType: string, 
+    collectionPath: string,
+    docId: string,
+    itemType: string,
     displayTitle: string,
     fallbackData?: any
 ) => {
@@ -114,9 +114,9 @@ export const moveToTrash = async (
             const docSnap = await docRef.get();
             if (docSnap.exists) {
                 data = docSnap.data();
-                await docRef.delete().catch(() => {});
+                await docRef.delete().catch(() => { });
             }
-        } catch (_) {}
+        } catch (_) { }
 
         const id = `trash-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
         const recycleData: RecycledItem = {
@@ -136,7 +136,7 @@ export const moveToTrash = async (
             const list: RecycledItem[] = raw ? JSON.parse(raw) : [];
             const filtered = list.filter(item => item.id !== id && item.originalId !== docId);
             localStorage.setItem('talos_recycle_bin', JSON.stringify([recycleData, ...filtered]));
-        } catch (_) {}
+        } catch (_) { }
 
         // 2. Save to Firestore collection 'recycle_bin'
         try {
@@ -164,11 +164,11 @@ export const getRecycleBinSubscription = (callback: (items: RecycledItem[]) => v
             callback(items);
             try {
                 localStorage.setItem('talos_recycle_bin', JSON.stringify(items));
-            } catch (_) {}
+            } catch (_) { }
         } else {
             try {
                 localStorage.removeItem('talos_recycle_bin');
-            } catch (_) {}
+            } catch (_) { }
             callback([]);
         }
     }, (error) => {
@@ -181,29 +181,29 @@ export const getRecycleBinSubscription = (callback: (items: RecycledItem[]) => v
                     callback(local);
                 }
             }
-        } catch (_) {}
+        } catch (_) { }
     });
 };
 
 export const restoreRecycledItem = async (recycledItemId: string) => {
     try {
         let recycledData: RecycledItem | null = null;
-        
+
         try {
             const recycledRef = db.collection('recycle_bin').doc(recycledItemId);
             const recycledSnap = await recycledRef.get();
             if (recycledSnap.exists) {
                 recycledData = recycledSnap.data() as RecycledItem;
-                await recycledRef.delete().catch(() => {});
+                await recycledRef.delete().catch(() => { });
             }
-        } catch (_) {}
+        } catch (_) { }
 
         if (!recycledData) {
             try {
                 const raw = localStorage.getItem('talos_recycle_bin');
                 const list: RecycledItem[] = raw ? JSON.parse(raw) : [];
                 recycledData = list.find(i => i.id === recycledItemId) || null;
-            } catch (_) {}
+            } catch (_) { }
         }
 
         if (!recycledData) return;
@@ -229,8 +229,8 @@ export const restoreRecycledItem = async (recycledItemId: string) => {
                 }
                 try {
                     window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'warehouse' } }));
-                } catch (_) {}
-            } catch (_) {}
+                } catch (_) { }
+            } catch (_) { }
         } else if (targetCollection === 'horas_extras' && cleanData) {
             try {
                 const raw = localStorage.getItem('talos_he_overtime_records_v4');
@@ -240,8 +240,8 @@ export const restoreRecycledItem = async (recycledItemId: string) => {
                 }
                 try {
                     window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'horas_extras' } }));
-                } catch (_) {}
-            } catch (_) {}
+                } catch (_) { }
+            } catch (_) { }
         } else if ((targetCollection === 'nc_ac_records' || targetCollection === 'nc_ac') && cleanData) {
             try {
                 const raw = localStorage.getItem('talosq_nc_ac_records_v2');
@@ -251,8 +251,8 @@ export const restoreRecycledItem = async (recycledItemId: string) => {
                 }
                 try {
                     window.dispatchEvent(new CustomEvent('talos_data_updated', { detail: { module: 'nc_ac' } }));
-                } catch (_) {}
-            } catch (_) {}
+                } catch (_) { }
+            } catch (_) { }
         }
 
         // Remove from LocalStorage recycle bin
@@ -267,7 +267,7 @@ export const restoreRecycledItem = async (recycledItemId: string) => {
                     localStorage.removeItem('talos_recycle_bin');
                 }
             }
-        } catch (_) {}
+        } catch (_) { }
     } catch (error) {
         console.warn('Erro ao restaurar item da lixeira:', error);
     }
@@ -275,7 +275,7 @@ export const restoreRecycledItem = async (recycledItemId: string) => {
 
 export const permanentlyDeleteRecycledItem = async (recycledItemId: string) => {
     try {
-        await db.collection('recycle_bin').doc(recycledItemId).delete().catch(() => {});
+        await db.collection('recycle_bin').doc(recycledItemId).delete().catch(() => { });
     } catch (e) {
         console.warn('Erro ao excluir definitivamente da lixeira:', e);
     } finally {
@@ -290,7 +290,7 @@ export const permanentlyDeleteRecycledItem = async (recycledItemId: string) => {
                     localStorage.removeItem('talos_recycle_bin');
                 }
             }
-        } catch (_) {}
+        } catch (_) { }
     }
 };
 
@@ -307,13 +307,13 @@ export const permanentlyDeleteMultipleRecycledItems = async (recycledItemIds: st
             }
             await batch.commit().catch(async () => {
                 for (const id of chunk) {
-                    await db.collection('recycle_bin').doc(id).delete().catch(() => {});
+                    await db.collection('recycle_bin').doc(id).delete().catch(() => { });
                 }
             });
         }
     } catch (e) {
         for (const id of recycledItemIds) {
-            await db.collection('recycle_bin').doc(id).delete().catch(() => {});
+            await db.collection('recycle_bin').doc(id).delete().catch(() => { });
         }
     } finally {
         try {
@@ -327,7 +327,7 @@ export const permanentlyDeleteMultipleRecycledItems = async (recycledItemIds: st
                     localStorage.removeItem('talos_recycle_bin');
                 }
             }
-        } catch (_) {}
+        } catch (_) { }
     }
 };
 
@@ -356,7 +356,7 @@ export const registerWithEmail = async (email: string, pass: string, username: s
 
     try {
         let initialRole: UserRole = 'requester';
-        
+
         // Verifica convites (para usuários criados via "addUser" sem Auth - legado)
         // Como agora temos adminCreateUser, essa lógica fica como fallback
         // Fix: Use v8 firestore query syntax
@@ -370,7 +370,7 @@ export const registerWithEmail = async (email: string, pass: string, username: s
             // Fix: Use v8 firestore delete syntax
             await db.doc(`users/${invitedDoc.id}`).delete();
         } else {
-             if (!lowerEmail.endsWith(CORPORATE_DOMAIN)) {
+            if (!lowerEmail.endsWith(CORPORATE_DOMAIN)) {
                 // Fix: Use v8 user delete syntax
                 await user.delete();
                 throw new Error(`Cadastro restrito a emails corporativos (${CORPORATE_DOMAIN}).`);
@@ -391,7 +391,7 @@ export const registerWithEmail = async (email: string, pass: string, username: s
         const newUserProfile: Omit<AppUser, 'id'> = {
             email: lowerEmail,
             username: username,
-            role: initialRole, 
+            role: initialRole,
             specialty: '',
             forcePasswordChange: false
         };
@@ -429,7 +429,7 @@ export const adminCreateUser = async (email: string, username: string, role: Use
             useCustomPermissions: safeCustom
         };
         const writePromise = db.collection('users').doc(uid).set(newUserProfile);
-        
+
         // Timeout resiliente (600ms): garante retorno imediato sem loop de loading na interface,
         // enquanto o SDK do Firestore persiste no IndexedDB e sincroniza em background.
         await Promise.race([
@@ -484,7 +484,7 @@ export const changeUserPassword = async (newPassword: string) => {
 
 // Atualizar Perfil Completo (Usuário Autenticado) - Foto removida
 export const updateUserProfile = async (
-    username: string, 
+    username: string,
     newPassword?: string
 ) => {
     const user = auth.currentUser;
@@ -535,7 +535,7 @@ export const getUserProfile = async (email: string, uid?: string): Promise<AppUs
         // Fix: Use v8 firestore query syntax
         const q = db.collection('users').where('email', '==', email.toLowerCase());
         const snapshot = await q.get();
-        
+
         if (!snapshot.empty) {
             const userDoc = snapshot.docs[0];
             userData = mapDocToData<AppUser>(userDoc);
@@ -552,14 +552,14 @@ export const getUserProfile = async (email: string, uid?: string): Promise<AppUs
     }
 
     if (userData.role !== 'admin') {
-         // Fix: Use v8 firestore query
-         const adminQuery = db.collection('users').where('role', '==', 'admin').limit(1);
-         const adminSnapshot = await adminQuery.get();
-         if (adminSnapshot.empty) {
-             // Fix: Use v8 firestore update
-             await userRef.update({ role: 'admin' });
-             return { ...userData, role: 'admin' };
-         }
+        // Fix: Use v8 firestore query
+        const adminQuery = db.collection('users').where('role', '==', 'admin').limit(1);
+        const adminSnapshot = await adminQuery.get();
+        if (adminSnapshot.empty) {
+            // Fix: Use v8 firestore update
+            await userRef.update({ role: 'admin' });
+            return { ...userData, role: 'admin' };
+        }
     }
 
     return userData;
@@ -567,38 +567,38 @@ export const getUserProfile = async (email: string, uid?: string): Promise<AppUs
 
 // --- Tickets ---
 export const getTicketsSubscription = (
-  userRole: UserRole, 
-  userEmail: string, 
-  callback: (tickets: Ticket[]) => void,
-  limitCount: number
+    userRole: UserRole,
+    userEmail: string,
+    callback: (tickets: Ticket[]) => void,
+    limitCount: number
 ) => {
-  // Fix: Use v8 firestore query syntax
-  let q: firebase.firestore.Query;
-  const ticketsCollection = db.collection('tickets');
-  if (userRole === 'requester' || userRole === 'control') {
-      q = ticketsCollection.where('requesterEmail', '==', userEmail).limit(50);
-  } else {
-      q = ticketsCollection.orderBy('ticketNumber', 'desc').limit(limitCount);
-  }
-  
-  return q.onSnapshot((snapshot) => {
-    let tickets = snapshot.docs.map(doc => mapDocToData<Ticket>(doc));
-    
-    // Sort Client-Side if needed for specific queries without composite index
+    // Fix: Use v8 firestore query syntax
+    let q: firebase.firestore.Query;
+    const ticketsCollection = db.collection('tickets');
     if (userRole === 'requester' || userRole === 'control') {
-        tickets.sort((a, b) => b.ticketNumber - a.ticketNumber);
+        q = ticketsCollection.where('requesterEmail', '==', userEmail).limit(50);
+    } else {
+        q = ticketsCollection.orderBy('ticketNumber', 'desc').limit(limitCount);
     }
-    
-    callback(tickets);
-  }, (error) => {
-    console.error("Error getting tickets:", error);
-  });
+
+    return q.onSnapshot((snapshot) => {
+        let tickets = snapshot.docs.map(doc => mapDocToData<Ticket>(doc));
+
+        // Sort Client-Side if needed for specific queries without composite index
+        if (userRole === 'requester' || userRole === 'control') {
+            tickets.sort((a, b) => b.ticketNumber - a.ticketNumber);
+        }
+
+        callback(tickets);
+    }, (error) => {
+        console.error("Error getting tickets:", error);
+    });
 };
 
 export const createTicket = async (newTicketData: Omit<Ticket, 'id' | 'createdAt' | 'updatedAt' | 'status' | 'ticketNumber'>) => {
     try {
         const ticketsCollection = db.collection('tickets');
-        
+
         let ticketNumber = 1;
         try {
             // Fix: Use v8 firestore query syntax
@@ -624,7 +624,7 @@ export const createTicket = async (newTicketData: Omit<Ticket, 'id' | 'createdAt
             createdAt: firestoreDate(),
             updatedAt: firestoreDate(),
         };
-        
+
         const sanitizedDetails = JSON.parse(JSON.stringify(ticketPayload));
         // Fix: Use v8 firestore add syntax
         const docRef = await ticketsCollection.add(sanitizedDetails);
@@ -646,7 +646,7 @@ export const updateTicket = async (ticketId: string, updates: Partial<Ticket>) =
 export const deleteTicket = async (ticketId: string) => {
     try {
         await db.collection('tickets').doc(ticketId).delete();
-    } catch(e) {
+    } catch (e) {
         console.warn('Erro ao excluir ticket:', e);
     }
 };
@@ -657,7 +657,7 @@ export const fetchTicketsByDateRange = async (startDate: Date, endDate: Date): P
     const q = db.collection('tickets').orderBy('createdAt', 'desc').limit(1000);
     const snapshot = await q.get();
     const tickets = snapshot.docs.map(doc => mapDocToData<Ticket>(doc));
-    
+
     const startMillis = startDate.getTime();
     const endMillis = endDate.getTime();
 
@@ -669,11 +669,11 @@ export const fetchTicketsByDateRange = async (startDate: Date, endDate: Date): P
 };
 
 export const fetchTicketsWithCostByDateRange = async (startDate: Date, endDate: Date): Promise<Ticket[]> => {
-     // Fix: Use v8 firestore query syntax
-     const q = db.collection('tickets').orderBy('createdAt', 'desc').limit(1000);
+    // Fix: Use v8 firestore query syntax
+    const q = db.collection('tickets').orderBy('createdAt', 'desc').limit(1000);
     const snapshot = await q.get();
     const tickets = snapshot.docs.map(doc => mapDocToData<Ticket>(doc));
-    
+
     const startMillis = startDate.getTime();
     const endMillis = endDate.getTime();
 
@@ -742,7 +742,7 @@ export const updateCapricornioAsset = async (assetId: string, updates: Partial<A
 export const deleteAsset = async (assetId: string) => {
     try {
         await db.collection('assets').doc(assetId).delete();
-    } catch(e) {
+    } catch (e) {
         console.warn('Erro ao excluir ativo:', e);
     }
 };
@@ -750,7 +750,7 @@ export const deleteAsset = async (assetId: string) => {
 export const deleteCapricornioAsset = async (assetId: string) => {
     try {
         await db.collection('capricornio_assets').doc(assetId).delete();
-    } catch(e) {
+    } catch (e) {
         console.warn('Erro ao excluir ativo capricornio:', e);
     }
 };
@@ -904,9 +904,9 @@ export const getUsersSubscription = (callback: (users: AppUser[]) => void, limit
         mirrorUsers.forEach(m => {
             const e = (m.email || '').toLowerCase().trim();
             const un = (m.username || '').toLowerCase().trim();
-            const primary = (m.sourceDocId && usersById.get(m.sourceDocId)) || 
-                            (e && usersByEmail.get(e)) || 
-                            (un && usersByUsername.get(un));
+            const primary = (m.sourceDocId && usersById.get(m.sourceDocId)) ||
+                (e && usersByEmail.get(e)) ||
+                (un && usersByUsername.get(un));
 
             if (primary) {
                 const mUpdated = (m as any).updatedAt;
@@ -990,7 +990,7 @@ export const findUserByEmailOrUsername = async (identifier: string): Promise<App
     // Fix: Use v8 firestore query syntax
     let q = db.collection('users').where('email', '==', identifier.toLowerCase());
     let snapshot = await q.get();
-    
+
     if (snapshot.empty) {
         q = db.collection('users').where('username', '==', identifier.toLowerCase());
         snapshot = await q.get();
@@ -1043,7 +1043,7 @@ export const updateUser = async (userId: string, updates: Partial<AppUser>) => {
     }
 
     // Publica revisão global para que sessões ativas atualizem imediatamente
-    systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', { userId }).catch(() => {});
+    systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', { userId }).catch(() => { });
 };
 
 export const deleteUser = async (userId: string) => {
@@ -1053,7 +1053,7 @@ export const deleteUser = async (userId: string) => {
             delPromise,
             new Promise(resolve => setTimeout(resolve, 600))
         ]);
-    } catch(e) {
+    } catch (e) {
         console.warn('Erro ao excluir usuário:', e);
     }
 };
@@ -1102,7 +1102,7 @@ export const updateInventoryItem = async (itemId: string, updates: Partial<Inven
 export const deleteInventoryItem = async (itemId: string) => {
     try {
         await db.collection('inventory').doc(itemId).delete();
-    } catch(e) {
+    } catch (e) {
         console.warn('Erro ao excluir item de inventário:', e);
     }
 };
@@ -1136,7 +1136,7 @@ export const updateMaintenancePlan = async (planId: string, updates: Partial<Mai
 export const deleteMaintenancePlan = async (planId: string) => {
     try {
         await db.collection('maintenancePlans').doc(planId).delete();
-    } catch(e) {
+    } catch (e) {
         console.warn('Erro ao excluir plano de manutenção:', e);
     }
 };
@@ -1171,7 +1171,7 @@ export const updateProject = async (projectId: string, updates: Partial<Project>
 export const deleteProject = async (projectId: string) => {
     try {
         await db.collection('projects').doc(projectId).delete();
-    } catch(e) {
+    } catch (e) {
         console.warn('Erro ao excluir projeto:', e);
     }
 };
@@ -1237,17 +1237,17 @@ export const updateGuiaItem = async (guiaId: string, itemId: string, updates: an
     const guiaRef = db.collection('guias').doc(guiaId);
     const doc = await guiaRef.get();
     if (!doc.exists) return;
-    
+
     const data = doc.data();
     const items = data?.items || [];
-    
+
     const updatedItems = items.map((item: any) => {
         if (item.id === itemId) return { ...item, ...updates };
         return item;
     });
-    
+
     const newTotal = updatedItems.reduce((acc: number, item: any) => acc + (item.peso || 0), 0);
-    
+
     await guiaRef.update({
         items: updatedItems,
         pesoTotalReal: newTotal
@@ -1258,15 +1258,15 @@ export const deleteGuiaItem = async (guiaId: string, itemId: string) => {
     const guiaRef = db.collection('guias').doc(guiaId);
     const doc = await guiaRef.get();
     if (!doc.exists) return;
-    
+
     const data = doc.data();
     const items = data?.items || [];
-    
+
     const itemToDelete = items.find((i: any) => i.id === itemId);
     const weightToDeduct = itemToDelete ? (itemToDelete.peso || 0) : 0;
-    
+
     const updatedItems = items.filter((item: any) => item.id !== itemId);
-    
+
     await guiaRef.update({
         items: updatedItems,
         pesoTotalReal: firebase.firestore.FieldValue.increment(-weightToDeduct)
@@ -1286,7 +1286,7 @@ export const getBoletinsSubscription = (callback: (boletins: Boletim[]) => void)
     const q = db.collection('boletins').orderBy('date', 'desc').limit(150);
     return q.onSnapshot((snapshot) => {
         let boletins = snapshot.docs.map(doc => mapDocToData<Boletim>(doc));
-        
+
         // Client-side sort: first by date descending, then by shift ascending
         boletins.sort((a, b) => {
             const dateComparison = (b.date as Date).getTime() - (a.date as Date).getTime();
@@ -1437,16 +1437,43 @@ export const saveProductionEntryToCloud = async (entry: ProductionEntry) => {
 
         if (isTursoConfigured()) {
             await saveProductionEntryToTurso(cleanData as ProductionEntry);
-            db.collection('boletim_producao').doc(id).set(cleanData, { merge: true }).catch(() => {});
-            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { entryId: id }).catch(() => {});
+            db.collection('boletim_producao').doc(id).set(cleanData, { merge: true }).catch(() => { });
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { entryId: id }).catch(() => { });
             return;
         }
 
         await db.collection('boletim_producao').doc(id).set(cleanData, { merge: true });
-        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { entryId: id }).catch(() => {});
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { entryId: id }).catch(() => { });
     } catch (e) {
         console.warn('Erro ao salvar apontamento de produção:', e);
         throw e;
+    }
+};
+
+const commitBoletimFirestoreChunks = async (
+    entries: ProductionEntry[],
+    mode: 'set' | 'delete'
+) => {
+    const chunkSize = 400;
+    const nowIso = new Date().toISOString();
+    for (let i = 0; i < entries.length; i += chunkSize) {
+        const chunk = entries.slice(i, i + chunkSize);
+        const batch = db.batch();
+        for (const entry of chunk) {
+            const id = entry.id || `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
+            const ref = db.collection('boletim_producao').doc(id);
+            if (mode === 'delete') {
+                batch.delete(ref);
+            } else {
+                const cleanData = cleanProductionEntryForFirestore({
+                    ...entry,
+                    id,
+                    updatedAt: nowIso
+                });
+                batch.set(ref, cleanData, { merge: true });
+            }
+        }
+        await batch.commit();
     }
 };
 
@@ -1455,26 +1482,16 @@ export const batchSaveProductionEntriesToCloud = async (entries: ProductionEntry
     try {
         if (isTursoConfigured()) {
             await batchSaveProductionEntriesToTurso(entries);
-            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { batchCount: entries.length }).catch(() => {});
+            // Espelha o lote também no Firestore para manter paridade PC ↔ Mobile e backups
+            commitBoletimFirestoreChunks(entries, 'set').catch((e) => {
+                console.warn('Aviso ao espelhar lote do Boletim no Firestore:', e);
+            });
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { batchCount: entries.length }).catch(() => { });
             return;
         }
 
-        const chunkSize = 400;
-        for (let i = 0; i < entries.length; i += chunkSize) {
-            const chunk = entries.slice(i, i + chunkSize);
-            const batch = db.batch();
-            for (const entry of chunk) {
-                const id = entry.id || `prod-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
-                const cleanData = cleanProductionEntryForFirestore({
-                    ...entry,
-                    id,
-                    updatedAt: new Date().toISOString()
-                });
-                batch.set(db.collection('boletim_producao').doc(id), cleanData, { merge: true });
-            }
-            await batch.commit();
-        }
-        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { batchCount: entries.length }).catch(() => {});
+        await commitBoletimFirestoreChunks(entries, 'set');
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { batchCount: entries.length }).catch(() => { });
     } catch (e) {
         console.warn('Erro ao salvar lote de produção:', e);
         throw e;
@@ -1485,12 +1502,12 @@ export const deleteProductionEntryFromCloud = async (id: string, entryData?: Pro
     try {
         if (isTursoConfigured()) {
             await deleteProductionEntryFromTurso(id);
-            db.collection('boletim_producao').doc(id).delete().catch(() => {});
-            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedId: id }).catch(() => {});
+            db.collection('boletim_producao').doc(id).delete().catch(() => { });
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedId: id }).catch(() => { });
             return;
         }
         await db.collection('boletim_producao').doc(id).delete();
-        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedId: id }).catch(() => {});
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedId: id }).catch(() => { });
     } catch (e) {
         console.warn('Erro ao excluir apontamento de produção:', e);
         throw e;
@@ -1502,19 +1519,15 @@ export const batchDeleteProductionEntriesFromCloud = async (entries: ProductionE
     try {
         if (isTursoConfigured()) {
             await batchDeleteProductionEntriesFromTurso(entries);
-            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedCount: entries.length }).catch(() => {});
+            // Espelha exclusões em lote também no Firestore
+            commitBoletimFirestoreChunks(entries, 'delete').catch((e) => {
+                console.warn('Aviso ao espelhar exclusão em lote do Boletim no Firestore:', e);
+            });
+            systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedCount: entries.length }).catch(() => { });
             return;
         }
-        const chunkSize = 400;
-        for (let i = 0; i < entries.length; i += chunkSize) {
-            const chunk = entries.slice(i, i + chunkSize);
-            const batch = db.batch();
-            for (const entry of chunk) {
-                batch.delete(db.collection('boletim_producao').doc(entry.id));
-            }
-            await batch.commit();
-        }
-        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedCount: entries.length }).catch(() => {});
+        await commitBoletimFirestoreChunks(entries, 'delete');
+        systemSyncService.publishSystemUpdate('CONFIG', 'boletim_producao', { deletedCount: entries.length }).catch(() => { });
     } catch (e) {
         console.warn('Erro ao excluir lote:', e);
         throw e;
@@ -1580,15 +1593,15 @@ export const batchSaveNcAcRecordsToCloud = async (records: NcAcRecord[]) => {
 
 export const deleteNcAcRecordFromCloud = async (id: string, recordData?: NcAcRecord) => {
     try {
-        await db.collection('nc_ac_records').doc(id).delete().catch(() => {});
-        
+        await db.collection('nc_ac_records').doc(id).delete().catch(() => { });
+
         try {
             const raw = localStorage.getItem('talosq_nc_ac_records_v2');
             if (raw) {
                 const list: NcAcRecord[] = JSON.parse(raw);
                 localStorage.setItem('talosq_nc_ac_records_v2', JSON.stringify(list.filter(r => r.id !== id)));
             }
-        } catch (_) {}
+        } catch (_) { }
     } catch (e) {
         console.warn('Erro ao excluir NC/AC no Firestore:', e);
     }
@@ -1614,7 +1627,7 @@ export const batchDeleteNcAcRecordsFromCloud = async (records: NcAcRecord[]) => 
                 const list: NcAcRecord[] = JSON.parse(raw);
                 localStorage.setItem('talosq_nc_ac_records_v2', JSON.stringify(list.filter(r => !deletedIds.has(r.id))));
             }
-        } catch (_) {}
+        } catch (_) { }
     } catch (e) {
         console.warn('Erro ao excluir lote NC/AC no Firestore:', e);
     }
@@ -1624,8 +1637,8 @@ export const batchDeleteNcAcRecordsFromCloud = async (records: NcAcRecord[]) => 
 export const softDeleteModuleData = async (module: string): Promise<number> => {
     const batch = db.batch();
     const collectionRef = db.collection(module);
-    const snapshot = await collectionRef.limit(400).get(); 
-    
+    const snapshot = await collectionRef.limit(400).get();
+
     if (snapshot.empty) return 0;
 
     let count = 0;
@@ -1653,10 +1666,10 @@ export const purgeAllServiceOrders = async () => {
     const batchSize = 400;
     const ticketsQuery = db.collection('tickets').limit(batchSize);
     const ticketsSnapshot = await ticketsQuery.get();
-    
+
     const batch = db.batch();
     let deletedTicketsCount = 0;
-    
+
     ticketsSnapshot.forEach(doc => {
         batch.delete(doc.ref);
         deletedTicketsCount++;
@@ -1674,7 +1687,7 @@ export const purgeAllServiceOrders = async () => {
     if (deletedTicketsCount > 0 || deletedRecycledCount > 0) {
         await batch.commit();
     }
-    
+
     return { deletedTicketsCount, deletedRecycledCount };
 };
 
@@ -1687,71 +1700,71 @@ export const countTicketsForEquipment = async (equipmentName: string): Promise<n
 
 
 export const ALL_SYSTEM_COLLECTIONS = [
-  'almoxarifado',
-  'almoxarifado_estoque',
-  'almoxarifado_entradas',
-  'almoxarifado_saidas',
-  'almoxarifado_config',
-  'ordens_servico',
-  'plano_acao',
-  'inventario_patrimonial',
-  'boletins',
-  'nc_ac',
-  'consumo_glp',
-  'horas_extras',
-  'fog',
-  'movimentacao_carga',
-  'cafe_terceiros',
-  'absenteismo',
-  'logistica_armazem',
-  'tickets',
-  'assets',
-  'capricornio_assets',
-  'auditLogs',
-  'inventory',
-  'maintenancePlans',
-  'projects',
-  'guias',
-  'test_guias',
-  'nc_ac_records',
-  'nc_ac',
-  'recycle_bin'
+    'almoxarifado',
+    'almoxarifado_estoque',
+    'almoxarifado_entradas',
+    'almoxarifado_saidas',
+    'almoxarifado_config',
+    'ordens_servico',
+    'plano_acao',
+    'inventario_patrimonial',
+    'boletins',
+    'nc_ac',
+    'consumo_glp',
+    'horas_extras',
+    'fog',
+    'movimentacao_carga',
+    'cafe_terceiros',
+    'absenteismo',
+    'logistica_armazem',
+    'tickets',
+    'assets',
+    'capricornio_assets',
+    'auditLogs',
+    'inventory',
+    'maintenancePlans',
+    'projects',
+    'guias',
+    'test_guias',
+    'nc_ac_records',
+    'nc_ac',
+    'recycle_bin'
 ];
 
 export const bulkDeleteCollections = async (
-  collections: string[] = ALL_SYSTEM_COLLECTIONS
+    collections: string[] = ALL_SYSTEM_COLLECTIONS
 ): Promise<{ deletedCounts: Record<string, number>; success: boolean }> => {
-  const deletedCounts: Record<string, number> = {};
-  for (const collName of collections) {
-    try {
-      let totalDeleted = 0;
-      let hasMore = true;
-      while (hasMore) {
-        const snap = await db.collection(collName).limit(400).get();
-        if (snap.empty) {
-          hasMore = false;
-          break;
+    const deletedCounts: Record<string, number> = {};
+    for (const collName of collections) {
+        try {
+            let totalDeleted = 0;
+            let hasMore = true;
+            while (hasMore) {
+                const snap = await db.collection(collName).limit(400).get();
+                if (snap.empty) {
+                    hasMore = false;
+                    break;
+                }
+                const batch = db.batch();
+                snap.docs.forEach(doc => {
+                    batch.delete(doc.ref);
+                });
+                await batch.commit();
+                totalDeleted += snap.size;
+                if (snap.size < 400) {
+                    hasMore = false;
+                }
+            }
+            deletedCounts[collName] = totalDeleted;
+            console.log(`[Talos Reset] Coleção "${collName}" limpa com sucesso (${totalDeleted} registros removidos).`);
+        } catch (e) {
+            console.error(`[Talos Reset] Erro ao limpar coleção "${collName}":`, e);
+            deletedCounts[collName] = -1;
         }
-        const batch = db.batch();
-        snap.docs.forEach(doc => {
-          batch.delete(doc.ref);
-        });
-        await batch.commit();
-        totalDeleted += snap.size;
-        if (snap.size < 400) {
-          hasMore = false;
-        }
-      }
-      deletedCounts[collName] = totalDeleted;
-      console.log(`[Talos Reset] Coleção "${collName}" limpa com sucesso (${totalDeleted} registros removidos).`);
-    } catch (e) {
-      console.error(`[Talos Reset] Erro ao limpar coleção "${collName}":`, e);
-      deletedCounts[collName] = -1;
     }
-  }
-  return { deletedCounts, success: true };
+    return { deletedCounts, success: true };
 };
 
 export const wipeAllData = async (): Promise<void> => {
-  await bulkDeleteCollections(ALL_SYSTEM_COLLECTIONS);
+    await bulkDeleteCollections(ALL_SYSTEM_COLLECTIONS);
 };
