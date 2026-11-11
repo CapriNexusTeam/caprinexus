@@ -325,6 +325,7 @@ export interface NcAc2Record {
   // Proteção e Auditoria Pós-Encerramento
   dataEncerramento?: string;
   encerradoPor?: string;
+  aditivoEmitido?: boolean;
   retificacoesPosEncerramento?: NcAc2RetificacaoItem[];
 
   // Novos campos de abertura operacional e encaminhamento

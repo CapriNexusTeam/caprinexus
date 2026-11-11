@@ -100,6 +100,7 @@ import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal
 import { NcAc2RetificacaoModal } from '../components/NcAc2RetificacaoModal';
 import { NcAc2EditarAutorModal } from '../components/NcAc2EditarAutorModal';
 import { NcAc2EditarSlaModal } from '../components/NcAc2EditarSlaModal';
+import { NcAc2AuthSenhaModal } from '../components/NcAc2AuthSenhaModal';
 import { AppUser } from '../../../types';
 import {
   calculateRecordSla,
@@ -226,6 +227,34 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [isHistoricoExpanded, setIsHistoricoExpanded] = useState(false);
   const [isModalEditarAutorOpen, setIsModalEditarAutorOpen] = useState(false);
   const [isModalEditarSlaOpen, setIsModalEditarSlaOpen] = useState(false);
+
+  // Autenticação de Governança por Senha ("N3xus") para Ações Restritas (SLA, Emitir Aditivo, Reabrir)
+  const [isAuthSenhaOpen, setIsAuthSenhaOpen] = useState(false);
+  const [authSenhaAcao, setAuthSenhaAcao] = useState<'sla' | 'aditivo' | 'reabrir' | null>(null);
+
+  const handleSolicitarAcesso = (acao: 'sla' | 'aditivo' | 'reabrir') => {
+    setAuthSenhaAcao(acao);
+    setIsAuthSenhaOpen(true);
+  };
+
+  const handleAuthSenhaSuccess = () => {
+    const acao = authSenhaAcao;
+    setIsAuthSenhaOpen(false);
+    setAuthSenhaAcao(null);
+    if (acao === 'sla') {
+      setIsModalEditarSlaOpen(true);
+    } else if (acao === 'aditivo') {
+      setIsRetificacaoModalOpen(true);
+    } else if (acao === 'reabrir') {
+      handleReabrirNc();
+    }
+  };
+
+  const handleAuthSenhaCancel = () => {
+    setIsAuthSenhaOpen(false);
+    setAuthSenhaAcao(null);
+    showMsg('Senha incorreta. Acesso restrito.', 'erro');
+  };
 
   const handleConfirmarAlteracaoSla = (novoConfig: NcAc2CustomSlaConfig) => {
     const slaAnterior = slaCalc.formattedHorasUteis || '48 horas úteis';
@@ -760,6 +789,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     const retificacoesAtuais = record.retificacoesPosEncerramento || [];
     const updatedRecord: NcAc2Record = {
       ...record,
+      aditivoEmitido: true,
       retificacoesPosEncerramento: [...retificacoesAtuais, novoAditivo],
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
@@ -768,6 +798,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     onSaveRecord(recordComHist, false);
     showMsg('Aditivo formal de retificação homologado e anexado com sucesso.', 'ok');
   };
+
+  const jaPossuiAditivo = Boolean(
+    record.aditivoEmitido ||
+    (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0)
+  );
 
   // Estados locais para Etapa 1 (Ocorrência e Contenção) - Permite edição por Admin / Emitente em ocorrência aberta
   const [etapa1Titulo, setEtapa1Titulo] = useState(record.titulo || '');
@@ -2466,7 +2501,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             {statusAtual === 'ENCERRADA' && (
               <button
                 type="button"
-                onClick={handleReabrirNc}
+                onClick={() => handleSolicitarAcesso('reabrir')}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs transition-colors cursor-pointer"
               >
                 Reabrir {isOM ? 'Melhoria' : 'NC'}
@@ -2654,7 +2689,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               {isAdmin && !isEncerrada && (
                 <button
                   type="button"
-                  onClick={() => setIsModalEditarSlaOpen(true)}
+                  onClick={() => handleSolicitarAcesso('sla')}
                   className="p-0.5 text-slate-400 hover:text-purple-400 transition cursor-pointer"
                   title="Configurar SLA deste registro (Administrador)"
                 >
@@ -2805,15 +2840,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsRetificacaoModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-all shrink-0 flex items-center gap-1.5 cursor-pointer self-end sm:self-auto"
-            title="Emitir Aditivo Formal de Retificação com rastreabilidade e auditoria SGQ"
-          >
-            <FileSignature size={15} />
-            <span>Emitir Aditivo</span>
-          </button>
+          {jaPossuiAditivo ? (
+            <button
+              type="button"
+              disabled
+              className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-700 shadow-none shrink-0 flex items-center gap-1.5 cursor-not-allowed self-end sm:self-auto"
+              title="Aditivo formal já emitido e homologado para esta ocorrência"
+            >
+              <Check size={15} className="text-emerald-500" />
+              <span>✓ Aditivo Já Emitido</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleSolicitarAcesso('aditivo')}
+              className="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-all shrink-0 flex items-center gap-1.5 cursor-pointer self-end sm:self-auto"
+              title="Emitir Aditivo Formal de Retificação com rastreabilidade e auditoria SGQ"
+            >
+              <FileSignature size={15} />
+              <span>Emitir Aditivo</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -5334,6 +5381,26 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         record={record}
         isAdmin={isAdmin}
         onConfirm={handleConfirmarAlteracaoSla}
+      />
+
+      {/* Modal de Autenticação Restrita por Senha ("N3xus") */}
+      <NcAc2AuthSenhaModal
+        isOpen={isAuthSenhaOpen}
+        onClose={() => {
+          setIsAuthSenhaOpen(false);
+          setAuthSenhaAcao(null);
+        }}
+        onSuccess={handleAuthSenhaSuccess}
+        onCancel={handleAuthSenhaCancel}
+        acaoNome={
+          authSenhaAcao === 'sla'
+            ? 'Configurar SLA'
+            : authSenhaAcao === 'aditivo'
+            ? 'Emitir Aditivo Formal'
+            : authSenhaAcao === 'reabrir'
+            ? 'Reabertura Formal da Ocorrência'
+            : undefined
+        }
       />
 
       {/* Modal de Ampliação de Foto de Evidência (Item 16) */}
