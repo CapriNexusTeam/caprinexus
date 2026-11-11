@@ -1017,15 +1017,15 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     rowPageBreak: 'avoid'
   }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
 
-  // Retificações pós-encerramento (se houver)
-  if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
-    checkPageBreak(25);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(71, 85, 105); // slate-600
-    doc.text('ADITIVOS E RETIFICAÇÕES AUDITADAS PÓS-ENCERRAMENTO', margin, currentY);
-    currentY += 4;
+  // D8 • Retificações pós-encerramento / Aditivos auditados
+  checkPageBreak(25);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105); // slate-600
+  doc.text('D8 • ADITIVOS E RETIFICAÇÕES AUDITADAS (HISTÓRICO PÓS-ENCERRAMENTO)', margin, currentY);
+  currentY += 4;
 
+  if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
     renderAutoTable({
       startY: currentY,
       head: [['Data e Hora', 'Autor da Retificação', 'Seção / Campo Afetado', 'Motivo do Aditivo', 'Descrição da Alteração']],
@@ -1055,6 +1055,15 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'auto'
+    }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
+  } else {
+    renderAutoTable({
+      startY: currentY,
+      body: [
+        [{ content: 'Nenhum aditivo ou retificação pós-encerramento registrado para esta ocorrência.', styles: { fontStyle: 'italic', textColor: [100, 116, 139] } }]
+      ],
+      theme: 'grid',
+      styles: { fontSize: 7.2, cellPadding: 2.5, lineColor: [226, 232, 240] }
     }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
   }
 

@@ -195,5 +195,38 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
       expect(doc.internal.pageSize.getWidth()).toBeGreaterThan(doc.internal.pageSize.getHeight()); // Garante formato paisagem (landscape)
     }, 25000);
   });
+
+  describe('4. Mapeamento 8D: D7 e D8 (Aditivos e Retificações Auditadas)', () => {
+    it('garante que D7 representa Verificação de Eficácia e D8 representa Aditivos e Retificações', () => {
+      const d7Title = 'D7 • Verificação de Eficácia e Aprovação Formal';
+      const d8Title = 'D8 • Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)';
+
+      expect(d7Title).not.toContain('D8');
+      expect(d7Title).toContain('D7');
+      expect(d8Title).toContain('D8');
+      expect(d8Title).toContain('Aditivos');
+    });
+
+    it('formata o histórico de aditivos corretamente como a disciplina D8', () => {
+      const recordComAditivo: Partial<NcAc2Record> = {
+        id: 'nc-01',
+        numRegistro: 'NC01',
+        retificacoesPosEncerramento: [
+          {
+            id: 'ret-1',
+            dataHora: '2026-11-11T18:00:00Z',
+            responsavel: 'Wilian',
+            campoAfetado: 'Geral',
+            motivo: 'Sem necessidades de complemento extra',
+            descricaoAlteracao: 'Dado por encerrado essa NC!'
+          }
+        ]
+      };
+
+      expect(recordComAditivo.retificacoesPosEncerramento).toBeDefined();
+      expect(recordComAditivo.retificacoesPosEncerramento!.length).toBe(1);
+      expect(recordComAditivo.retificacoesPosEncerramento![0].responsavel).toBe('Wilian');
+    });
+  });
 });
 

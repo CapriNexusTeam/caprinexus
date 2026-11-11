@@ -743,11 +743,11 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             )}
           </div>
 
-          {/* D7 & D8: Validação de Eficácia & Aprovação Formal */}
+          {/* D7: Validação de Eficácia & Aprovação Formal */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
               <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />
-              <span className="leading-none">D7 / D8 • Verificação de Eficácia e Aprovação Formal</span>
+              <span className="leading-none">D7 • Verificação de Eficácia e Aprovação Formal</span>
             </h3>
 
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-4">
@@ -853,13 +853,13 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           </div>
 
-          {/* Aditivos e Retificações Auditadas Pós-Encerramento */}
-          {record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0 && (
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                <Clock className="w-4 h-4 text-purple-500" />
-                <span>Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)</span>
-              </h3>
+          {/* D8: Aditivos e Retificações Auditadas Pós-Encerramento */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
+              <Clock className="w-4 h-4 text-purple-500 shrink-0" />
+              <span className="leading-none">D8 • Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)</span>
+            </h3>
+            {record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0 ? (
               <div className="space-y-2">
                 {record.retificacoesPosEncerramento.map((ret, idx) => (
                   <div key={ret.id || idx} className="p-3.5 rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/20 text-xs space-y-1">
@@ -872,8 +872,12 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-xs text-slate-500 dark:text-slate-400 italic">
+                Nenhum aditivo ou retificação pós-encerramento registrado para esta ocorrência.
+              </div>
+            )}
+          </div>
 
           {/* Rodapé de Assinaturas (Visual Corporativo) */}
           <div className="pt-8 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-3 gap-6 text-center text-xs">
