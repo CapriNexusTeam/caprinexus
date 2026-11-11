@@ -50,15 +50,30 @@ export interface ParetoCalculationResult {
 export function extractDimensionValue(record: NcAc2Record, dimension: ParetoDimension): string {
   switch (dimension) {
     case 'causa_raiz': {
-      if (isCausaRaizConfirmada(record)) {
-        const confirmed = (
-          record.causaRaizFinal?.trim() ||
-          record.cincoPorques?.causaRaizFinal?.trim() ||
-          record.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
-          record.ishikawa?.causaRaizConclusiva?.trim()
-        );
-        if (confirmed) return confirmed;
+      const registeredCause = (
+        record.causaRaizFinal?.trim() ||
+        record.cincoPorques?.causaRaizFinal?.trim() ||
+        record.ishikawa?.cincoPorques?.causaRaizFinal?.trim() ||
+        record.ishikawa?.causaRaizConclusiva?.trim() ||
+        record.cincoPorques?.causaInvestigada?.trim() ||
+        record.cincoPorques?.hipoteseRascunho?.trim()
+      );
+      if (registeredCause) return registeredCause;
+
+      // Se houver causas investigadas nas categorias 6M do Ishikawa
+      if (record.ishikawa) {
+        const ish = record.ishikawa;
+        const primeira6m = (
+          ish.metodo?.[0] ||
+          ish.maquina?.[0] ||
+          ish.material?.[0] ||
+          ish.maoDeObra?.[0] ||
+          ish.medicao?.[0] ||
+          ish.meioAmbiente?.[0]
+        )?.trim();
+        if (primeira6m) return primeira6m;
       }
+
       return 'Causa raiz não definida';
     }
 

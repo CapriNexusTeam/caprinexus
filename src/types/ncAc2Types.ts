@@ -557,6 +557,7 @@ export interface NcAc2FiltrosState {
   slaFilter?: string;
   setorEmitenteFilter?: string;
   setorDestinoFilter?: string;
+  causaFilter?: string | null;
 }
 
 // ---------------------------------------------------------------------------

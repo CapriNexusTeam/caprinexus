@@ -424,6 +424,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Nível de Tratamento',
       `Nível da ocorrência ${record.numRegistro} ajustado para ${novoNivel}`,
@@ -772,11 +773,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [etapa1Titulo, setEtapa1Titulo] = useState(record.titulo || '');
   const [etapa1Descricao, setEtapa1Descricao] = useState(record.descricaoDesvio || '');
   const [etapa1Origem, setEtapa1Origem] = useState(record.origem || 'Interna');
-  const [etapa1OrigemEmpresa, setEtapa1OrigemEmpresa] = useState(record.origemEmpresa || '');
+  const [etapa1OrigemEmpresa, setEtapa1OrigemEmpresa] = useState(record.origemEmpresa || record.empresaOrigem || '');
   const [etapa1Local, setEtapa1Local] = useState(record.localEspecifico || '');
   const [etapa1Lote, setEtapa1Lote] = useState(record.lote || '');
   const [etapa1Quantidade, setEtapa1Quantidade] = useState(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
   const [etapa1Contencao, setEtapa1Contencao] = useState(record.acaoImediataContencao || '');
+  const [gravidadeTemp, setGravidadeTemp] = useState<NcAc2Severity>(record.gravidade || 'Média');
 
   // Sincronização ao vivo dos Cadastros (Origens, Locais, Setores)
   const [cadastrosVersion, setCadastrosVersion] = useState(0);
@@ -866,11 +868,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setEtapa1Titulo(record.titulo || '');
     setEtapa1Descricao(record.descricaoDesvio || '');
     setEtapa1Origem(record.origem || 'Interna');
-    setEtapa1OrigemEmpresa(record.origemEmpresa || '');
+    setEtapa1OrigemEmpresa(record.origemEmpresa || record.empresaOrigem || '');
     setEtapa1Local(record.localEspecifico || '');
     setEtapa1Lote(record.lote || '');
     setEtapa1Quantidade(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
     setEtapa1Contencao(record.acaoImediataContencao || '');
+    setGravidadeTemp(record.gravidade || 'Média');
     setSetorEmitenteTemp(record.setorEmitente || record.departamento || '');
     setSetorDestinoTemp(record.setorDestino || record.departamento || '');
     setResponsavelConducaoTemp(
@@ -1060,19 +1063,24 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     autosaveTimeoutRef.current = setTimeout(() => {
       try {
         setIsAutosaving(true);
+        const novaEmpresa = etapa1OrigemEmpresa.trim() || undefined;
         const draft: NcAc2Record = {
           ...record,
           titulo: etapa1Titulo.trim() || record.titulo,
           descricaoDesvio: etapa1Descricao.trim() || record.descricaoDesvio,
           origem: etapa1Origem || record.origem,
-          origemEmpresa: etapa1OrigemEmpresa || record.origemEmpresa,
-          localEspecifico: etapa1Local || record.localEspecifico,
-          lote: etapa1Lote || record.lote,
-          quantidade: etapa1Quantidade ? etapa1Quantidade.trim() : record.quantidade,
+          origemEmpresa: novaEmpresa,
+          empresaOrigem: novaEmpresa,
+          localEspecifico: etapa1Local.trim() || undefined,
+          localOcorrido: etapa1Local.trim() || undefined,
+          onde: etapa1Local.trim() || record.onde,
+          lote: etapa1Lote.trim() || undefined,
+          quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
           acaoImediataContencao: etapa1Contencao || record.acaoImediataContencao,
           setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
           departamento: setorEmitenteTemp.trim() || record.departamento,
           setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+          gravidade: gravidadeTemp || record.gravidade,
           responsavelTratamento: responsavelConducaoTemp.trim() || record.responsavelTratamento,
           responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
           prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
@@ -1108,7 +1116,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   }, [
     statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
     etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorEmitenteTemp, setorDestinoTemp,
-    responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
+    gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
     causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
     hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
   ]);
@@ -1235,23 +1243,44 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     window.scrollTo({ top: 350, behavior: 'smooth' });
   };
 
+  // Limpeza de vínculo de rascunho de abertura caso a ocorrência avance da Etapa 1
+  const limparRascunhoAberturaSeDestaNc = useCallback(() => {
+    try {
+      ['capri_ncac2_draft_NC', 'capri_ncac2_draft_OM'].forEach(key => {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.draftRecordId === record.id || parsed.id === record.id) {
+            localStorage.removeItem(key);
+          }
+        }
+      });
+    } catch (_) {}
+  }, [record.id]);
+
   // ---------------------------------------------------------------------------
   // SALVAR ETAPA 1 (OCORRÊNCIA E CONTENÇÃO)
   // ---------------------------------------------------------------------------
   const handleSalvarContencao = (acaoImediata?: string, novoNivel?: NcAc2Nivel) => {
     const contencaoFinal = acaoImediata !== undefined ? acaoImediata : etapa1Contencao;
+    const novaEmpresa = etapa1OrigemEmpresa.trim() || undefined;
     const updated: NcAc2Record = {
       ...record,
       titulo: etapa1Titulo.trim() || record.titulo,
       descricaoDesvio: etapa1Descricao.trim() || record.descricaoDesvio,
       origem: etapa1Origem || record.origem,
-      origemEmpresa: etapa1OrigemEmpresa || record.origemEmpresa,
-      localEspecifico: etapa1Local || record.localEspecifico,
-      lote: etapa1Lote || record.lote,
-      quantidade: etapa1Quantidade ? etapa1Quantidade.trim() : record.quantidade,
+      origemEmpresa: novaEmpresa,
+      empresaOrigem: novaEmpresa,
+      localEspecifico: etapa1Local.trim() || undefined,
+      localOcorrido: etapa1Local.trim() || undefined,
+      onde: etapa1Local.trim() || record.onde,
+      lote: etapa1Lote.trim() || undefined,
+      quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
       acaoImediataContencao: contencaoFinal,
       setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
       departamento: setorEmitenteTemp.trim() || record.departamento,
+      setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+      gravidade: gravidadeTemp || record.gravidade,
       nivel: novoNivel || record.nivel || nivelAtual,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
@@ -1261,9 +1290,13 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     if (updated.titulo !== record.titulo) camposAlterados.push('Título');
     if (updated.descricaoDesvio !== record.descricaoDesvio) camposAlterados.push('Descrição');
     if (updated.origem !== record.origem) camposAlterados.push('Origem');
+    if (novaEmpresa !== (record.empresaOrigem || record.origemEmpresa)) camposAlterados.push('Empresa/Fornecedor');
     if (updated.localEspecifico !== record.localEspecifico) camposAlterados.push('Local');
     if (updated.lote !== record.lote) camposAlterados.push('Lote');
     if (updated.quantidade !== record.quantidade) camposAlterados.push('Quantidade');
+    if (updated.setorEmitente !== record.setorEmitente) camposAlterados.push('Setor Emitente');
+    if (updated.setorDestino !== record.setorDestino) camposAlterados.push('Setor Destino');
+    if (updated.gravidade !== record.gravidade) camposAlterados.push('Gravidade');
     if (updated.acaoImediataContencao !== record.acaoImediataContencao) camposAlterados.push('Contenção');
 
     const descrHist = camposAlterados.length > 0
@@ -1321,6 +1354,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     setResponsavelConducaoTemp(currentUserName);
     addNcAc2Log(
       'Atribuição a Mim',
@@ -1369,6 +1403,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Atribuição Salva',
       `Atribuição da NC ${record.numRegistro} atualizada`,
@@ -1404,6 +1439,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Dispensa de Eficácia Homologada',
       `Dispensa formal de eficácia homologada para a NC ${record.numRegistro}`,
@@ -1442,6 +1478,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Causa Adicionada',
       `Nova causa registrada em ${categoriaKey} na NC ${record.numRegistro}`,
@@ -1509,6 +1546,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Causa Confirmada',
       `Causa confirmada com evidência na NC ${record.numRegistro}`,
@@ -1630,6 +1668,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     if (!fmeaModoFalha) setFmeaModoFalha(record.titulo || record.descricaoDesvio || '');
     if (!acaoWhy) setAcaoWhy(`Eliminar a causa raiz: ${causaConfirmada.trim()}`);
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Causa Raiz Definida',
       `Causa raiz ${causaMudou ? 'revisada' : 'confirmada'} na NC ${record.numRegistro}`,
@@ -1673,6 +1712,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'FMEA Atualizado',
       `Modo de falha adicionado ao FMEA da NC ${record.numRegistro}`,
@@ -1696,6 +1736,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       atualizadoPor: currentUserName
     };
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'FMEA Atualizado',
       `Item removido do FMEA da NC ${record.numRegistro}`,
@@ -1849,6 +1890,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Ação Criada',
       `Nova ação 5W2H vinculada à NC ${record.numRegistro}`,
@@ -1938,6 +1980,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Ação Concluída',
       `Ação concluída na ocorrência ${record.numRegistro}`,
@@ -1998,6 +2041,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Exclusão de Ação 5W2H',
       `Ação removida da NC ${record.numRegistro}`,
@@ -2141,6 +2185,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       'Aprovação Formal Registrada',
       `Aprovação formal da NC ${record.numRegistro}: ${decisao}`,
@@ -2200,6 +2245,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
 
     onSaveRecord(updated);
+    limparRascunhoAberturaSeDestaNc();
     addNcAc2Log(
       isOM ? 'Melhoria Concluída' : 'NC Encerrada',
       `Ocorrência ${record.numRegistro} encerrada definitivamente com sucesso`,
@@ -2214,6 +2260,54 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setTimeout(() => {
       onBack();
     }, 450);
+  };
+
+  // Retorno manual seguro com salvamento prévio de alterações pendentes
+  const handleVoltar = () => {
+    if (statusAtual !== 'ENCERRADA') {
+      try {
+        const novaEmpresa = etapa1OrigemEmpresa.trim() || undefined;
+        const contencaoFinal = etapa1Contencao.trim() || record.acaoImediataContencao;
+        const temMudanca = (
+          etapa1Titulo.trim() !== (record.titulo || '') ||
+          etapa1Descricao.trim() !== (record.descricaoDesvio || '') ||
+          etapa1Origem !== (record.origem || 'Interna') ||
+          novaEmpresa !== (record.origemEmpresa || record.empresaOrigem) ||
+          etapa1Local.trim() !== (record.localEspecifico || '') ||
+          etapa1Lote.trim() !== (record.lote || '') ||
+          etapa1Quantidade.trim() !== (record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '') ||
+          etapa1Contencao.trim() !== (record.acaoImediataContencao || '') ||
+          setorEmitenteTemp.trim() !== (record.setorEmitente || '') ||
+          setorDestinoTemp.trim() !== (record.setorDestino || '') ||
+          gravidadeTemp !== (record.gravidade || 'Média')
+        );
+
+        if (temMudanca) {
+          const updated: NcAc2Record = {
+            ...record,
+            titulo: etapa1Titulo.trim() || record.titulo,
+            descricaoDesvio: etapa1Descricao.trim() || record.descricaoDesvio,
+            origem: etapa1Origem || record.origem,
+            origemEmpresa: novaEmpresa,
+            empresaOrigem: novaEmpresa,
+            localEspecifico: etapa1Local.trim() || undefined,
+            localOcorrido: etapa1Local.trim() || undefined,
+            onde: etapa1Local.trim() || record.onde,
+            lote: etapa1Lote.trim() || undefined,
+            quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
+            acaoImediataContencao: contencaoFinal,
+            setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
+            departamento: setorEmitenteTemp.trim() || record.departamento,
+            setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+            gravidade: gravidadeTemp || record.gravidade,
+            atualizadoEm: new Date().toISOString(),
+            atualizadoPor: currentUserName
+          };
+          onSaveRecord(updated, false);
+        }
+      } catch (_) {}
+    }
+    onBack();
   };
 
   // Reabertura formal
@@ -2269,7 +2363,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
-              onClick={onBack}
+              onClick={handleVoltar}
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors shrink-0 cursor-pointer"
               title="Voltar para a lista de Registros"
             >
@@ -2413,14 +2507,37 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             Nível: {nivelAtual}
           </span>
 
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-            record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
-            record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
-            record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
-            'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
-          }`}>
-            Gravidade: {record.gravidade}
-          </span>
+          {(podeEditarAbertura || isAdmin) && statusAtual !== 'ENCERRADA' ? (
+            <select
+              value={gravidadeTemp}
+              onChange={(e) => {
+                const ng = e.target.value as NcAc2Severity;
+                setGravidadeTemp(ng);
+                triggerAutosave();
+              }}
+              className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 border outline-none cursor-pointer ${
+                gravidadeTemp === 'Crítica' ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
+                gravidadeTemp === 'Alta' ? 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
+                gravidadeTemp === 'Média' ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
+                'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
+              }`}
+              title="Clique para alterar a gravidade"
+            >
+              <option value="Baixa">Gravidade: Baixa</option>
+              <option value="Média">Gravidade: Média</option>
+              <option value="Alta">Gravidade: Alta</option>
+              <option value="Crítica">Gravidade: Crítica</option>
+            </select>
+          ) : (
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+              record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
+              record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
+              record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
+              'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
+            }`}>
+              Gravidade: {record.gravidade}
+            </span>
+          )}
 
           {semelhantes.length > 0 && (
             <span
@@ -2861,7 +2978,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <input
                   type="text"
                   value={etapa1Titulo}
-                  onChange={(e) => setEtapa1Titulo(e.target.value)}
+                  onChange={(e) => {
+                    setEtapa1Titulo(e.target.value);
+                    triggerAutosave();
+                  }}
                   placeholder="Título descritivo da ocorrência..."
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                 />
@@ -2882,7 +3002,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <div className="space-y-2">
                   <select
                     value={etapa1Origem}
-                    onChange={(e) => setEtapa1Origem(e.target.value)}
+                    onChange={(e) => {
+                      setEtapa1Origem(e.target.value);
+                      triggerAutosave();
+                    }}
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                   >
                     {etapa1OrigensLista.map(o => (
@@ -2893,7 +3016,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     <input
                       type="text"
                       value={etapa1OrigemEmpresa}
-                      onChange={(e) => setEtapa1OrigemEmpresa(e.target.value)}
+                      onChange={(e) => {
+                        setEtapa1OrigemEmpresa(e.target.value);
+                        triggerAutosave();
+                      }}
                       placeholder="Nome da Empresa / Parceiro / Cliente..."
                       className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none"
                     />
@@ -2901,7 +3027,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </div>
               ) : (
                 <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200">
-                  {record.origem} {record.origemEmpresa ? `(${record.origemEmpresa})` : ''}
+                  {record.origem} {record.origemEmpresa || record.empresaOrigem ? `(${record.origemEmpresa || record.empresaOrigem})` : ''}
                 </div>
               )}
             </div>
@@ -2916,7 +3042,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <textarea
                   rows={4}
                   value={etapa1Descricao}
-                  onChange={(e) => setEtapa1Descricao(e.target.value)}
+                  onChange={(e) => {
+                    setEtapa1Descricao(e.target.value);
+                    triggerAutosave();
+                  }}
                   placeholder="Descreva detalhadamente o desvio observado..."
                   className="w-full p-3.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-medium leading-relaxed focus:ring-2 focus:ring-emerald-500 outline-none"
                 />
@@ -2936,7 +3065,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               {podeEditarAbertura ? (
                 <select
                   value={etapa1Local}
-                  onChange={(e) => setEtapa1Local(e.target.value)}
+                  onChange={(e) => {
+                    setEtapa1Local(e.target.value);
+                    triggerAutosave();
+                  }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                 >
                   <option value="">Selecione o local específico...</option>
@@ -2962,14 +3094,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <input
                     type="text"
                     value={etapa1Lote}
-                    onChange={(e) => setEtapa1Lote(e.target.value)}
+                    onChange={(e) => {
+                      setEtapa1Lote(e.target.value);
+                      triggerAutosave();
+                    }}
                     placeholder="Lote (Ex: 4328930143)"
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                   />
                   <input
                     type="text"
                     value={etapa1Quantidade}
-                    onChange={(e) => setEtapa1Quantidade(e.target.value)}
+                    onChange={(e) => {
+                      setEtapa1Quantidade(e.target.value);
+                      triggerAutosave();
+                    }}
                     placeholder="Qtd (Ex: 50 sacas)"
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                   />
@@ -2999,7 +3137,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </h4>
             <textarea
               value={etapa1Contencao}
-              onChange={(e) => setEtapa1Contencao(e.target.value)}
+              onChange={(e) => {
+                setEtapa1Contencao(e.target.value);
+                triggerAutosave();
+              }}
               id="contencao_input"
               rows={3}
               placeholder="O que foi feito imediatamente para conter o problema e proteger o cliente / lote / processo?"
@@ -3037,6 +3178,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   disabled={statusAtual === 'ENCERRADA'}
                   onClick={() => {
                     handleSalvarContencao();
+                    limparRascunhoAberturaSeDestaNc();
                     setEtapaVisualizacao(2);
                   }}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
@@ -3112,7 +3254,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               {isAdmin && statusAtual !== 'ENCERRADA' ? (
                 <select
                   value={setorEmitenteTemp}
-                  onChange={(e) => setSetorEmitenteTemp(e.target.value)}
+                  onChange={(e) => {
+                    setSetorEmitenteTemp(e.target.value);
+                    triggerAutosave();
+                  }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                 >
                   <option value="">Selecione o setor emitente...</option>
@@ -3140,7 +3285,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               {statusAtual !== 'ENCERRADA' ? (
                 <select
                   value={setorDestinoTemp}
-                  onChange={(e) => setSetorDestinoTemp(e.target.value)}
+                  onChange={(e) => {
+                    setSetorDestinoTemp(e.target.value);
+                    triggerAutosave();
+                  }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                 >
                   <option value="">Selecione o setor de destino...</option>

@@ -222,7 +222,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       periodoFilter: 'TODOS',
       planoFilter: null,
       setorEmitenteFilter: 'TODOS',
-      setorDestinoFilter: 'TODOS'
+      setorDestinoFilter: 'TODOS',
+      causaFilter: null
     };
   });
 
@@ -811,7 +812,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     } else if (filterKey === 'gravidade') {
       newIntent.gravidadeFilter = filterValue;
     } else if (filterKey === 'causa_raiz') {
-      newIntent.searchTerm = filterValue;
+      newIntent.causaFilter = filterValue;
+      newIntent.searchTerm = '';
     } else if (filterKey === 'planoStatus') {
       newIntent.planoFilter = 'em_andamento';
     } else if (filterKey === 'planoAtrasado') {
@@ -1176,6 +1178,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           origens={origens}
           disposicoes={disposicoes}
           tiposFalha={tiposFalha}
+          records={records}
+          currentUser={currentUser}
           onSave={async (novaNC) => {
             const res = await handleSaveRecord(novaNC);
             addNcAc2Log(
@@ -1215,8 +1219,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               handleSelectRecord(recordId, 'registros');
             }
           }}
-          currentUser={currentUser}
-          records={records}
         />
 
         {/* Modal do Dossiê Completo 8D para Visualização e Impressão */}

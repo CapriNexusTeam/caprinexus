@@ -1,16 +1,20 @@
 // tests/setupMockStorage.ts
-// Mock seguro de localStorage para ambiente de teste Node.js
+// Mock seguro de localStorage e sessionStorage para ambiente de teste Node.js
 
 const storageMap = new Map<string, string>();
+const sessionStorageMap = new Map<string, string>();
 
-const localStorageMock = {
-  getItem: (key: string) => storageMap.get(key) || null,
-  setItem: (key: string, value: string) => storageMap.set(key, String(value)),
-  removeItem: (key: string) => storageMap.delete(key),
-  clear: () => storageMap.clear(),
-  get length() { return storageMap.size; },
-  key: (index: number) => Array.from(storageMap.keys())[index] || null
-};
+const createStorageMock = (map: Map<string, string>) => ({
+  getItem: (key: string) => map.get(key) || null,
+  setItem: (key: string, value: string) => map.set(key, String(value)),
+  removeItem: (key: string) => map.delete(key),
+  clear: () => map.clear(),
+  get length() { return map.size; },
+  key: (index: number) => Array.from(map.keys())[index] || null
+});
 
 // @ts-ignore
-globalThis.localStorage = localStorageMock;
+globalThis.localStorage = createStorageMock(storageMap);
+// @ts-ignore
+globalThis.sessionStorage = createStorageMock(sessionStorageMap);
+

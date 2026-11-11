@@ -72,6 +72,7 @@ import {
 } from '../../../services/ncAc2Data';
 import { isWilianUser } from '../../../context/UIContext';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
+import { extractDimensionValue } from '../../../services/paretoService';
 
 interface NcAc2ListaMestreTabProps {
   records: NcAc2Record[];
@@ -465,6 +466,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [gravidadeFilter, setGravidadeFilter] = useState<string>(() => filtrosAtivos?.gravidadeFilter || 'TODAS');
   const [periodoFilter, setPeriodoFilter] = useState<string>(() => filtrosAtivos?.periodoFilter || 'TODOS');
   const [slaFilter, setSlaFilter] = useState<string>(() => filtrosAtivos?.slaFilter || 'TODOS');
+  const [causaFilter, setCausaFilter] = useState<string | null>(() => filtrosAtivos?.causaFilter || null);
 
   const [planoFilter, setPlanoFilter] = useState<'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null>(() => filtrosAtivos?.planoFilter || null);
   const [sortBy, setSortBy] = useState<'data' | 'id'>('data');
@@ -483,6 +485,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       if (kpiNavigationIntent.gravidadeFilter !== undefined) setGravidadeFilter(kpiNavigationIntent.gravidadeFilter);
       if (kpiNavigationIntent.periodoFilter !== undefined) setPeriodoFilter(kpiNavigationIntent.periodoFilter);
       if (kpiNavigationIntent.searchTerm !== undefined) setSearchTerm(kpiNavigationIntent.searchTerm);
+      if (kpiNavigationIntent.causaFilter !== undefined) setCausaFilter(kpiNavigationIntent.causaFilter);
 
       if (kpiNavigationIntent.planoFilter !== undefined) setPlanoFilter(kpiNavigationIntent.planoFilter);
 
@@ -505,6 +508,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const nextPeriodo = patch.periodoFilter !== undefined ? patch.periodoFilter : periodoFilter;
     const nextSla = patch.slaFilter !== undefined ? patch.slaFilter : slaFilter;
     const nextPlano = patch.planoFilter !== undefined ? patch.planoFilter : planoFilter;
+    const nextCausa = patch.causaFilter !== undefined ? patch.causaFilter : causaFilter;
 
     if (patch.searchTerm !== undefined) setSearchTerm(patch.searchTerm);
     if (patch.statusFilter !== undefined) setStatusFilter(patch.statusFilter);
@@ -517,6 +521,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (patch.periodoFilter !== undefined) setPeriodoFilter(patch.periodoFilter);
     if (patch.slaFilter !== undefined) setSlaFilter(patch.slaFilter);
     if (patch.planoFilter !== undefined) setPlanoFilter(patch.planoFilter);
+    if (patch.causaFilter !== undefined) setCausaFilter(patch.causaFilter);
 
     if (onFiltrosChange) {
       onFiltrosChange({
@@ -530,7 +535,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         gravidadeFilter: nextGravidade,
         periodoFilter: nextPeriodo,
         slaFilter: nextSla,
-        planoFilter: nextPlano
+        planoFilter: nextPlano,
+        causaFilter: nextCausa
       });
     }
   };
@@ -547,7 +553,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       setorDestinoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
-      planoFilter: null
+      planoFilter: null,
+      causaFilter: null
     };
     setSearchTerm('');
     setStatusFilter('TODOS');
@@ -560,6 +567,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     setPeriodoFilter('TODOS');
     setSlaFilter('TODOS');
     setPlanoFilter(null);
+    setCausaFilter(null);
     if (onFiltrosChange) onFiltrosChange(limpos);
   };
 
@@ -819,9 +827,20 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         (Boolean(r.setorDestino) && r.setorDestino.trim().toLowerCase() === setorDestinoFilter.trim().toLowerCase()) ||
         (Boolean(r.departamento) && r.departamento.trim().toLowerCase() === setorDestinoFilter.trim().toLowerCase());
 
-      return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla && matchSetorEmitente && matchSetorDestino;
+      // Filtro por Causa do Pareto
+      let matchCausa = true;
+      if (causaFilter) {
+        const valCausa = extractDimensionValue(r, 'causa_raiz');
+        if (causaFilter === 'Causa raiz não definida') {
+          matchCausa = valCausa === 'Causa raiz não definida';
+        } else {
+          matchCausa = valCausa.toLowerCase() === causaFilter.toLowerCase() || valCausa.toLowerCase().includes(causaFilter.toLowerCase());
+        }
+      }
+
+      return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla && matchSetorEmitente && matchSetorDestino && matchCausa;
     }).sort((a, b) => compareNcAc2Records(a, b, sortBy, sortOrder));
-  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, planoFilter, sortBy, sortOrder]);
+  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, planoFilter, slaFilter, causaFilter, sortBy, sortOrder]);
 
   // Mover Estágio no Kanban
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
@@ -1333,8 +1352,24 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             </div>
           )}
 
+          {/* Tag de Causa Raiz / Pareto */}
+          {causaFilter && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300/80">
+              <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400">Causa:</span>
+              <span className="truncate max-w-[200px]" title={causaFilter}>{causaFilter}</span>
+              <button
+                type="button"
+                onClick={() => handleFilterUpdate({ causaFilter: null })}
+                className="hover:text-emerald-950 dark:hover:text-white cursor-pointer"
+                title="Remover filtro de causa"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
           {/* Botão Limpar Filtros quando houver qualquer filtro diferente do padrão */}
-          {(searchTerm || statusFilter !== 'TODOS' || tipoFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || setorEmitenteFilter !== 'TODOS' || setorDestinoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || slaFilter !== 'TODOS' || planoFilter !== null) && (
+          {(searchTerm || statusFilter !== 'TODOS' || tipoFilter !== 'TODOS' || origemFilter !== 'TODAS' || deptoFilter !== 'TODOS' || setorEmitenteFilter !== 'TODOS' || setorDestinoFilter !== 'TODOS' || gravidadeFilter !== 'TODAS' || periodoFilter !== 'TODOS' || slaFilter !== 'TODOS' || planoFilter !== null || Boolean(causaFilter)) && (
             <button
               type="button"
               onClick={handleLimparFiltros}

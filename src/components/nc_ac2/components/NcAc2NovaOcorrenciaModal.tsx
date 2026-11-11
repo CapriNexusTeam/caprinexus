@@ -415,6 +415,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   const [hasDraft, setHasDraft] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [toastDraftMsg, setToastDraftMsg] = useState<string | null>(null);
+  const [draftRecordId, setDraftRecordId] = useState<string | null>(null);
 
 
   // 1. Setores obtidos dinamicamente da aba Cadastros (Source of Truth Oficial)
@@ -832,6 +833,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
 
   // Carregar rascunho salvo ao abrir o modal (para NC e OM)
+  // Carregar rascunho persistente ao abrir o modal (com validação estrita da regra do botão +)
   useEffect(() => {
     if (!isOpen) return;
     try {
@@ -840,6 +842,31 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       if (raw) {
         const d = JSON.parse(raw);
         if (d && typeof d === 'object') {
+          // Checar se este rascunho já possui um registro correspondente na base
+          if (d.draftRecordId) {
+            const allRecs = (records && records.length > 0) ? records : loadStoredNcAc2Records();
+            const recExistente = allRecs.find(r => r.id === d.draftRecordId);
+            if (recExistente) {
+              const passouDeAbertura = 
+                recExistente.workflowStage !== 'aberto' ||
+                recExistente.atribuicaoConfirmada === true ||
+                (recExistente.historicoPassagens && recExistente.historicoPassagens.length > 0) ||
+                recExistente.status !== 'ABERTA';
+
+              if (passouDeAbertura) {
+                // REGRA DE BLOQUEIO DO BOTÃO '+':
+                // Se a ocorrência já avançou da etapa de abertura pelos Registros,
+                // limpa o rascunho do botão '+' para iniciar um formulário limpo!
+                localStorage.removeItem(currentDraftKey);
+                setHasDraft(false);
+                setDraftSavedAt(null);
+                setDraftRecordId(null);
+                return;
+              }
+            }
+            setDraftRecordId(d.draftRecordId);
+          }
+
           if (d.tipo) setTipo(d.tipo);
           if (d.descricaoDesvio) setDescricaoDesvio(d.descricaoDesvio);
           if (d.titulo) setTitulo(d.titulo);
@@ -897,7 +924,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     } catch (_) { }
     setHasDraft(false);
     setDraftSavedAt(null);
-  }, [isOpen, initialTipo, tipo]);
+  }, [isOpen, initialTipo, tipo, records]);
 
   // Salvar rascunho manualmente ou no auto-save (com suporte a fechar e sair)
   const salvarRascunho = (manual = false, fecharAposSalvar = false) => {
@@ -939,7 +966,106 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         return;
       }
 
+      let currentRecordId = draftRecordId;
+
+      // Inserção Imediata nos Registros ao salvar para continuar depois (Requisito 3)
+      if (manual || fecharAposSalvar) {
+        const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
+        const targetId = draftRecordId || `ncac2-${Date.now()}`;
+        currentRecordId = targetId;
+        const existingRec = baseRegistros.find(r => r.id === targetId);
+        const numReg = existingRec?.numRegistro || generateNextNcAc2NumRegistro(baseRegistros, tipo || initialTipo || 'NC');
+        const nowIso = new Date().toISOString();
+        const deptoFinal = setorDestino || departamento || setorAtual?.nome || 'Produção';
+        const localFinal = localOcorrido.trim() || localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined);
+        const acaoImediataFinal = acaoImediataTexto.trim() || (
+          disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : disposicao
+        );
+
+        const recordToSave: NcAc2Record = {
+          id: targetId,
+          numRegistro: numReg,
+          titulo: titulo.trim() || (descricaoDesvio.trim() ? `${descricaoDesvio.trim().slice(0, 50)}...` : `Não Conformidade ${numReg}`),
+          tipo: tipo || initialTipo || 'NC',
+          dataAbertura: existingRec?.dataAbertura || hojeStr,
+          dataOcorrido: dataOcorrido || hojeStr,
+          emitente: existingRec?.emitente || currentUserName,
+          opened_by_user_id: existingRec?.opened_by_user_id || (currentUser as any)?.id || currentUser?.email || currentUserName,
+          opened_by_name: existingRec?.opened_by_name || currentUserName,
+          opened_at: existingRec?.opened_at || nowIso,
+          assigned_sector_id: deptoFinal,
+          assigned_user_id: responsavelInicial.trim() || undefined,
+          assigned_user_name: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
+          assigned_at: existingRec?.assigned_at || nowIso,
+          sla_status: existingRec?.sla_status || 'DENTRO_DO_PRAZO',
+          sla_deadline: existingRec?.sla_deadline || new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+          sla_tempo_util_minutos: existingRec?.sla_tempo_util_minutos || 0,
+          sla_atraso_minutos: existingRec?.sla_atraso_minutos || 0,
+          setorEmitente: setorEmitente.trim() || undefined,
+          setorDestino: deptoFinal,
+          departamento: deptoFinal,
+          localOcorrido: localFinal,
+          localEspecifico: localFinal,
+          atividade: atividade.trim() || undefined,
+          origem,
+          origemEmpresa: (origem === 'Cliente' || origem === 'Fornecedor' || origem === 'Empresa/Parceiro') ? (origemEmpresa.trim() || undefined) : undefined,
+          empresaOrigem: (origem === 'Cliente' || origem === 'Fornecedor' || origem === 'Empresa/Parceiro') ? (origemEmpresa.trim() || undefined) : undefined,
+          origemContexto: origem === 'Auditoria' ? (origemContexto.trim() || undefined) : undefined,
+          gravidade,
+          descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
+          onde: localFinal,
+          quando: `${dataOcorrido || hojeStr} às ${agoraStr}`,
+          lote: lote.trim() || undefined,
+          quantidade: quantidade.trim() || undefined,
+          acaoImediataContencao: acaoImediataFinal,
+          responsavelInicial: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
+          responsavelEtapaAtual: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
+          prazoInicio: prazoInicio || undefined,
+          prazoInicial: prazoInicial || undefined,
+          tipoFalha: tipoFalha.trim() || undefined,
+          prazoEtapaAtual: prazoInicial || undefined,
+          proximaEntrega: 'Atribuição da condução e investigação',
+          evidenciasAnexo: evidenciasAnexo.trim() || undefined,
+          nivel: recomendarNivelNc(gravidade, false, envolveMaquina),
+          disposicao: disposicao === 'Outro' && disposicaoDescricaoOutro.trim() ? disposicaoDescricaoOutro.trim() as any : disposicao,
+          disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+          disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
+          disposicaoResponsavel: currentUserName,
+          disposicaoData: hojeStr,
+          envolveMaquina,
+          equipamentoId: maquinaSelecionada?.id,
+          equipamentoTag: maquinaSelecionada?.tag,
+          equipamentoNome: maquinaSelecionada?.description,
+          tipoFalhaMaquina: envolveMaquina ? tipoFalhaMaquina : undefined,
+          descricaoFalhaMaquina: envolveMaquina ? (descricaoFalhaMaquina.trim() || descricaoDesvio.trim()) : undefined,
+          ishikawa: existingRec?.ishikawa || {
+            metodo: [],
+            maquina: [],
+            maoDeObra: [],
+            material: [],
+            medicao: [],
+            meioAmbiente: [],
+            causaRaizConclusiva: '',
+            cincoPorques: { p1: '', r1: '', p2: '', r2: '', p3: '', r3: '', p4: '', r4: '', p5: '', r5: '', causaRaizFinal: '' }
+          },
+          fmea: existingRec?.fmea || [],
+          planos5W2H: existingRec?.planos5W2H || [],
+          eficacia: existingRec?.eficacia || { status: 'Pendente' },
+          status: existingRec?.status || 'ABERTA',
+          workflowStage: existingRec?.workflowStage || 'aberto',
+          statusGeral: existingRec?.statusGeral || 'Aberto',
+          criadoEm: existingRec?.criadoEm || nowIso,
+          atualizadoEm: nowIso,
+          criadoPor: existingRec?.criadoPor || currentUserName
+        };
+
+        // Salvar imediatamente nos registros do sistema para aparecer na tabela e visão geral
+        onSave(recordToSave);
+        setDraftRecordId(targetId);
+      }
+
       const draftObj = {
+        draftRecordId: currentRecordId || undefined,
         tipo: tipo || initialTipo || 'NC',
         descricaoDesvio,
         titulo,
@@ -995,7 +1121,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         setShowConfirmDiscard(false);
         onClose();
       } else if (manual) {
-        setToastDraftMsg('Progresso salvo com sucesso! Você pode fechar e continuar de onde parou a qualquer momento.');
+        setToastDraftMsg('Progresso salvo com sucesso! Ocorrência inserida nos Registros. Você pode fechar e continuar de onde parou a qualquer momento.');
         setTimeout(() => setToastDraftMsg(null), 3500);
       }
     } catch (_) { }
@@ -1118,6 +1244,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setUploadProgressState(null);
     setRegistroSucesso(null);
     setFotosEvidencias([]);
+    setDraftRecordId(null);
   };
 
   // Controle do modal de confirmação de descarte de dados não salvos
@@ -1280,14 +1407,15 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setUploadProgressState(null);
 
     // Identificador único da ocorrência e lista de fotos para controle transacional
-    const id = `ncac2-${Date.now()}`;
+    const id = draftRecordId || `ncac2-${Date.now()}`;
     const evidenciasCadastradas: NcAc2EvidenciaItem[] = [];
 
     try {
       // 1. Obter base de registros mais atualizada para cálculo atômico único (Item 4: NC/AC-01/2026 e OM-01/2026)
       const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
-      const numRegistro = generateNextNcAc2NumRegistro(baseRegistros, tipo);
-      const nowIso = new Date().toISOString();
+      const existingDraftRec = draftRecordId ? baseRegistros.find(r => r.id === draftRecordId) : null;
+      const numRegistro = existingDraftRec?.numRegistro || generateNextNcAc2NumRegistro(baseRegistros, tipo);
+      const nowIso = existingDraftRec?.criadoEm || new Date().toISOString();
 
       // 1.1 Upload das fotos anexadas (com proteção contra perdas, timeout estrito, feedback de etapa e limpeza de órfãos)
       if (fotosEvidencias.length > 0) {
@@ -1558,6 +1686,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         localStorage.removeItem(currentDraftKey);
         setHasDraft(false);
         setDraftSavedAt(null);
+        setDraftRecordId(null);
       } catch (_) { }
 
       // Exibe a tela de confirmação de registro com feedback honesto
