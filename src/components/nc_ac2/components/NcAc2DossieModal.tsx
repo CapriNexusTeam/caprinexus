@@ -21,7 +21,6 @@ import {
   FileText,
   Layers,
   ArrowRight,
-  Sparkles,
   Box,
   Download,
   Loader2
@@ -41,8 +40,7 @@ import {
 import { getOrigemBadge } from '../tabs/NcAc2AnalisesTab';
 import {
   downloadNcAc2DossiePdf,
-  formatNcAc2DossieFileName,
-  exportDossieHtmlToPdf
+  formatNcAc2DossieFileName
 } from '../../../services/ncAc2PdfGenerator';
 
 interface NcAc2DossieModalProps {
@@ -89,28 +87,35 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
     if (!record || isGeneratingPdf) return;
     setIsGeneratingPdf(true);
     try {
-      const fileName = formatNcAc2DossieFileName(record, '.pdf');
-      const printableElement = document.getElementById('ncac2-dossie-printable');
-      if (printableElement) {
-        await exportDossieHtmlToPdf(printableElement, fileName, record);
-      } else {
-        await downloadNcAc2DossiePdf(record);
-      }
+      await downloadNcAc2DossiePdf(record);
     } catch (err) {
-      console.error('Erro ao gerar PDF do Dossiê:', err);
-      try {
-        await downloadNcAc2DossiePdf(record);
-      } catch (_) { }
+      console.error('Erro ao gerar PDF do Relatório:', err);
     } finally {
       setIsGeneratingPdf(false);
     }
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     if (!record) return;
     const originalTitle = document.title;
     const printTitle = formatNcAc2DossieFileName(record, '');
     document.title = printTitle;
+
+    // Aguarda decodificação/carregamento das fotos antes de disparar o print do navegador
+    const printableElement = document.getElementById('ncac2-dossie-printable');
+    if (printableElement) {
+      const imgs = Array.from(printableElement.querySelectorAll('img'));
+      await Promise.all(
+        imgs.map(img => {
+          if (img.complete) return Promise.resolve();
+          return new Promise(resolve => {
+            img.onload = resolve;
+            img.onerror = resolve;
+          });
+        })
+      );
+    }
+
     window.print();
     setTimeout(() => {
       document.title = originalTitle;
@@ -122,32 +127,43 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
 
   return (
     <div id="ncac2-dossie-modal-overlay" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-fadeIn overflow-y-auto print:static print:p-0 print:bg-white print:overflow-visible">
-      {/* CSS @media print para impressão limpa sem cortes ou barras de rolagem */}
+      {/* CSS @media print para impressão limpa em formato paisagem (sem cortes ou tela em branco) */}
       <style>{`
         @media print {
           @page {
-            size: A4 portrait;
-            margin: 14mm 12mm 14mm 12mm;
+            size: A4 landscape;
+            margin: 10mm;
+          }
+          html, body, #root {
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            overflow: visible !important;
+            height: auto !important;
+            min-height: 100% !important;
           }
           body * {
-            visibility: hidden;
+            visibility: hidden !important;
           }
           #ncac2-dossie-modal-overlay,
           #ncac2-dossie-modal-overlay * {
-            visibility: visible;
+            visibility: visible !important;
           }
           #ncac2-dossie-modal-overlay {
-            position: static !important;
-            display: block !important;
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
             width: 100% !important;
+            min-width: 100% !important;
             height: auto !important;
             min-height: auto !important;
-            background: white !important;
+            background: #ffffff !important;
             padding: 0 !important;
             margin: 0 !important;
             overflow: visible !important;
-            inset: auto !important;
-            z-index: auto !important;
+            z-index: 999999 !important;
+            display: block !important;
           }
           #ncac2-dossie-card {
             position: static !important;
@@ -160,19 +176,18 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             margin: 0 !important;
             padding: 0 !important;
             width: 100% !important;
-            background: white !important;
+            max-width: 100% !important;
+            background: #ffffff !important;
           }
           #ncac2-dossie-printable {
             position: static !important;
             overflow: visible !important;
             height: auto !important;
             max-height: none !important;
-            padding-top: 6mm !important;
-            padding-bottom: 8mm !important;
-            padding-left: 0 !important;
-            padding-right: 0 !important;
+            padding: 0 !important;
+            margin: 0 !important;
             color: #0f172a !important;
-            background: white !important;
+            background: #ffffff !important;
           }
           .print\\:hidden {
             display: none !important;
@@ -183,7 +198,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           }
         }
       `}</style>
-      <div id="ncac2-dossie-card" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-5xl w-full my-6 overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:overflow-visible print:border-none print:shadow-none print:rounded-none print:my-0">
+      <div id="ncac2-dossie-card" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-[1240px] w-full sm:w-[94vw] my-6 overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:overflow-visible print:border-none print:shadow-none print:rounded-none print:my-0">
 
         {/* Barra Superior de Ações (Oculta na Impressão) */}
         <div className="px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/80 print:hidden shrink-0">
@@ -210,7 +225,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               onClick={handleDownloadPdf}
               disabled={isGeneratingPdf}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
-              title="Baixar Dossiê Oficial em PDF Estruturado Multipáginas"
+              title="Baixar Relatório em PDF Oficial"
             >
               {isGeneratingPdf ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -223,7 +238,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               type="button"
               onClick={handlePrint}
               className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center space-x-1.5 transition shadow-sm cursor-pointer"
-              title="Imprimir via Navegador (Layout A4)"
+              title="Imprimir Relatório (Layout A4 Paisagem)"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir Navegador</span>
@@ -290,7 +305,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                     {origemInfo.label}
                   </span>
                   {empresaNome && (
-                    <span className="block text-[10px] text-slate-500 dark:text-slate-400 font-semibold truncate">
+                    <span className="block text-[11px] text-slate-600 dark:text-slate-300 font-semibold leading-relaxed break-words mt-0.5">
                       {empresaNome}
                     </span>
                   )}
@@ -338,9 +353,9 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
 
           {/* D1 & D2: Descrição do Desvio & Contenção Imediata */}
           <div className="space-y-4">
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <span>D1 / D2 • Detalhamento do Desvio e Ação Imediata</span>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="leading-none">D1 / D2 • Detalhamento do Desvio e Ação Imediata</span>
             </h3>
 
             <div className="space-y-3 text-xs">
@@ -396,11 +411,11 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 return (
                   <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                        <Camera className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Fotos e Evidências Fotográficas ({fotos.length})
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase inline-flex items-center gap-2">
+                        <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>Fotos e Evidências Fotográficas ({fotos.length})</span>
                       </span>
-                      <span className="text-[10px] text-slate-400 italic">Clique na miniatura para ampliar</span>
+                      <span className="text-[10px] text-slate-400 italic print:hidden">Clique na miniatura para ampliar</span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                       {fotos.map((foto, idx) => {
@@ -416,7 +431,6 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                                 autor: foto.autor,
                                 dataHora: foto.dataHora
                               });
-                              // Carrega sob demanda imagem em alta resolução caso armazenada no Firestore
                               if (!foto.dataUrl && (foto.storagePath?.startsWith('firestore:') || foto.urlOuDescricao?.startsWith('firestore:'))) {
                                 try {
                                   const fullUrl = await carregarNcAc2FotoFullData(foto);
@@ -426,9 +440,9 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                                 } catch (_) { }
                               }
                             }}
-                            className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:border-emerald-500 transition-all shadow-sm hover:shadow-md flex flex-col"
+                            className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-emerald-500 transition-all shadow-xs hover:shadow-md flex flex-col h-auto min-h-[220px]"
                           >
-                            <div className="aspect-video w-full overflow-hidden bg-slate-900/10 dark:bg-slate-950 flex items-center justify-center relative">
+                            <div className="h-36 sm:h-40 w-full overflow-hidden bg-slate-900/10 dark:bg-slate-950 flex items-center justify-center relative">
                               <img
                                 src={displayUrl}
                                 alt={foto.descricao || foto.nomeArquivo || 'Foto da evidência'}
@@ -436,20 +450,20 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                                 loading="eager"
                                 crossOrigin="anonymous"
                               />
-                              <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                              <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white print:hidden">
                                 <Maximize2 className="w-4 h-4 drop-shadow" />
                               </div>
                             </div>
-                            <div className="p-2 space-y-0.5 text-[10px]">
-                              <p className="font-semibold text-slate-800 dark:text-slate-200 truncate" title={foto.nomeArquivo}>
+                            <div className="p-2.5 pb-3 space-y-1 text-xs">
+                              <p className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-1" title={foto.nomeArquivo}>
                                 {foto.nomeArquivo || 'Foto ' + (idx + 1)}
                               </p>
                               {foto.descricao && (
-                                <p className="text-slate-500 dark:text-slate-400 line-clamp-2" title={foto.descricao}>
+                                <p className="text-slate-500 dark:text-slate-400 text-[11px] line-clamp-2" title={foto.descricao}>
                                   {foto.descricao}
                                 </p>
                               )}
-                              <p className="text-slate-400 text-[9px] pt-0.5 truncate">
+                              <p className="text-slate-500 dark:text-slate-400 text-[10px] pt-1 block leading-tight font-medium">
                                 {foto.autor || 'SGQ'} • {formatLocalDateBr(foto.dataHora)}
                               </p>
                             </div>
@@ -489,16 +503,16 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
 
             return (
               <div className="space-y-4">
-                <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                  <GitFork className="w-4 h-4 text-indigo-500" />
-                  <span>D3 / D4 • Análise de Causa Raiz (6M Ishikawa e Porquês)</span>
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
+                  <GitFork className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <span className="leading-none">D3 / D4 • Análise de Causa Raiz (6M Ishikawa e Porquês)</span>
                 </h3>
 
                 {/* Resumo da Causa Raiz Homologada */}
                 <div className="p-4 rounded-xl bg-purple-500/5 border border-purple-500/20 text-xs space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black text-purple-700 dark:text-purple-300 uppercase flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                    <span className="text-[11px] font-black text-purple-700 dark:text-purple-300 uppercase inline-flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
                       <span>Causa Raiz Homologada (Conclusão 8D / SGQ):</span>
                     </span>
                     {cp?.concluidoEm && (
@@ -651,9 +665,9 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
           {/* D5 & D6: Plano de Ação 5W2H */}
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                <Target className="w-4 h-4 text-emerald-500" />
-                <span>D5 / D6 • Plano de Ação 5W2H ({concluidosPlanos}/{totalPlanos} Concluídas)</span>
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2">
+                <Target className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="leading-none">D5 / D6 • Plano de Ação 5W2H ({concluidosPlanos}/{totalPlanos} Concluídas)</span>
               </h3>
             </div>
 
@@ -662,22 +676,22 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold text-[10px] uppercase">
-                      <th className="py-2.5 px-3">O quê (What)</th>
-                      <th className="py-2.5 px-3">Por quê (Why)</th>
-                      <th className="py-2.5 px-3">Quem (Who)</th>
-                      <th className="py-2.5 px-3">Onde (Where)</th>
-                      <th className="py-2.5 px-3">Prazo (When)</th>
-                      <th className="py-2.5 px-3">Evidência / Conclusão</th>
-                      <th className="py-2.5 px-3 text-center">Status</th>
+                      <th className="py-2.5 px-3 min-w-[190px]">O quê (What)</th>
+                      <th className="py-2.5 px-3 min-w-[170px]">Por quê (Why)</th>
+                      <th className="py-2.5 px-3 min-w-[110px]">Quem (Who)</th>
+                      <th className="py-2.5 px-3 min-w-[110px]">Onde (Where)</th>
+                      <th className="py-2.5 px-3 min-w-[90px]">Prazo (When)</th>
+                      <th className="py-2.5 px-3 min-w-[190px]">Evidência / Conclusão</th>
+                      <th className="py-2.5 px-3 text-center min-w-[95px]">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {record.planos5W2H.map((item, idx) => (
                       <tr key={item.id || idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
-                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white max-w-[200px]">
+                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
                           {item.what}
                         </td>
-                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 max-w-[180px]">
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">
                           <div>{item.why}</div>
                           {item.causaOrigemTexto && (
                             <div className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold mt-0.5">
@@ -694,7 +708,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                         <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px]">
                           {item.whenDeadline ? item.whenDeadline.split('-').reverse().join('/') : '-'}
                         </td>
-                        <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 max-w-[200px] text-[11px]">
+                        <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 text-[11px]">
                           {item.evidenciaConclusao ? (
                             isValidEvidenceUrl(item.evidenciaConclusao) ? (
                               <a href={formatEvidenceUrl(item.evidenciaConclusao)} target="_blank" rel="noopener noreferrer" className="text-emerald-600 font-bold hover:underline">
@@ -729,74 +743,18 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             )}
           </div>
 
-          {/* D7: Evidências Vinculadas por Etapa */}
-          {record.evidencias && record.evidencias.length > 0 && (
-            <div className="space-y-4">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                <FileText className="w-4 h-4 text-emerald-500" />
-                <span>Rastreabilidade de Evidências por Etapa</span>
-              </h3>
-
-              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px] tracking-wider">
-                      <th className="py-2.5 px-3">Etapa</th>
-                      <th className="py-2.5 px-3">Finalidade / Descrição</th>
-                      <th className="py-2.5 px-3">Autor</th>
-                      <th className="py-2.5 px-3">Data</th>
-                      <th className="py-2.5 px-3 text-right">Comprovante</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {record.evidencias.map((ev, idx) => (
-                      <tr key={ev.id || idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                        <td className="py-2 px-3 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {ev.etapa}
-                        </td>
-                        <td className="py-2 px-3 text-slate-600 dark:text-slate-400">
-                          {ev.finalidade}
-                        </td>
-                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {ev.autor}
-                        </td>
-                        <td className="py-2 px-3 text-slate-500 text-[11px] whitespace-nowrap">
-                          {formatLocalDateBr(ev.dataHora)}
-                        </td>
-                        <td className="py-2 px-3 text-right whitespace-nowrap">
-                          {isValidEvidenceUrl(ev.urlOuDescricao) ? (
-                            <a
-                              href={formatEvidenceUrl(ev.urlOuDescricao)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
-                            >
-                              Ver Link 🔗
-                            </a>
-                          ) : (
-                            <span className="text-slate-400 italic">{ev.urlOuDescricao || 'Documento físico / Local'}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
           {/* D7 & D8: Validação de Eficácia & Aprovação Formal */}
           <div className="space-y-4">
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-              <CheckCircle2 className="w-4 h-4 text-teal-500" />
-              <span>D7 / D8 • Verificação de Eficácia e Aprovação Formal</span>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
+              <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />
+              <span className="leading-none">D7 / D8 • Verificação de Eficácia e Aprovação Formal</span>
             </h3>
 
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center space-x-2">
-                  <span className="font-semibold text-slate-500">Resultado da Eficácia:</span>
-                  <span className={`px-2.5 py-1 rounded-full font-bold text-xs uppercase ${record.dispensaEficacia ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300' :
+                <div className="inline-flex items-center gap-2">
+                  <span className="font-semibold text-slate-500 text-xs">Resultado da Eficácia:</span>
+                  <span className={`inline-flex items-center justify-center px-2.5 py-0.5 rounded-full font-bold text-xs uppercase align-middle ${record.dispensaEficacia ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300' :
                       record.eficacia?.status === 'Eficaz' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' :
                         record.eficacia?.status === 'Ineficaz' ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300' :
                           'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300'
@@ -850,12 +808,12 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 return (
                   <div className="pt-3 border-t border-slate-200 dark:border-slate-700">
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-700 dark:text-slate-300">
+                      <div className="inline-flex items-center gap-2">
+                        <span className="font-bold text-slate-700 dark:text-slate-300 text-xs">
                           Aprovação Formal de Fechamento:
                         </span>
-                        <span className={`px-2.5 py-0.5 rounded font-bold text-[11px] ${isNaoExigida
-                            ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-bold text-xs ${isNaoExigida
+                            ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                             : isAprovado
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                               : isRejeitado

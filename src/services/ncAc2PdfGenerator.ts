@@ -22,19 +22,23 @@ import {
 } from './ncAc2Data';
 
 /**
- * Gera o documento jsPDF multipáginas completo e oficial do Dossiê de Não Conformidade.
+ * Gera o documento jsPDF multipáginas completo e oficial do Relatório de Não Conformidade / Oportunidade de Melhoria.
+ * Layout configurado em formato horizontal (paisagem) para máxima legibilidade sem cortes.
  */
 export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF> {
   const doc = new JsPDFConstructor({
-    orientation: 'portrait',
+    orientation: 'landscape',
     unit: 'mm',
     format: 'a4',
   });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 14;
-  const contentWidth = pageWidth - (margin * 2);
-  const isOM = record.tipo === 'OM';
+  const pageWidth = doc.internal.pageSize.getWidth(); // 297mm
+  const pageHeight = doc.internal.pageSize.getHeight(); // 210mm
+  const margin = 10;
+  const contentWidth = pageWidth - (margin * 2); // 277mm
+  const isOM =
+    record.tipo === 'OM' ||
+    String(record.id || '').toUpperCase().startsWith('OM') ||
+    String(record.numRegistro || '').toUpperCase().startsWith('OM');
 
   let currentY = margin;
   const renderedHeaderPages = new Set<number>();
@@ -55,22 +59,25 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(isFirstPage ? 12 : 9.5);
-    doc.text('CAPRINEXUS  |  SISTEMA DE GESTÃO DA QUALIDADE', margin + 4, bannerY + (isFirstPage ? 6.5 : 5.5));
+    doc.text(
+      isOM ? 'CAPRINEXUS  |  GESTÃO DE OPORTUNIDADES DE MELHORIA' : 'CAPRINEXUS  |  SISTEMA DE GESTÃO DA QUALIDADE',
+      margin + 4,
+      bannerY + (isFirstPage ? 6.5 : 5.5)
+    );
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(isFirstPage ? 8 : 7);
     doc.setTextColor(203, 213, 225); // slate-300
-    const isOM = record.tipo === 'OM';
     const subtitle = isFirstPage 
-      ? (isOM ? 'Dossiê Oficial de Oportunidade de Melhoria (SGQ)' : 'Dossiê Oficial da Ocorrência SGQ (Metodologia 8D / ISO 9001)')
-      : `Dossiê ${record.numRegistro || (isOM ? 'OM' : 'NC/AC')} - Continuação`;
+      ? (isOM ? 'Relatório Oficial de Oportunidade de Melhoria (SGQ)' : 'Relatório Oficial da Ocorrência SGQ (Metodologia 8D / ISO 9001)')
+      : `${isOM ? 'Relatório de OM' : 'Relatório de NC'} ${record.numRegistro || ''} - Continuação`;
     doc.text(subtitle, margin + 4, bannerY + (isFirstPage ? 13 : 9.5));
 
     // Right tag: Registro e Auditoria
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(isFirstPage ? 10.5 : 8.5);
     doc.setTextColor(52, 211, 153); // emerald-400
-    doc.text(record.numRegistro || 'NC/AC', pageWidth - margin - 4, bannerY + (isFirstPage ? 6.5 : 5.5), { align: 'right' });
+    doc.text(record.numRegistro || (isOM ? 'OM' : 'NC/AC'), pageWidth - margin - 4, bannerY + (isFirstPage ? 6.5 : 5.5), { align: 'right' });
   };
 
   const drawSectionContinuation = (title: string, stepNumber: string) => {
@@ -181,10 +188,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
   const aberturaData: RowInput[] = [
     [
-      { content: 'Emitente:', styles: { fontStyle: 'bold', cellWidth: 28 } },
-      { content: record.emitente || 'Não informado', styles: { cellWidth: 62 } },
-      { content: 'Setor Emitente:', styles: { fontStyle: 'bold', cellWidth: 32 } },
-      { content: record.setorEmitente || record.departamento || 'Não informado', styles: { cellWidth: 60 } }
+      { content: 'Emitente:', styles: { fontStyle: 'bold', cellWidth: 38 } },
+      { content: record.emitente || 'Não informado', styles: { cellWidth: 95 } },
+      { content: 'Setor Emitente:', styles: { fontStyle: 'bold', cellWidth: 44 } },
+      { content: record.setorEmitente || record.departamento || 'Não informado', styles: { cellWidth: 100 } }
     ],
     [
       { content: 'Origem:', styles: { fontStyle: 'bold' } },
@@ -227,7 +234,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     [
       { 
         content: isOM ? 'Descrição Detalhada da Oportunidade de Melhoria:' : 'Descrição Detalhada do Desvio:', 
-        styles: { fontStyle: 'bold', cellWidth: 45, fillColor: [241, 245, 249] } 
+        styles: { fontStyle: 'bold', cellWidth: 55, fillColor: [241, 245, 249] } 
       },
       { content: record.descricaoDesvio || (isOM ? 'Sem descrição da proposta cadastrada.' : 'Sem descrição cadastrada.'), styles: { textColor: [15, 23, 42] } }
     ],
@@ -463,10 +470,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
   const atribuicaoBody: RowInput[] = [
     [
-      { content: 'Liderança Responsável:', styles: { fontStyle: 'bold', cellWidth: 35 } },
-      { content: liderConducao, styles: { cellWidth: 55 } },
-      { content: 'Status da Atribuição:', styles: { fontStyle: 'bold', cellWidth: 35 } },
-      { content: atribuicaoConfirmadaStr, styles: { cellWidth: 57 } }
+      { content: 'Liderança Responsável:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+      { content: liderConducao, styles: { cellWidth: 90 } },
+      { content: 'Status da Atribuição:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+      { content: atribuicaoConfirmadaStr, styles: { cellWidth: 97 } }
     ],
     [
       { content: 'Prazo da Etapa Atual:', styles: { fontStyle: 'bold' } },
@@ -586,10 +593,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       headStyles: { fillColor: [71, 85, 105], fontSize: 7, textColor: [255, 255, 255], fontStyle: 'bold' },
       styles: { fontSize: 7, cellPadding: 2, lineColor: [226, 232, 240], overflow: 'linebreak' },
       columnStyles: {
-        0: { cellWidth: 26 },
-        1: { cellWidth: 64 },
-        2: { cellWidth: 32 },
-        3: { cellWidth: 60 }
+        0: { cellWidth: 35 },
+        1: { cellWidth: 100 },
+        2: { cellWidth: 42 },
+        3: { cellWidth: 100 }
       },
       showHead: 'everyPage',
       rowPageBreak: 'avoid',
@@ -773,31 +780,29 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   } else {
     renderAutoTable({
       startY: currentY,
-      head: [['O quê (What)', 'Por quê (Why)', 'Onde / Quem', 'Quando (Prazo)', 'Como (How)', 'Custo (R$)', 'Status', 'Evidência / Justificativa']],
+      head: [['O quê (What)', 'Por quê (Why)', 'Quem (Who)', 'Onde (Where)', 'Prazo (When)', 'Evidência / Conclusão', 'Status']],
       body: planos.map(p => [
         p.what?.trim() || 'Não informado',
         p.why?.trim() || 'Não informado',
-        `${p.where?.trim() || 'Não informado'}\nResp: ${p.who?.trim() || 'Não informado'}`,
+        p.who?.trim() || 'Não informado',
+        p.where?.trim() || 'Não informado',
         formatLocalDateBr(p.whenDeadline),
-        p.how?.trim() || 'Não informado',
-        typeof p.howMuch === 'number' && p.howMuch > 0 ? `R$ ${p.howMuch.toFixed(2)}` : 'Sem custo',
-        p.status || 'Pendente',
         p.evidenciaConclusao?.trim() 
           ? `Evidência: ${p.evidenciaConclusao.trim()}` 
-          : (p.justificativaDispensa?.trim() ? `Dispensa: ${p.justificativaDispensa.trim()}` : (p.status === 'Concluído' ? 'Evidência não anexada' : 'Pendente'))
+          : (p.justificativaDispensa?.trim() ? `Dispensa: ${p.justificativaDispensa.trim()}` : (p.status === 'Concluído' ? 'Evidência não anexada' : 'Pendente')),
+        p.status || 'Pendente'
       ]),
       theme: 'grid',
       headStyles: { fillColor: [15, 23, 42], fontSize: 7, textColor: [255, 255, 255], fontStyle: 'bold' },
       styles: { fontSize: 7, cellPadding: 2, lineColor: [226, 232, 240], overflow: 'linebreak' },
       columnStyles: {
-        0: { cellWidth: 26 },
-        1: { cellWidth: 24 },
-        2: { cellWidth: 24 },
-        3: { cellWidth: 16 },
-        4: { cellWidth: 28 },
-        5: { cellWidth: 16 },
-        6: { cellWidth: 18 },
-        7: { cellWidth: 30 }
+        0: { cellWidth: 48 },
+        1: { cellWidth: 44 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 30 },
+        4: { cellWidth: 24 },
+        5: { cellWidth: 75 },
+        6: { cellWidth: 28 }
       },
       showHead: 'everyPage',
       rowPageBreak: 'avoid',
@@ -829,10 +834,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   if (isDispensada) {
     eficaciaBody = [
       [
-        { content: 'Situação da Eficácia:', styles: { fontStyle: 'bold', cellWidth: 38 } },
-        { content: 'DISPENSA FORMAL AUTORIZADA', styles: { fontStyle: 'bold', textColor: [59, 130, 246], cellWidth: 52 } },
-        { content: 'Dispensado Por:', styles: { fontStyle: 'bold', cellWidth: 32 } },
-        { content: record.dispensadoPor || 'Gestor Autorizado', styles: { cellWidth: 60 } }
+        { content: 'Situação da Eficácia:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+        { content: 'DISPENSA FORMAL AUTORIZADA', styles: { fontStyle: 'bold', textColor: [59, 130, 246], cellWidth: 90 } },
+        { content: 'Dispensado Por:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+        { content: record.dispensadoPor || 'Gestor Autorizado', styles: { cellWidth: 97 } }
       ],
       [
         { content: 'Data da Dispensa:', styles: { fontStyle: 'bold' } },
@@ -853,17 +858,17 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
     eficaciaBody = [
       [
-        { content: 'Parecer de Eficácia:', styles: { fontStyle: 'bold', cellWidth: 38 } },
+        { content: 'Parecer de Eficácia:', styles: { fontStyle: 'bold', cellWidth: 45 } },
         { 
           content: statusEficaz, 
           styles: { 
             fontStyle: 'bold', 
             textColor: statusEficaz === 'Eficaz' ? [16, 185, 129] : (statusEficaz === 'Ineficaz' ? [225, 29, 72] : [217, 119, 6]), 
-            cellWidth: 52 
+            cellWidth: 90 
           } 
         },
-        { content: 'Responsável pela Verificação:', styles: { fontStyle: 'bold', cellWidth: 32 } },
-        { content: ef.responsavel?.trim() || 'Não avaliado', styles: { cellWidth: 60 } }
+        { content: 'Responsável pela Verificação:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+        { content: ef.responsavel?.trim() || 'Não avaliado', styles: { cellWidth: 97 } }
       ],
       [
         { content: 'Data da Verificação:', styles: { fontStyle: 'bold' } },
@@ -934,17 +939,17 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
     const aprovacaoBody: RowInput[] = [
       [
-        { content: 'Aprovação Formal Liderança / SGQ:', styles: { fontStyle: 'bold', cellWidth: 38 } },
+        { content: 'Aprovação Formal Liderança / SGQ:', styles: { fontStyle: 'bold', cellWidth: 45 } },
         { 
           content: statusAprovacao, 
           styles: { 
             fontStyle: 'bold', 
             textColor: record.aprovacao?.status === 'Aprovado' ? [16, 185, 129] : (record.aprovacao?.status === 'Rejeitado' ? [225, 29, 72] : [217, 119, 6]),
-            cellWidth: 52 
+            cellWidth: 90 
           } 
         },
-        { content: 'Aprovador Responsável:', styles: { fontStyle: 'bold', cellWidth: 32 } },
-        { content: aprovadorNome, styles: { cellWidth: 60 } }
+        { content: 'Aprovador Responsável:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+        { content: aprovadorNome, styles: { cellWidth: 97 } }
       ],
       [
         { content: 'Data da Aprovação:', styles: { fontStyle: 'bold' } },
@@ -991,10 +996,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
   const encerramentoData: RowInput[] = [
     [
-      { content: isOM ? 'Data da Conclusão:' : 'Data do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 38 } },
-      { content: dataEncerramentoTexto, styles: { cellWidth: 52 } },
-      { content: isOM ? 'Autoria da Conclusão:' : 'Autoria do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 32 } },
-      { content: autorEncerramentoTexto, styles: { cellWidth: 60 } }
+      { content: isOM ? 'Data da Conclusão:' : 'Data do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+      { content: dataEncerramentoTexto, styles: { cellWidth: 90 } },
+      { content: isOM ? 'Autoria da Conclusão:' : 'Autoria do Encerramento:', styles: { fontStyle: 'bold', cellWidth: 45 } },
+      { content: autorEncerramentoTexto, styles: { cellWidth: 97 } }
     ],
     [
       { content: 'Status Geral:', styles: { fontStyle: 'bold' } },
@@ -1042,11 +1047,11 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       headStyles: { fillColor: [147, 51, 234], fontSize: 7, textColor: [255, 255, 255], fontStyle: 'bold' },
       styles: { fontSize: 6.8, cellPadding: 2, lineColor: [226, 232, 240], overflow: 'linebreak' },
       columnStyles: {
-        0: { cellWidth: 26 },
-        1: { cellWidth: 26 },
-        2: { cellWidth: 28 },
-        3: { cellWidth: 51 },
-        4: { cellWidth: 51 }
+        0: { cellWidth: 35 },
+        1: { cellWidth: 35 },
+        2: { cellWidth: 45 },
+        3: { cellWidth: 81 },
+        4: { cellWidth: 81 }
       },
       showHead: 'everyPage',
       rowPageBreak: 'auto'
@@ -1071,7 +1076,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139); // slate-500
     doc.text(
-      `Caprinexus SGQ  |  ${isOM ? 'Oportunidade de Melhoria' : 'Ocorrência'} ${record.numRegistro || (isOM ? 'OM' : 'NC/AC')}  |  Emitido em: ${dataEmissaoStr}`,
+      `Caprinexus SGQ  |  ${isOM ? 'Relatório de OM' : 'Relatório de NC'} ${record.numRegistro || ''}  |  Emitido em: ${dataEmissaoStr}`,
       margin,
       pageHeight - 7
     );

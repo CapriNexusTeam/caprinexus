@@ -175,7 +175,7 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
       expect(typeof generateNcAc2DossiePdf).toBe('function');
     });
 
-    it('garante que generateNcAc2DossiePdf continua gerando documento jsPDF multipáginas com sucesso', async () => {
+    it('garante que generateNcAc2DossiePdf continua gerando documento jsPDF multipáginas em orientação paisagem com sucesso', async () => {
       const rec: NcAc2Record = {
         id: 'nc-01',
         numRegistro: 'NC01',
@@ -192,6 +192,7 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
       const doc = await generateNcAc2DossiePdf(rec);
       expect(doc).toBeDefined();
       expect(doc.internal.pages.length).toBeGreaterThan(0);
+      expect(doc.internal.pageSize.getWidth()).toBeGreaterThan(doc.internal.pageSize.getHeight()); // Garante formato paisagem (landscape)
     }, 25000);
   });
 });
