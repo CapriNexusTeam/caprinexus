@@ -455,7 +455,7 @@ export const NcAc2ActiveContextBar: React.FC<NcAc2ActiveContextBarProps> = ({
           proximaAcaoTitulo = isOMRecord ? 'Ver Relatório de OM' : 'Ver Relatório de NC';
           proximaAcaoDesc = isOMRecord
             ? 'Esta Oportunidade de Melhoria está formalmente concluída no SGQ. O relatório técnico está homologado.'
-            : 'Esta Não Conformidade está formalmente encerrada no SGQ. O relatório técnico 8D está homologado.';
+            : 'Esta Não Conformidade está formalmente encerrada no SGQ. O relatório técnico está homologado.';
           proximaAcaoIcon = FileText;
           proximaAcaoHandler = () => onOpenDossieModal(activeRecord);
           proximaAcaoBadge = 'Encerrada';

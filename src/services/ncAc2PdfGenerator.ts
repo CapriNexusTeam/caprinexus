@@ -1,6 +1,6 @@
 // src/services/ncAc2PdfGenerator.ts
 // Gerador Oficial de Dossiê PDF da NC/AC 2 Integrada (Caprinexus SGQ)
-// Formatação fidedigna conforme Metodologia 8D / ISO 9001 e normas do SGQ
+// Formatação fidedigna conforme normas e padrões técnicos do SGQ / ISO 9001
 
 import jsPDF from 'jspdf';
 import autoTable, { RowInput } from 'jspdf-autotable';
@@ -10,12 +10,12 @@ const JsPDFConstructor: any = (jsPDF as any).default || (jsPDF as any).jsPDF || 
 const autoTableFn: any = (autoTable as any).default || autoTable;
 const safeHtml2Canvas: any = (html2canvas as any)?.default || html2canvas;
 import { NcAc2Record } from '../types/ncAc2Types';
-import { 
-  formatLocalDateBr, 
+import {
+  formatLocalDateBr,
   formatDateTimeBr,
-  calcularProximaEntrega, 
-  getExigenciasCriticidade, 
-  obterIdentificacaoAnalisePorques, 
+  calcularProximaEntrega,
+  getExigenciasCriticidade,
+  obterIdentificacaoAnalisePorques,
   formatNcAc2TipoLabel,
   carregarNcAc2FotoCompleta,
   isCausaRaizConfirmada
@@ -68,8 +68,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(isFirstPage ? 8 : 7);
     doc.setTextColor(203, 213, 225); // slate-300
-    const subtitle = isFirstPage 
-      ? (isOM ? 'Relatório Oficial de Oportunidade de Melhoria (SGQ)' : 'Relatório Oficial da Ocorrência SGQ (Metodologia 8D / ISO 9001)')
+    const subtitle = isFirstPage
+      ? (isOM ? 'Relatório Oficial de Oportunidade de Melhoria (SGQ)' : 'Relatório Oficial da Ocorrência SGQ (Tratamento Sistemático de Não Conformidade)')
       : `${isOM ? 'Relatório de OM' : 'Relatório de NC'} ${record.numRegistro || ''} - Continuação`;
     doc.text(subtitle, margin + 4, bannerY + (isFirstPage ? 13 : 9.5));
 
@@ -232,16 +232,16 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   checkPageBreak(22);
   const desvioContencaoBody: RowInput[] = [
     [
-      { 
-        content: isOM ? 'Descrição Detalhada da Oportunidade de Melhoria:' : 'Descrição Detalhada do Desvio:', 
-        styles: { fontStyle: 'bold', cellWidth: 55, fillColor: [241, 245, 249] } 
+      {
+        content: isOM ? 'Descrição Detalhada da Oportunidade de Melhoria:' : 'Descrição Detalhada do Desvio:',
+        styles: { fontStyle: 'bold', cellWidth: 55, fillColor: [241, 245, 249] }
       },
       { content: record.descricaoDesvio || (isOM ? 'Sem descrição da proposta cadastrada.' : 'Sem descrição cadastrada.'), styles: { textColor: [15, 23, 42] } }
     ],
     [
-      { 
-        content: isOM ? 'Ação Inicial da Proposta:' : 'Ação Imediata de Contenção:', 
-        styles: { fontStyle: 'bold', fillColor: isOM ? [240, 253, 244] : [254, 242, 242] } 
+      {
+        content: isOM ? 'Ação Inicial da Proposta:' : 'Ação Imediata de Contenção:',
+        styles: { fontStyle: 'bold', fillColor: isOM ? [240, 253, 244] : [254, 242, 242] }
       },
       { content: record.acaoImediataContencao || (isOM ? 'Nenhuma ação inicial registrada.' : 'Nenhuma ação imediata registrada.'), styles: { textColor: [15, 23, 42] } }
     ]
@@ -256,9 +256,9 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   }, { title: isOM ? 'Identificação da Proposta de Melhoria' : 'Abertura do Desvio e Contenção Imediata', stepNumber: '1' });
 
   // Fotos e Evidências Anexadas
-  const fotosEvidencias = (record.evidencias || []).filter(e => 
-    e.dataUrl?.startsWith('data:image') || 
-    e.thumbnailUrl?.startsWith('data:image') || 
+  const fotosEvidencias = (record.evidencias || []).filter(e =>
+    e.dataUrl?.startsWith('data:image') ||
+    e.thumbnailUrl?.startsWith('data:image') ||
     e.urlOuDescricao?.startsWith('data:image') ||
     e.storagePath ||
     e.nomeArquivo
@@ -343,7 +343,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
                 format = props.fileType;
               }
             }
-          } catch (_) {}
+          } catch (_) { }
 
           const aspect = origW / origH;
           const containerAspect = containerW / containerH;
@@ -536,7 +536,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         const texto = typeof item === 'string' ? item : (item.hipotese || item.descricaoCausa || item.texto || '');
         if (!texto || !texto.trim()) return;
 
-        const confirmadaObj = causasConfirmadasList.find((cc: any) => 
+        const confirmadaObj = causasConfirmadasList.find((cc: any) =>
           (cc.descricaoCausa && cc.descricaoCausa.toLowerCase() === texto.toLowerCase() && cc.categoria === dim.nome) ||
           (cc.hipotese && cc.hipotese.toLowerCase() === texto.toLowerCase() && cc.categoria === dim.nome) ||
           (cc.descricaoCausa && cc.descricaoCausa.toLowerCase() === texto.toLowerCase())
@@ -553,8 +553,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         const statusDesc = isConfirmada
           ? (isOM ? 'Oportunidade Confirmada' : 'Causa Confirmada')
           : (record.status === 'ENCERRADA' || record.status === 'EM EXECUÇÃO' || record.status === 'AGUARDANDO EFICÁCIA'
-              ? (isOM ? 'Ideia Não Priorizada' : 'Hipótese Não Confirmada')
-              : (isOM ? 'Em Análise / Descartada' : 'Em Análise / Descartada'));
+            ? (isOM ? 'Ideia Não Priorizada' : 'Hipótese Não Confirmada')
+            : (isOM ? 'Em Análise / Descartada' : 'Em Análise / Descartada'));
 
         tabela6MRows.push([
           dim.nome,
@@ -641,10 +641,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 
     const normalizePergunta = (p: string | undefined, num: number) => {
       const defNC = num === 1 ? 'Por que este desvio aconteceu?'
-                  : num === 2 ? 'Por que isso ocorreu?'
-                  : num === 3 ? 'Por que a condição anterior persistiu?'
-                  : num === 4 ? 'Por que isso não foi evitado?'
-                  : 'Por que o processo permitiu a ocorrência?';
+        : num === 2 ? 'Por que isso ocorreu?'
+          : num === 3 ? 'Por que a condição anterior persistiu?'
+            : num === 4 ? 'Por que isso não foi evitado?'
+              : 'Por que o processo permitiu a ocorrência?';
       if (!p || !p.trim() || (isOM && p.trim() === defNC)) {
         return getPerguntaDefault(num);
       }
@@ -732,13 +732,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   if (causaConfirmadaValida) {
     causaRaizFinal = record.causaRaizFinal || record.ishikawa?.causaRaizConclusiva || record.cincoPorques?.causaRaizFinal || '';
     if (record.dispensaInvestigacao || (record as any).tratamentoSimplificado) {
-      causaRaizFinal = record.justificativaDispensaInvestigacao 
+      causaRaizFinal = record.justificativaDispensaInvestigacao
         ? `Dispensada formalmente (Tratamento simplificado): ${record.justificativaDispensaInvestigacao}`
         : 'Dispensada formalmente (Tratamento simplificado)';
     }
   } else {
-    labelCausa = isEncerrada 
-      ? (isOM ? 'Causa Fundamental na Conclusão:' : 'Causa Raiz no Encerramento:') 
+    labelCausa = isEncerrada
+      ? (isOM ? 'Causa Fundamental na Conclusão:' : 'Causa Raiz no Encerramento:')
       : (isOM ? 'Situação da Análise:' : 'Situação da Causa Raiz:');
     if (isEncerrada) {
       causaRaizFinal = isOM ? 'Não informada na conclusão' : 'Não informada no encerramento';
@@ -787,8 +787,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
         p.who?.trim() || 'Não informado',
         p.where?.trim() || 'Não informado',
         formatLocalDateBr(p.whenDeadline),
-        p.evidenciaConclusao?.trim() 
-          ? `Evidência: ${p.evidenciaConclusao.trim()}` 
+        p.evidenciaConclusao?.trim()
+          ? `Evidência: ${p.evidenciaConclusao.trim()}`
           : (p.justificativaDispensa?.trim() ? `Dispensa: ${p.justificativaDispensa.trim()}` : (p.status === 'Concluído' ? 'Evidência não anexada' : 'Pendente')),
         p.status || 'Pendente'
       ]),
@@ -859,13 +859,13 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     eficaciaBody = [
       [
         { content: 'Parecer de Eficácia:', styles: { fontStyle: 'bold', cellWidth: 45 } },
-        { 
-          content: statusEficaz, 
-          styles: { 
-            fontStyle: 'bold', 
-            textColor: statusEficaz === 'Eficaz' ? [16, 185, 129] : (statusEficaz === 'Ineficaz' ? [225, 29, 72] : [217, 119, 6]), 
-            cellWidth: 90 
-          } 
+        {
+          content: statusEficaz,
+          styles: {
+            fontStyle: 'bold',
+            textColor: statusEficaz === 'Eficaz' ? [16, 185, 129] : (statusEficaz === 'Ineficaz' ? [225, 29, 72] : [217, 119, 6]),
+            cellWidth: 90
+          }
         },
         { content: 'Responsável pela Verificação:', styles: { fontStyle: 'bold', cellWidth: 45 } },
         { content: ef.responsavel?.trim() || 'Não avaliado', styles: { cellWidth: 97 } }
@@ -953,35 +953,35 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     corStatus = [217, 119, 6]; // amber-600
   }
 
-  const aprovadorNome = record.aprovacao?.aprovador?.trim() 
-    || (record.aprovacao as any)?.aprovadoPor 
+  const aprovadorNome = record.aprovacao?.aprovador?.trim()
+    || (record.aprovacao as any)?.aprovadoPor
     || (isNaoExigida ? 'Não exigido' : (isEncerradaOcorrencia || temAditivo ? (record.encerradoPor || record.atualizadoPor || 'Liderança SGQ') : 'Pendente'));
 
-  const dataAprovacaoStr = record.aprovacao?.dataAprovacao 
-    ? formatLocalDateBr(record.aprovacao.dataAprovacao) 
+  const dataAprovacaoStr = record.aprovacao?.dataAprovacao
+    ? formatLocalDateBr(record.aprovacao.dataAprovacao)
     : (isNaoExigida ? 'N/A' : (isEncerradaOcorrencia && record.dataEncerramento ? formatLocalDateBr(record.dataEncerramento) : 'N/A'));
 
   const parecerAprovacao = isNaoExigida
     ? `Aprovação formal de liderança não exigida para ${isOM ? 'proposta' : 'ocorrência'} de ${isOM ? 'prioridade' : 'criticidade'} ${record.gravidade || 'Média'}.`
-    : (record.aprovacao?.parecer?.trim() 
-      || (record.aprovacao?.status === 'Aprovado' || isEncerradaOcorrencia || temAditivo 
-        ? 'Aprovação e homologação formal registradas no encerramento da ocorrência.' 
+    : (record.aprovacao?.parecer?.trim()
+      || (record.aprovacao?.status === 'Aprovado' || isEncerradaOcorrencia || temAditivo
+        ? 'Aprovação e homologação formal registradas no encerramento da ocorrência.'
         : 'Aguardando parecer formal da liderança.'));
 
-  const regraHomologacao = requerAprovacao 
-    ? 'Obrigatória (Criticidade Crítica)' 
+  const regraHomologacao = requerAprovacao
+    ? 'Obrigatória (Criticidade Crítica)'
     : `Não exigida para Criticidade ${record.gravidade || 'Média'} (SGQ)`;
 
   const aprovacaoBody: RowInput[] = [
     [
       { content: 'Aprovação Formal Liderança / SGQ:', styles: { fontStyle: 'bold', cellWidth: 45 } },
-      { 
-        content: statusAprovacao, 
-        styles: { 
-          fontStyle: 'bold', 
+      {
+        content: statusAprovacao,
+        styles: {
+          fontStyle: 'bold',
           textColor: corStatus,
-          cellWidth: 90 
-        } 
+          cellWidth: 90
+        }
       },
       { content: 'Aprovador Responsável:', styles: { fontStyle: 'bold', cellWidth: 45 } },
       { content: aprovadorNome, styles: { cellWidth: 97 } }
@@ -1051,13 +1051,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     rowPageBreak: 'avoid'
   }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
 
-  // D8 • Retificações pós-encerramento / Aditivos auditados
-  checkPageBreak(25);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(71, 85, 105); // slate-600
-  doc.text('D8 • ADITIVOS E RETIFICAÇÕES AUDITADAS (HISTÓRICO PÓS-ENCERRAMENTO)', margin, currentY);
-  currentY += 4;
+  // =========================================================================
+  // SEÇÃO 7: ADITIVOS E RETIFICAÇÕES AUDITADAS (HISTÓRICO PÓS-ENCERRAMENTO)
+  // =========================================================================
+  drawSectionHeader('Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)', '7', 24);
 
   if (record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0) {
     renderAutoTable({
@@ -1089,7 +1086,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       },
       showHead: 'everyPage',
       rowPageBreak: 'auto'
-    }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
+    }, { title: 'Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)', stepNumber: '7' });
   } else {
     renderAutoTable({
       startY: currentY,
@@ -1098,7 +1095,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       ],
       theme: 'grid',
       styles: { fontSize: 7.2, cellPadding: 2.5, lineColor: [226, 232, 240] }
-    }, { title: isOM ? 'Conclusão e Trilha de Auditoria SGQ' : 'Encerramento e Trilha de Auditoria SGQ', stepNumber: '6' });
+    }, { title: 'Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)', stepNumber: '7' });
   }
 
   // --- CABEÇALHO E RODAPÉ COM PAGINAÇÃO EM TODAS AS PÁGINAS ---

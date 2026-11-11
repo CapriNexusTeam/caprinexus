@@ -80,7 +80,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
     : 'Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE';
   const docSubtitle = isOM
     ? 'Relatório de Melhoria Contínua / Oportunidade de Melhoria'
-    : 'Relatório 8D / Tratamento Sistemático de Não Conformidade';
+    : 'Tratamento Sistemático de Não Conformidade';
 
   const handleDownloadPdf = async () => {
     if (!record || isGeneratingPdf) return;
@@ -314,11 +314,11 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           )}
 
-          {/* D1 & D2: Descrição do Desvio & Contenção Imediata */}
+          {/* Detalhamento do Desvio e Ação Imediata */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
               <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="leading-none">D1 / D2 • Detalhamento do Desvio e Ação Imediata</span>
+              <span className="leading-none">Detalhamento do Desvio e Ação Imediata</span>
             </h3>
 
             <div className="space-y-3 text-xs">
@@ -458,7 +458,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           </div>
 
-          {/* D3 & D4: Causa Raiz (Ishikawa 6M & 5 Porquês) */}
+          {/* Análise de Causa Raiz (Ishikawa 6M & 5 Porquês) */}
           {(() => {
             const cp = record.cincoPorques || record.ishikawa?.cincoPorques;
             const causaHomologada = isCausaRaizConfirmada(record);
@@ -468,7 +468,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
               <div className="space-y-4">
                 <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
                   <GitFork className="w-4 h-4 text-indigo-500 shrink-0" />
-                  <span className="leading-none">D3 / D4 • Análise de Causa Raiz (6M Ishikawa e Porquês)</span>
+                  <span className="leading-none">Análise de Causa Raiz (6M Ishikawa e Porquês)</span>
                 </h3>
 
                 {/* Resumo da Causa Raiz Homologada */}
@@ -476,7 +476,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-black text-purple-700 dark:text-purple-300 uppercase inline-flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
-                      <span>Causa Raiz Homologada (Conclusão 8D / SGQ):</span>
+                      <span>Causa Raiz Homologada (SGQ):</span>
                     </span>
                     {cp?.concluidoEm && (
                       <span className="text-[10px] text-slate-500 font-mono">
@@ -625,12 +625,12 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           )}
 
-          {/* D5 & D6: Plano de Ação 5W2H */}
+          {/* Plano de Ação 5W2H */}
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
               <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2">
                 <Target className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span className="leading-none">D5 / D6 • Plano de Ação 5W2H ({concluidosPlanos}/{totalPlanos} Concluídas)</span>
+                <span className="leading-none">Plano de Ação 5W2H ({concluidosPlanos}/{totalPlanos} Concluídas)</span>
               </h3>
             </div>
 
@@ -706,11 +706,11 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             )}
           </div>
 
-          {/* D7: Validação de Eficácia & Aprovação Formal */}
+          {/* Verificação de Eficácia e Aprovação Formal */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
               <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />
-              <span className="leading-none">D7 • Verificação de Eficácia e Aprovação Formal</span>
+              <span className="leading-none">Verificação de Eficácia e Aprovação Formal</span>
             </h3>
 
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-4">
@@ -833,11 +833,50 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
             </div>
           </div>
 
-          {/* D8: Aditivos e Retificações Auditadas Pós-Encerramento */}
+          {/* Seção 6: Encerramento e Trilha de Auditoria SGQ */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span className="leading-none">{isOM ? '6. Conclusão e Trilha de Auditoria SGQ' : '6. Encerramento e Trilha de Auditoria SGQ'}</span>
+            </h3>
+
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">{isOM ? 'Data da Conclusão' : 'Data do Encerramento'}</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                    {record.dataEncerramento ? formatLocalDateBr(record.dataEncerramento) : (isOM ? 'Não concluída' : 'Não encerrada')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">{isOM ? 'Autoria da Conclusão' : 'Autoria do Encerramento'}</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                    {record.encerradoPor || (record.status === 'ENCERRADA' && record.atualizadoPor ? record.atualizadoPor : (isOM ? 'Não concluída' : 'Não encerrada'))}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Status Geral</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
+                    record.status === 'ENCERRADA' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                  }`}>
+                    {record.statusGeral || (record.status === 'ENCERRADA' ? 'Concluído' : 'Em Andamento')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] font-bold uppercase">Abrangência Avaliada</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                    {record.abrangenciaAvaliada ? 'Sim' : 'Não avaliada'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Seção 7: Aditivos e Retificações Auditadas Pós-Encerramento */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
               <Clock className="w-4 h-4 text-purple-500 shrink-0" />
-              <span className="leading-none">D8 • Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)</span>
+              <span className="leading-none">7. Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)</span>
             </h3>
             {record.retificacoesPosEncerramento && record.retificacoesPosEncerramento.length > 0 ? (
               <div className="space-y-2">

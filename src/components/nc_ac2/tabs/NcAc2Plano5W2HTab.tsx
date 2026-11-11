@@ -1586,10 +1586,10 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                       type="button"
                       onClick={() => onOpenDossieModal(activeRecord)}
                       className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md shadow-emerald-600/20 transition cursor-pointer"
-                      title="Visualizar Dossiê Completo 8D da Não Conformidade"
+                      title="Visualizar Relatório Técnico da Não Conformidade"
                     >
                       <FileText className="w-4 h-4" />
-                      <span>Ver Dossiê 8D Completo</span>
+                      <span>Ver Relatório Completo</span>
                     </button>
                   )}
                   <button
@@ -1957,10 +1957,10 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
                   type="button"
                   onClick={() => onOpenDossieModal(activeRecord)}
                   className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center space-x-1.5 transition cursor-pointer"
-                  title="Visualizar Dossiê Completo 8D da Não Conformidade"
+                  title="Visualizar Relatório Técnico da Não Conformidade"
                 >
                   <FileText className="w-4 h-4 text-emerald-600" />
-                  <span>Ver Dossiê 8D</span>
+                  <span>Ver Relatório</span>
                 </button>
               )}
             </div>

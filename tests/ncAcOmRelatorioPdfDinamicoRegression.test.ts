@@ -45,13 +45,14 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
         : 'Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE';
       const docSubtitle = isOM
         ? 'Relatório de Melhoria Contínua / Oportunidade de Melhoria'
-        : 'Relatório 8D / Tratamento Sistemático de Não Conformidade';
+        : 'Tratamento Sistemático de Não Conformidade';
 
       expect(isOM).toBe(false);
       expect(modalTitle).toBe('Relatório de NC');
       expect(modalSubtitle).toContain('Relatório Integrado SGQ');
       expect(docHeaderTitle).toBe('Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE');
-      expect(docSubtitle).toContain('Relatório 8D');
+      expect(docSubtitle).toBe('Tratamento Sistemático de Não Conformidade');
+      expect(docSubtitle).not.toContain('8D');
     });
 
     it('determina corretamente o título "Relatório de OM" para ocorrências do tipo Oportunidade de Melhoria', () => {
@@ -82,13 +83,14 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
         : 'Caprinexus • SISTEMA DE GESTÃO DA QUALIDADE';
       const docSubtitle = isOM
         ? 'Relatório de Melhoria Contínua / Oportunidade de Melhoria'
-        : 'Relatório 8D / Tratamento Sistemático de Não Conformidade';
+        : 'Tratamento Sistemático de Não Conformidade';
 
       expect(isOM).toBe(true);
       expect(modalTitle).toBe('Relatório de OM');
       expect(modalSubtitle).toBe('Relatório Oficial de Oportunidade de Melhoria (SGQ)');
       expect(docHeaderTitle).toBe('Caprinexus • GESTÃO DE OPORTUNIDADES DE MELHORIA');
       expect(docSubtitle).toContain('Melhoria Contínua');
+      expect(docSubtitle).not.toContain('8D');
     });
   });
 
@@ -197,18 +199,20 @@ describe('Regressão SGQ — Relatório de NC / Relatório de OM, Unificação P
     }, 25000);
   });
 
-  describe('4. Mapeamento 8D: D7 e D8 (Aditivos e Retificações Auditadas)', () => {
-    it('garante que D7 representa Verificação de Eficácia e D8 representa Aditivos e Retificações', () => {
-      const d7Title = 'D7 • Verificação de Eficácia e Aprovação Formal';
-      const d8Title = 'D8 • Aditivos e Retificações Auditadas (Histórico Pós-Encerramento)';
+  describe('4. Seção 7: Aditivos e Retificações Auditadas (Remoção de D1 a D8)', () => {
+    it('garante que Aditivos é a Seção 7 com formatação padronizada e sem rótulos D1 a D8', () => {
+      const secaoEficaciaTitle = 'Verificação de Eficácia e Aprovação Formal';
+      const secaoEncerramentoTitle = '6. Encerramento e Trilha de Auditoria SGQ';
+      const secaoAditivosTitle = '7. ADITIVOS E RETIFICAÇÕES AUDITADAS (HISTÓRICO PÓS-ENCERRAMENTO)';
 
-      expect(d7Title).not.toContain('D8');
-      expect(d7Title).toContain('D7');
-      expect(d8Title).toContain('D8');
-      expect(d8Title).toContain('Aditivos');
+      expect(secaoEficaciaTitle).not.toContain('D7');
+      expect(secaoEncerramentoTitle).toContain('6.');
+      expect(secaoAditivosTitle).toContain('7.');
+      expect(secaoAditivosTitle).not.toContain('D8');
+      expect(secaoAditivosTitle).toContain('ADITIVOS E RETIFICAÇÕES AUDITADAS');
     });
 
-    it('formata o histórico de aditivos corretamente como a disciplina D8', () => {
+    it('formata o histórico de aditivos corretamente na Seção 7', () => {
       const recordComAditivo: Partial<NcAc2Record> = {
         id: 'nc-01',
         numRegistro: 'NC01',

@@ -2563,9 +2563,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                         onOpenDossieModal(rec);
                                       }}
                                       className="text-[10px] text-slate-500 hover:underline font-semibold cursor-pointer"
-                                      title="Dossiê 8D"
+                                      title="Relatório Técnico"
                                     >
-                                      8D
+                                      Relatório
                                     </button>
                                   </>
                                 )}
