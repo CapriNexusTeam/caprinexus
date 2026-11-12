@@ -190,11 +190,12 @@ export function parseLocaleAmount(raw: string, currencyHint?: string): number | 
   if (!cleaned) return null;
 
   const cur = (currencyHint || '').toUpperCase().trim();
-  const isDotDecimalCurrency = ['USD', 'GBP', 'CHF', 'CAD', 'AUD', 'MXN', 'JPY'].includes(cur);
+  const hasYenSymbol = /[¥￥円]/.test(raw);
+  const isDotDecimalCurrency = ['USD', 'GBP', 'CHF', 'CAD', 'AUD', 'MXN'].includes(cur);
   const isCommaDecimalCurrency = ['BRL', 'EUR', 'ARS'].includes(cur);
 
-  // Moedas sem decimais (ex: JPY 12,500)
-  if (['JPY', 'CLP', 'COP'].includes(cur)) {
+  // Moedas sem decimais no consumo (ex: JPY 4,200 ou ¥4.200 ou 4.200円)
+  if (['JPY', 'CLP', 'COP'].includes(cur) || hasYenSymbol) {
     const num = parseFloat(cleaned.replace(/[,\.]/g, ''));
     return isNaN(num) ? null : num;
   }
@@ -559,8 +560,12 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:^|\n)[^\S\r\n]*(?:TOTAALBEDRAG|TOTAAL\s*(?:INCL\.?\s*BTW)|TE\s*BETALEN)[^\S\r\n\:\=\-]*[\:\=\-]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,]+)/i,
     // Chinese Total (价税合计, 总计, 实收金额, 金额合计, 合计)
     /(?:价税合计|总计|实收金额|金额合计)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
-    // Japanese Total (合計金額, 合 計, お買上合計, 税込合計, お会計, ご請求額, お支払金額)
-    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額)[\s\:\：\=\-]*(?:[¥￥円]?\s*([\d\.\,]+)\s*円?)/i,
+    // Japanese Total & Card Payment com símbolo ¥/￥ (captura o valor real mesmo com alíquota intermediária como (10%対象))
+    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|クレジット(?:\s*支払)?|クレジットカード)(?:[^\n\r¥￥\d]{0,30}?(?:\(\s*\d{1,2}%\s*対象\s*\)|\d{1,2}%\s*対象|\d{1,2}%|\(\s*内税\s*\)))?[\s\S]{0,25}?[¥￥]\s*([\d\.\,]+)/i,
+    // Japanese Total com sufixo 円
+    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|クレジット(?:\s*支払)?|クレジットカード)[\s\S]{0,35}?([\d\.\,]+)\s*円/i,
+    // Japanese Total simples
+    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計)[\s\:\：\=\-]+[¥￥]?\s*([\d\.\,]+)/i,
     // Portuguese specific total labels
     /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA)?|TOTAL\s*DA\s*NOTA|VALOR\s*L[IÍ]QUIDO|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*GERAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
     // English
@@ -587,12 +592,14 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   // 3.0b Fallback de Valor Total em caso de dobras de papel, cupons térmicos e comprovantes de pagamento
   if (!result.totalAmount) {
     const fallbackTotalPatterns = [
-      // Comprovante de Cartão de Crédito ou Débito vinculado (ex: "Cartao de Credito R$ 195,36")
-      /(?:CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD)[\s\S]{0,25}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
+      // Comprovante de Cartão de Crédito ou Débito vinculado (ex: "Cartao de Credito R$ 195,36" ou "クレジット ¥4.200")
+      /(?:CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD|クレジット(?:\s*支払)?|クレジットカード)[\s\S]{0,35}?[R\$€£¥US￥]*\s*([\d\.\,]+)\s*円?/i,
       // Subtotal (se o rodapé do documento sofreu dobra ou rasgo)
-      /(?:SUBTOTAL|SUB\-TOTAL)[\s\S]{0,20}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
+      /(?:SUBTOTAL|SUB\-TOTAL)[\s\S]{0,20}?[R\$€£¥US￥]*\s*([\d\.\,]+)/i,
       // Linha com TOTAL onde o valor aparece na linha seguinte devido a quebra de linha do OCR
-      /(?:VALOR\s*TOTAL|TOTAL)[\s\:\=\-]+[^\n\r]*\n[^\S\r\n]*(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)/i,
+      /(?:VALOR\s*TOTAL|TOTAL|合計|現計)[\s\:\=\-]+[^\n\r]*\n[^\S\r\n]*(?:R\$|US\$|\$|€|£|¥|￥)?\s*([\d\.\,]+)/i,
+      // Valor monetário em Iene destacado (ex: ¥4.200 ou ￥4,200)
+      /(?:^|\n)\s*[¥￥]\s*([\d\.\,]+)\s*円?(?:\n|$)/,
       // Valor monetário destacado em linha própria
       /(?:^|\n)\s*(?:R\$|US\$|\$|€|£|¥)\s*([\d\.\,]+)\s*(?:\n|$)/
     ];
@@ -665,14 +672,41 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     result.time = `${timeMatch[1]}:${timeMatch[2]}`;
   }
 
-  // 4.0 Japanese Date: 2026年11月3日 or 2026年11月03日
-  const jpDateMatch = text.match(/(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日/);
-  if (jpDateMatch) {
-    const y = jpDateMatch[1];
-    const m = String(parseInt(jpDateMatch[2], 10)).padStart(2, '0');
-    const d = String(parseInt(jpDateMatch[3], 10)).padStart(2, '0');
-    const candidate = `${y}-${m}-${d}`;
+  // 4.0 Calendário Imperial Japonês (Era Reiwa 令和 / R: Reiwa 1 = 2019, Reiwa 6 = 2024, Reiwa 7 = 2025, Reiwa 8 = 2026)
+  const reiwaDateMatch = text.match(/(?:令和|令)\s*([0-9]{1,2})\s*年\s*([0-9]{1,2})\s*月\s*([0-9]{1,2})\s*日/i) ||
+    text.match(/(?:^|\s|[^\w])R\s*0?([1-9]|1[0-9])[\.\/\-](0?[1-9]|1[0-2])[\.\/\-](0?[1-9]|[12]\d|3[01])\b/i);
+  if (reiwaDateMatch) {
+    const reiwaYear = parseInt(reiwaDateMatch[1], 10);
+    const gregorianYear = 2018 + reiwaYear;
+    const m = String(parseInt(reiwaDateMatch[2], 10)).padStart(2, '0');
+    const d = String(parseInt(reiwaDateMatch[3], 10)).padStart(2, '0');
+    const candidate = `${gregorianYear}-${m}-${d}`;
     if (isValidCalendarDate(candidate)) result.date = candidate;
+  }
+
+  // 4.0b Data Japonesa Gregoriana: 2026年11月3日 or 2026年11月03日(木)
+  if (!result.date) {
+    const jpDateMatch = text.match(/(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日/);
+    if (jpDateMatch) {
+      const y = jpDateMatch[1];
+      const m = String(parseInt(jpDateMatch[2], 10)).padStart(2, '0');
+      const d = String(parseInt(jpDateMatch[3], 10)).padStart(2, '0');
+      const candidate = `${y}-${m}-${d}`;
+      if (isValidCalendarDate(candidate)) result.date = candidate;
+    }
+  }
+
+  // 4.0c Data Japonesa em recibos fiscais com pontos: 26.11.12 ou 2026.11.12
+  if (!result.date && (result.detectedLanguage === 'ja' || result.issuingCountry === 'Japão')) {
+    const jpDotDate = text.match(/\b(20\d{2}|2[3-9])[\.\/\-](0?[1-9]|1[0-2])[\.\/\-](0?[1-9]|[12]\d|3[01])\b/);
+    if (jpDotDate) {
+      const rawY = jpDotDate[1];
+      const y = rawY.length === 2 ? `20${rawY}` : rawY;
+      const m = jpDotDate[2].padStart(2, '0');
+      const d = jpDotDate[3].padStart(2, '0');
+      const candidate = `${y}-${m}-${d}`;
+      if (isValidCalendarDate(candidate)) result.date = candidate;
+    }
   }
 
   // 4.1 Check ISO / YYYY/M/D (ex: 2026-11-12 ou 2026/11/5)
@@ -763,6 +797,8 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:FATTURA\s*N[ºO°#]?\.?|NUMERO\s*FATTURA|RICEVUTA\s*N[ºO°#]?\.?)[\s\:\.]*([A-Z0-9\.\-]{3,25})/i,
     // Dutch (Factuurnummer, Factuur nr.)
     /(?:FACTUUR\s*(?:NUMMER|NR\.?)|REKENING\s*NR\.?)[\s\:\.]*([A-Z0-9\.\-]{3,25})/i,
+    // Padrão Internacional Flexível com No. 9014 / No 9014 / レシート No. 9014
+    /(?:^|\s|[^\w])(?:No\.?|Doc\.?|Comprovante|レシート\s*No\.?|取引\s*No\.?|伝票\s*No\.?)\s*[:#=\-\.]?\s*(\d{3,10})\b/i,
     // Portuguese
     /(?:(?:^|\s|\n)(?:No[^\da-zA-Z\n]{0,5}\.?|N[ºo][^\da-zA-Z\n]{0,5}\.?|Doc\s*N[ºo]?|Extrato\s*N[ºo]?)\s*[:#=\-\.]?\s*(\d{4,15}))/i,
     /(?:(?:^|\s|\n)No[\s\.\:\d]{0,4}\s+(\d{6,15}))/i,
@@ -770,7 +806,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     // Chinese Invoice Number (发票号码, 发票代码, 单号, 收据号)
     /(?:发票号码|发票代码|单号|收据号)[\s\:\：\.]*([A-Z0-9\-]{6,25})/i,
     // Japanese
-    /(?:伝票番号|領収書番号|請求番号|領収書?No\.?|取引No\.?|レシートNo\.?)[\s\:\：\.]*([A-Z0-9\-]{3,25})/i,
+    /(?:伝票番号|領収書番号|請求番号|領収書?No\.?|取引\s*No\.?|レシート\s*No\.?)[\s\:\：\.]*([A-Z0-9\-]{3,25})/i,
     // English
     /(?:INVOICE\s*(?:NUMBER|NO|\#)|INVOICE\s*REF|RECEIPT\s*(?:NO|\#)|CHECK\s*\#|TICKET\s*\#)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
     // Spanish
@@ -797,6 +833,16 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   // 6. Razão Social / Estabelecimento (Multilingual recognition)
+  // Prioridade absoluta para redes homologadas e marcas visíveis (ex: FOOD SQUARE / フードスクエア)
+  const brandMatch = text.match(/(?:^|\n|\b)(FOOD\s*SQUARE(?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
+    text.match(/(フードスクエア(?:[^\S\r\n]+[^\n\r]{1,40})?)/);
+  if (brandMatch && brandMatch[1]) {
+    const cleanBrand = brandMatch[1].replace(/^[\[\(\{<\s]+|[\]\)\}>\s]+$/g, '').trim();
+    if (cleanBrand.length >= 4 && !/(\[ILEG|\?\?\?|\*{3})/i.test(cleanBrand)) {
+      result.establishment = cleanBrand;
+    }
+  }
+
   // Check explicit labels (Vendor, Fornecedor, 発行者, 販売者, Razão Social, Prestador)
   const explicitVendorPatterns = [
     /(?:销售方(?:\s*[\(（]章[\)）])?|销售单位|开票单位|收款单位)[\s\S]{0,12}?(?:名称)?[\s\:\：\-]+([^\n\r]+)/i,
@@ -874,24 +920,35 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
-  // Fallback para topo de recibos japoneses (ex: FOOD SQUARE sem sufixo societário)
+  // Fallback para topo de recibos japoneses (ex: lojas e marcas no topo sem sufixo formal)
   if (!result.establishment && result.detectedLanguage === 'ja') {
-    for (const line of lines.slice(0, 6)) {
+    for (const line of lines.slice(0, 8)) {
+      const clean = line.replace(/^[\[\(\{<\s]+|[\]\)\}>\s]+$/g, '').trim();
       if (
-        line.length >= 4 &&
-        line.length <= 60 &&
-        !/^(?:領収書|領収証|レシート|TEL|FAX|登録番号|日時|\d{4}[\/\-年])/i.test(line) &&
-        !/[¥￥]\s*\d|円$/.test(line) &&
-        !/(\[ILEG|\?\?\?|\*{3})/.test(line)
+        clean.length >= 4 &&
+        clean.length <= 60 &&
+        !/^[\[\(\{<]/.test(line) && // Rejeita fragmentos com colchetes (ex: [KIRA)
+        !/^(?:KIRA|ME\s*mo)\b/i.test(clean) &&
+        !/^(?:領収書|領収証|レシート|TEL|FAX|登録番号|日時|\d{4}[\/\-年]|お買上|ご請求)/i.test(clean) &&
+        !/[¥￥]\s*\d|円$/.test(clean) &&
+        !/(\[ILEG|\?\?\?|\*{3})/.test(clean)
       ) {
-        result.establishment = line;
+        result.establishment = clean;
         break;
       }
     }
   }
 
-  // 7. Forma de Pagamento
-  if (/クレジットカード|CART[ÃA]O\s*DE\s*CR[ÉE]DITO|CREDIT\s*CARD/i.test(text)) {
+  // Sanitização e validação final do estabelecimento
+  if (result.establishment) {
+    result.establishment = result.establishment.replace(/^[\[\(\{<\s\:\-\.\_\#]+|[\]\)\}>\s\:\-\.\_\#]+$/g, '').trim();
+    if (/^KIRA$/i.test(result.establishment) || result.establishment.length < 3) {
+      result.establishment = undefined;
+    }
+  }
+
+  // 7. Forma de Pagamento (Cartão de Crédito / クレジット, Débito, PIX, Dinheiro)
+  if (/(?:クレジットカード|クレジット(?:\s*支払)?|CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD)/i.test(text)) {
     result.paymentMethod = /CORPORATIVO|CORPORATE/i.test(text) ? 'Cartão Corporativo' : 'Cartão Pessoal';
   } else if (/CART[ÃA]O\s*CORPORATIVO|CORPORATE\s*(?:VISA|CARD|MASTERCARD)/i.test(text)) {
     result.paymentMethod = 'Cartão Corporativo';

@@ -1,6 +1,7 @@
 import { createWorker, Worker } from 'tesseract.js';
 import { extractFiscalFieldsFromText, PDFProcessResult } from './pdfService';
 import { recordReceiptTechnicalLog } from './receiptScanner';
+import { CurrencyService } from './currencyService';
 import { ReceiptTechnicalLog } from '../types/rdv';
 
 export interface OcrProcessResult {
@@ -95,6 +96,8 @@ export async function preprocessImageCanvas(
     sharpen?: boolean;
     scale?: number;
     maxDimension?: number;
+    cropYStartRatio?: number;
+    cropYEndRatio?: number;
   } = {}
 ): Promise<string> {
   if (typeof document === 'undefined') {
@@ -109,8 +112,17 @@ export async function preprocessImageCanvas(
         const degrees = options.rotationDegrees || 0;
         const rads = (degrees * Math.PI) / 180;
         const isOrthogonal = degrees === 90 || degrees === 270;
-        const baseWidth = isOrthogonal ? img.height : img.width;
-        const baseHeight = isOrthogonal ? img.width : img.height;
+        const isCropped = options.cropYStartRatio !== undefined || options.cropYEndRatio !== undefined;
+
+        const cropYStart = Math.max(0, Math.min(1, options.cropYStartRatio || 0));
+        const cropYEnd = Math.max(cropYStart + 0.05, Math.min(1, options.cropYEndRatio ?? 1.0));
+
+        const rawSrcWidth = img.width;
+        const rawSrcHeight = isCropped ? Math.round(img.height * (cropYEnd - cropYStart)) : img.height;
+        const srcCropY = isCropped ? Math.round(img.height * cropYStart) : 0;
+
+        const baseWidth = isOrthogonal ? rawSrcHeight : rawSrcWidth;
+        const baseHeight = isOrthogonal ? rawSrcWidth : rawSrcHeight;
 
         // Preserva resolução alta (até 2600px) para não achatar notas verticais e amplia fotos pequenas (< 1100px)
         const minDim = Math.min(baseWidth, baseHeight);
@@ -118,7 +130,7 @@ export async function preprocessImageCanvas(
         const limitDim = options.maxDimension || 2600;
         let autoScale = maxDim > limitDim ? limitDim / maxDim : 1.0;
         if (!options.scale && minDim > 0 && minDim < 1100 && maxDim < 2200) {
-          autoScale = Math.min(2.0, 1200 / minDim, limitDim / maxDim);
+          autoScale = Math.min(2.5, 1300 / minDim, limitDim / maxDim);
         }
         const scale = (options.scale || 1.0) * autoScale;
 
@@ -135,17 +147,33 @@ export async function preprocessImageCanvas(
           return;
         }
 
-        ctx.translate(canvas.width / 2, canvas.height / 2);
         if (degrees !== 0) {
+          ctx.translate(canvas.width / 2, canvas.height / 2);
           ctx.rotate(rads);
+          ctx.drawImage(
+            img,
+            0,
+            srcCropY,
+            rawSrcWidth,
+            rawSrcHeight,
+            -Math.round((baseWidth * scale) / 2),
+            -Math.round((baseHeight * scale) / 2),
+            Math.round(baseWidth * scale),
+            Math.round(baseHeight * scale)
+          );
+        } else {
+          ctx.drawImage(
+            img,
+            0,
+            srcCropY,
+            rawSrcWidth,
+            rawSrcHeight,
+            0,
+            0,
+            targetWidth,
+            targetHeight
+          );
         }
-        ctx.drawImage(
-          img,
-          -Math.round((img.width * scale) / 2),
-          -Math.round((img.height * scale) / 2),
-          Math.round(img.width * scale),
-          Math.round(img.height * scale)
-        );
 
         // Pré-processamento: escala de cinza, normalização adaptativa e contraste térmico
         if (options.grayscale || options.enhanceContrast || options.sharpen) {
@@ -466,25 +494,80 @@ export async function recognizeReceiptWithOcr(
       const hasJpChars = /[\u3040-\u30FF\u4E00-\u9FAF]/.test(bestJpText);
       if (bestJpScore > bestScore || (hasJpChars && (bestJpConf >= ocrResult.confidence || ocrResult.confidence < 0.55))) {
         engineUsed = 'Tesseract (jpn+eng)';
-        recordReceiptTechnicalLog({
-          level: 'INFO',
-          stage: 'OCR_EXTRACTION',
-          message: `Leitura japonesa aplicada (${engineUsed}, rotação ${bestJpRot}°, confiança ${Math.round(bestJpConf * 100)}%, score ${bestJpScore}).`,
-          details: `Texto bruto (início): ${bestJpText.slice(0, 240).replace(/\s+/g, ' ')}`
-        });
-        return {
-          text: bestJpText,
-          confidence: bestJpConf,
-          rotationApplied: bestJpRot,
-          stageReached: 'JAPANESE_OCR',
-          attemptsCount,
-          engineUsed,
-          originalResolution: meta.resolution,
-          preprocessingApplied,
-          qrData: meta.qrData,
-          parsedFields: bestJpParsed
-        };
+        ocrResult = { text: bestJpText, confidence: bestJpConf };
+        bestRotation = bestJpRot;
+        parsedFields = bestJpParsed;
+        bestScore = bestJpScore;
       }
+    }
+  }
+
+  // 5. SEGUNDA TENTATIVA DIRECIONADA: Quando valor total não foi identificado (totalAmount <= 0) ou estabelecimento ruidoso/ausente
+  const needsTotalRecovery = !parsedFields.totalAmount || parsedFields.totalAmount <= 0;
+  const needsEstablishmentRecovery = !parsedFields.establishment || parsedFields.establishment.length < 4 || /^[\[\(\{<]/.test(parsedFields.establishment);
+
+  if ((needsTotalRecovery || needsEstablishmentRecovery) && typeof document !== 'undefined') {
+    preprocessingApplied.push('Segunda tentativa direcionada ativada (fatiamento de alta resolução por quadrantes)');
+    if (options.onProgress) options.onProgress(92, 'Executando leitura direcionada em regiões específicas...');
+
+    const activeWorker = engineUsed.includes('jpn') ? (await getJapaneseOcrWorker()) || worker : worker;
+
+    // 5.1 Foco na Área de Totais / Pagamento (terço inferior do documento)
+    if (needsTotalRecovery) {
+      try {
+        const bottomCropImg = await preprocessImageCanvas(currentImg, {
+          cropYStartRatio: 0.52,
+          cropYEndRatio: 1.0,
+          enhanceContrast: true,
+          grayscale: true,
+          maxDimension: 2200
+        });
+        const bottomRes = await runWorker(activeWorker, bottomCropImg);
+        const bottomParsed = extractFiscalFieldsFromText(bottomRes.text);
+
+        if (bottomParsed.totalAmount && bottomParsed.totalAmount > 0) {
+          parsedFields.totalAmount = bottomParsed.totalAmount;
+          parsedFields.originalAmount = bottomParsed.originalAmount || bottomParsed.totalAmount;
+          parsedFields.convertedAmountBrl = bottomParsed.convertedAmountBrl;
+          if (bottomParsed.subtotal) parsedFields.subtotal = bottomParsed.subtotal;
+          if (bottomParsed.taxesAmount) parsedFields.taxesAmount = bottomParsed.taxesAmount;
+          if (bottomParsed.paymentMethod && !parsedFields.paymentMethod) parsedFields.paymentMethod = bottomParsed.paymentMethod;
+
+          preprocessingApplied.push(`Segunda tentativa recuperou valor total: ${CurrencyService.getCurrencyMeta(parsedFields.currency || 'BRL').symbol} ${parsedFields.totalAmount}`);
+          recordReceiptTechnicalLog({
+            level: 'INFO',
+            stage: 'OCR_EXTRACTION',
+            message: `Segunda tentativa direcionada recuperou valor total (${parsedFields.currency} ${parsedFields.totalAmount}).`,
+            details: `Texto da região de totais: ${bottomRes.text.slice(0, 160).replace(/\s+/g, ' ')}`
+          });
+        }
+      } catch (_) {}
+    }
+
+    // 5.2 Foco na Área do Cabeçalho / Logotipo (terço superior do documento)
+    if (needsEstablishmentRecovery) {
+      try {
+        const topCropImg = await preprocessImageCanvas(currentImg, {
+          cropYStartRatio: 0.0,
+          cropYEndRatio: 0.38,
+          enhanceContrast: true,
+          grayscale: true,
+          maxDimension: 2200
+        });
+        const topRes = await runWorker(activeWorker, topCropImg);
+        const topParsed = extractFiscalFieldsFromText(topRes.text);
+
+        if (topParsed.establishment && topParsed.establishment.length >= 4 && !/^[\[\(\{<]/.test(topParsed.establishment)) {
+          parsedFields.establishment = topParsed.establishment;
+          preprocessingApplied.push(`Segunda tentativa recuperou estabelecimento: ${parsedFields.establishment}`);
+          recordReceiptTechnicalLog({
+            level: 'INFO',
+            stage: 'OCR_EXTRACTION',
+            message: `Segunda tentativa direcionada recuperou estabelecimento (${parsedFields.establishment}).`,
+            details: `Texto da região superior: ${topRes.text.slice(0, 160).replace(/\s+/g, ' ')}`
+          });
+        }
+      } catch (_) {}
     }
   }
 
@@ -499,7 +582,7 @@ export async function recognizeReceiptWithOcr(
     text: ocrResult.text,
     confidence: ocrResult.confidence,
     rotationApplied: bestRotation,
-    stageReached: bestScore === enhScore ? 'CONTRAST_ENHANCED' : bestRotation !== 0 ? 'ROTATION_RECOVERY' : 'DIRECT_OCR',
+    stageReached: engineUsed.includes('jpn') ? 'JAPANESE_OCR' : bestScore === enhScore ? 'CONTRAST_ENHANCED' : bestRotation !== 0 ? 'ROTATION_RECOVERY' : 'DIRECT_OCR',
     attemptsCount,
     engineUsed,
     originalResolution: meta.resolution,

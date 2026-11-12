@@ -403,21 +403,21 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setEstablishment(result.establishment || '');
       setCnpj(result.cnpj || result.taxId || '');
       setTaxId(result.taxId || result.cnpj || '');
+      const isForeign = (result.currency || 'BRL') !== 'BRL';
+      const effRate = result.exchangeRate || CurrencyService.getExchangeRate(result.currency || 'BRL').rate;
+      const rawOrig = result.originalAmount || (isForeign ? result.totalAmount : undefined);
+
       if (result.currency) {
         setCurrency(result.currency);
         const meta = CurrencyService.getCurrencyMeta(result.currency);
         setIssuingCountry(result.issuingCountry || meta.defaultCountry);
       }
-      if (result.originalAmount) {
-        setOriginalAmount(result.originalAmount.toFixed(2));
+      if (rawOrig) {
+        setOriginalAmount(rawOrig.toFixed(2));
       } else if (result.totalAmount) {
         setOriginalAmount(result.totalAmount.toFixed(2));
       }
-      if (result.exchangeRate) {
-        setExchangeRate(result.exchangeRate.toFixed(4));
-      } else {
-        setExchangeRate(CurrencyService.getExchangeRate(result.currency || 'BRL').rate.toFixed(4));
-      }
+      setExchangeRate(effRate.toFixed(4));
       if (result.exchangeRateDate) {
         setExchangeRateDate(result.exchangeRateDate);
       }
@@ -427,7 +427,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setAddress(result.address || '');
       setDate(result.date || '');
       setTime(result.time || '12:00');
-      setTotalAmount(result.totalAmount ? result.totalAmount.toFixed(2) : '');
+
+      if (isForeign) {
+        const converted = result.convertedAmountBrl || (rawOrig ? Number((rawOrig * effRate).toFixed(2)) : undefined);
+        setTotalAmount(converted ? converted.toFixed(2) : (result.totalAmount ? result.totalAmount.toFixed(2) : ''));
+      } else {
+        setTotalAmount(result.totalAmount ? result.totalAmount.toFixed(2) : '');
+      }
       setSubtotal(result.subtotal ? result.subtotal.toFixed(2) : '');
       setTaxAmount(result.taxAmount ? result.taxAmount.toFixed(2) : '');
       setCategory(result.category || 'Alimentação');

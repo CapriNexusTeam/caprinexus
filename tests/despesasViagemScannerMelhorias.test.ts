@@ -314,4 +314,58 @@ FOOD SQUARE イオンモール店
     assert.equal(parsed.items![0].totalPrice, 1280);
     assert.equal(parsed.items![1].quantity, 2);
   });
+
+  await t.test('9. Caso Real Japonês: FOOD SQUARE vs ruído "[KIRA", ¥4.200, No. 9014, クレジット e Calendário Reiwa', async () => {
+    // 1. Simula OCR real com ruído de logotipo [KIRA na primeira linha e FOOD SQUARE logo abaixo
+    const realTicketText = `
+[KIRA
+FOOD SQUARE
+カ ス ミ
+領収証
+No. 9014
+令和6年11月12日(火) 14:32
+レジ 0012 担当 鈴木
+品名 数量 金額
+* おにぎりセット 1点 ¥450
+* 幕の内弁当 2点 ¥1,850
+* 特選刺身 1点 ¥1,900
+小 計 ¥4,200
+合 計 (10%対象) ¥4.200
+クレジット ¥4.200
+お買上点数 4点
+登録番号: T1010001000000
+    `;
+
+    const parsed = extractFiscalFieldsFromText(realTicketText);
+
+    // Validações determinísticas
+    assert.equal(parsed.detectedLanguage, 'ja', 'Idioma deve ser detectado como japonês');
+    assert.equal(parsed.currency, 'JPY', 'Moeda deve ser JPY');
+    assert.equal(parsed.issuingCountry, 'Japão', 'País deve ser Japão');
+    assert.equal(parsed.establishment, 'FOOD SQUARE', 'Deve extrair "FOOD SQUARE" e rejeitar expressamente o ruído "[KIRA"');
+    assert.equal(parsed.receiptNumber, '9014', 'Deve extrair o número "9014" a partir de "No. 9014"');
+    assert.equal(parsed.date, '2024-11-12', 'Deve converter a data da Era Imperial Reiwa (令和6年 = 2024) para ISO 2024-11-12');
+    assert.equal(parsed.time, '14:32', 'Deve extrair horário 14:32');
+    assert.equal(parsed.totalAmount, 4200, '¥4.200 em JPY deve ser interpretado como 4200 ienes (milhar sem centavos)');
+    assert.equal(parsed.originalAmount, 4200, 'Valor original deve ser preservado como 4200');
+    assert.ok(parsed.convertedAmountBrl && parsed.convertedAmountBrl > 0, `Valor convertido para BRL deve ser maior que zero (obtido: ${parsed.convertedAmountBrl})`);
+    assert.equal(parsed.paymentMethod, 'Cartão Pessoal', 'クレジット deve ser identificado como pagamento via Cartão');
+
+    // Validação de categoria via inferExpenseCategory
+    const category = inferExpenseCategory(parsed.establishment || '');
+    assert.equal(category, 'Alimentação', 'FOOD SQUARE deve ser categorizado como Alimentação');
+
+    // Validação da análise completa via analyzeReceiptImage
+    const analyzed = await analyzeReceiptImage({
+      imageBase64: 'data:image/jpeg;base64,/9j/fake',
+      pdfExtractedText: realTicketText,
+      fileName: 'recibo-food-square.jpg'
+    });
+    assert.equal(analyzed.establishment, 'FOOD SQUARE');
+    assert.equal(analyzed.category, 'Alimentação');
+    assert.equal(analyzed.currency, 'JPY');
+    assert.equal(analyzed.originalAmount, 4200);
+    assert.equal(analyzed.receiptNumber, '9014');
+    assert.equal(analyzed.date, '2024-11-12');
+  });
 });

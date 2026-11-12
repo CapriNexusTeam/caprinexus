@@ -133,6 +133,16 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     lower.includes('lunch') ||
     lower.includes('meal') ||
     lower.includes('food') ||
+    lower.includes('food square') ||
+    lower.includes('kasumi') ||
+    lower.includes('フードスクエア') ||
+    lower.includes('スーパー') ||
+    lower.includes('弁当') ||
+    lower.includes('食品') ||
+    lower.includes('食事') ||
+    lower.includes('飲食') ||
+    lower.includes('食堂') ||
+    lower.includes('居酒屋') ||
     lower.includes('comida')
   ) {
     return 'Alimentação';
