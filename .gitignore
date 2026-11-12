@@ -39,3 +39,4 @@ backups/*.xlsx
 public/version-*.json
 
 *.traineddata
+!public/tessdata/*.traineddata

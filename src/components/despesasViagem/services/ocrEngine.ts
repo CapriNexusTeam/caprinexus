@@ -1,5 +1,5 @@
 import { createWorker, Worker } from 'tesseract.js';
-import { extractFiscalFieldsFromText, PDFProcessResult } from './pdfService';
+import { extractFiscalFieldsFromText, isValidEstablishmentName, PDFProcessResult } from './pdfService';
 import { recordReceiptTechnicalLog } from './receiptScanner';
 import { CurrencyService } from './currencyService';
 import { extractAllMonetaryCandidates, recordMonetaryTechnicalAudit } from './monetaryExtractor';
@@ -23,6 +23,18 @@ let sharedJapaneseWorker: Worker | null = null;
 let isInitializingWorker = false;
 let isInitializingJpWorker = false;
 
+function getTessdataOptions() {
+  if (typeof window !== 'undefined' && window.location && window.location.origin) {
+    return {
+      langPath: `${window.location.origin}/tessdata`,
+      gzip: false
+    };
+  }
+  return {
+    gzip: false
+  };
+}
+
 /**
  * Obtém ou inicializa uma instância reutilizável do Worker Tesseract (PT, EN, ES) com timeout de segurança
  */
@@ -37,11 +49,17 @@ async function getOcrWorker(): Promise<Worker> {
 
   isInitializingWorker = true;
   try {
-    const initPromise = createWorker(['por', 'eng', 'spa']);
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Timeout de inicialização do motor OCR (25s)')), 25000)
-    );
-    const worker = await Promise.race([initPromise, timeoutPromise]);
+    const options = getTessdataOptions();
+    let worker: Worker;
+    try {
+      const initPromise = createWorker(['por', 'eng', 'spa'], 1, options);
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Timeout de inicialização do motor OCR (25s)')), 25000)
+      );
+      worker = await Promise.race([initPromise, timeoutPromise]);
+    } catch {
+      worker = await createWorker(['por', 'eng', 'spa']);
+    }
     sharedWorker = worker;
     return worker;
   } finally {
@@ -51,7 +69,7 @@ async function getOcrWorker(): Promise<Worker> {
 
 /**
  * Worker dedicado para documentos em Japonês (Hiragana, Katakana, Kanji + números arábicos),
- * carregado sob demanda para não atrasar leituras em PT/EN/ES.
+ * carregado sob demanda de /tessdata/ local para não atrasar leituras em PT/EN/ES.
  */
 async function getJapaneseOcrWorker(): Promise<Worker | null> {
   if (sharedJapaneseWorker) return sharedJapaneseWorker;
@@ -64,11 +82,17 @@ async function getJapaneseOcrWorker(): Promise<Worker | null> {
 
   isInitializingJpWorker = true;
   try {
-    const initPromise = createWorker(['jpn', 'eng']);
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Timeout ao carregar pacote OCR Japonês (30s)')), 30000)
-    );
-    const worker = await Promise.race([initPromise, timeoutPromise]);
+    const options = getTessdataOptions();
+    let worker: Worker;
+    try {
+      const initPromise = createWorker(['jpn', 'eng'], 1, options);
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Timeout ao carregar pacote OCR Japonês (30s)')), 30000)
+      );
+      worker = await Promise.race([initPromise, timeoutPromise]);
+    } catch {
+      worker = await createWorker(['jpn', 'eng']);
+    }
     sharedJapaneseWorker = worker;
     return worker;
   } catch (err) {
@@ -493,7 +517,13 @@ export async function recognizeReceiptWithOcr(
       }
 
       const hasJpChars = /[\u3040-\u30FF\u4E00-\u9FAF]/.test(bestJpText);
-      if (bestJpScore > bestScore || (hasJpChars && (bestJpConf >= ocrResult.confidence || ocrResult.confidence < 0.55))) {
+      const hasJpTerms = /(?:合計|小計|消費税|クレジット|領収|お買上|レジ|No\.\s*\d)/.test(bestJpText);
+      if (
+        bestJpScore > bestScore ||
+        hasJpChars ||
+        hasJpTerms ||
+        (bestJpConf >= ocrResult.confidence && bestJpText.length > 20)
+      ) {
         engineUsed = 'Tesseract (jpn+eng)';
         ocrResult = { text: bestJpText, confidence: bestJpConf };
         bestRotation = bestJpRot;
@@ -576,7 +606,7 @@ export async function recognizeReceiptWithOcr(
         const topRes = await runWorker(activeWorker, topCropImg);
         const topParsed = extractFiscalFieldsFromText(topRes.text);
 
-        if (topParsed.establishment && topParsed.establishment.length >= 4) {
+        if (topParsed.establishment && isValidEstablishmentName(topParsed.establishment)) {
           parsedFields.establishment = topParsed.establishment;
           preprocessingApplied.push(`Segunda tentativa recuperou estabelecimento: ${parsedFields.establishment}`);
           recordReceiptTechnicalLog({
@@ -585,9 +615,26 @@ export async function recognizeReceiptWithOcr(
             message: `Segunda tentativa direcionada recuperou estabelecimento (${parsedFields.establishment}).`,
             details: `Texto da região superior: ${topRes.text.slice(0, 160).replace(/\s+/g, ' ')}`
           });
+        } else if (
+          /(?:FOOD|F00D|F\s*O\s*O\s*D)[\s\S]{0,20}?(?:SQUARE|SQUAR|S\s*Q\s*U\s*A\s*R\s*E)/i.test(topRes.text) ||
+          /フードスクエア|カスミ/i.test(topRes.text)
+        ) {
+          parsedFields.establishment = 'FOOD SQUARE';
+          preprocessingApplied.push('Segunda tentativa recuperou estabelecimento: FOOD SQUARE');
+          recordReceiptTechnicalLog({
+            level: 'INFO',
+            stage: 'OCR_EXTRACTION',
+            message: 'Segunda tentativa direcionada identificou marca FOOD SQUARE no cabeçalho do documento.',
+            details: `Texto detectado no cabeçalho: ${topRes.text.slice(0, 160).replace(/\s+/g, ' ')}`
+          });
         }
       } catch (_) {}
     }
+  }
+
+  // Sanitização final: se o estabelecimento identificado ainda for ruído de OCR, descarta
+  if (parsedFields.establishment && !isValidEstablishmentName(parsedFields.establishment)) {
+    parsedFields.establishment = undefined;
   }
 
   // 6. Auditoria Técnica Completa do Motor Monetário (9 etapas obrigatórias de diagnóstico)

@@ -299,12 +299,12 @@ export const INVALID_ESTABLISHMENT_WORDS = new Set([
   'cher', 'cashier', 'voucher', 'register', 'memo', 'card', 'copy', 'item', 'items', 'sub', 'total', 'tax', 'taxes',
   'page', 'date', 'time', 'phone', 'visa', 'debit', 'credit', 'order', 'table', 'guest', 'server', 'check', 'receipt',
   'kira', 'me mo', 'cnpj', 'cpf', 'tel', 'fax', 'pos', 'terminal', 'balance', 'change', 'due', 'amount',
-  'seto', 'setor', 'reg', 'caixa', 'balcao', 'oper', 'operator'
+  'seto', 'setor', 'reg', 'caixa', 'balcao', 'oper', 'operator', 'ry ec oa', 'ec oa'
 ]);
 
 /**
  * Valida rigorosamente se uma string pode representar uma Razão Social ou Nome Fantasia legítimo.
- * Descarta ruídos de OCR (ex.: "Seto | ドドド 1", "cher"), barras verticais soltas e repetições onomatopaicas.
+ * Descarta ruídos de OCR (ex.: "Seto | ドドド 1", "cher", "ry Ec oa"), barras verticais soltas e repetições onomatopaicas.
  */
 export function isValidEstablishmentName(name?: string): boolean {
   if (!name) return false;
@@ -315,6 +315,15 @@ export function isValidEstablishmentName(name?: string): boolean {
   // Exige ao menos 2 caracteres alfabéticos (latinos ou CJK) para constituir um nome corporativo
   const letterCount = (clean.match(/[A-Za-z\u3040-\u30FF\u4E00-\u9FAF]/g) || []).length;
   if (letterCount < 2) return false;
+
+  // Rejeita fragmentos com palavras excessivamente curtas ou sem nenhuma palavra de 3+ letras (ex: "ry Ec oa", "ab cd", "ec oa")
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  const hasCjk = /[\u3040-\u30FF\u4E00-\u9FAF]/.test(clean);
+  if (!hasCjk) {
+    const longWords = tokens.filter(t => t.length >= 3);
+    if (longWords.length === 0) return false;
+    if (tokens.length >= 2 && tokens.every(t => t.length <= 2)) return false;
+  }
 
   // Rejeita strings com pipe/barra vertical ou barras duplas de tabelas
   if (/[\|｜]/.test(clean)) return false;
@@ -893,12 +902,14 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
   // 6. Razão Social / Estabelecimento (Multilingual recognition)
   // Prioridade absoluta para redes homologadas e marcas visíveis (ex: FOOD SQUARE / フードスクエア / カスミ)
-  const topTextHeader = lines.slice(0, 8).join('\n');
-  const hasSplitFoodSquare = /F[O0o]{2}D/i.test(topTextHeader) && /S[QO0]UAR[EF]/i.test(topTextHeader);
+  const topTextHeader = lines.slice(0, 10).join(' ');
+  const hasFoodSquareTokens =
+    /(?:FOOD|F00D|F\s*O\s*O\s*D)/i.test(topTextHeader) &&
+    /(?:SQUARE|SQUAR|S\s*Q\s*U\s*A\s*R\s*E)/i.test(topTextHeader);
 
   const brandMatch = text.match(/(?:^|\n|\b)(F[O0o]{2}D[\s\-_]*S[QO0]UAR[EF](?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
-    text.match(/(?:^|\n|\b)(FOODSQUARE)/i) ||
-    text.match(/(?:^|\n|\b)(F\s*O\s*O\s*D\s+S\s*Q\s*U\s*A\s*R\s*E)/i) ||
+    text.match(/(?:^|\n|\b)(FOODSQUARE(?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
+    text.match(/(?:^|\n|\b)(F\s*O\s*O\s*D\s+S\s*Q\s*U\s*A\s*R\s*E(?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
     text.match(/(フードスクエア(?:[^\S\r\n]+[^\n\r]{1,40})?)/) ||
     text.match(/(?:^|\n|\b)(カスミ(?:\s*[^\n\r]{1,30})?)/) ||
     text.match(/(?:株式会社\s*カスミ)/);
@@ -913,7 +924,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
         ? 'FOOD SQUARE カスミ'
         : cleanBrand;
     }
-  } else if (hasSplitFoodSquare) {
+  } else if (hasFoodSquareTokens) {
     result.establishment = 'FOOD SQUARE';
   }
 

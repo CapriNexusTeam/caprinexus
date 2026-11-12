@@ -374,7 +374,7 @@ No. 9014
     assert.equal(analyzed.date, '2024-11-12');
   });
 
-  await t.test('10. Rejeição de ruídos espúrios como "cher", "cashier", "voucher" e nomes de sistema', () => {
+  await t.test('10. Rejeição de ruídos espúrios como "cher", "cashier", "voucher", "ry Ec oa" e nomes de sistema', () => {
     assert.equal(isValidEstablishmentName('cher'), false, '"cher" deve ser rejeitado');
     assert.equal(isValidEstablishmentName('cashier'), false, '"cashier" deve ser rejeitado');
     assert.equal(isValidEstablishmentName('voucher'), false, '"voucher" deve ser rejeitado');
@@ -384,19 +384,22 @@ No. 9014
     assert.equal(isValidEstablishmentName('Seto | ドドド 1'), false, '"Seto | ドドド 1" deve ser expressamente rejeitado');
     assert.equal(isValidEstablishmentName('Seto 1'), false, '"Seto 1" deve ser rejeitado');
     assert.equal(isValidEstablishmentName('Caixa 02'), false, '"Caixa 02" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('ry Ec oa'), false, '"ry Ec oa" deve ser expressamente rejeitado como ruído de OCR');
+    assert.equal(isValidEstablishmentName('ec oa'), false, '"ec oa" deve ser rejeitado');
     assert.equal(isValidEstablishmentName('FOOD SQUARE'), true, '"FOOD SQUARE" deve ser aceito');
     assert.equal(isValidEstablishmentName('AUTO POSTO CIDADE LTDA'), true, '"AUTO POSTO CIDADE LTDA" deve ser aceito');
 
-    // Texto com apenas "cher" ou "Seto | ドドド 1" no topo e nenhum estabelecimento válido
+    // Texto com apenas "cher", "Seto | ドドド 1" ou "ry Ec oa" no topo e nenhum estabelecimento válido
     const noiseTicket = `
 Seto | ドドド 1
+ry Ec oa
 cher
 0012 3456
 12/11/2026
 Total R$ 50,00
     `;
     const parsed = extractFiscalFieldsFromText(noiseTicket);
-    assert.equal(parsed.establishment, undefined, 'Estabelecimento não deve aceitar "Seto | ドドド 1" nem "cher"');
+    assert.equal(parsed.establishment, undefined, 'Estabelecimento não deve aceitar "ry Ec oa", "Seto | ドドド 1" nem "cher"');
   });
 
   await t.test('11. Diferenciação rigorosa: valor não identificado vs zero', async () => {
@@ -547,5 +550,46 @@ No. 9014
     assert.ok(logs[6].message.includes('Passo 7/9'), 'Passo 7 presente');
     assert.ok(logs[7].message.includes('Passo 8/9'), 'Passo 8 presente');
     assert.ok(logs[8].message.includes('Passo 9/9'), 'Passo 9 presente');
+  });
+
+  await t.test('16. Intervenção Crítica: Documento Japonês FOOD SQUARE com ruído no cabeçalho e total ¥4.200', async () => {
+    // Simula cupom real com ruído térmico no topo ("ry Ec oa") e cabeçalho FOOD SQUARE logo abaixo
+    const realOcrText = `
+    ry Ec oa
+    FOOD SQUARE
+    カスミ イオンモール店
+    領収証
+    登録番号: T1010001000000
+    レジ 0012  No. 9014
+    令和6年11月12日 14:32
+    品名 数量 金額
+    * 弁当セット 1点 1.200
+    * 惣菜パック 2点 1.800
+    * 特選デザート 1点 1.200
+    小計 4.200
+    合計 (10%対象) 4.200
+    クレジット 4.200
+    お買上点数 4点
+    `;
+
+    const parsed = extractFiscalFieldsFromText(realOcrText);
+    assert.equal(parsed.establishment, 'FOOD SQUARE', 'Deve rejeitar o ruído "ry Ec oa" e consolidar FOOD SQUARE');
+    assert.equal(parsed.currency, 'JPY', 'Moeda deve ser JPY');
+    assert.equal(parsed.totalAmount, 4200, 'Total deve ser 4200 ienes (milhar sem centavos)');
+    assert.equal(parsed.originalAmount, 4200, 'Original amount deve ser 4200');
+    assert.equal(parsed.receiptNumber, '9014', 'Número do recibo deve ser 9014');
+    assert.equal(parsed.paymentMethod, 'Cartão Pessoal', 'クレジット deve ser identificado como Cartão');
+
+    const analyzed = await analyzeReceiptImage({
+      imageBase64: 'data:image/svg+xml;utf8,<svg></svg>',
+      pdfExtractedText: realOcrText,
+      fileName: 'comprovante-japones-food-square.jpg'
+    });
+    assert.equal(analyzed.establishment, 'FOOD SQUARE');
+    assert.equal(analyzed.originalAmount, 4200);
+    assert.equal(analyzed.currency, 'JPY');
+    assert.ok(analyzed.convertedAmountBrl && analyzed.convertedAmountBrl > 0, 'Deve conter valor convertido para BRL');
+    assert.equal(analyzed.category, 'Alimentação');
+    assert.equal(analyzed.receiptNumber, '9014');
   });
 });
