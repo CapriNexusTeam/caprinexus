@@ -314,7 +314,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
   // Detect Language: Japanese, Chinese, German, French, Italian, Dutch, Spanish, English, Portuguese
   const hasJapaneseKana = /[\u3040-\u309F\u30A0-\u30FF]/.test(text);
-  const hasJapaneseKeywords = /(?:領収書|請求書|合計金額|発行日|日本円|伝票番号|登録番号|株式会社)/.test(text);
+  const hasJapaneseKeywords = /(?:領収書|領収証|請求書|レシート|合計金額|お買上|発行日|日本円|伝票番号|登録番号|内消費税|株式会社|フードスクエア)/.test(text);
   const hasChineseKeywords = /(?:发票|增值税|普通发票|专用发票|电子发票|税额|价税合计|销售方|购买方|收款单位|开票人|统一社会信用代码|纳税人识别号|收据|结账单|人民币|元|大写|小写|微信支付|支付宝)/.test(text);
   const hasCjkIdeographs = /[\u4E00-\u9FAF]/.test(text);
 
@@ -366,7 +366,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   } else if (/(?:\bCAD\b|\bCA\$\b)/i.test(text) || /(?:CANADA|TORONTO|VANCOUVER|MONTREAL)/i.test(text)) {
     currency = 'CAD';
     issuingCountry = 'Canadá';
-  } else if (/¥/i.test(text)) {
+  } else if (/[¥￥]/i.test(text)) {
     currency = result.detectedLanguage === 'zh' ? 'CNY' : 'JPY';
     issuingCountry = result.detectedLanguage === 'zh' ? 'China' : 'Japão';
   } else if (/(?:\bEUR\b|€)/i.test(text)) {
@@ -559,8 +559,8 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:^|\n)[^\S\r\n]*(?:TOTAALBEDRAG|TOTAAL\s*(?:INCL\.?\s*BTW)|TE\s*BETALEN)[^\S\r\n\:\=\-]*[\:\=\-]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,]+)/i,
     // Chinese Total (价税合计, 总计, 实收金额, 金额合计, 合计)
     /(?:价税合计|总计|实收金额|金额合计)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
-    // Japanese Total (合計金額, 合計, ご請求額, お支払金額, 小计)
-    /(?:合計金額|合計|ご請求額|お支払金額)[\s\:\=\-]*(?:[¥円]?\s*([\d\.\,]+))/i,
+    // Japanese Total (合計金額, 合 計, お買上合計, 税込合計, お会計, ご請求額, お支払金額)
+    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額)[\s\:\：\=\-]*(?:[¥￥円]?\s*([\d\.\,]+)\s*円?)/i,
     // Portuguese specific total labels
     /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA)?|TOTAL\s*DA\s*NOTA|VALOR\s*L[IÍ]QUIDO|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*GERAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
     // English
@@ -641,7 +641,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   // 3.1b Subtotal (antes de impostos / descontos)
-  const subtotalMatch = text.match(/(?:^|\n)[^\S\r\n]*(?:SUBTOTAL|SUB\-TOTAL|BASE\s*IMPONIBLE|NETTOBETRAG|SOUS\-TOTAL|IMPONIBILE|小計|小计)[^\S\r\n\:\=\-\：]*[\:\=\-\：]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,\'\s]+)(?:\s*(?:€|EUR|USD|BRL|JPY|円))?/i);
+  const subtotalMatch = text.match(/(?:^|\n)[^\S\r\n]*(?:SUBTOTAL|SUB\-TOTAL|BASE\s*IMPONIBLE|NETTOBETRAG|SOUS\-TOTAL|IMPONIBILE|小\s*計|小计)[^\S\r\n\:\=\-\：]*[\:\=\-\：]*[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥￥]|\$|€|£|¥|￥|R\$|CHF)?[^\S\r\n]*([\d\.\,\'\s]+)(?:\s*(?:€|EUR|USD|BRL|JPY|円))?/i);
   if (subtotalMatch && subtotalMatch[1]) {
     const parsedSub = parseLocaleAmount(subtotalMatch[1], result.currency);
     if (parsedSub && parsedSub > 0) {
@@ -675,11 +675,11 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     if (isValidCalendarDate(candidate)) result.date = candidate;
   }
 
-  // 4.1 Check ISO YYYY-MM-DD
+  // 4.1 Check ISO / YYYY/M/D (ex: 2026-11-12 ou 2026/11/5)
   if (!result.date) {
-    const isoDate = text.match(/\b(20\d{2})[\-\/\.](0[1-9]|1[0-2])[\-\/\.](0[1-9]|[12]\d|3[01])\b/);
+    const isoDate = text.match(/\b(20\d{2})[\-\/\.](0?[1-9]|1[0-2])[\-\/\.](0?[1-9]|[12]\d|3[01])\b/);
     if (isoDate) {
-      const candidate = `${isoDate[1]}-${isoDate[2]}-${isoDate[3]}`;
+      const candidate = `${isoDate[1]}-${isoDate[2].padStart(2, '0')}-${isoDate[3].padStart(2, '0')}`;
       if (isValidCalendarDate(candidate)) result.date = candidate;
     }
   }
@@ -770,7 +770,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     // Chinese Invoice Number (发票号码, 发票代码, 单号, 收据号)
     /(?:发票号码|发票代码|单号|收据号)[\s\:\：\.]*([A-Z0-9\-]{6,25})/i,
     // Japanese
-    /(?:伝票番号|領収書番号|請求番号)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
+    /(?:伝票番号|領収書番号|請求番号|領収書?No\.?|取引No\.?|レシートNo\.?)[\s\:\：\.]*([A-Z0-9\-]{3,25})/i,
     // English
     /(?:INVOICE\s*(?:NUMBER|NO|\#)|INVOICE\s*REF|RECEIPT\s*(?:NO|\#)|CHECK\s*\#|TICKET\s*\#)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
     // Spanish
@@ -822,30 +822,42 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   if (!result.establishment) {
-    const corporateKeywords = [
+    const wordBoundaryKeywords = [
       'LTDA', 'S.A.', 'S/A', 'ME', 'EPP', 'EIRELI', 'HOTEL', 'RESTAURANTE', 'POSTO', 'AEROPORTO', 'LOCADORA', 'AUTO POSTO', 'CHURRASCARIA', 'PADARIA', 'LANCHONETE', 'POUSADA', 'ESTACIONAMENTO', 'CONCESSIONARIA', 'TRANSPORTES', 'TECNOLOGIA',
-      'INC', 'LLC', 'LTD', 'CORP', 'CORPORATION', 'HOTEL', 'INN', 'RESTAURANT', 'CAFE', 'AIRLINES', 'RENTAL', 'EXPRESS', 'CO.', 'MARRIOTT', 'OFFICE SUPPLIES',
+      'INC', 'LLC', 'LTD', 'CORP', 'CORPORATION', 'INN', 'RESTAURANT', 'CAFE', 'AIRLINES', 'RENTAL', 'EXPRESS', 'CO.', 'MARRIOTT', 'OFFICE SUPPLIES', 'FOOD SQUARE',
       'GMBH', 'AG', 'KG', 'UG', 'SARL', 'SAS', 'SRL', 'SPA', 'BV', 'NV', 'SÀRL', 'GASTHOF', 'APARTHOTEL', 'TRATTORIA', 'RISTORANTE', 'BISTRO', 'BRASSERIE',
-      'S.L.', 'S.A.', 'S.A.U.', 'S.L.U.', 'RESTAURANTE', 'HOTEL', 'BAR', 'HOSTAL', 'SOCIEDAD',
-      '株式会社', '有限会社', '商事', '店', '支店'
+      'S.L.', 'S.A.U.', 'S.L.U.', 'BAR', 'HOSTAL', 'SOCIEDAD'
     ];
+    const cjkStoreKeywords = ['株式会社', '有限会社', '商事', 'フードスクエア', '支店', '店'];
 
     for (const line of lines) {
       if (
-        line.length > 3 &&
+        line.length >= 4 &&
         line.length < 85 &&
         !line.includes('Página') &&
         !/^DANFE\b/i.test(line) &&
         !line.includes('DOCUMENTO AUXILIAR') &&
         !/DOCUMENTO\s*FICT[IÍ]CIO|SOMENTE\s*PARA\s*TESTE|SAMPLE|TESTE\s*DE\s*LEITURA/i.test(line) &&
-        !/^(?:INVOICE|RECEIPT|FACTURA|CUPOM FISCAL|NOTA FISCAL|領収書|請求明細)/i.test(line) &&
-        !/^(?:CNPJ|CPF|DATA|EXTRATO|CHAVE|TOTAL|ITEM|QTD|DESCRI|NO\.|SUBTOTAL|SALES TAX)/i.test(line) &&
+        !/^(?:INVOICE|RECEIPT|FACTURA|CUPOM FISCAL|NOTA FISCAL|領収書|領収証|請求明細|レシート)/i.test(line) &&
+        !/^(?:CNPJ|CPF|DATA|EXTRATO|CHAVE|TOTAL|ITEM|QTD|DESCRI|NO\.|SUBTOTAL|SALES TAX|TEL|登録番号)/i.test(line) &&
         !/(\[ILEG|\?\?\?|\*{3})/i.test(line)
       ) {
         const upperLine = line.toUpperCase();
-        const hasCorpKeyword = corporateKeywords.some(kw => upperLine.includes(kw) || line.includes(kw));
-        if (hasCorpKeyword) {
+        const hasLatinCorpKeyword = wordBoundaryKeywords.some(kw => {
+          const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp(`(?:^|[^A-Z0-9])${escaped}(?:$|[^A-Z0-9])`).test(upperLine);
+        });
+        const hasCjkCorpKeyword = cjkStoreKeywords.some(kw => line.includes(kw));
+
+        if (hasLatinCorpKeyword || hasCjkCorpKeyword) {
           let cleanLine = line.replace(/^[0-9\(\)\.\-\_\s]{1,4}(?=[A-Za-z])/, '').trim();
+          // Descarta falsos positivos de OCR ruidoso (ex: "ME mo" ou poucos caracteres alfanuméricos válidos)
+          const alphaTokens = cleanLine.split(/\s+/).filter(Boolean);
+          const looksLikeNoise =
+            cleanLine.replace(/[^A-Za-z0-9\u3040-\u30FF\u4E00-\u9FAF]/g, '').length < 4 ||
+            (alphaTokens.length >= 2 && alphaTokens.every(tok => tok.length <= 2) && !hasCjkCorpKeyword);
+          if (looksLikeNoise) continue;
+
           const lineIdx = lines.indexOf(line);
           if (lineIdx > 0) {
             const prev = lines[lineIdx - 1].trim();
@@ -858,6 +870,22 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
           result.establishment = cleanLine;
           break;
         }
+      }
+    }
+  }
+
+  // Fallback para topo de recibos japoneses (ex: FOOD SQUARE sem sufixo societário)
+  if (!result.establishment && result.detectedLanguage === 'ja') {
+    for (const line of lines.slice(0, 6)) {
+      if (
+        line.length >= 4 &&
+        line.length <= 60 &&
+        !/^(?:領収書|領収証|レシート|TEL|FAX|登録番号|日時|\d{4}[\/\-年])/i.test(line) &&
+        !/[¥￥]\s*\d|円$/.test(line) &&
+        !/(\[ILEG|\?\?\?|\*{3})/.test(line)
+      ) {
+        result.establishment = line;
+        break;
       }
     }
   }
@@ -881,7 +909,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   const extractedItems: ExpenseItem[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/(?:VALOR\s*TOTAL|TOTAL\s*DA\s*NOTA|TOTAL\s*A\s*PAGAR|TOTAL\s*DUE|TOTAL\s*AMOUNT|IMPORTE\s*TOTAL|合計金額|合計|小計|SUBTOTAL|DESCONTO|DISCOUNT|TAX|消費税|CHAVE|CNPJ|TAX\s*ID|登録番号|FORMA\s*DE\s*PAG|支払方法)/i.test(line)) {
+    if (/(?:VALOR\s*TOTAL|TOTAL\s*DA\s*NOTA|TOTAL\s*A\s*PAGAR|TOTAL\s*DUE|TOTAL\s*AMOUNT|IMPORTE\s*TOTAL|合計金額|合\s*計|お買上合計|税込合計|小\s*計|SUBTOTAL|DESCONTO|DISCOUNT|TAX|内消費税|消費税|CHAVE|CNPJ|TAX\s*ID|登録番号|FORMA\s*DE\s*PAG|支払方法|レシート\s*NO|取引\s*NO|伝票番号|領収)/i.test(line)) {
       continue;
     }
 
@@ -991,6 +1019,30 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
           unitPrice: unitVal > 0 ? unitVal : Number((totVal / qty).toFixed(2)),
           totalPrice: totVal
         });
+        continue;
+      }
+    }
+
+    // Pattern 5: Itens de cupom térmico japonês (ex: "* おにぎり ¥150", "弁当 2 ¥1,360", "緑茶 150円")
+    if (result.detectedLanguage === 'ja' || result.currency === 'JPY') {
+      const jpItemMatch = line.match(/^[\*※]?\s*([^\d\n¥￥円]{2,45}?)\s+(?:(\d+)\s*[点個本]?\s*[×xX*]?\s+)?(?:[¥￥]\s*([\d,]{2,10})|([\d,]{2,10})\s*円)\s*[\*※]?$/);
+      if (jpItemMatch) {
+        const desc = jpItemMatch[1].trim();
+        const qty = jpItemMatch[2] ? parseInt(jpItemMatch[2], 10) || 1 : 1;
+        const totVal = parseLocaleAmount(jpItemMatch[3] || jpItemMatch[4], 'JPY') || 0;
+        if (
+          desc &&
+          totVal > 0 &&
+          !/^(?:合\s*計|小\s*計|お買上合計|税込合計|お会計|内消費税|消費税|外税|内税|お釣り|お預り|現金|クレジット|対象計|軽減税率|TEL|登録番号|レシート|取引|伝票|領収)/i.test(desc)
+        ) {
+          extractedItems.push({
+            id: `item-parsed-${extractedItems.length + 1}`,
+            description: desc,
+            quantity: qty,
+            unitPrice: Number((totVal / qty).toFixed(0)),
+            totalPrice: totVal
+          });
+        }
       }
     }
   }

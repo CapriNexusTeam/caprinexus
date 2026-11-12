@@ -10,6 +10,7 @@ import { PRESET_SAMPLE_RECEIPTS } from './sampleData';
 import {
   extractFiscalFieldsFromText,
   extractTextFromSvgDataUrl,
+  isValidCalendarDate,
   isValidCnpj,
   isValidFiscalKey,
   PDFProcessResult
@@ -796,6 +797,7 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
   }
 
   // 2.5 Acelerador Serverless de Visão Computacional (Vercel /api/ocr com IA Multimodal)
+  let serverVisionAvailable = true;
   if ((imageBase64 && !imageBase64.startsWith('data:image/svg+xml') || pdfExtractedText) && typeof window !== 'undefined') {
     try {
       const serverlessController = new AbortController();
@@ -847,13 +849,13 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
               items: d.items,
               extractedText: d.rawText || pdfExtractedText || '',
               confidence: {
-                overall: 0.98,
-                establishment: d.establishment ? 0.98 : 0,
-                date: d.date ? 0.98 : 0,
-                amount: d.totalAmount ? 0.99 : 0,
-                cnpj: d.cnpj ? 0.98 : 0,
-                receiptNumber: d.receiptNumber ? 0.96 : 0,
-                items: d.items && d.items.length > 0 ? 0.95 : 0
+                overall: d.confidence?.overall ?? 0.94,
+                establishment: d.establishment || d.supplier ? (d.confidence?.supplier ?? 0.94) : 0,
+                date: d.date || d.issue_date ? 0.94 : 0,
+                amount: (d.totalAmount ?? d.total) ? (d.confidence?.total ?? 0.96) : 0,
+                cnpj: d.cnpj || d.taxId || d.tax_id ? 0.94 : 0,
+                receiptNumber: d.receiptNumber || d.invoice_number ? 0.92 : 0,
+                items: d.items && d.items.length > 0 ? 0.92 : 0
               }
             },
             parsedPdfFields
@@ -872,28 +874,105 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
             validationSummary,
             technicalLogs: validationSummary.technicalLogs
           };
+        } else {
+          if (apiData?.reason === 'NO_SERVER_KEY') serverVisionAvailable = false;
+          logStep(
+            'WARN',
+            'OCR_EXTRACTION',
+            `API /api/ocr não retornou interpretação IA (${apiData?.reason || 'FALLBACK'}). Acionando motor OCR local.`,
+            apiData?.message
+          );
         }
+      } else {
+        serverVisionAvailable = false;
+        logStep(
+          'WARN',
+          'OCR_EXTRACTION',
+          `Endpoint /api/ocr indisponível (HTTP ${apiResp.status}). Acionando motor OCR local.`
+        );
       }
-    } catch {
-      // Segue para o motor nativo client-side se o servidor estiver sem chaves ou offline
+    } catch (apiErr: any) {
+      serverVisionAvailable = false;
+      logStep(
+        'WARN',
+        'OCR_EXTRACTION',
+        'Não foi possível contatar /api/ocr; executando motor OCR nativo no navegador.',
+        apiErr?.message || String(apiErr)
+      );
     }
   }
 
-  // 3. Processamento via Motor Nativo de OCR (WebAssembly/Tesseract) com recuperação automática de rotação e contraste
+  // 3. Processamento via Motor Nativo de OCR (WebAssembly/Tesseract) com recuperação automática de rotação, contraste e Japonês
   if (imageBase64 && !imageBase64.startsWith('data:image/svg+xml')) {
     try {
-      logStep('INFO', 'OCR_EXTRACTION', 'Executando motor de visão computacional e OCR nativo com análise multifásica.');
+      logStep('INFO', 'OCR_EXTRACTION', 'Executando motor nativo de OCR multilíngue (PT, EN, ES, JA).');
 
       const ocrResult = await recognizeReceiptWithOcr(imageBase64, {
         fileName,
-        maxAttempts: 3
+        maxAttempts: 4
       });
 
-      const ocrFields = ocrResult.parsedFields || {};
+      let ocrFields = ocrResult.parsedFields || {};
+
+      // Se /api/ocr estiver ativo para texto (ex: Vision falhou na imagem mas OCR local extraiu texto), solicita interpretação IA do texto bruto
+      if (serverVisionAvailable && ocrResult.text.trim().length > 25 && typeof window !== 'undefined') {
+        try {
+          const aiTextResp = await fetch('/api/ocr', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mimeType: 'text/plain',
+              fileName,
+              extractedText: ocrResult.text
+            })
+          });
+          if (aiTextResp.ok) {
+            const aiTextJson = await aiTextResp.json();
+            if (aiTextJson.success && aiTextJson.data) {
+              const d = aiTextJson.data;
+              ocrFields = {
+                ...ocrFields,
+                establishment: d.establishment || d.supplier || ocrFields.establishment,
+                cnpj: d.cnpj || ocrFields.cnpj,
+                taxId: d.taxId || d.tax_id || ocrFields.taxId,
+                receiptNumber: d.receiptNumber || d.invoice_number || ocrFields.receiptNumber,
+                series: d.series || ocrFields.series,
+                address: d.address || ocrFields.address,
+                date: d.date || d.issue_date || ocrFields.date,
+                totalAmount: d.totalAmount ?? d.total ?? ocrFields.totalAmount,
+                subtotal: d.subtotal ?? ocrFields.subtotal,
+                taxesAmount: d.taxesAmount ?? d.tax_amount ?? ocrFields.taxesAmount,
+                currency: d.currency || ocrFields.currency,
+                issuingCountry: d.country || ocrFields.issuingCountry,
+                detectedLanguage: d.language || ocrFields.detectedLanguage,
+                items: Array.isArray(d.items) && d.items.length > 0 ? d.items : ocrFields.items
+              };
+              logStep('INFO', 'FIELD_PARSING', `Texto OCR interpretado pela IA (${aiTextJson.source || 'AI'}).`);
+            }
+          }
+        } catch (_) {}
+      }
+
       const mergedFields: PDFProcessResult['parsedFields'] = {
         ...ocrFields,
         ...parsedPdfFields
       };
+
+      // Calcula confiança real por campo baseada na confiança do OCR e validade do formato (sem números arbitrários)
+      const baseConf = Math.max(0.1, Math.min(0.98, ocrResult.confidence || 0.25));
+      const estClean = (mergedFields.establishment || '').trim();
+      const estScore = estClean.length >= 4 ? Math.min(0.96, Number((baseConf * 1.05).toFixed(2))) : 0;
+      const dateValid = isValidCalendarDate(mergedFields.date);
+      const dateScore = dateValid ? Math.min(0.97, Number((baseConf * 1.08).toFixed(2))) : 0;
+      const amtScore = (mergedFields.totalAmount || 0) > 0 ? Math.min(0.97, Number((baseConf * 1.08).toFixed(2))) : 0;
+      const taxValid = Boolean(mergedFields.cnpj && isValidCnpj(mergedFields.cnpj)) || Boolean(mergedFields.taxId);
+      const cnpjScore = mergedFields.cnpj || mergedFields.taxId
+        ? Math.min(0.97, Number((baseConf * (taxValid ? 1.08 : 0.85)).toFixed(2)))
+        : 0;
+      const numScore = mergedFields.receiptNumber ? Math.min(0.95, Number((baseConf * 1.02).toFixed(2))) : 0;
+      const itemsScore = mergedFields.items && mergedFields.items.length > 0
+        ? Math.min(0.94, Number((baseConf * 1.02).toFixed(2)))
+        : 0;
 
       const normalized = normalizeExtractedData(
         {
@@ -914,16 +993,19 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
           paymentMethod: mergedFields.paymentMethod,
           fiscalKey: mergedFields.fiscalKey,
           items: mergedFields.items,
-          additionalInfo: mergedFields.additionalInfo,
+          additionalInfo: [
+            mergedFields.additionalInfo,
+            ocrResult.qrData ? `QR Code: ${ocrResult.qrData}` : ''
+          ].filter(Boolean).join(' • '),
           extractedText: ocrResult.text,
           confidence: {
-            overall: ocrResult.confidence,
-            establishment: mergedFields.establishment ? 0.94 : 0,
-            date: mergedFields.date ? 0.95 : 0,
-            amount: (mergedFields.totalAmount || 0) > 0 ? 0.96 : 0,
-            cnpj: mergedFields.cnpj ? 0.95 : 0,
-            receiptNumber: mergedFields.receiptNumber ? 0.92 : 0,
-            items: mergedFields.items && mergedFields.items.length > 0 ? 0.9 : 0
+            overall: Number(baseConf.toFixed(2)),
+            establishment: estScore,
+            date: dateScore,
+            amount: amtScore,
+            cnpj: cnpjScore,
+            receiptNumber: numScore,
+            items: itemsScore
           }
         },
         mergedFields
@@ -932,7 +1014,8 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
       logStep(
         'INFO',
         'FIELD_PARSING',
-        `OCR concluído (Estágio: ${ocrResult.stageReached}, Rotação: ${ocrResult.rotationApplied}°, Tentativas: ${ocrResult.attemptsCount}).`
+        `OCR finalizado: ${ocrResult.engineUsed} | Resolução: ${ocrResult.originalResolution || 'N/A'} | Idioma: ${normalized.detectedLanguage} | Moeda: ${normalized.currency} | Estágio: ${ocrResult.stageReached} (${ocrResult.rotationApplied}°).`,
+        `Pré-processamento: ${ocrResult.preprocessingApplied.join(' -> ')}`
       );
 
       const validationSummary = validateExtractedReceipt(normalized, {

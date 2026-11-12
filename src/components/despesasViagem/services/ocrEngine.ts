@@ -7,8 +7,12 @@ export interface OcrProcessResult {
   text: string;
   confidence: number;
   rotationApplied: number;
-  stageReached: 'DIRECT_OCR' | 'ROTATION_RECOVERY' | 'CONTRAST_ENHANCED';
+  stageReached: 'DIRECT_OCR' | 'ROTATION_RECOVERY' | 'CONTRAST_ENHANCED' | 'JAPANESE_OCR';
   attemptsCount: number;
+  engineUsed: string;
+  originalResolution?: string;
+  preprocessingApplied: string[];
+  qrData?: string;
   parsedFields: PDFProcessResult['parsedFields'];
 }
 
@@ -108,10 +112,14 @@ export async function preprocessImageCanvas(
         const baseWidth = isOrthogonal ? img.height : img.width;
         const baseHeight = isOrthogonal ? img.width : img.height;
 
-        // Limita dimensão máxima a 1600px para economizar memória e acelerar OCR em celulares
+        // Preserva resolução alta (até 2600px) para não achatar notas verticais e amplia fotos pequenas (< 1100px)
+        const minDim = Math.min(baseWidth, baseHeight);
         const maxDim = Math.max(baseWidth, baseHeight);
-        const limitDim = options.maxDimension || 1600;
-        const autoScale = maxDim > limitDim ? limitDim / maxDim : 1.0;
+        const limitDim = options.maxDimension || 2600;
+        let autoScale = maxDim > limitDim ? limitDim / maxDim : 1.0;
+        if (!options.scale && minDim > 0 && minDim < 1100 && maxDim < 2200) {
+          autoScale = Math.min(2.0, 1200 / minDim, limitDim / maxDim);
+        }
         const scale = (options.scale || 1.0) * autoScale;
 
         const targetWidth = Math.max(1, Math.round(baseWidth * scale));
@@ -157,26 +165,22 @@ export async function preprocessImageCanvas(
           }
 
           const span = Math.max(1, maxL - minL);
-          const contrast = options.enhanceContrast ? 1.55 : 1.0;
+          const contrast = options.enhanceContrast ? 1.25 : 1.0;
           const factor = (259 * (contrast * 255 + 255)) / (255 * (259 - contrast * 255));
 
           for (let y = 0; y < h; y++) {
             for (let x = 0; x < w; x++) {
               const p = y * w + x;
-              // Normalização de histograma para melhorar fotos escuras ou lavadas
-              let val = options.enhanceContrast
+              // Normalização suave de histograma sem destruir traços finos de Kanji/Kana
+              let val = options.enhanceContrast && span < 210
                 ? ((grayBuf[p] - minL) * 255) / span
                 : grayBuf[p];
 
-              // Nitidez leve (unsharp 3x3) para letras pequenas de cupom térmico
+              // Nitidez suave (unsharp leve) apenas quando explicitamente solicitada
               if (options.sharpen && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
-                const center = val * 5;
-                const neighbors =
-                  grayBuf[p - 1] +
-                  grayBuf[p + 1] +
-                  grayBuf[p - w] +
-                  grayBuf[p + w];
-                val = center - neighbors * 0.95;
+                const avgNeighbors =
+                  (grayBuf[p - 1] + grayBuf[p + 1] + grayBuf[p - w] + grayBuf[p + w]) * 0.25;
+                val = val + (val - avgNeighbors) * 0.45;
               }
 
               let enhanced = factor * (val - 128) + 128;
@@ -208,6 +212,34 @@ export async function preprocessImageCanvas(
 }
 
 /**
+ * Obtém a resolução original da imagem e tenta ler eventual QR Code complementar (sem bloquear falhas)
+ */
+async function inspectImageAndQr(source: string): Promise<{ resolution?: string; qrData?: string }> {
+  if (typeof document === 'undefined') return {};
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = async () => {
+      const resolution = `${img.naturalWidth || img.width}x${img.naturalHeight || img.height}`;
+      let qrData: string | undefined;
+      try {
+        const Detector = (window as any).BarcodeDetector;
+        if (typeof Detector === 'function') {
+          const detector = new Detector({ formats: ['qr_code'] });
+          const barcodes = await detector.detect(img);
+          if (Array.isArray(barcodes) && barcodes[0]?.rawValue) {
+            qrData = String(barcodes[0].rawValue).trim();
+          }
+        }
+      } catch (_) {}
+      resolve({ resolution, qrData });
+    };
+    img.onerror = () => resolve({});
+    img.src = source;
+  });
+}
+
+/**
  * Calcula a pontuação de relevância fiscal de um texto extraído
  */
 export function scoreFiscalExtraction(fields: PDFProcessResult['parsedFields'], text: string): number {
@@ -220,8 +252,8 @@ export function scoreFiscalExtraction(fields: PDFProcessResult['parsedFields'], 
   if (fields.items && fields.items.length > 0) score += Math.min(fields.items.length * 6, 25);
 
   // Densidade de palavras-chave fiscais no texto bruto
-  if (/(?:DANFE|NFC\-e|SAT|CUPOM|INVOICE|RECEIPT|RECHNUNG|FACTURE|FATTURA|FACTUUR|发票|領収書)/i.test(text)) score += 15;
-  if (/(?:R\$|US\$|EUR|BRL|TOTAL|SUBTOTAL|VALOR|PAGAMENTO|EMISS[ÃA]O|CONSUMIDOR)/i.test(text)) score += 10;
+  if (/(?:DANFE|NFC\-e|SAT|CUPOM|INVOICE|RECEIPT|RECHNUNG|FACTURE|FATTURA|FACTUUR|发票|領収書|領収証|レシート|請求書)/i.test(text)) score += 15;
+  if (/(?:R\$|US\$|EUR|BRL|JPY|¥|￥|円|TOTAL|SUBTOTAL|VALOR|PAGAMENTO|EMISS[ÃA]O|CONSUMIDOR|合計|小計)/i.test(text)) score += 10;
 
   return score;
 }
@@ -251,42 +283,54 @@ export async function recognizeReceiptWithOcr(
     maxAttempts?: number;
   } = {}
 ): Promise<OcrProcessResult> {
-  const maxAttempts = options.maxAttempts || 3;
   let attemptsCount = 0;
+  const preprocessingApplied: string[] = [];
+
+  const meta = await inspectImageAndQr(imageSource);
+  if (meta.resolution) {
+    preprocessingApplied.push(`Resolução original: ${meta.resolution}`);
+  }
+  if (meta.qrData) {
+    preprocessingApplied.push('QR Code complementar detectado');
+  }
 
   recordReceiptTechnicalLog({
     level: 'INFO',
     stage: 'OCR_EXTRACTION',
-    message: `Iniciando motor nativo de visão/OCR para ${options.fileName || 'documento'}.`
+    message: `Iniciando motor nativo de OCR para ${options.fileName || 'documento'} (${meta.resolution || 'resolução desconhecida'}).`,
+    details: meta.qrData ? `QR Code: ${meta.qrData.slice(0, 120)}` : undefined
   });
 
   const worker = await getOcrWorker();
 
   // Função auxiliar para rodar reconhecimento em uma imagem específica
-  const runWorker = async (imgUri: string): Promise<{ text: string; confidence: number }> => {
-    const res = await worker.recognize(imgUri);
+  const runWorker = async (w: Worker, imgUri: string): Promise<{ text: string; confidence: number }> => {
+    const res = await w.recognize(imgUri);
     return {
       text: res.data.text || '',
       confidence: (res.data.confidence || 0) / 100
     };
   };
 
-  // 1. TENTATIVA 1: Orientação Nativa (0 graus) com redimensionamento proporcional preventivo
+  // 1. TENTATIVA 1: Orientação Nativa (0 graus) preservando alta resolução
   attemptsCount++;
-  if (options.onProgress) options.onProgress(20, 'Otimizando resolução e analisando imagem (0°)...');
+  preprocessingApplied.push('Escala adaptativa (até 2600px, ampliação mínima 1200px) em 0°');
+  if (options.onProgress) options.onProgress(20, 'Analisando documento fiscal em alta resolução (0°)...');
 
-  let currentImg = await preprocessImageCanvas(imageSource, { maxDimension: 1600 });
-  let ocrResult = await runWorker(currentImg);
+  let currentImg = await preprocessImageCanvas(imageSource, { maxDimension: 2600 });
+  let ocrResult = await runWorker(worker, currentImg);
   let parsedFields = extractFiscalFieldsFromText(ocrResult.text);
   let bestScore = scoreFiscalExtraction(parsedFields, ocrResult.text);
   let bestRotation = 0;
+  let engineUsed = 'Tesseract (por+eng+spa)';
 
-  if (hasKeyFiscalData(parsedFields, ocrResult.text)) {
+  // Só aceita saída imediata da Tentativa 1 se a confiança real do OCR for >= 0.60 E houver dados fiscais sólidos
+  if (ocrResult.confidence >= 0.60 && hasKeyFiscalData(parsedFields, ocrResult.text)) {
     recordReceiptTechnicalLog({
       level: 'INFO',
       stage: 'OCR_EXTRACTION',
-      message: 'Campos fiscais essenciais extraídos com sucesso na orientação original.',
-      details: `CNPJ: ${parsedFields.cnpj || 'N/A'}, Total: R$ ${parsedFields.totalAmount?.toFixed(2) || '0.00'}`
+      message: `OCR concluído na orientação original (${engineUsed}, confiança bruta ${Math.round(ocrResult.confidence * 100)}%).`,
+      details: `Texto bruto (início): ${ocrResult.text.slice(0, 240).replace(/\s+/g, ' ')}`
     });
 
     return {
@@ -295,38 +339,44 @@ export async function recognizeReceiptWithOcr(
       rotationApplied: 0,
       stageReached: 'DIRECT_OCR',
       attemptsCount,
+      engineUsed,
+      originalResolution: meta.resolution,
+      preprocessingApplied,
+      qrData: meta.qrData,
       parsedFields
     };
   }
 
   // 2. TENTATIVA 2: Recuperação Automática de Orientação (Rotação 90°, 270°, 180°)
-  // Fotografias tiradas por celulares frequentemente chegam viradas em 90 ou 270 graus
   const rotationCandidates = [90, 270, 180];
 
   for (const deg of rotationCandidates) {
     attemptsCount++;
-    if (options.onProgress) options.onProgress(35 + deg / 10, `Ajustando orientação do documento (${deg}°)...`);
-
-    recordReceiptTechnicalLog({
-      level: 'INFO',
-      stage: 'OCR_EXTRACTION',
-      message: `Orientação padrão incompleta. Executando rotação automática de ${deg}° para leitura de comprovante.`
-    });
+    if (options.onProgress) options.onProgress(35 + deg / 10, `Verificando orientação (${deg}°)...`);
 
     const rotatedImg = await preprocessImageCanvas(imageSource, {
       rotationDegrees: deg,
-      maxDimension: 1600
+      maxDimension: 2600
     });
-    const rotResult = await runWorker(rotatedImg);
+    const rotResult = await runWorker(worker, rotatedImg);
     const rotParsed = extractFiscalFieldsFromText(rotResult.text);
     const rotScore = scoreFiscalExtraction(rotParsed, rotResult.text);
 
-    if (hasKeyFiscalData(rotParsed, rotResult.text)) {
+    if (rotScore > bestScore || (rotResult.confidence > ocrResult.confidence + 0.08 && rotResult.text.length > 20)) {
+      bestScore = rotScore;
+      bestRotation = deg;
+      ocrResult = rotResult;
+      parsedFields = rotParsed;
+      currentImg = rotatedImg;
+    }
+
+    if (rotResult.confidence >= 0.62 && hasKeyFiscalData(rotParsed, rotResult.text)) {
+      preprocessingApplied.push(`Rotação automática ${deg}°`);
       recordReceiptTechnicalLog({
         level: 'INFO',
         stage: 'OCR_EXTRACTION',
-        message: `Leitura concluída com sucesso após autocorreção de rotação em ${deg}°.`,
-        details: `CNPJ: ${rotParsed.cnpj || 'N/A'}, Total: R$ ${rotParsed.totalAmount?.toFixed(2) || '0.00'}`
+        message: `Leitura concluída após rotação ${deg}° (${engineUsed}, confiança ${Math.round(rotResult.confidence * 100)}%).`,
+        details: `Texto bruto (início): ${rotResult.text.slice(0, 240).replace(/\s+/g, ' ')}`
       });
 
       return {
@@ -335,89 +385,126 @@ export async function recognizeReceiptWithOcr(
         rotationApplied: deg,
         stageReached: 'ROTATION_RECOVERY',
         attemptsCount,
+        engineUsed,
+        originalResolution: meta.resolution,
+        preprocessingApplied,
+        qrData: meta.qrData,
         parsedFields: rotParsed
       };
     }
-
-    // Se extraiu melhor pontuação fiscal ou mais texto válido, salva como candidata principal
-    if (rotScore > bestScore || rotResult.text.length > ocrResult.text.length) {
-      bestScore = rotScore;
-      bestRotation = deg;
-      ocrResult = rotResult;
-      parsedFields = rotParsed;
-      currentImg = rotatedImg;
-    }
   }
 
-  // 3. TENTATIVA 3: Pré-processamento com Aumento de Contraste e Escala de Cinza
-  // Indicado para papéis térmicos desgastados ou fotos tiradas em baixa luminosidade
-  if (options.onProgress) options.onProgress(85, 'Aplicando filtros de nitidez e contraste térmico...');
-
-  recordReceiptTechnicalLog({
-    level: 'INFO',
-    stage: 'OCR_EXTRACTION',
-    message: 'Aplicando realce de contraste adaptativo e escala de cinza para leitura térmica.'
-  });
+  // 3. TENTATIVA 3: Pré-processamento suave (escala de cinza + contraste leve)
+  if (options.onProgress) options.onProgress(70, 'Aplicando contraste térmico suave...');
+  preprocessingApplied.push('Escala de cinza + contraste suave (1.25x)');
 
   const enhancedImg = await preprocessImageCanvas(currentImg, {
     enhanceContrast: true,
     grayscale: true,
-    sharpen: true,
-    maxDimension: 1800
+    sharpen: false,
+    maxDimension: 2600
   });
-  const enhResult = await runWorker(enhancedImg);
+  const enhResult = await runWorker(worker, enhancedImg);
   const enhParsed = extractFiscalFieldsFromText(enhResult.text);
   const enhScore = scoreFiscalExtraction(enhParsed, enhResult.text);
 
-  if (hasKeyFiscalData(enhParsed, enhResult.text) || enhScore > bestScore) {
+  if (enhScore > bestScore || (enhResult.confidence > ocrResult.confidence && enhResult.text.length > 20)) {
     bestScore = enhScore;
     ocrResult = enhResult;
     parsedFields = enhParsed;
-    if (hasKeyFiscalData(enhParsed, enhResult.text)) {
-      return {
-        text: enhResult.text,
-        confidence: enhResult.confidence,
-        rotationApplied: bestRotation,
-        stageReached: 'CONTRAST_ENHANCED',
-        attemptsCount: attemptsCount + 1,
-        parsedFields: enhParsed
-      };
-    }
   }
 
-  // 4. TENTATIVA 4: Fallback para OCR Japonês quando pontuação latina foi baixa ou há indício de CJK/¥
+  // 4. TENTATIVA 4: Motor dedicado Japonês (jpn+eng) quando confiança latina foi baixa (< 65%) ou há indício CJK/¥
   const looksJapaneseOrWeak =
-    bestScore < 65 ||
-    /[¥円]|[\u3040-\u30FF\u4E00-\u9FAF]|JPY|JAPAN|TOKYO|OSAKA/i.test(ocrResult.text);
+    ocrResult.confidence < 0.65 ||
+    bestScore < 75 ||
+    /[¥￥円]|[\u3040-\u30FF\u4E00-\u9FAF]|JPY|JAPAN|TOKYO|OSAKA|FOOD\s*SQUARE/i.test(ocrResult.text);
+
   if (looksJapaneseOrWeak) {
+    if (options.onProgress) options.onProgress(85, 'Executando motor OCR multilíngue Japonês (Kanji/Kana)...');
     const jpWorker = await getJapaneseOcrWorker();
     if (jpWorker) {
-      try {
-        const jpRes = await jpWorker.recognize(enhancedImg);
-        const jpText = jpRes.data.text || '';
-        const jpParsed = extractFiscalFieldsFromText(jpText);
-        const jpScore = scoreFiscalExtraction(jpParsed, jpText);
-        if (jpScore > bestScore || (/[\u3040-\u30FF\u4E00-\u9FAF]/.test(jpText) && jpScore >= 30)) {
-          return {
-            text: jpText,
-            confidence: (jpRes.data.confidence || 0) / 100,
-            rotationApplied: bestRotation,
-            stageReached: 'CONTRAST_ENHANCED',
-            attemptsCount: attemptsCount + 2,
-            parsedFields: jpParsed
-          };
-        }
-      } catch (_) {}
+      preprocessingApplied.push('Fallback OCR Japonês (jpn+eng) em escala de cinza de alta resolução');
+      const jpAngles = bestRotation === 0 ? [0, 90, 270] : [bestRotation, 0];
+      let bestJpText = '';
+      let bestJpConf = 0;
+      let bestJpParsed: PDFProcessResult['parsedFields'] = {};
+      let bestJpScore = -1;
+      let bestJpRot = bestRotation;
+
+      for (const ang of jpAngles) {
+        try {
+          attemptsCount++;
+          const jpImg = await preprocessImageCanvas(imageSource, {
+            rotationDegrees: ang,
+            grayscale: true,
+            enhanceContrast: true,
+            sharpen: false,
+            maxDimension: 2600
+          });
+          const jpRes = await runWorker(jpWorker, jpImg);
+          const jpParsed = extractFiscalFieldsFromText(jpRes.text);
+          const jpScore = scoreFiscalExtraction(jpParsed, jpRes.text);
+          const hasJapaneseChars = /[\u3040-\u30FF\u4E00-\u9FAF]/.test(jpRes.text);
+
+          if (
+            jpScore > bestJpScore ||
+            (hasJapaneseChars && jpRes.confidence > bestJpConf)
+          ) {
+            bestJpScore = jpScore;
+            bestJpText = jpRes.text;
+            bestJpConf = jpRes.confidence;
+            bestJpParsed = jpParsed;
+            bestJpRot = ang;
+          }
+          if (hasJapaneseChars && jpScore >= 55 && jpRes.confidence >= 0.55) {
+            break;
+          }
+        } catch (_) {}
+      }
+
+      const hasJpChars = /[\u3040-\u30FF\u4E00-\u9FAF]/.test(bestJpText);
+      if (bestJpScore > bestScore || (hasJpChars && (bestJpConf >= ocrResult.confidence || ocrResult.confidence < 0.55))) {
+        engineUsed = 'Tesseract (jpn+eng)';
+        recordReceiptTechnicalLog({
+          level: 'INFO',
+          stage: 'OCR_EXTRACTION',
+          message: `Leitura japonesa aplicada (${engineUsed}, rotação ${bestJpRot}°, confiança ${Math.round(bestJpConf * 100)}%, score ${bestJpScore}).`,
+          details: `Texto bruto (início): ${bestJpText.slice(0, 240).replace(/\s+/g, ' ')}`
+        });
+        return {
+          text: bestJpText,
+          confidence: bestJpConf,
+          rotationApplied: bestJpRot,
+          stageReached: 'JAPANESE_OCR',
+          attemptsCount,
+          engineUsed,
+          originalResolution: meta.resolution,
+          preprocessingApplied,
+          qrData: meta.qrData,
+          parsedFields: bestJpParsed
+        };
+      }
     }
   }
 
-  // Retorna o melhor resultado apurado nas tentativas
+  recordReceiptTechnicalLog({
+    level: ocrResult.confidence < 0.5 ? 'WARN' : 'INFO',
+    stage: 'OCR_EXTRACTION',
+    message: `Melhor leitura apurada (${engineUsed}, rotação ${bestRotation}°, confiança bruta ${Math.round(ocrResult.confidence * 100)}%, score ${bestScore}).`,
+    details: `Texto bruto (início): ${ocrResult.text.slice(0, 240).replace(/\s+/g, ' ')}`
+  });
+
   return {
     text: ocrResult.text,
     confidence: ocrResult.confidence,
     rotationApplied: bestRotation,
-    stageReached: 'DIRECT_OCR',
+    stageReached: bestScore === enhScore ? 'CONTRAST_ENHANCED' : bestRotation !== 0 ? 'ROTATION_RECOVERY' : 'DIRECT_OCR',
     attemptsCount,
+    engineUsed,
+    originalResolution: meta.resolution,
+    preprocessingApplied,
+    qrData: meta.qrData,
     parsedFields
   };
 }

@@ -276,4 +276,42 @@ Importe Total: 1.250,50 €
     assert.ok(ocrEngineSrc.includes("['por', 'eng', 'spa']"), 'Worker primário deve carregar PT, EN e ES');
     assert.ok(ocrEngineSrc.includes("['jpn', 'eng']"), 'Motor deve suportar OCR Japonês');
   });
+
+  await t.test('8. Regressão Cupom Japonês FOOD SQUARE (￥4,280 / 4,280円) e rejeição de ruído "ME mo"', () => {
+    // 1. Garante que ruído de OCR latino ("ME mo") nunca mais seja classificado como Microempresa ("ME")
+    const noisy = extractFiscalFieldsFromText('ME mo\n=== --- ===\n???');
+    assert.equal(noisy.establishment, undefined, 'Ruído "ME mo" não deve ser aceito como estabelecimento');
+
+    // 2. Comprovante japonês estilo FOOD SQUARE com caracteres japoneses, ￥, 合 計 e itens
+    const foodSquareText = `
+FOOD SQUARE イオンモール店
+領収証
+登録番号: T2010001234567
+2026年11月12日(木) 13:18
+レシートNo. 00419
+* 特製弁当 ¥1,280
+* 緑茶ペットボトル 2点 ¥320
+* フルーツ盛合せ ￥2,680
+小 計 ￥3,891
+内消費税等 ￥389
+合 計 ￥4,280
+クレジット
+    `;
+
+    const parsed = extractFiscalFieldsFromText(foodSquareText);
+    assert.equal(parsed.detectedLanguage, 'ja');
+    assert.equal(parsed.currency, 'JPY');
+    assert.equal(parsed.issuingCountry, 'Japão');
+    assert.equal(parsed.establishment, 'FOOD SQUARE イオンモール店');
+    assert.equal(parsed.taxId, 'T2010001234567');
+    assert.equal(parsed.receiptNumber, '00419');
+    assert.equal(parsed.date, '2026-11-12');
+    assert.equal(parsed.time, '13:18');
+    assert.equal(parsed.subtotal, 3891);
+    assert.equal(parsed.totalAmount, 4280);
+    assert.ok(parsed.items && parsed.items.length === 3, `Esperado 3 itens japoneses, obtido ${parsed.items?.length}`);
+    assert.equal(parsed.items![0].description, '特製弁当');
+    assert.equal(parsed.items![0].totalPrice, 1280);
+    assert.equal(parsed.items![1].quantity, 2);
+  });
 });
