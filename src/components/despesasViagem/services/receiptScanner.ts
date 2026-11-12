@@ -826,21 +826,26 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
 
           const normalized = normalizeExtractedData(
             {
-              establishment: d.establishment,
+              establishment: d.establishment || d.supplier,
               cnpj: d.cnpj,
-              taxId: d.taxId,
-              receiptNumber: d.receiptNumber,
+              taxId: d.taxId || d.tax_id,
+              receiptNumber: d.receiptNumber || d.invoice_number,
               series: d.series,
-              date: d.date,
+              address: d.address,
+              date: d.date || d.issue_date,
               time: d.time,
-              totalAmount: d.totalAmount,
-              originalAmount: d.originalAmount,
+              totalAmount: d.totalAmount ?? d.total,
+              subtotal: d.subtotal,
+              originalAmount: d.originalAmount ?? d.totalAmount ?? d.total,
               currency: d.currency,
-              paymentMethod: d.paymentMethod,
-              fiscalKey: d.fiscalKey,
-              taxesAmount: d.taxesAmount,
+              issuingCountry: d.country,
+              detectedLanguage: d.language,
+              category: d.category,
+              paymentMethod: d.paymentMethod || d.payment_method,
+              fiscalKey: d.fiscalKey || d.fiscal_key,
+              taxesAmount: d.taxesAmount ?? d.tax_amount,
               items: d.items,
-              extractedText: d.rawText || '',
+              extractedText: d.rawText || pdfExtractedText || '',
               confidence: {
                 overall: 0.98,
                 establishment: d.establishment ? 0.98 : 0,
@@ -897,11 +902,15 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
           taxId: mergedFields.taxId,
           receiptNumber: mergedFields.receiptNumber,
           series: mergedFields.series,
+          address: mergedFields.address,
           date: mergedFields.date,
           time: mergedFields.time,
           totalAmount: mergedFields.totalAmount,
+          subtotal: mergedFields.subtotal,
           taxesAmount: mergedFields.taxesAmount,
           currency: mergedFields.currency,
+          issuingCountry: mergedFields.issuingCountry,
+          detectedLanguage: mergedFields.detectedLanguage,
           paymentMethod: mergedFields.paymentMethod,
           fiscalKey: mergedFields.fiscalKey,
           items: mergedFields.items,
@@ -982,7 +991,12 @@ function normalizeExtractedData(
   const taxId = (data.taxId ?? parsedPdfFields?.taxId ?? cnpj ?? '').trim();
   const receiptNumber = (data.receiptNumber ?? parsedPdfFields?.receiptNumber ?? '').trim();
   const series = (data.series ?? parsedPdfFields?.series ?? '').trim();
+  const address = (data.address ?? parsedPdfFields?.address ?? '').trim();
   const fiscalKey = (data.fiscalKey ?? parsedPdfFields?.fiscalKey ?? '').trim();
+  const rawSubtotal = data.subtotal ?? parsedPdfFields?.subtotal;
+  const subtotal = typeof rawSubtotal === 'number'
+    ? rawSubtotal
+    : parseFloat(String(rawSubtotal || '').replace(',', '.')) || undefined;
   const rawTaxes = data.taxAmount ?? data.taxesAmount ?? parsedPdfFields?.taxesAmount;
   const taxAmount = typeof rawTaxes === 'number'
     ? rawTaxes
@@ -1055,9 +1069,11 @@ function normalizeExtractedData(
     taxId,
     receiptNumber,
     series: series || undefined,
+    address: address || undefined,
     date: dateStr,
     time: data.time || parsedPdfFields?.time || '',
     totalAmount: finalTotalAmount,
+    subtotal,
     taxAmount,
     currency,
     currencySymbol,
@@ -1087,6 +1103,57 @@ function normalizeExtractedData(
     additionalInfo: data.additionalInfo || parsedPdfFields?.additionalInfo || '',
     notes: data.notes || '',
     rawJson: data
+  };
+}
+
+/**
+ * Gera a representação JSON padronizada (compatível com contratos multilíngues de API/backend)
+ */
+export function buildStandardizedOcrPayload(result: ExtractedReceiptData) {
+  const countryCodeMap: Record<string, string> = {
+    Brasil: 'BR',
+    'Estados Unidos': 'US',
+    Espanha: 'ES',
+    Japão: 'JP',
+    Alemanha: 'DE',
+    França: 'FR',
+    Itália: 'IT',
+    Holanda: 'NL',
+    Suíça: 'CH',
+    'Reino Unido': 'GB',
+    México: 'MX',
+    Argentina: 'AR',
+    Canadá: 'CA',
+    China: 'CN'
+  };
+  return {
+    success: result.validationSummary?.overallStatus !== 'FALHA',
+    country: countryCodeMap[result.issuingCountry || 'Brasil'] || result.issuingCountry || 'BR',
+    language: result.detectedLanguage || 'pt',
+    currency: result.currency || 'BRL',
+    supplier: result.establishment,
+    tax_id: result.taxId || result.cnpj || '',
+    invoice_number: result.receiptNumber || '',
+    series: result.series || '',
+    issue_date: result.date || '',
+    subtotal: result.subtotal ?? null,
+    tax_amount: result.taxAmount ?? null,
+    total: result.originalAmount ?? result.totalAmount ?? 0,
+    category: result.category,
+    payment_method: result.paymentMethod || 'Outro',
+    address: result.address || '',
+    fiscal_key: result.fiscalKey || '',
+    items: (result.items || []).map(it => ({
+      description: it.description,
+      quantity: it.quantity,
+      unit_price: it.unitPrice,
+      total: it.totalPrice
+    })),
+    confidence: {
+      supplier: result.confidence?.establishment ?? 0,
+      total: result.confidence?.amount ?? 0,
+      currency: result.currency ? 0.98 : 0
+    }
   };
 }
 
@@ -1210,9 +1277,13 @@ function performLocalReceiptExtraction(params: {
     cnpj,
     taxId,
     receiptNumber,
+    series: (mergedFields.series || '').trim() || undefined,
+    address: (mergedFields.address || '').trim() || undefined,
     date: dateStr,
     time: timeStr,
     totalAmount: finalTotalAmount,
+    subtotal: mergedFields.subtotal,
+    taxAmount: mergedFields.taxesAmount,
     currency,
     currencySymbol,
     issuingCountry,

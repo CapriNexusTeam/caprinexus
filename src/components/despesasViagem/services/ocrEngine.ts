@@ -13,31 +13,68 @@ export interface OcrProcessResult {
 }
 
 let sharedWorker: Worker | null = null;
+let sharedJapaneseWorker: Worker | null = null;
 let isInitializingWorker = false;
+let isInitializingJpWorker = false;
 
 /**
- * Obtém ou inicializa uma instância reutilizável do Worker Tesseract com timeout de segurança
+ * Obtém ou inicializa uma instância reutilizável do Worker Tesseract (PT, EN, ES) com timeout de segurança
  */
 async function getOcrWorker(): Promise<Worker> {
   if (sharedWorker) return sharedWorker;
   if (isInitializingWorker) {
-    for (let i = 0; i < 30; i++) {
-      await new Promise(r => setTimeout(r, 200));
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 250));
       if (sharedWorker) return sharedWorker;
     }
   }
 
   isInitializingWorker = true;
   try {
-    const initPromise = createWorker(['por', 'eng']);
+    const initPromise = createWorker(['por', 'eng', 'spa']);
     const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Timeout de inicialização do motor OCR (15s)')), 15000)
+      setTimeout(() => reject(new Error('Timeout de inicialização do motor OCR (25s)')), 25000)
     );
     const worker = await Promise.race([initPromise, timeoutPromise]);
     sharedWorker = worker;
     return worker;
   } finally {
     isInitializingWorker = false;
+  }
+}
+
+/**
+ * Worker dedicado para documentos em Japonês (Hiragana, Katakana, Kanji + números arábicos),
+ * carregado sob demanda para não atrasar leituras em PT/EN/ES.
+ */
+async function getJapaneseOcrWorker(): Promise<Worker | null> {
+  if (sharedJapaneseWorker) return sharedJapaneseWorker;
+  if (isInitializingJpWorker) {
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 250));
+      if (sharedJapaneseWorker) return sharedJapaneseWorker;
+    }
+  }
+
+  isInitializingJpWorker = true;
+  try {
+    const initPromise = createWorker(['jpn', 'eng']);
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Timeout ao carregar pacote OCR Japonês (30s)')), 30000)
+    );
+    const worker = await Promise.race([initPromise, timeoutPromise]);
+    sharedJapaneseWorker = worker;
+    return worker;
+  } catch (err) {
+    recordReceiptTechnicalLog({
+      level: 'WARN',
+      stage: 'OCR_EXTRACTION',
+      message: 'Pacote OCR Japonês indisponível no momento; mantendo melhor resultado latino.',
+      details: err instanceof Error ? err.message : String(err)
+    });
+    return null;
+  } finally {
+    isInitializingJpWorker = false;
   }
 }
 
@@ -333,14 +370,45 @@ export async function recognizeReceiptWithOcr(
   const enhScore = scoreFiscalExtraction(enhParsed, enhResult.text);
 
   if (hasKeyFiscalData(enhParsed, enhResult.text) || enhScore > bestScore) {
-    return {
-      text: enhResult.text,
-      confidence: enhResult.confidence,
-      rotationApplied: bestRotation,
-      stageReached: 'CONTRAST_ENHANCED',
-      attemptsCount: attemptsCount + 1,
-      parsedFields: enhParsed
-    };
+    bestScore = enhScore;
+    ocrResult = enhResult;
+    parsedFields = enhParsed;
+    if (hasKeyFiscalData(enhParsed, enhResult.text)) {
+      return {
+        text: enhResult.text,
+        confidence: enhResult.confidence,
+        rotationApplied: bestRotation,
+        stageReached: 'CONTRAST_ENHANCED',
+        attemptsCount: attemptsCount + 1,
+        parsedFields: enhParsed
+      };
+    }
+  }
+
+  // 4. TENTATIVA 4: Fallback para OCR Japonês quando pontuação latina foi baixa ou há indício de CJK/¥
+  const looksJapaneseOrWeak =
+    bestScore < 65 ||
+    /[¥円]|[\u3040-\u30FF\u4E00-\u9FAF]|JPY|JAPAN|TOKYO|OSAKA/i.test(ocrResult.text);
+  if (looksJapaneseOrWeak) {
+    const jpWorker = await getJapaneseOcrWorker();
+    if (jpWorker) {
+      try {
+        const jpRes = await jpWorker.recognize(enhancedImg);
+        const jpText = jpRes.data.text || '';
+        const jpParsed = extractFiscalFieldsFromText(jpText);
+        const jpScore = scoreFiscalExtraction(jpParsed, jpText);
+        if (jpScore > bestScore || (/[\u3040-\u30FF\u4E00-\u9FAF]/.test(jpText) && jpScore >= 30)) {
+          return {
+            text: jpText,
+            confidence: (jpRes.data.confidence || 0) / 100,
+            rotationApplied: bestRotation,
+            stageReached: 'CONTRAST_ENHANCED',
+            attemptsCount: attemptsCount + 2,
+            parsedFields: jpParsed
+          };
+        }
+      } catch (_) {}
+    }
   }
 
   // Retorna o melhor resultado apurado nas tentativas

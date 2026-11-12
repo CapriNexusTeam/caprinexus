@@ -15,7 +15,8 @@ import {
 } from '../src/components/despesasViagem/services/pdfService';
 import {
   analyzeReceiptImage,
-  inferExpenseCategory
+  inferExpenseCategory,
+  buildStandardizedOcrPayload
 } from '../src/components/despesasViagem/services/receiptScanner';
 
 test('Scanner de Notas Fiscais — Extração Fiscal, Validação e Layout Responsivo', async (t) => {
@@ -144,5 +145,135 @@ Valor Total da Nota: R$ 540,00
     assert.ok(modalSrc.includes('Analisando documento fiscal...'), 'Deve exibir mensagem oficial de carregamento');
     assert.ok(modalSrc.includes('sm:flex-wrap'), 'Ações inferiores devem permitir quebra responsiva sem cortar botões');
     assert.ok(modalSrc.includes('Série') && modalSrc.includes('Impostos / Tributos'), 'Formulário deve expor Série e Impostos extraídos');
+    assert.ok(modalSrc.includes('Subtotal') && modalSrc.includes('Endereço do Estabelecimento'), 'Formulário deve expor Subtotal e Endereço extraídos');
+  });
+
+  await t.test('7. Bateria Multilíngue 4 Países (Brasil BRL, EUA USD, Espanha EUR, Japão JPY) + /api/ocr JSON padronizado', async () => {
+    // Teste 1 – Brasil (pt / BRL / R$ 1.250,50)
+    const brRes = await analyzeReceiptImage({
+      imageBase64: 'data:image/svg+xml;base64,' + Buffer.from('<svg></svg>').toString('base64'),
+      mimeType: 'application/pdf',
+      fileName: 'nota-brasil.pdf',
+      pdfExtractedText: `
+RESTAURANTE SABOR PAULISTA LTDA
+CNPJ: 11.222.333/0001-81
+Endereço: Avenida Paulista, 1000 - São Paulo/SP
+NF-e Nº 0048291
+Série: 001
+Data de Emissão: 12/11/2026
+01 Jantar Corporativo 2 R$ 550,00 R$ 1.100,00
+Subtotal: R$ 1.100,00
+Valor aproximado dos Tributos: R$ 150,50
+Valor Total da Nota: R$ 1.250,50
+      `
+    });
+    const brStd = buildStandardizedOcrPayload(brRes);
+    assert.equal(brStd.country, 'BR');
+    assert.equal(brStd.language, 'pt');
+    assert.equal(brStd.currency, 'BRL');
+    assert.equal(brStd.total, 1250.5);
+    assert.equal(brStd.subtotal, 1100);
+    assert.ok(brStd.address.includes('Avenida Paulista'));
+
+    // Teste 2 – Estados Unidos (en / USD / $1,250.50) com retorno simulado do endpoint /api/ocr
+    const origWin = (globalThis as any).window;
+    const origFetch = (globalThis as any).fetch;
+    (globalThis as any).window = {};
+    (globalThis as any).fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        source: 'VISION_API_GEMINI_gemini-2.5-flash',
+        data: {
+          country: 'Estados Unidos',
+          language: 'en',
+          establishment: 'Manhattan Grand Hotel Inc.',
+          taxId: '12-3456789',
+          receiptNumber: 'US-99881',
+          date: '2026-11-12',
+          currency: 'USD',
+          subtotal: 1150.5,
+          taxesAmount: 100.0,
+          totalAmount: 1250.5,
+          originalAmount: 1250.5,
+          category: 'Hospedagem',
+          address: '350 5th Ave, New York, NY, USA',
+          items: [{ description: 'Executive Room 2 nights', quantity: 2, unitPrice: 575.25, totalPrice: 1150.5 }]
+        }
+      })
+    });
+    try {
+      const usRes = await analyzeReceiptImage({
+        imageBase64: 'data:image/jpeg;base64,/9j/4AAQ',
+        mimeType: 'image/jpeg',
+        fileName: 'receipt-us.jpg'
+      });
+      const usStd = buildStandardizedOcrPayload(usRes);
+      assert.equal(usStd.country, 'US');
+      assert.equal(usStd.language, 'en');
+      assert.equal(usStd.currency, 'USD');
+      assert.equal(usStd.total, 1250.5);
+      assert.equal(usStd.category, 'Hospedagem');
+    } finally {
+      (globalThis as any).window = origWin;
+      (globalThis as any).fetch = origFetch;
+    }
+
+    // Teste 3 – Espanha (es / EUR / 1.250,50 €)
+    const esRes = await analyzeReceiptImage({
+      imageBase64: 'data:image/svg+xml;base64,' + Buffer.from('<svg></svg>').toString('base64'),
+      mimeType: 'application/pdf',
+      fileName: 'factura-espana.pdf',
+      pdfExtractedText: `
+RESTAURANTE MADRID GOURMET S.L.
+NIF: B12345678
+Dirección: Calle Gran Vía, 45, Madrid, España
+Factura Nº: ES-2026-0091
+Fecha de Emisión: 12/11/2026
+01 Cena ejecutiva grupo 2 525,00 1.050,00 €
+Subtotal: 1.050,00 €
+IVA 21%: 200,50 €
+Importe Total: 1.250,50 €
+      `
+    });
+    const esStd = buildStandardizedOcrPayload(esRes);
+    assert.equal(esStd.country, 'ES');
+    assert.equal(esStd.language, 'es');
+    assert.equal(esStd.currency, 'EUR');
+    assert.equal(esStd.total, 1250.5);
+    assert.equal(esStd.subtotal, 1050);
+
+    // Teste 4 – Japão (ja / JPY / ¥125,000)
+    const jpRes = await analyzeReceiptImage({
+      imageBase64: 'data:image/svg+xml;base64,' + Buffer.from('<svg></svg>').toString('base64'),
+      mimeType: 'application/pdf',
+      fileName: 'ryoshusho-japan.pdf',
+      pdfExtractedText: `
+領収書
+東京ビジネスホテル株式会社
+登録番号: T1234567890123
+所在地: 東京都千代田区丸の内1-1-1
+伝票番号: JP-2026-7712
+2026年11月12日
+01 宿泊料金デラックスルーム 2 ¥56,818 ¥113,636
+小計: ¥113,636
+消費税: ¥11,364
+合計金額: ¥125,000
+      `
+    });
+    const jpStd = buildStandardizedOcrPayload(jpRes);
+    assert.equal(jpStd.country, 'JP');
+    assert.equal(jpStd.language, 'ja');
+    assert.equal(jpStd.currency, 'JPY');
+    assert.equal(jpStd.total, 125000);
+    assert.equal(jpStd.subtotal, 113636);
+
+    // Verifica que o motor Tesseract suporta os 4 idiomas (PT, EN, ES + JPN sob demanda)
+    const ocrEngineSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/despesasViagem/services/ocrEngine.ts'),
+      'utf8'
+    );
+    assert.ok(ocrEngineSrc.includes("['por', 'eng', 'spa']"), 'Worker primário deve carregar PT, EN e ES');
+    assert.ok(ocrEngineSrc.includes("['jpn', 'eng']"), 'Motor deve suportar OCR Japonês');
   });
 });

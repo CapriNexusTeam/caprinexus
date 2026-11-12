@@ -63,7 +63,9 @@ export interface PDFProcessResult {
     date?: string;
     time?: string;
     totalAmount?: number;
+    subtotal?: number;
     taxesAmount?: number;
+    address?: string;
     currency?: string;
     currencySymbol?: string;
     issuingCountry?: string;
@@ -328,7 +330,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     result.detectedLanguage = 'it';
   } else if (/(?:FACTUUR|REKENING|TOTAALBEDRAG|TOTAAL\s*INCL|BTW|FACTUURDATUM)/i.test(text)) {
     result.detectedLanguage = 'nl';
-  } else if (/(?:FACTURA|IMPORTE\s*TOTAL|FECHA\s*DE\s*EMISI[OÓ]N|BASE\s*IMPONIBLE|BOLETA)/i.test(text)) {
+  } else if (/(?:FACTURA|IMPORTE\s*TOTAL|FECHA\s*DE\s*EMISI[OÓ]N|BASE\s*IMPONIBLE|BOLETA|ESPA[ÑN]A|MADRID|BARCELONA|VALENCIA|SEVILLA|TIQUET|TICKET\s*DE\s*CAJA|\bCIF[\s\:]|\bNIF[\s\:])/i.test(text)) {
     result.detectedLanguage = 'es';
   } else if (/(?:INVOICE|TAX\s*INVOICE|RECEIPT|TOTAL\s*DUE|BALANCE\s*DUE|AMOUNT\s*DUE|TAX\s*ID|VENDOR|BILL\s*TO)/i.test(text)) {
     result.detectedLanguage = 'en';
@@ -638,6 +640,25 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     result.isForeignCurrency = (result.currency || 'BRL') !== 'BRL';
   }
 
+  // 3.1b Subtotal (antes de impostos / descontos)
+  const subtotalMatch = text.match(/(?:^|\n)[^\S\r\n]*(?:SUBTOTAL|SUB\-TOTAL|BASE\s*IMPONIBLE|NETTOBETRAG|SOUS\-TOTAL|IMPONIBILE|小計|小计)[^\S\r\n\:\=\-\：]*[\:\=\-\：]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,\'\s]+)(?:\s*(?:€|EUR|USD|BRL|JPY|円))?/i);
+  if (subtotalMatch && subtotalMatch[1]) {
+    const parsedSub = parseLocaleAmount(subtotalMatch[1], result.currency);
+    if (parsedSub && parsedSub > 0) {
+      result.subtotal = parsedSub;
+    }
+  }
+
+  // 3.2 Endereço do estabelecimento (quando explícito)
+  const addressMatch = text.match(/(?:ENDERE[ÇC]O|LOGRADOURO|ADDRESS|DIRECCI[OÓ]N|DOMICILIO|所在地|住所)[\s\:\：\-\=]+([^\n\r]{6,120})/i) ||
+    text.match(/(?:^|\n)\s*((?:RUA|AV\.?|AVENIDA|ALAMEDA|ROD\.?|RODOVIA|TRAVESSA|PRA[ÇC]A|CALLE|PASEO|PLAZA)\s+[^\n\r]{5,100})/i);
+  if (addressMatch && addressMatch[1]) {
+    const addr = addressMatch[1].trim();
+    if (addr.length >= 6 && !/(\[ILEG|\?\?\?|\*{3})/i.test(addr)) {
+      result.address = addr;
+    }
+  }
+
   // 4. Data e Hora de Emissão
   const timeMatch = text.match(/\b([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/);
   if (timeMatch) {
@@ -866,7 +887,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
     // Pattern 1: Table row with "Item/No." + "Description" + "Qty" + "UnitPrice" + "TotalPrice"
     // e.g. "01 Refeição executiva 2 R$ 48,50 R$ 97,00" or "01 Portable phone charger 1 $ 24.99 $ 24.99" or "01 昼食セット 2 ¥ 1,200 ¥ 2,400"
-    const tableRowMatch = line.match(/^(?:\d{1,3}\s+)?([A-Za-zÀ-ÿ\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF0-9\s\-\/\(\)\.\,]+?)\s+(\d+(?:[\.,]\d+)?)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)$/);
+    const tableRowMatch = line.match(/^(?:\d{1,3}\s+)?([A-Za-zÀ-ÿ\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF0-9\s\-\/\(\)\.\,]+?)\s+(\d+(?:[\.,]\d+)?)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)(?:\s*(?:€|EUR|USD|BRL|JPY|円))?$/);
     if (tableRowMatch) {
       const desc = tableRowMatch[1].trim();
       const qty = parseLocaleAmount(tableRowMatch[2]) || 1;

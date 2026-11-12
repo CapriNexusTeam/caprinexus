@@ -138,6 +138,7 @@ export interface Expense {
   cnpj?: string;
   receiptNumber?: string;
   series?: string;
+  address?: string;
   date: string; // YYYY-MM-DD
   time?: string; // HH:MM
   totalAmount: number;
@@ -279,6 +280,7 @@ export interface ExtractedReceiptData {
   taxId?: string;
   receiptNumber?: string;
   series?: string;
+  address?: string;
   date: string;
   time?: string;
   totalAmount: number;

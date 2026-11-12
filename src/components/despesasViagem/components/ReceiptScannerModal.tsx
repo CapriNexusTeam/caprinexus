@@ -36,6 +36,7 @@ import {
 import { PRESET_SAMPLE_RECEIPTS } from '../services/sampleData';
 import { CurrencyService } from '../services/currencyService';
 import { analyzeReceiptImage, rotateImage } from '../services/receiptScanner';
+import { preprocessImageCanvas } from '../services/ocrEngine';
 import { detectDuplicateReceipt, auditExpensePolicies, StorageService } from '../services/storage';
 import { processPdfDocument, PDFProcessResult } from '../services/pdfService';
 import { useToast } from './Toast';
@@ -125,9 +126,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   };
   const [receiptNumber, setReceiptNumber] = useState<string>('');
   const [series, setSeries] = useState<string>('');
+  const [address, setAddress] = useState<string>('');
   const [date, setDate] = useState<string>('');
   const [time, setTime] = useState<string>('12:00');
   const [totalAmount, setTotalAmount] = useState<string>('');
+  const [subtotal, setSubtotal] = useState<string>('');
   const [taxAmount, setTaxAmount] = useState<string>('');
   const [category, setCategory] = useState<ExpenseCategory>('Alimentação');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cartão Pessoal');
@@ -211,9 +214,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setDetectedLanguage('pt');
     setReceiptNumber('');
     setSeries('');
+    setAddress('');
     setDate('');
     setTime('12:00');
     setTotalAmount('');
+    setSubtotal('');
     setTaxAmount('');
     setCategory('Alimentação');
     setPaymentMethod('Cartão Pessoal');
@@ -303,8 +308,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         if (pdfResult.parsedFields.detectedLanguage) setDetectedLanguage(pdfResult.parsedFields.detectedLanguage);
         if (pdfResult.parsedFields.receiptNumber) setReceiptNumber(pdfResult.parsedFields.receiptNumber);
         if (pdfResult.parsedFields.series) setSeries(pdfResult.parsedFields.series);
+        if (pdfResult.parsedFields.address) setAddress(pdfResult.parsedFields.address);
         if (pdfResult.parsedFields.date) setDate(pdfResult.parsedFields.date);
         if (pdfResult.parsedFields.totalAmount) setTotalAmount(pdfResult.parsedFields.totalAmount.toFixed(2));
+        if (pdfResult.parsedFields.subtotal) setSubtotal(pdfResult.parsedFields.subtotal.toFixed(2));
         if (pdfResult.parsedFields.taxesAmount) setTaxAmount(pdfResult.parsedFields.taxesAmount.toFixed(2));
         if (pdfResult.parsedFields.fiscalKey) setFiscalKey(pdfResult.parsedFields.fiscalKey);
 
@@ -330,10 +337,31 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     }
 
     setUploadedFileName(file.name);
+    setIsProcessing(true);
     const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result as string;
-      processReceiptImage(base64, undefined, undefined, undefined, file.name, file.size, file.type);
+    reader.onload = async () => {
+      try {
+        let base64 = reader.result as string;
+        if (base64 && !base64.startsWith('data:image/svg') && (file.size > 1_400_000 || base64.length > 1_800_000)) {
+          base64 = await preprocessImageCanvas(base64, { maxDimension: 1800 });
+        }
+        await processReceiptImage(base64, undefined, undefined, undefined, file.name, file.size, file.type);
+      } catch {
+        setIsProcessing(false);
+        toast({
+          type: 'error',
+          title: 'Erro ao preparar imagem',
+          description: 'Não foi possível carregar a imagem selecionada. Tente outro arquivo.'
+        });
+      }
+    };
+    reader.onerror = () => {
+      setIsProcessing(false);
+      toast({
+        type: 'error',
+        title: 'Erro na leitura do arquivo',
+        description: 'Falha ao ler o arquivo do dispositivo. Verifique as permissões e tente novamente.'
+      });
     };
     reader.readAsDataURL(file);
   };
@@ -396,9 +424,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       if (result.detectedLanguage) setDetectedLanguage(result.detectedLanguage);
       setReceiptNumber(result.receiptNumber || '');
       setSeries(result.series || '');
+      setAddress(result.address || '');
       setDate(result.date || '');
       setTime(result.time || '12:00');
       setTotalAmount(result.totalAmount ? result.totalAmount.toFixed(2) : '');
+      setSubtotal(result.subtotal ? result.subtotal.toFixed(2) : '');
       setTaxAmount(result.taxAmount ? result.taxAmount.toFixed(2) : '');
       setCategory(result.category || 'Alimentação');
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod);
@@ -519,9 +549,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       isForeignCurrency: isForeign,
       receiptNumber: receiptNumber.trim() || undefined,
       series: series.trim() || undefined,
+      address: address.trim() || undefined,
       date,
       time,
       totalAmount: convertedBrl,
+      subtotal: subtotal ? (parseFloat(subtotal.replace(',', '.')) || undefined) : undefined,
       taxAmount: taxAmount ? (parseFloat(taxAmount.replace(',', '.')) || undefined) : undefined,
       category,
       paymentMethod,
@@ -1340,11 +1372,48 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Impostos / Tributos & Tipo de Documento */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Endereço do Estabelecimento */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1 gap-2">
+                        <label className="text-xs font-semibold text-slate-300">
+                          Endereço do Estabelecimento (opcional)
+                        </label>
+                        <span className="text-[10px] text-slate-400">
+                          {issuingCountry} · Idioma: {(detectedLanguage || 'pt').toUpperCase()}
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={address}
+                        onChange={e => setAddress(e.target.value)}
+                        placeholder="Rua, Avenida, Cidade, País (extraído quando disponível)"
+                        className="w-full min-w-0 text-xs px-3 py-2 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                      />
+                    </div>
+
+                    {/* Subtotal, Impostos / Tributos & Tipo de Documento */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="min-w-0">
                         <label className="block text-xs font-semibold text-slate-300 mb-1">
-                          Impostos / Tributos (opcional)
+                          Subtotal (opcional)
+                        </label>
+                        <div className="relative">
+                          <span className="text-xs font-bold text-slate-500 absolute left-3 top-3">
+                            {CurrencyService.getCurrencyMeta(currency).symbol}
+                          </span>
+                          <input
+                            type="text"
+                            value={subtotal}
+                            onChange={e => setSubtotal(e.target.value)}
+                            placeholder="0,00"
+                            className="w-full min-w-0 text-sm pl-10 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">
+                          Impostos / Tributos
                         </label>
                         <div className="relative">
                           <span className="text-xs font-bold text-slate-500 absolute left-3 top-3">
@@ -1372,7 +1441,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                               onChange={e => setIsFiscalDocument(e.target.checked)}
                               className="rounded text-[#a32247] focus:ring-[#a32247] bg-slate-900 border-slate-800 w-4 h-4 shrink-0"
                             />
-                            <span className="truncate">Nota Fiscal Oficial (NF-e / NFC-e / NFS-e)</span>
+                            <span className="truncate">Nota Fiscal Oficial</span>
                           </label>
                         </div>
                       </div>

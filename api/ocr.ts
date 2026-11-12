@@ -55,25 +55,34 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const systemPrompt = `Você é um perito em extração de comprovantes fiscais, recibos, cupons (NFC-e, SAT, ECF, DANFE) e invoices internacionais (USD, EUR, CNY, JPY, GBP, etc.).
-Analise a imagem da nota fiscal com máxima precisão.
+    const systemPrompt = `Você é um perito em extração de comprovantes fiscais, recibos, cupons (NF-e, NFC-e, NFS-e, SAT, ECF, DANFE), facturas espanholas, receipts americanos e 領収書/請求書 japoneses.
+Analise a imagem/documento da nota fiscal com máxima precisão.
 Oriente o documento se estiver rotacionado ou virado de lado (0°, 90°, 180° ou 270°).
-Extraia os seguintes campos com fidelidade absoluta (não invente dados fictícios):
+Suporte obrigatório a 4 idiomas principais (Português/BR, Inglês/US, Espanhol/ES, Japonês/JP com Hiragana, Katakana, Kanji e algarismos arábicos), além de outros idiomas se presentes.
+Diferencie rigorosamente subtotal, impostos, troco e valor total final pago; não confunda data de emissão com vencimento, nem número da nota com pedido.
+Identifique o país e a moeda combinando estabelecimento, endereço, telefone, identificador fiscal (CNPJ, EIN, NIF/CIF, 登録番号), símbolo monetário e formato numérico (não confunda $ de USD com outras moedas).
+Extraia os seguintes campos com fidelidade absoluta (NUNCA invente dados ausentes; deixe null/vazio se não identificável):
+- country: País de origem por extenso em português ('Brasil', 'Estados Unidos', 'Espanha', 'Japão', etc.)
+- countryCode: Código ISO-2 do país ('BR', 'US', 'ES', 'JP', etc.)
+- language: Código do idioma identificado ('pt', 'en', 'es', 'ja', etc.)
 - establishment: Razão Social ou Nome Fantasia completo do emissor/estabelecimento
+- address: Endereço completo do estabelecimento se disponível
 - cnpj: CNPJ formatado XX.XXX.XXX/XXXX-XX (Brasil) se houver
-- taxId: Identificador fiscal (CNPJ, US EIN, European VAT, USCC chinês, etc.)
+- taxId: Identificador fiscal (CNPJ, US EIN, NIF/CIF espanhol, 登録番号 T+13 dígitos japonês, etc.)
 - receiptNumber: Número do comprovante/nota fiscal (ex: 000108762)
 - series: Série do documento se houver (ex: 007)
 - date: Data de emissão no formato YYYY-MM-DD
 - time: Hora de emissão no formato HH:mm (24h)
-- totalAmount: Valor numérico total final pago (ex: 195.36)
+- totalAmount: Valor numérico total final pago na moeda original (ex: 1250.50 ou 125000)
+- subtotal: Valor numérico do subtotal antes de impostos/descontos se disponível
 - originalAmount: Valor numérico na moeda original do documento
-- currency: Código ISO da moeda (BRL, USD, EUR, CNY, JPY, GBP, etc.)
+- currency: Código ISO da moeda ('BRL', 'USD', 'EUR', 'JPY', etc.)
 - category: Exatamente uma entre: 'Alimentação', 'Hospedagem', 'Transporte', 'Combustível', 'Pedágio', 'Estacionamento' ou 'Outros'
 - paymentMethod: 'Cartão Corporativo', 'Cartão Pessoal', 'PIX', 'Dinheiro', 'Faturado pela Empresa' ou 'Outro'
 - fiscalKey: Chave de acesso de 44 dígitos (NFC-e / NF-e) se presente
-- taxesAmount: Valor aproximado de tributos/impostos se especificado
+- taxesAmount: Valor numérico de tributos/impostos (ICMS, ISS, Sales Tax, IVA, 消費税) se especificado
 - items: Lista de itens discriminados: [ { description, quantity, unitPrice, totalPrice } ]
+- confidence: Objeto opcional { overall, supplier, total, currency } entre 0 e 1
 - rawText: Transcrição textual completa do documento.
 
 Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de código adicionais.`;
