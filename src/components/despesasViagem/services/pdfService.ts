@@ -294,6 +294,28 @@ export function extractTextFromSvgDataUrl(dataUrl: string): string {
   }
 }
 
+export const INVALID_ESTABLISHMENT_WORDS = new Set([
+  'cher', 'cashier', 'voucher', 'register', 'memo', 'card', 'copy', 'item', 'items', 'sub', 'total', 'tax', 'taxes',
+  'page', 'date', 'time', 'phone', 'visa', 'debit', 'credit', 'order', 'table', 'guest', 'server', 'check', 'receipt',
+  'kira', 'me mo', 'cnpj', 'cpf', 'tel', 'fax', 'pos', 'terminal', 'balance', 'change', 'due', 'amount'
+]);
+
+/**
+ * Valida rigorosamente se uma string pode representar uma Razão Social ou Nome Fantasia legítimo.
+ * Descarta termos aleatórios de OCR, palavras em minúsculas com menos de 5 letras (ex.: "cher") e fragmentos com colchetes.
+ */
+export function isValidEstablishmentName(name?: string): boolean {
+  if (!name) return false;
+  const raw = name.trim();
+  const clean = raw.replace(/^[\[\(\{<\s\:\-\.\_\#]+|[\]\)\}>\s\:\-\.\_\#]+$/g, '').trim();
+  if (clean.length < 3) return false;
+  const lower = clean.toLowerCase();
+  if (INVALID_ESTABLISHMENT_WORDS.has(lower)) return false;
+  if (/^[a-z]{1,5}$/.test(lower)) return false; // Palavra curta isolada em minúsculas
+  if (/^[\[\(\{<]/.test(raw)) return false; // Fragmento com colchetes não fechados
+  return true;
+}
+
 /**
  * Multilingual parser for Portuguese, English, Spanish, Japanese and International receipts/invoices
  */
@@ -834,12 +856,14 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
 
   // 6. Razão Social / Estabelecimento (Multilingual recognition)
   // Prioridade absoluta para redes homologadas e marcas visíveis (ex: FOOD SQUARE / フードスクエア)
-  const brandMatch = text.match(/(?:^|\n|\b)(FOOD\s*SQUARE(?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
+  const brandMatch = text.match(/(?:^|\n|\b)(F[O0o]{2}D[\s\-_]*SQUARE(?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
+    text.match(/(?:^|\n|\b)(FOODSQUARE)/i) ||
     text.match(/(フードスクエア(?:[^\S\r\n]+[^\n\r]{1,40})?)/);
-  if (brandMatch && brandMatch[1]) {
-    const cleanBrand = brandMatch[1].replace(/^[\[\(\{<\s]+|[\]\)\}>\s]+$/g, '').trim();
+  if (brandMatch && (brandMatch[1] || brandMatch[0])) {
+    const rawMatch = brandMatch[1] || brandMatch[0];
+    const cleanBrand = rawMatch.replace(/^[\[\(\{<\s]+|[\]\)\}>\s]+$/g, '').trim();
     if (cleanBrand.length >= 4 && !/(\[ILEG|\?\?\?|\*{3})/i.test(cleanBrand)) {
-      result.establishment = cleanBrand;
+      result.establishment = /^F[O0o]{2}D[\s\-_]*SQUARE$/i.test(cleanBrand) ? 'FOOD SQUARE' : cleanBrand;
     }
   }
 
@@ -927,8 +951,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
       if (
         clean.length >= 4 &&
         clean.length <= 60 &&
-        !/^[\[\(\{<]/.test(line) && // Rejeita fragmentos com colchetes (ex: [KIRA)
-        !/^(?:KIRA|ME\s*mo)\b/i.test(clean) &&
+        isValidEstablishmentName(clean) &&
         !/^(?:領収書|領収証|レシート|TEL|FAX|登録番号|日時|\d{4}[\/\-年]|お買上|ご請求)/i.test(clean) &&
         !/[¥￥]\s*\d|円$/.test(clean) &&
         !/(\[ILEG|\?\?\?|\*{3})/.test(clean)
@@ -939,10 +962,10 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
-  // Sanitização e validação final do estabelecimento
+  // Sanitização e validação final do estabelecimento (rejeita termos espúrios como "cher", "kira", "memo")
   if (result.establishment) {
     result.establishment = result.establishment.replace(/^[\[\(\{<\s\:\-\.\_\#]+|[\]\)\}>\s\:\-\.\_\#]+$/g, '').trim();
-    if (/^KIRA$/i.test(result.establishment) || result.establishment.length < 3) {
+    if (!isValidEstablishmentName(result.establishment)) {
       result.establishment = undefined;
     }
   }

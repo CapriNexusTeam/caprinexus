@@ -13,6 +13,7 @@ import {
   isValidCalendarDate,
   isValidCnpj,
   isValidFiscalKey,
+  isValidEstablishmentName,
   PDFProcessResult
 } from './pdfService';
 import { detectDuplicateReceipt } from './storage';
@@ -836,22 +837,30 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
             `Documento processado com alta precisão via Visão Computacional (${apiData.source || 'Serverless Vision'}).`
           );
 
+          const estValue = (typeof d.supplier === 'object' && d.supplier !== null ? d.supplier.value : (d.establishment || d.supplier || '')) || '';
+          const origAmtValue = typeof d.original_amount === 'object' && d.original_amount !== null
+            ? d.original_amount.value
+            : (d.originalAmount ?? d.totalAmount ?? d.total ?? d.original_amount);
+          const invNumValue = d.invoice_number || d.receiptNumber || '';
+          const ctryValue = d.country || d.issuingCountry || (d.currency === 'JPY' ? 'Japão' : '');
+          const langValue = d.language || d.detectedLanguage || (d.currency === 'JPY' ? 'ja' : '');
+
           const normalized = normalizeExtractedData(
             {
-              establishment: d.establishment || d.supplier,
+              establishment: estValue,
               cnpj: d.cnpj,
               taxId: d.taxId || d.tax_id,
-              receiptNumber: d.receiptNumber || d.invoice_number,
+              receiptNumber: invNumValue,
               series: d.series,
               address: d.address,
               date: d.date || d.issue_date,
               time: d.time,
-              totalAmount: d.totalAmount ?? d.total,
+              totalAmount: origAmtValue ?? d.totalAmount ?? d.total,
               subtotal: d.subtotal,
-              originalAmount: d.originalAmount ?? d.totalAmount ?? d.total,
-              currency: d.currency,
-              issuingCountry: d.country,
-              detectedLanguage: d.language,
+              originalAmount: origAmtValue,
+              currency: d.currency || 'BRL',
+              issuingCountry: ctryValue,
+              detectedLanguage: langValue,
               category: d.category,
               paymentMethod: d.paymentMethod || d.payment_method,
               fiscalKey: d.fiscalKey || d.fiscal_key,
@@ -859,12 +868,12 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
               items: d.items,
               extractedText: d.rawText || pdfExtractedText || '',
               confidence: {
-                overall: d.confidence?.overall ?? 0.94,
-                establishment: d.establishment || d.supplier ? (d.confidence?.supplier ?? 0.94) : 0,
+                overall: d.confidence?.overall ?? 0.95,
+                establishment: estValue ? (d.supplier?.confidence ?? d.confidence?.supplier ?? 0.95) : 0,
                 date: d.date || d.issue_date ? 0.94 : 0,
-                amount: (d.totalAmount ?? d.total) ? (d.confidence?.total ?? 0.96) : 0,
+                amount: origAmtValue ? (d.original_amount?.confidence ?? d.confidence?.total ?? 0.98) : 0,
                 cnpj: d.cnpj || d.taxId || d.tax_id ? 0.94 : 0,
-                receiptNumber: d.receiptNumber || d.invoice_number ? 0.92 : 0,
+                receiptNumber: invNumValue ? 0.92 : 0,
                 items: d.items && d.items.length > 0 ? 0.92 : 0
               }
             },
@@ -940,16 +949,22 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
             const aiTextJson = await aiTextResp.json();
             if (aiTextJson.success && aiTextJson.data) {
               const d = aiTextJson.data;
+              const estAi = (typeof d.supplier === 'object' && d.supplier !== null ? d.supplier.value : (d.establishment || d.supplier)) || ocrFields.establishment;
+              const origAmtAi = typeof d.original_amount === 'object' && d.original_amount !== null
+                ? d.original_amount.value
+                : (d.originalAmount ?? d.totalAmount ?? d.total ?? ocrFields.originalAmount);
+
               ocrFields = {
                 ...ocrFields,
-                establishment: d.establishment || d.supplier || ocrFields.establishment,
+                establishment: estAi,
                 cnpj: d.cnpj || ocrFields.cnpj,
                 taxId: d.taxId || d.tax_id || ocrFields.taxId,
                 receiptNumber: d.receiptNumber || d.invoice_number || ocrFields.receiptNumber,
                 series: d.series || ocrFields.series,
                 address: d.address || ocrFields.address,
                 date: d.date || d.issue_date || ocrFields.date,
-                totalAmount: d.totalAmount ?? d.total ?? ocrFields.totalAmount,
+                totalAmount: origAmtAi ?? d.totalAmount ?? d.total ?? ocrFields.totalAmount,
+                originalAmount: origAmtAi ?? ocrFields.originalAmount,
                 subtotal: d.subtotal ?? ocrFields.subtotal,
                 taxesAmount: d.taxesAmount ?? d.tax_amount ?? ocrFields.taxesAmount,
                 currency: d.currency || ocrFields.currency,
@@ -1079,7 +1094,8 @@ function normalizeExtractedData(
     'Outros'
   ];
 
-  const establishment = (data.establishment ?? parsedPdfFields?.establishment ?? '').trim();
+  const rawEst = (data.establishment ?? parsedPdfFields?.establishment ?? '').trim();
+  const establishment = isValidEstablishmentName(rawEst) ? rawEst : '';
   const cnpj = (data.cnpj ?? parsedPdfFields?.cnpj ?? '').trim();
   const taxId = (data.taxId ?? parsedPdfFields?.taxId ?? cnpj ?? '').trim();
   const receiptNumber = (data.receiptNumber ?? parsedPdfFields?.receiptNumber ?? '').trim();
@@ -1089,30 +1105,48 @@ function normalizeExtractedData(
   const rawSubtotal = data.subtotal ?? parsedPdfFields?.subtotal;
   const subtotal = typeof rawSubtotal === 'number'
     ? rawSubtotal
-    : parseFloat(String(rawSubtotal || '').replace(',', '.')) || undefined;
+    : (parseFloat(String(rawSubtotal || '').replace(',', '.')) || undefined);
   const rawTaxes = data.taxAmount ?? data.taxesAmount ?? parsedPdfFields?.taxesAmount;
   const taxAmount = typeof rawTaxes === 'number'
     ? rawTaxes
-    : parseFloat(String(rawTaxes || '').replace(',', '.')) || undefined;
+    : (parseFloat(String(rawTaxes || '').replace(',', '.')) || undefined);
   const currency = data.currency || parsedPdfFields?.currency || 'BRL';
   const currencyMeta = CurrencyService.getCurrencyMeta(currency);
   const currencySymbol = data.currencySymbol || parsedPdfFields?.currencySymbol || currencyMeta.symbol;
   const issuingCountry = data.issuingCountry || parsedPdfFields?.issuingCountry || currencyMeta.defaultCountry;
   const detectedLanguage = data.detectedLanguage || parsedPdfFields?.detectedLanguage || 'pt';
 
-  const rawAmount = data.totalAmount ?? parsedPdfFields?.totalAmount;
-  const amount =
-    typeof rawAmount === 'number'
-      ? rawAmount
-      : parseFloat(String(rawAmount || '0').replace(',', '.')) || 0;
+  // Extrai valor com validação estrita sem inventar zeros
+  const rawAmountVal = data.totalAmount ?? parsedPdfFields?.totalAmount;
+  let parsedAmount: number | undefined = undefined;
+  if (typeof rawAmountVal === 'number' && !isNaN(rawAmountVal) && rawAmountVal > 0) {
+    parsedAmount = rawAmountVal;
+  } else if (rawAmountVal !== undefined && rawAmountVal !== null && String(rawAmountVal).trim() !== '') {
+    const p = parseFloat(String(rawAmountVal).replace(',', '.'));
+    if (!isNaN(p) && p > 0) parsedAmount = p;
+  }
 
-  const rawOriginal = data.originalAmount ?? parsedPdfFields?.originalAmount ?? amount;
-  const originalAmount = typeof rawOriginal === 'number' ? rawOriginal : parseFloat(String(rawOriginal || '0').replace(',', '.')) || amount;
+  const rawOrigVal = data.originalAmount ?? parsedPdfFields?.originalAmount ?? parsedAmount;
+  let parsedOrig: number | undefined = undefined;
+  if (typeof rawOrigVal === 'number' && !isNaN(rawOrigVal) && rawOrigVal > 0) {
+    parsedOrig = rawOrigVal;
+  } else if (rawOrigVal !== undefined && rawOrigVal !== null && String(rawOrigVal).trim() !== '') {
+    const p = parseFloat(String(rawOrigVal).replace(',', '.'));
+    if (!isNaN(p) && p > 0) parsedOrig = p;
+  }
+
+  const amountIdentified = Boolean(parsedAmount || parsedOrig);
+  const amount = parsedAmount ?? parsedOrig ?? 0;
+  const originalAmount = parsedOrig ?? (parsedAmount ? parsedAmount : undefined);
   const exchangeRate = data.exchangeRate ?? parsedPdfFields?.exchangeRate ?? CurrencyService.getExchangeRate(currency).rate;
   const exchangeRateDate = data.exchangeRateDate || parsedPdfFields?.exchangeRateDate || new Date().toISOString().split('T')[0];
   const isForeignCurrency = currency !== 'BRL';
-  const convertedAmountBrl = data.convertedAmountBrl ?? parsedPdfFields?.convertedAmountBrl ?? (isForeignCurrency ? CurrencyService.convertAmount(originalAmount, currency).convertedAmountBrl : amount);
-  const finalTotalAmount = isForeignCurrency ? convertedAmountBrl : amount;
+  const convertedAmountBrl = data.convertedAmountBrl ?? parsedPdfFields?.convertedAmountBrl ?? (
+    isForeignCurrency && originalAmount
+      ? CurrencyService.convertAmount(originalAmount, currency).convertedAmountBrl
+      : (amount > 0 ? amount : undefined)
+  );
+  const finalTotalAmount = isForeignCurrency ? (convertedAmountBrl ?? 0) : amount;
 
   // Never invent today's date if date was not found in the document
   const dateStr =
@@ -1166,6 +1200,7 @@ function normalizeExtractedData(
     date: dateStr,
     time: data.time || parsedPdfFields?.time || '',
     totalAmount: finalTotalAmount,
+    amountIdentified,
     subtotal,
     taxAmount,
     currency,
@@ -1183,10 +1218,10 @@ function normalizeExtractedData(
     fiscalKey,
     items,
     confidence: {
-      overall: data.confidence?.overall ?? (amount > 0 && establishment ? 0.94 : 0.65),
+      overall: data.confidence?.overall ?? (amountIdentified && establishment ? 0.94 : (amountIdentified || establishment ? 0.65 : 0.25)),
       establishment: data.confidence?.establishment ?? (establishment ? 0.92 : 0),
       date: data.confidence?.date ?? (dateStr ? 0.95 : 0),
-      amount: data.confidence?.amount ?? (amount > 0 ? 0.96 : 0),
+      amount: data.confidence?.amount ?? (amountIdentified ? 0.96 : 0),
       cnpj: data.confidence?.cnpj ?? (cnpj || taxId ? 0.94 : 0),
       receiptNumber: data.confidence?.receiptNumber ?? (receiptNumber ? 0.92 : 0),
       items: data.confidence?.items ?? (items.length > 0 ? 0.9 : 0),
@@ -1325,92 +1360,21 @@ function performLocalReceiptExtraction(params: {
     );
   }
 
-  const establishment = (mergedFields.establishment || '').trim();
-  const cnpj = (mergedFields.cnpj || mergedFields.taxId || '').trim();
-  const taxId = (mergedFields.taxId || mergedFields.cnpj || '').trim();
-  const receiptNumber = (mergedFields.receiptNumber || '').trim();
-  const dateStr = mergedFields.date || '';
-  const timeStr = mergedFields.time || '';
-  const totalAmount = mergedFields.totalAmount || 0;
-  const currency = mergedFields.currency || 'BRL';
-  const currencyMeta = CurrencyService.getCurrencyMeta(currency);
-  const currencySymbol = mergedFields.currencySymbol || currencyMeta.symbol;
-  const issuingCountry = mergedFields.issuingCountry || currencyMeta.defaultCountry;
-  const isForeignCurrency = currency !== 'BRL';
-  const originalAmount = mergedFields.originalAmount || totalAmount;
-  const exchangeRate = mergedFields.exchangeRate ?? CurrencyService.getExchangeRate(currency).rate;
-  const exchangeRateDate = mergedFields.exchangeRateDate || new Date().toISOString().split('T')[0];
-  const convertedAmountBrl = mergedFields.convertedAmountBrl ?? (isForeignCurrency ? CurrencyService.convertAmount(originalAmount, currency).convertedAmountBrl : totalAmount);
-  const finalTotalAmount = isForeignCurrency ? convertedAmountBrl : totalAmount;
-
-  const fiscalKey = (mergedFields.fiscalKey || '').trim();
-  const items = mergedFields.items || [];
-  const additionalInfo = mergedFields.additionalInfo || '';
   const hasIllegible = Boolean(mergedFields.illegibleMarkers && mergedFields.illegibleMarkers.length > 0);
-
-  // Calculate realistic confidence based on how many core fields were actually found and whether illegibility was detected
-  const foundCount = [
-    Boolean(establishment),
-    Boolean(cnpj),
-    Boolean(receiptNumber),
-    Boolean(dateStr),
-    Boolean(totalAmount > 0),
-    Boolean(items.length > 0)
-  ].filter(Boolean).length;
-
-  let overallConfidence = foundCount === 0 ? 0 : Math.min(0.98, 0.45 + foundCount * 0.085);
-  if (hasIllegible) {
-    overallConfidence = Math.min(overallConfidence, 0.64);
-  }
-
-  const category = inferExpenseCategory(`${establishment} ${combinedText}`);
-
-  const baseData: Omit<ExtractedReceiptData, 'validationSummary'> = {
-    establishment,
-    cnpj,
-    taxId,
-    receiptNumber,
-    series: (mergedFields.series || '').trim() || undefined,
-    address: (mergedFields.address || '').trim() || undefined,
-    date: dateStr,
-    time: timeStr,
-    totalAmount: finalTotalAmount,
-    subtotal: mergedFields.subtotal,
-    taxAmount: mergedFields.taxesAmount,
-    currency,
-    currencySymbol,
-    issuingCountry,
-    originalAmount,
-    exchangeRate,
-    exchangeRateDate,
-    convertedAmountBrl,
-    isForeignCurrency,
-    detectedLanguage: mergedFields.detectedLanguage || 'pt',
-    category,
-    paymentMethod: mergedFields.paymentMethod || 'Cartão Pessoal',
-    isFiscalDocument: Boolean(cnpj || taxId || fiscalKey || /DANFE|NF\-e|NFC\-e|NFS\-e|SAT|CUPOM\s*FISCAL/i.test(combinedText)),
-    fiscalKey,
-    items,
-    confidence: {
-      overall: Number(overallConfidence.toFixed(2)),
-      establishment: establishment ? (hasIllegible ? 0.76 : 0.96) : 0,
-      cnpj: cnpj ? (hasIllegible ? 0.72 : 0.96) : 0,
-      receiptNumber: receiptNumber ? (hasIllegible ? 0.74 : 0.95) : 0,
-      date: dateStr ? (hasIllegible ? 0.78 : 0.97) : 0,
-      amount: totalAmount > 0 ? (hasIllegible ? 0.80 : 0.98) : 0,
-      items: items.length > 0 ? (hasIllegible ? 0.70 : 0.94) : 0,
-      fiscalKey: fiscalKey.replace(/\D/g, '').length === 44 ? 0.98 : fiscalKey ? 0.45 : 0
+  const normalized = normalizeExtractedData(
+    {
+      ...mergedFields,
+      extractedText: combinedText.slice(0, 800),
+      notes: hasIllegible
+        ? 'Documento com trechos ilegíveis. Confira os alertas de validação e preencha manualmente os campos em branco.'
+        : hasAnyExtractedField
+        ? 'Dados extraídos do documento. Confira as informações antes de confirmar o salvamento.'
+        : 'Não foi possível identificar os dados automaticamente nesta imagem. Preencha os campos manualmente.'
     },
-    extractedText: combinedText.slice(0, 800),
-    additionalInfo,
-    notes: hasIllegible
-      ? 'Documento com trechos ilegíveis. Confira os alertas de validação e preencha manualmente os campos em branco.'
-      : foundCount > 0
-      ? 'Dados extraídos do documento. Confira as informações antes de confirmar o salvamento.'
-      : 'Não foi possível identificar os dados automaticamente nesta imagem. Preencha os campos manualmente.'
-  };
+    parsedPdfFields
+  );
 
-  const validationSummary = validateExtractedReceipt(baseData, {
+  const validationSummary = validateExtractedReceipt(normalized, {
     fileName,
     mimeType,
     fileSizeBytes,
@@ -1420,7 +1384,7 @@ function performLocalReceiptExtraction(params: {
   });
 
   return {
-    ...baseData,
+    ...normalized,
     validationSummary,
     technicalLogs: validationSummary.technicalLogs
   };

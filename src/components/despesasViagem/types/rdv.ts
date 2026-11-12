@@ -284,6 +284,7 @@ export interface ExtractedReceiptData {
   date: string;
   time?: string;
   totalAmount: number;
+  amountIdentified?: boolean;
   subtotal?: number;
   taxAmount?: number;
   discountAmount?: number;

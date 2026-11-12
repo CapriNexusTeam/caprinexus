@@ -405,17 +405,19 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setTaxId(result.taxId || result.cnpj || '');
       const isForeign = (result.currency || 'BRL') !== 'BRL';
       const effRate = result.exchangeRate || CurrencyService.getExchangeRate(result.currency || 'BRL').rate;
-      const rawOrig = result.originalAmount || (isForeign ? result.totalAmount : undefined);
+      const rawOrig = (result.originalAmount && result.originalAmount > 0)
+        ? result.originalAmount
+        : (isForeign && result.totalAmount && result.totalAmount > 0 ? result.totalAmount : undefined);
 
       if (result.currency) {
         setCurrency(result.currency);
         const meta = CurrencyService.getCurrencyMeta(result.currency);
         setIssuingCountry(result.issuingCountry || meta.defaultCountry);
       }
-      if (rawOrig) {
+      if (rawOrig && rawOrig > 0) {
         setOriginalAmount(rawOrig.toFixed(2));
-      } else if (result.totalAmount) {
-        setOriginalAmount(result.totalAmount.toFixed(2));
+      } else {
+        setOriginalAmount('');
       }
       setExchangeRate(effRate.toFixed(4));
       if (result.exchangeRateDate) {
@@ -429,10 +431,12 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setTime(result.time || '12:00');
 
       if (isForeign) {
-        const converted = result.convertedAmountBrl || (rawOrig ? Number((rawOrig * effRate).toFixed(2)) : undefined);
-        setTotalAmount(converted ? converted.toFixed(2) : (result.totalAmount ? result.totalAmount.toFixed(2) : ''));
+        const converted = (result.convertedAmountBrl && result.convertedAmountBrl > 0)
+          ? result.convertedAmountBrl
+          : (rawOrig && rawOrig > 0 ? Number((rawOrig * effRate).toFixed(2)) : undefined);
+        setTotalAmount(converted ? converted.toFixed(2) : '');
       } else {
-        setTotalAmount(result.totalAmount ? result.totalAmount.toFixed(2) : '');
+        setTotalAmount(result.totalAmount && result.totalAmount > 0 ? result.totalAmount.toFixed(2) : '');
       }
       setSubtotal(result.subtotal ? result.subtotal.toFixed(2) : '');
       setTaxAmount(result.taxAmount ? result.taxAmount.toFixed(2) : '');
@@ -447,6 +451,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
       const curSymbol = (result.currency || 'BRL') === 'USD' ? 'US$' : (result.currency || 'BRL') === 'EUR' ? '€' : (result.currency || 'BRL') === 'GBP' ? '£' : (result.currency || 'BRL') === 'JPY' ? '¥' : 'R$';
       const status = result.validationSummary?.overallStatus;
+      const displayAmt = isForeign ? rawOrig : (result.totalAmount && result.totalAmount > 0 ? result.totalAmount : undefined);
+      const displayAmtStr = displayAmt ? `${curSymbol} ${displayAmt.toFixed(2)}` : 'valor a preencher';
 
       if (status === 'FALHA') {
         toast({
@@ -458,7 +464,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         toast({
           type: 'warning',
           title: 'Leitura parcial — requer conferência',
-          description: `${result.establishment || 'Documento'} — ${curSymbol} ${(result.totalAmount || 0).toFixed(2)}. Confira os campos destacados.`
+          description: `${result.establishment || 'Documento'} — ${displayAmtStr}. Confira os campos destacados.`
         });
       } else if (status === 'DUPLICADO') {
         toast({
@@ -470,7 +476,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         toast({
           type: 'success',
           title: 'Leitura concluída',
-          description: `${result.establishment || 'Documento'} — ${curSymbol} ${(result.totalAmount || 0).toFixed(2)} (${Math.round((result.confidence?.overall || 0.95) * 100)}% de precisão)`
+          description: `${result.establishment || 'Documento'} — ${displayAmtStr} (${Math.round((result.confidence?.overall || 0.95) * 100)}% de precisão)`
         });
       }
     } catch (err: any) {
@@ -1298,7 +1304,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                               type="text"
                               value={originalAmount}
                               onChange={e => handleOriginalAmountChange(e.target.value)}
-                              placeholder="0,00"
+                              placeholder="Ex: 4200,00"
                               className="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-amber-200 font-bold focus:outline-none focus:ring-1 focus:ring-amber-500"
                             />
                           </div>
@@ -1320,13 +1326,20 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                             <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                               Total Convertido (R$)
                             </label>
-                            <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-500/30 text-emerald-400 font-bold text-sm">
-                              R$ {parseFloat(totalAmount || '0').toFixed(2)}
-                            </div>
+                            {parseFloat(totalAmount || '0') > 0 ? (
+                              <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-500/30 text-emerald-400 font-bold text-sm">
+                                R$ {parseFloat(totalAmount || '0').toFixed(2)}
+                              </div>
+                            ) : (
+                              <div className="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-amber-500/30 text-amber-300 font-medium text-xs flex items-center gap-1.5">
+                                <span>⚠️</span>
+                                <span>Não identificado — informe o valor</span>
+                              </div>
+                            )}
                           </div>
                         </div>
                         <p className="text-[10px] text-amber-200/80 leading-relaxed">
-                          ℹ️ O valor original ({CurrencyService.getCurrencyMeta(currency).symbol} {originalAmount || '0,00'}), a moeda ({currency}) e a taxa cambial ficam preservados permanentemente para conferência fiscal e auditoria.
+                          ℹ️ O valor original {originalAmount && parseFloat(originalAmount.replace(',', '.')) > 0 ? `(${CurrencyService.getCurrencyMeta(currency).symbol} ${originalAmount})` : '(aguardando preenchimento)'}, a moeda ({currency}) e a taxa cambial ficam preservados permanentemente para conferência fiscal e auditoria.
                         </p>
                       </div>
                     )}

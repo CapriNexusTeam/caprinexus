@@ -63,7 +63,59 @@ function talosVersionPlugin(): Plugin {
       }
     },
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
+      // Mock/handler local para a serverless function /api/ocr em ambiente de desenvolvimento Vite
+      server.middlewares.use(async (req, res, next) => {
+        if (req.url && (req.url === '/api/ocr' || req.url.startsWith('/api/ocr?'))) {
+          try {
+            const { default: ocrHandler } = await server.ssrLoadModule('/api/ocr.ts');
+            let bodyData = '';
+            req.on('data', (chunk: Buffer | string) => {
+              bodyData += chunk;
+            });
+            req.on('end', async () => {
+              let parsedBody: any = {};
+              try {
+                parsedBody = bodyData ? JSON.parse(bodyData) : {};
+              } catch {
+                parsedBody = bodyData;
+              }
+              const mockReq = {
+                ...req,
+                method: req.method,
+                headers: req.headers,
+                body: parsedBody
+              };
+              const mockRes = {
+                statusCode: 200,
+                setHeader(name: string, value: string) {
+                  res.setHeader(name, value);
+                  return this;
+                },
+                status(code: number) {
+                  this.statusCode = code;
+                  res.statusCode = code;
+                  return this;
+                },
+                json(data: any) {
+                  res.setHeader('Content-Type', 'application/json');
+                  res.end(JSON.stringify(data));
+                  return this;
+                },
+                end(data?: any) {
+                  res.end(data);
+                  return this;
+                }
+              };
+              await ocrHandler(mockReq, mockRes);
+            });
+            return;
+          } catch (handlerErr) {
+            console.warn('[vite.config.ts /api/ocr] Falha ao despachar requisição local:', handlerErr);
+            next();
+            return;
+          }
+        }
+
         if (req.url && req.url.startsWith('/version.json')) {
           res.setHeader('Content-Type', 'application/json');
           res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');

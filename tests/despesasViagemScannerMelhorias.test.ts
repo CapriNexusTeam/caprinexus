@@ -11,7 +11,8 @@ import {
   extractFiscalFieldsFromText,
   isValidCnpj,
   isValidFiscalKey,
-  isValidCalendarDate
+  isValidCalendarDate,
+  isValidEstablishmentName
 } from '../src/components/despesasViagem/services/pdfService';
 import {
   analyzeReceiptImage,
@@ -367,5 +368,50 @@ No. 9014
     assert.equal(analyzed.originalAmount, 4200);
     assert.equal(analyzed.receiptNumber, '9014');
     assert.equal(analyzed.date, '2024-11-12');
+  });
+
+  await t.test('10. Rejeição de ruídos espúrios como "cher", "cashier", "voucher" e nomes de sistema', () => {
+    assert.equal(isValidEstablishmentName('cher'), false, '"cher" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('cashier'), false, '"cashier" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('voucher'), false, '"voucher" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('memo'), false, '"memo" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('ME mo'), false, '"ME mo" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('[KIRA'), false, '"[KIRA" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('FOOD SQUARE'), true, '"FOOD SQUARE" deve ser aceito');
+    assert.equal(isValidEstablishmentName('AUTO POSTO CIDADE LTDA'), true, '"AUTO POSTO CIDADE LTDA" deve ser aceito');
+
+    // Texto com apenas "cher" no topo e nenhum estabelecimento válido
+    const noiseTicket = `
+cher
+0012 3456
+12/11/2026
+Total R$ 50,00
+    `;
+    const parsed = extractFiscalFieldsFromText(noiseTicket);
+    assert.equal(parsed.establishment, undefined, 'Estabelecimento não deve ser "cher" quando apenas ruído for encontrado');
+  });
+
+  await t.test('11. Diferenciação rigorosa: valor não identificado vs zero', async () => {
+    const textWithoutAmount = `
+RESTAURANTE SABOR DO CAMPO
+CNPJ: 12.345.678/0001-90
+12/11/2026
+Documento Auxiliar de Venda
+    `;
+    const parsed = extractFiscalFieldsFromText(textWithoutAmount);
+    assert.equal(parsed.totalAmount, undefined, 'Documento sem valor não deve retornar número');
+    assert.equal(parsed.originalAmount, undefined, 'originalAmount deve ser undefined');
+
+    const analyzed = await analyzeReceiptImage({
+      imageBase64: 'data:image/svg+xml;utf8,<svg></svg>',
+      pdfExtractedText: textWithoutAmount,
+      fileName: 'recibo-sem-valor.jpg'
+    });
+    assert.equal(analyzed.amountIdentified, false, 'amountIdentified deve ser false');
+    assert.equal(analyzed.originalAmount, undefined, 'originalAmount deve ser undefined');
+    assert.equal(analyzed.confidence.amount, 0, 'Confiança do valor deve ser 0 quando não identificado');
+
+    const unidentTotal = analyzed.validationSummary?.unidentifiedFields.find(f => f.key === 'totalAmount');
+    assert.ok(unidentTotal, 'Campo totalAmount deve constar na lista de campos não identificados');
   });
 });

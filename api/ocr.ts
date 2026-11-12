@@ -42,8 +42,10 @@ export default async function handler(req: any, res: any) {
     const resolvedMime = dataUriMimeMatch?.[1] || mimeType;
     const base64Data = typeof imageBase64 === 'string' ? imageBase64.replace(/^data:[^;]+;base64,/, '') : '';
 
-    const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    const openaiKey = process.env.OPENAI_API_KEY;
+    const headerGeminiKey = req.headers?.['x-gemini-key'] || req.headers?.['x-api-key'];
+    const headerOpenaiKey = req.headers?.['x-openai-key'];
+    const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || headerGeminiKey;
+    const openaiKey = process.env.OPENAI_API_KEY || headerOpenaiKey;
 
     // Se nenhuma chave estiver configurada no servidor Vercel, solicita fallback imediato para o motor cliente
     if (!geminiKey && !openaiKey) {
@@ -136,10 +138,12 @@ Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de 
             const candidateText = apiJson.candidates?.[0]?.content?.parts?.[0]?.text;
             if (candidateText) {
               const parsed = JSON.parse(candidateText.replace(/```json\n?|\n?```/g, '').trim());
+              const formatted = formatStandardizedPayload(parsed);
               return res.status(200).json({
                 success: true,
                 source: `VISION_API_GEMINI_${modelName}`,
-                data: parsed
+                data: formatted,
+                ...formatted
               });
             }
           }
@@ -191,10 +195,12 @@ Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de 
           const content = apiJson.choices?.[0]?.message?.content;
           if (content) {
             const parsed = JSON.parse(content);
+            const formatted = formatStandardizedPayload(parsed);
             return res.status(200).json({
               success: true,
               source: 'VISION_API_OPENAI',
-              data: parsed
+              data: formatted,
+              ...formatted
             });
           }
         }
@@ -219,4 +225,33 @@ Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de 
       error: err?.message || String(err)
     });
   }
+}
+
+/**
+ * Normaliza os campos extraídos no formato JSON padronizado requisitado pelo sistema
+ */
+export function formatStandardizedPayload(raw: any) {
+  const est = raw.establishment || raw.supplier?.value || raw.supplier || '';
+  const origAmt = Number(raw.originalAmount ?? raw.original_amount?.value ?? raw.totalAmount ?? raw.total ?? 0);
+  const cur = (raw.currency || 'BRL').toUpperCase();
+  const ctry = raw.countryCode || raw.country_code || (cur === 'JPY' ? 'JP' : cur === 'USD' ? 'US' : cur === 'EUR' ? 'ES' : 'BR');
+  const lang = raw.language || (cur === 'JPY' ? 'ja' : cur === 'USD' ? 'en' : cur === 'EUR' ? 'es' : 'pt');
+  const invNum = String(raw.receiptNumber || raw.invoice_number || raw.invoiceNumber || '').trim();
+
+  return {
+    ...raw,
+    success: true,
+    supplier: {
+      value: est,
+      confidence: raw.confidence?.supplier ?? (est ? 0.95 : 0)
+    },
+    currency: cur,
+    original_amount: {
+      value: origAmt,
+      confidence: raw.confidence?.total ?? (origAmt > 0 ? 0.98 : 0)
+    },
+    country: ctry,
+    language: lang,
+    invoice_number: invNum
+  };
 }
