@@ -297,18 +297,37 @@ export function extractTextFromSvgDataUrl(dataUrl: string): string {
 export const INVALID_ESTABLISHMENT_WORDS = new Set([
   'cher', 'cashier', 'voucher', 'register', 'memo', 'card', 'copy', 'item', 'items', 'sub', 'total', 'tax', 'taxes',
   'page', 'date', 'time', 'phone', 'visa', 'debit', 'credit', 'order', 'table', 'guest', 'server', 'check', 'receipt',
-  'kira', 'me mo', 'cnpj', 'cpf', 'tel', 'fax', 'pos', 'terminal', 'balance', 'change', 'due', 'amount'
+  'kira', 'me mo', 'cnpj', 'cpf', 'tel', 'fax', 'pos', 'terminal', 'balance', 'change', 'due', 'amount',
+  'seto', 'setor', 'reg', 'caixa', 'balcao', 'oper', 'operator'
 ]);
 
 /**
  * Valida rigorosamente se uma string pode representar uma Razão Social ou Nome Fantasia legítimo.
- * Descarta termos aleatórios de OCR, palavras em minúsculas com menos de 5 letras (ex.: "cher") e fragmentos com colchetes.
+ * Descarta ruídos de OCR (ex.: "Seto | ドドド 1", "cher"), barras verticais soltas e repetições onomatopaicas.
  */
 export function isValidEstablishmentName(name?: string): boolean {
   if (!name) return false;
   const raw = name.trim();
-  const clean = raw.replace(/^[\[\(\{<\s\:\-\.\_\#]+|[\]\)\}>\s\:\-\.\_\#]+$/g, '').trim();
+  const clean = raw.replace(/^[\[\(\{<\s\:\-\.\_\#\|]+|[\]\)\}>\s\:\-\.\_\#\|]+$/g, '').trim();
   if (clean.length < 3) return false;
+
+  // Exige ao menos 2 caracteres alfabéticos (latinos ou CJK) para constituir um nome corporativo
+  const letterCount = (clean.match(/[A-Za-z\u3040-\u30FF\u4E00-\u9FAF]/g) || []).length;
+  if (letterCount < 2) return false;
+
+  // Rejeita strings com pipe/barra vertical ou barras duplas de tabelas
+  if (/[\|｜]/.test(clean)) return false;
+
+  // Rejeita linhas que representem totais, pagamentos ou valores monetários (ex: "Total R$ 50,00", "Valor 100")
+  if (/^(?:total|subtotal|valor|saldo|troco|imposto|tax|due|amount)\b/i.test(clean)) return false;
+  if (/(?:R\$|US\$|EUR|CHF|JPY|[¥￥€£])/i.test(clean)) return false;
+
+  // Rejeita repetições de caracteres (glitch de OCR ou onomatopeias como ドドド, あああ, ---)
+  if (/(.)\1{2,}/u.test(clean)) return false;
+
+  // Rejeita texto que termine com número isolado de caixa/terminal (ex: "Seto 1", "Caixa 2")
+  if (/^[A-Za-z\u3040-\u30FF\u4E00-\u9FAF]{2,10}\s+\d{1,2}$/.test(clean)) return false;
+
   const lower = clean.toLowerCase();
   if (INVALID_ESTABLISHMENT_WORDS.has(lower)) return false;
   if (/^[a-z]{1,5}$/.test(lower)) return false; // Palavra curta isolada em minúsculas
@@ -582,12 +601,14 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:^|\n)[^\S\r\n]*(?:TOTAALBEDRAG|TOTAAL\s*(?:INCL\.?\s*BTW)|TE\s*BETALEN)[^\S\r\n\:\=\-]*[\:\=\-]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,]+)/i,
     // Chinese Total (价税合计, 总计, 实收金额, 金额合计, 合计)
     /(?:价税合计|总计|实收金额|金额合计)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
-    // Japanese Total & Card Payment com símbolo ¥/￥ (captura o valor real mesmo com alíquota intermediária como (10%対象))
-    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|クレジット(?:\s*支払)?|クレジットカード)(?:[^\n\r¥￥\d]{0,30}?(?:\(\s*\d{1,2}%\s*対象\s*\)|\d{1,2}%\s*対象|\d{1,2}%|\(\s*内税\s*\)))?[\s\S]{0,25}?[¥￥]\s*([\d\.\,]+)/i,
+    // Japanese Total & Card Payment com ou sem símbolo ¥/￥ (captura o valor real mesmo com alíquota intermediária como (10%対象) ou caractere de moeda distorcido)
+    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|クレジット(?:\s*支払)?|クレジットカード)(?:[^\n\r\d]{0,45}?(?:\(\s*\d{1,2}%\s*対象\s*\)|\d{1,2}%\s*対象|\d{1,2}%|\(\s*内税\s*\)|消費税))?[\s\S]{0,30}?[¥￥\\Yy\*\.\s]*([1-9]\d{0,2}(?:[\.,\s]\d{3})+|[1-9]\d{2,6})(?:\s*円)?/i,
+    // Japanese Total explícito com 合計 ou クレジット
+    /(?:合\s*計|クレジット(?:\s*支払)?|クレジットカード)[\s\:\：\=\-]*[^\n\r\d]{0,25}?[¥￥\\Yy\*\.\s]*([1-9]\d{0,2}(?:[\.,\s]\d{3})+|[1-9]\d{2,6})/i,
     // Japanese Total com sufixo 円
     /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|クレジット(?:\s*支払)?|クレジットカード)[\s\S]{0,35}?([\d\.\,]+)\s*円/i,
     // Japanese Total simples
-    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計)[\s\:\：\=\-]+[¥￥]?\s*([\d\.\,]+)/i,
+    /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計)[\s\:\：\=\-]+[¥￥\\Yy\*\s]?\s*([\d\.\,]+)/i,
     // Portuguese specific total labels
     /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA)?|TOTAL\s*DA\s*NOTA|VALOR\s*L[IÍ]QUIDO|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*GERAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
     // English
@@ -855,16 +876,29 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   // 6. Razão Social / Estabelecimento (Multilingual recognition)
-  // Prioridade absoluta para redes homologadas e marcas visíveis (ex: FOOD SQUARE / フードスクエア)
-  const brandMatch = text.match(/(?:^|\n|\b)(F[O0o]{2}D[\s\-_]*SQUARE(?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
+  // Prioridade absoluta para redes homologadas e marcas visíveis (ex: FOOD SQUARE / フードスクエア / カスミ)
+  const topTextHeader = lines.slice(0, 8).join('\n');
+  const hasSplitFoodSquare = /F[O0o]{2}D/i.test(topTextHeader) && /S[QO0]UAR[EF]/i.test(topTextHeader);
+
+  const brandMatch = text.match(/(?:^|\n|\b)(F[O0o]{2}D[\s\-_]*S[QO0]UAR[EF](?:[^\S\r\n]+[^\n\r]{1,40})?)/i) ||
     text.match(/(?:^|\n|\b)(FOODSQUARE)/i) ||
-    text.match(/(フードスクエア(?:[^\S\r\n]+[^\n\r]{1,40})?)/);
+    text.match(/(?:^|\n|\b)(F\s*O\s*O\s*D\s+S\s*Q\s*U\s*A\s*R\s*E)/i) ||
+    text.match(/(フードスクエア(?:[^\S\r\n]+[^\n\r]{1,40})?)/) ||
+    text.match(/(?:^|\n|\b)(カスミ(?:\s*[^\n\r]{1,30})?)/) ||
+    text.match(/(?:株式会社\s*カスミ)/);
+
   if (brandMatch && (brandMatch[1] || brandMatch[0])) {
     const rawMatch = brandMatch[1] || brandMatch[0];
     const cleanBrand = rawMatch.replace(/^[\[\(\{<\s]+|[\]\)\}>\s]+$/g, '').trim();
-    if (cleanBrand.length >= 4 && !/(\[ILEG|\?\?\?|\*{3})/i.test(cleanBrand)) {
-      result.establishment = /^F[O0o]{2}D[\s\-_]*SQUARE$/i.test(cleanBrand) ? 'FOOD SQUARE' : cleanBrand;
+    if (cleanBrand.length >= 3 && !/(\[ILEG|\?\?\?|\*{3})/i.test(cleanBrand)) {
+      result.establishment = /^(?:F[O0o]{2}D[\s\-_]*S[QO0]UAR[EF]|FOODSQUARE|F\s*O\s*O\s*D\s+S\s*Q\s*U\s*A\s*R\s*E)$/i.test(cleanBrand)
+        ? 'FOOD SQUARE'
+        : cleanBrand === 'カスミ' || cleanBrand === '株式会社カスミ'
+        ? 'FOOD SQUARE カスミ'
+        : cleanBrand;
     }
+  } else if (hasSplitFoodSquare) {
+    result.establishment = 'FOOD SQUARE';
   }
 
   // Check explicit labels (Vendor, Fornecedor, 発行者, 販売者, Razão Social, Prestador)

@@ -512,12 +512,12 @@ export async function recognizeReceiptWithOcr(
 
     const activeWorker = engineUsed.includes('jpn') ? (await getJapaneseOcrWorker()) || worker : worker;
 
-    // 5.1 Foco na Área de Totais / Pagamento (terço inferior do documento)
+    // 5.1 Foco na Área de Totais / Pagamento (faixa média-inferior do documento onde residem totais e pagamento com cartão)
     if (needsTotalRecovery) {
       try {
         const bottomCropImg = await preprocessImageCanvas(currentImg, {
-          cropYStartRatio: 0.52,
-          cropYEndRatio: 1.0,
+          cropYStartRatio: 0.38,
+          cropYEndRatio: 0.95,
           enhanceContrast: true,
           grayscale: true,
           maxDimension: 2200
@@ -549,7 +549,7 @@ export async function recognizeReceiptWithOcr(
       try {
         const topCropImg = await preprocessImageCanvas(currentImg, {
           cropYStartRatio: 0.0,
-          cropYEndRatio: 0.38,
+          cropYEndRatio: 0.40,
           enhanceContrast: true,
           grayscale: true,
           maxDimension: 2200
@@ -557,7 +557,7 @@ export async function recognizeReceiptWithOcr(
         const topRes = await runWorker(activeWorker, topCropImg);
         const topParsed = extractFiscalFieldsFromText(topRes.text);
 
-        if (topParsed.establishment && topParsed.establishment.length >= 4 && !/^[\[\(\{<]/.test(topParsed.establishment)) {
+        if (topParsed.establishment && topParsed.establishment.length >= 4) {
           parsedFields.establishment = topParsed.establishment;
           preprocessingApplied.push(`Segunda tentativa recuperou estabelecimento: ${parsedFields.establishment}`);
           recordReceiptTechnicalLog({

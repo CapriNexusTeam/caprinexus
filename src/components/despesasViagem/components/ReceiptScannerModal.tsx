@@ -84,6 +84,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [issuingCountry, setIssuingCountry] = useState<string>('Brasil');
   const [detectedLanguage, setDetectedLanguage] = useState<string>('pt');
 
+  // Consulta cotação cambial em tempo real ao montar o modal
+  useEffect(() => {
+    CurrencyService.fetchLiveExchangeRates().catch(() => {});
+  }, []);
+
   const handleCurrencyChange = (newCur: string) => {
     setCurrency(newCur);
     const meta = CurrencyService.getCurrencyMeta(newCur);
@@ -100,6 +105,14 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setOriginalAmount(parsedOrig ? parsedOrig.toFixed(2) : '');
       const converted = Number((parsedOrig * rateInfo.rate).toFixed(2));
       setTotalAmount(converted ? converted.toFixed(2) : '');
+      CurrencyService.fetchLiveExchangeRates().then(() => {
+        const fresh = CurrencyService.getExchangeRate(newCur);
+        setExchangeRate(fresh.rate.toFixed(4));
+        setExchangeRateDate(fresh.date);
+        if (parsedOrig > 0) {
+          setTotalAmount((parsedOrig * fresh.rate).toFixed(2));
+        }
+      }).catch(() => {});
     }
   };
 
@@ -413,6 +426,17 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         setCurrency(result.currency);
         const meta = CurrencyService.getCurrencyMeta(result.currency);
         setIssuingCountry(result.issuingCountry || meta.defaultCountry);
+        if (result.currency !== 'BRL') {
+          CurrencyService.fetchLiveExchangeRates().then(() => {
+            const fresh = CurrencyService.getExchangeRate(result.currency!);
+            setExchangeRate(fresh.rate.toFixed(4));
+            setExchangeRateDate(fresh.date);
+            const val = rawOrig && rawOrig > 0 ? rawOrig : 0;
+            if (val > 0) {
+              setTotalAmount((val * fresh.rate).toFixed(2));
+            }
+          }).catch(() => {});
+        }
       }
       if (rawOrig && rawOrig > 0) {
         setOriginalAmount(rawOrig.toFixed(2));
@@ -1198,7 +1222,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Moeda & Valor Total */}
+                    {/* Moeda e Valor */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="min-w-0">
                         <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -1217,34 +1241,62 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         </select>
                       </div>
 
-                      <div className="min-w-0">
-                        <div className="flex items-center justify-between mb-1 gap-2">
-                          <label className="text-xs font-semibold text-slate-300 truncate">
-                            Valor Total (R$) *
-                          </label>
-                          {confidence.amount ? (
-                            <span className="text-[10px] text-emerald-400 font-medium shrink-0">
-                              {Math.round(confidence.amount * 100)}%
+                      {currency === 'BRL' ? (
+                        <div className="min-w-0">
+                          <div className="flex items-center justify-between mb-1 gap-2">
+                            <label className="text-xs font-semibold text-slate-300 truncate">
+                              Valor Total (R$) *
+                            </label>
+                            {confidence.amount ? (
+                              <span className="text-[10px] text-emerald-400 font-medium shrink-0">
+                                {Math.round(confidence.amount * 100)}%
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="relative">
+                            <span className="text-xs font-bold text-slate-500 absolute left-3 top-3">
+                              R$
                             </span>
-                          ) : null}
+                            <input
+                              type="text"
+                              required
+                              value={totalAmount}
+                              onChange={e => setTotalAmount(e.target.value)}
+                              placeholder="0,00"
+                              className="w-full min-w-0 text-sm font-bold pl-11 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] text-rose-400"
+                            />
+                          </div>
                         </div>
-                        <div className="relative">
-                          <span className="text-xs font-bold text-slate-500 absolute left-3 top-3">
-                            R$
-                          </span>
-                          <input
-                            type="text"
-                            required
-                            value={totalAmount}
-                            onChange={e => setTotalAmount(e.target.value)}
-                            placeholder="0,00"
-                            className="w-full min-w-0 text-sm font-bold pl-11 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] text-rose-400"
-                          />
+                      ) : (
+                        <div className="min-w-0">
+                          <div className="flex items-center justify-between mb-1 gap-2">
+                            <label className="text-xs font-semibold text-slate-300 truncate">
+                              Valor Original ({CurrencyService.getCurrencyMeta(currency).symbol}) *
+                            </label>
+                            {confidence.amount ? (
+                              <span className="text-[10px] text-emerald-400 font-medium shrink-0">
+                                {Math.round(confidence.amount * 100)}%
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="relative">
+                            <span className="text-xs font-bold text-amber-400 absolute left-3 top-3">
+                              {CurrencyService.getCurrencyMeta(currency).symbol}
+                            </span>
+                            <input
+                              type="text"
+                              required
+                              value={originalAmount}
+                              onChange={e => handleOriginalAmountChange(e.target.value)}
+                              placeholder={currency === 'JPY' ? 'Ex: 4200' : '0,00'}
+                              className="w-full min-w-0 text-sm font-bold pl-11 pr-3 py-2.5 rounded-xl border border-amber-500/40 bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 text-amber-300"
+                            />
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
 
-                    {/* Categoria & Data da Despesa */}
+                    {/* Categoria e Data da Despesa */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="min-w-0">
                         <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -1295,30 +1347,17 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
                           <div>
                             <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                              Valor Original ({CurrencyService.getCurrencyMeta(currency).symbol})
-                            </label>
-                            <input
-                              type="text"
-                              value={originalAmount}
-                              onChange={e => handleOriginalAmountChange(e.target.value)}
-                              placeholder="Ex: 4200,00"
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-amber-200 font-bold focus:outline-none focus:ring-1 focus:ring-amber-500"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                              Taxa de Câmbio (R$)
+                              Taxa de Câmbio (1 {currency} = R$)
                             </label>
                             <input
                               type="text"
                               value={exchangeRate}
                               onChange={e => handleExchangeRateChange(e.target.value)}
-                              placeholder="5,4500"
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 font-mono focus:outline-none focus:ring-1 focus:ring-amber-500"
+                              placeholder="0,0360"
+                              className="w-full px-2.5 py-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-100 font-mono focus:outline-none focus:ring-1 focus:ring-amber-500"
                             />
                           </div>
 
@@ -1327,19 +1366,19 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                               Total Convertido (R$)
                             </label>
                             {parseFloat(totalAmount || '0') > 0 ? (
-                              <div className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-500/30 text-emerald-400 font-bold text-sm">
+                              <div className="px-2.5 py-2 rounded-lg bg-slate-900 border border-emerald-500/30 text-emerald-400 font-bold text-sm">
                                 R$ {parseFloat(totalAmount || '0').toFixed(2)}
                               </div>
                             ) : (
-                              <div className="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-amber-500/30 text-amber-300 font-medium text-xs flex items-center gap-1.5">
+                              <div className="px-2.5 py-2 rounded-lg bg-slate-900/80 border border-amber-500/30 text-amber-300 font-medium text-xs flex items-center gap-1.5">
                                 <span>⚠️</span>
-                                <span>Não identificado — informe o valor</span>
+                                <span>Não identificado — preencha o valor original</span>
                               </div>
                             )}
                           </div>
                         </div>
                         <p className="text-[10px] text-amber-200/80 leading-relaxed">
-                          ℹ️ O valor original {originalAmount && parseFloat(originalAmount.replace(',', '.')) > 0 ? `(${CurrencyService.getCurrencyMeta(currency).symbol} ${originalAmount})` : '(aguardando preenchimento)'}, a moeda ({currency}) e a taxa cambial ficam preservados permanentemente para conferência fiscal e auditoria.
+                          ℹ️ O valor original ({CurrencyService.getCurrencyMeta(currency).symbol} {originalAmount || 'não informado'}), a moeda ({currency}) e a taxa cambial ficam preservados permanentemente para conferência fiscal e auditoria.
                         </p>
                       </div>
                     )}

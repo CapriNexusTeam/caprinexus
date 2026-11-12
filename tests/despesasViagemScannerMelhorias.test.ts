@@ -377,18 +377,22 @@ No. 9014
     assert.equal(isValidEstablishmentName('memo'), false, '"memo" deve ser rejeitado');
     assert.equal(isValidEstablishmentName('ME mo'), false, '"ME mo" deve ser rejeitado');
     assert.equal(isValidEstablishmentName('[KIRA'), false, '"[KIRA" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('Seto | ドドド 1'), false, '"Seto | ドドド 1" deve ser expressamente rejeitado');
+    assert.equal(isValidEstablishmentName('Seto 1'), false, '"Seto 1" deve ser rejeitado');
+    assert.equal(isValidEstablishmentName('Caixa 02'), false, '"Caixa 02" deve ser rejeitado');
     assert.equal(isValidEstablishmentName('FOOD SQUARE'), true, '"FOOD SQUARE" deve ser aceito');
     assert.equal(isValidEstablishmentName('AUTO POSTO CIDADE LTDA'), true, '"AUTO POSTO CIDADE LTDA" deve ser aceito');
 
-    // Texto com apenas "cher" no topo e nenhum estabelecimento válido
+    // Texto com apenas "cher" ou "Seto | ドドド 1" no topo e nenhum estabelecimento válido
     const noiseTicket = `
+Seto | ドドド 1
 cher
 0012 3456
 12/11/2026
 Total R$ 50,00
     `;
     const parsed = extractFiscalFieldsFromText(noiseTicket);
-    assert.equal(parsed.establishment, undefined, 'Estabelecimento não deve ser "cher" quando apenas ruído for encontrado');
+    assert.equal(parsed.establishment, undefined, 'Estabelecimento não deve aceitar "Seto | ドドド 1" nem "cher"');
   });
 
   await t.test('11. Diferenciação rigorosa: valor não identificado vs zero', async () => {
@@ -413,5 +417,34 @@ Documento Auxiliar de Venda
 
     const unidentTotal = analyzed.validationSummary?.unidentifiedFields.find(f => f.key === 'totalAmount');
     assert.ok(unidentTotal, 'Campo totalAmount deve constar na lista de campos não identificados');
+  });
+
+  await t.test('12. Cupom Japonês FOOD SQUARE com quebra de linha, sem símbolo de iene e pagamento クレジット 4.200', () => {
+    const splitTicket = `
+FOOD
+SQUARE
+カスミ
+領収証
+No. 9014
+令和6年11月12日 14:32
+レジ 0012
+品名 数量 金額
+* おにぎりセット 1点 450
+* 幕の内弁当 2点 1850
+* 特選刺身 1点 1900
+小計 4.200
+合計 (10%対象) 4.200
+クレジット 4.200
+お買上点数 4点
+登録番号: T1010001000000
+    `;
+
+    const parsed = extractFiscalFieldsFromText(splitTicket);
+    assert.equal(parsed.establishment, 'FOOD SQUARE', 'Deve unificar FOOD e SQUARE quebrados em linhas diferentes no cabeçalho');
+    assert.equal(parsed.totalAmount, 4200, 'Deve extrair 4200 mesmo sem o caractere ¥ explícito na linha de 合計 ou クレジット');
+    assert.equal(parsed.originalAmount, 4200);
+    assert.equal(parsed.currency, 'JPY');
+    assert.equal(parsed.paymentMethod, 'Cartão Pessoal');
+    assert.equal(parsed.receiptNumber, '9014');
   });
 });
