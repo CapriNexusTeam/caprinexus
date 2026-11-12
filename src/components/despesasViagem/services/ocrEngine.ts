@@ -51,6 +51,7 @@ export async function preprocessImageCanvas(
     enhanceContrast?: boolean;
     grayscale?: boolean;
     binarize?: boolean;
+    sharpen?: boolean;
     scale?: number;
     maxDimension?: number;
   } = {}
@@ -101,27 +102,59 @@ export async function preprocessImageCanvas(
           Math.round(img.height * scale)
         );
 
-        // Pré-processamento: escala de cinza e contraste adaptativo para notas térmicas desgastadas
-        if (options.grayscale || options.enhanceContrast) {
+        // Pré-processamento: escala de cinza, normalização adaptativa e contraste térmico
+        if (options.grayscale || options.enhanceContrast || options.sharpen) {
           const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const data = imgData.data;
-          const contrast = options.enhanceContrast ? 1.6 : 1.0;
+          const w = canvas.width;
+          const h = canvas.height;
+          const grayBuf = new Uint8ClampedArray(w * h);
+
+          let minL = 255;
+          let maxL = 0;
+          for (let p = 0, i = 0; i < data.length; i += 4, p++) {
+            const g = Math.round(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+            grayBuf[p] = g;
+            if (g < minL) minL = g;
+            if (g > maxL) maxL = g;
+          }
+
+          const span = Math.max(1, maxL - minL);
+          const contrast = options.enhanceContrast ? 1.55 : 1.0;
           const factor = (259 * (contrast * 255 + 255)) / (255 * (259 - contrast * 255));
 
-          for (let i = 0; i < data.length; i += 4) {
-            // Conversão Luminance Rec. 709
-            const gray = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
-            let enhanced = factor * (gray - 128) + 128;
-            if (options.binarize) {
-              enhanced = enhanced > 140 ? 255 : 0;
-            } else {
-              if (enhanced < 0) enhanced = 0;
-              if (enhanced > 255) enhanced = 255;
-            }
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const p = y * w + x;
+              // Normalização de histograma para melhorar fotos escuras ou lavadas
+              let val = options.enhanceContrast
+                ? ((grayBuf[p] - minL) * 255) / span
+                : grayBuf[p];
 
-            data[i] = enhanced;
-            data[i + 1] = enhanced;
-            data[i + 2] = enhanced;
+              // Nitidez leve (unsharp 3x3) para letras pequenas de cupom térmico
+              if (options.sharpen && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+                const center = val * 5;
+                const neighbors =
+                  grayBuf[p - 1] +
+                  grayBuf[p + 1] +
+                  grayBuf[p - w] +
+                  grayBuf[p + w];
+                val = center - neighbors * 0.95;
+              }
+
+              let enhanced = factor * (val - 128) + 128;
+              if (options.binarize) {
+                enhanced = enhanced > 135 ? 255 : 0;
+              } else {
+                if (enhanced < 0) enhanced = 0;
+                if (enhanced > 255) enhanced = 255;
+              }
+
+              const idx = p * 4;
+              data[idx] = enhanced;
+              data[idx + 1] = enhanced;
+              data[idx + 2] = enhanced;
+            }
           }
           ctx.putImageData(imgData, 0, 0);
         }
@@ -292,7 +325,8 @@ export async function recognizeReceiptWithOcr(
   const enhancedImg = await preprocessImageCanvas(currentImg, {
     enhanceContrast: true,
     grayscale: true,
-    maxDimension: 1600
+    sharpen: true,
+    maxDimension: 1800
   });
   const enhResult = await runWorker(enhancedImg);
   const enhParsed = extractFiscalFieldsFromText(enhResult.text);

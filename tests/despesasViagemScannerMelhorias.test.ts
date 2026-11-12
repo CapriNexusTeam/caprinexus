@@ -1,0 +1,148 @@
+// tests/despesasViagemScannerMelhorias.test.ts
+// Testes de extração fiscal (NF-e, NFC-e, NFS-e, multi-itens, validação e layout do Scanner)
+
+import './setupMockStorage';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  extractFiscalFieldsFromText,
+  isValidCnpj,
+  isValidFiscalKey,
+  isValidCalendarDate
+} from '../src/components/despesasViagem/services/pdfService';
+import {
+  analyzeReceiptImage,
+  inferExpenseCategory
+} from '../src/components/despesasViagem/services/receiptScanner';
+
+test('Scanner de Notas Fiscais — Extração Fiscal, Validação e Layout Responsivo', async (t) => {
+  await t.test('1. NF-e / DANFE multi-linha: extrai Razão Social, CNPJ, Número, Série, Chave 44 dígitos, Tributos e Itens', () => {
+    const danfeText = `
+DANFE - DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA
+Razão Social: AUTO POSTO ESTRADA REAL LTDA
+CNPJ: 11.222.333/0001-81
+NF-e Nº 000458912
+Série: 002
+Data de Emissão: 10/11/2026 14:32
+Chave de Acesso: 3526 1111 2223 3300 0181 5500 2000 4589 1210 0000 0019
+001 GASOLINA COMUM ADITIVADA 27101259 060 5656 LT 40,00 6,15 246,00
+002 ADITIVO PARA MOTOR FLEX 38119090 060 5405 UN 1,00 34,00 34,00
+Valor Aproximado dos Tributos: R$ 48,50
+Valor Total da Nota: R$ 280,00
+Forma de Pagamento: Cartão Corporativo
+    `;
+
+    const parsed = extractFiscalFieldsFromText(danfeText);
+    assert.equal(parsed.establishment, 'AUTO POSTO ESTRADA REAL LTDA');
+    assert.equal(parsed.cnpj, '11.222.333/0001-81');
+    assert.equal(parsed.receiptNumber, '000458912');
+    assert.equal(parsed.series, '002');
+    assert.equal(parsed.date, '2026-11-10');
+    assert.equal(parsed.time, '14:32');
+    assert.equal(parsed.totalAmount, 280);
+    assert.equal(parsed.taxesAmount, 48.5);
+    assert.equal(parsed.paymentMethod, 'Cartão Corporativo');
+    assert.equal(parsed.fiscalKey, '35261111222333000181550020004589121000000019');
+    assert.ok(parsed.items && parsed.items.length === 2, `Esperado 2 itens DANFE, obtido ${parsed.items?.length}`);
+    assert.equal(parsed.items![0].quantity, 40);
+    assert.equal(parsed.items![0].unitPrice, 6.15);
+    assert.equal(parsed.items![0].totalPrice, 246);
+    assert.equal(inferExpenseCategory(`${parsed.establishment} ${danfeText}`), 'Combustível');
+  });
+
+  await t.test('2. NFC-e em 2 linhas por item: extrai múltiplos itens, PIX e total', () => {
+    const nfceText = `
+CHURRASCARIA BOI NA BRASA LTDA
+CNPJ: 11.222.333/0001-81
+Extrato Nº 098123
+Série: 001
+11/11/2026 12:45
+001 7891000100103 ALMOÇO EXECUTIVO BUFFET
+1,000 UN x 68,90 = 68,90
+002 7891000200202 SUCO NATURAL LARANJA 400ML
+2,000 UN x 11,50 = 23,00
+Valor Total: R$ 91,90
+PIX
+    `;
+
+    const parsed = extractFiscalFieldsFromText(nfceText);
+    assert.equal(parsed.establishment, 'CHURRASCARIA BOI NA BRASA LTDA');
+    assert.equal(parsed.receiptNumber, '098123');
+    assert.equal(parsed.series, '001');
+    assert.equal(parsed.date, '2026-11-11');
+    assert.equal(parsed.totalAmount, 91.9);
+    assert.equal(parsed.paymentMethod, 'PIX');
+    assert.ok(parsed.items && parsed.items.length === 2, 'Deve extrair os 2 itens em 2 linhas da NFC-e');
+    assert.equal(parsed.items![1].quantity, 2);
+    assert.equal(parsed.items![1].totalPrice, 23);
+    assert.equal(inferExpenseCategory(`${parsed.establishment} ${nfceText}`), 'Alimentação');
+  });
+
+  await t.test('3. NFS-e: extrai prestador, serviço discriminado, data, série e total', () => {
+    const nfseText = `
+NOTA FISCAL DE SERVIÇOS ELETRÔNICA - NFS-e
+Prestador de Serviços: HOTEL IMPERIAL PALACE LTDA
+CNPJ: 11.222.333/0001-81
+Número da Nota: 2026000412
+Série: RPS
+Data de Emissão: 09/11/2026
+Discriminação dos Serviços: Hospedagem executiva 2 diárias com café da manhã
+Valor Total da Nota: R$ 540,00
+    `;
+
+    const parsed = extractFiscalFieldsFromText(nfseText);
+    assert.equal(parsed.establishment, 'HOTEL IMPERIAL PALACE LTDA');
+    assert.equal(parsed.receiptNumber, '2026000412');
+    assert.equal(parsed.series, 'RPS');
+    assert.equal(parsed.date, '2026-11-09');
+    assert.equal(parsed.totalAmount, 540);
+    assert.ok(parsed.items && parsed.items.length === 1, 'NFS-e deve preencher item pela discriminação dos serviços');
+    assert.ok(parsed.items![0].description.includes('Hospedagem executiva'));
+    assert.equal(inferExpenseCategory(`${parsed.establishment} ${nfseText}`), 'Hospedagem');
+  });
+
+  await t.test('4. Classificação automática de categorias e datas/CNPJ/chave inválidos', () => {
+    assert.equal(inferExpenseCategory('CONCESSIONARIA ECOVIAS TARIFA PEDAGIO'), 'Pedágio');
+    assert.equal(inferExpenseCategory('UBER TRIP CORRIDA AEROPORTO'), 'Transporte');
+    assert.equal(inferExpenseCategory('ESTAPAR ESTACIONAMENTO CENTRO'), 'Estacionamento');
+    assert.equal(inferExpenseCategory('DROGARIA SAO PAULO FARMACIA'), 'Outros');
+
+    assert.equal(isValidCalendarDate('2026-11-12'), true);
+    assert.equal(isValidCalendarDate('2026-02-31'), false);
+    assert.equal(isValidCnpj('11.222.333/0001-81'), true);
+    assert.equal(isValidCnpj('11.222.333/0001-00'), false);
+    assert.equal(isValidFiscalKey('35261111222333000181550020004589121000000019'), true);
+    assert.equal(isValidFiscalKey('35261111222333000181550020004589121000000016'), false);
+  });
+
+  await t.test('5. Documento ilegível: não inventa data ou total e sinaliza conferência manual', async () => {
+    const res = await analyzeReceiptImage({
+      imageBase64: 'data:image/svg+xml;base64,' + Buffer.from('<svg><text>[ILEGÍVEL]</text></svg>').toString('base64'),
+      mimeType: 'image/jpeg',
+      fileName: 'nota-borrada.jpg',
+      pdfExtractedText: ''
+    });
+
+    assert.equal(res.date, '');
+    assert.equal(res.totalAmount, 0);
+    assert.equal(res.validationSummary?.overallStatus, 'FALHA');
+    assert.ok((res.validationSummary?.unidentifiedFields.length || 0) >= 3);
+  });
+
+  await t.test('6. Layout e Responsividade do ReceiptScannerModal.tsx: sem overflow horizontal nem botões cortados', () => {
+    const modalPath = path.resolve(
+      process.cwd(),
+      'src/components/despesasViagem/components/ReceiptScannerModal.tsx'
+    );
+    const modalSrc = fs.readFileSync(modalPath, 'utf8');
+
+    assert.ok(modalSrc.includes('overflow-x-hidden'), 'Container do modal deve bloquear rolagem horizontal');
+    assert.ok(modalSrc.includes('lg:col-span-5 min-w-0') && modalSrc.includes('lg:col-span-7 min-w-0'), 'Colunas do grid devem usar min-w-0');
+    assert.ok(modalSrc.includes('Analisando documento fiscal...'), 'Deve exibir mensagem oficial de carregamento');
+    assert.ok(modalSrc.includes('sm:flex-wrap'), 'Ações inferiores devem permitir quebra responsiva sem cortar botões');
+    assert.ok(modalSrc.includes('Série') && modalSrc.includes('Impostos / Tributos'), 'Formulário deve expor Série e Impostos extraídos');
+  });
+});

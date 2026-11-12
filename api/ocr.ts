@@ -9,6 +9,7 @@ interface OcrRequestBody {
   imageBase64?: string;
   mimeType?: string;
   fileName?: string;
+  extractedText?: string;
 }
 
 export default async function handler(req: any, res: any) {
@@ -31,14 +32,15 @@ export default async function handler(req: any, res: any) {
 
   try {
     const body: OcrRequestBody = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const { imageBase64, mimeType = 'image/jpeg', fileName } = body;
+    const { imageBase64, mimeType = 'image/jpeg', fileName, extractedText } = body;
 
-    if (!imageBase64 || typeof imageBase64 !== 'string') {
-      return res.status(400).json({ error: 'imageBase64 é obrigatório' });
+    if ((!imageBase64 || typeof imageBase64 !== 'string') && (!extractedText || typeof extractedText !== 'string')) {
+      return res.status(400).json({ error: 'imageBase64 ou extractedText é obrigatório' });
     }
 
-    // Limpa prefixo data:image/...;base64, se presente
-    const base64Data = imageBase64.replace(/^data:[^;]+;base64,/, '');
+    const dataUriMimeMatch = typeof imageBase64 === 'string' ? imageBase64.match(/^data:([^;]+);base64,/) : null;
+    const resolvedMime = dataUriMimeMatch?.[1] || mimeType;
+    const base64Data = typeof imageBase64 === 'string' ? imageBase64.replace(/^data:[^;]+;base64,/, '') : '';
 
     const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     const openaiKey = process.env.OPENAI_API_KEY;
@@ -67,6 +69,7 @@ Extraia os seguintes campos com fidelidade absoluta (não invente dados fictíci
 - totalAmount: Valor numérico total final pago (ex: 195.36)
 - originalAmount: Valor numérico na moeda original do documento
 - currency: Código ISO da moeda (BRL, USD, EUR, CNY, JPY, GBP, etc.)
+- category: Exatamente uma entre: 'Alimentação', 'Hospedagem', 'Transporte', 'Combustível', 'Pedágio', 'Estacionamento' ou 'Outros'
 - paymentMethod: 'Cartão Corporativo', 'Cartão Pessoal', 'PIX', 'Dinheiro', 'Faturado pela Empresa' ou 'Outro'
 - fiscalKey: Chave de acesso de 44 dígitos (NFC-e / NF-e) se presente
 - taxesAmount: Valor aproximado de tributos/impostos se especificado
@@ -75,60 +78,84 @@ Extraia os seguintes campos com fidelidade absoluta (não invente dados fictíci
 
 Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de código adicionais.`;
 
-    // 1. Processamento via Gemini API
+    // 1. Processamento via Gemini API (com fallback de modelo)
     if (geminiKey) {
-      try {
-        const cleanMime = mimeType.includes('pdf') ? 'application/pdf' : mimeType.includes('png') ? 'image/png' : 'image/jpeg';
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`;
+      const cleanMime = resolvedMime.includes('pdf')
+        ? 'application/pdf'
+        : resolvedMime.includes('png')
+        ? 'image/png'
+        : resolvedMime.includes('webp')
+        ? 'image/webp'
+        : 'image/jpeg';
 
-        const payload = {
-          contents: [
-            {
-              parts: [
-                { text: systemPrompt },
-                {
-                  inline_data: {
-                    mime_type: cleanMime,
-                    data: base64Data
-                  }
-                }
-              ]
-            }
-          ],
-          generationConfig: {
-            response_mime_type: 'application/json',
-            temperature: 0.1
-          }
-        };
-
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        if (response.ok) {
-          const apiJson = await response.json();
-          const candidateText = apiJson.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (candidateText) {
-            const parsed = JSON.parse(candidateText.replace(/```json\n?|\n?```/g, '').trim());
-            return res.status(200).json({
-              success: true,
-              source: 'VISION_API_GEMINI',
-              data: parsed
-            });
-          }
+      const parts: any[] = [
+        {
+          text: extractedText
+            ? `${systemPrompt}\n\nTexto extraído da camada digital do documento (${fileName || 'anexo'}):\n${extractedText.slice(0, 12000)}`
+            : systemPrompt
         }
-      } catch (geminiErr: any) {
-        console.warn('[Serverless OCR] Erro na chamada Gemini Vision:', geminiErr?.message);
+      ];
+      if (base64Data) {
+        parts.push({
+          inline_data: {
+            mime_type: cleanMime,
+            data: base64Data
+          }
+        });
+      }
+
+      const geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      for (const modelName of geminiModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`;
+          const payload = {
+            contents: [{ parts }],
+            generationConfig: {
+              response_mime_type: 'application/json',
+              temperature: 0.1
+            }
+          };
+
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (response.ok) {
+            const apiJson = await response.json();
+            const candidateText = apiJson.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (candidateText) {
+              const parsed = JSON.parse(candidateText.replace(/```json\n?|\n?```/g, '').trim());
+              return res.status(200).json({
+                success: true,
+                source: `VISION_API_GEMINI_${modelName}`,
+                data: parsed
+              });
+            }
+          }
+        } catch (geminiErr: any) {
+          console.warn(`[Serverless OCR] Erro na chamada Gemini (${modelName}):`, geminiErr?.message);
+        }
       }
     }
 
     // 2. Processamento via OpenAI Vision API (fallback serverless)
     if (openaiKey) {
       try {
-        const cleanMime = mimeType.includes('png') ? 'image/png' : 'image/jpeg';
-        const dataUri = `data:${cleanMime};base64,${base64Data}`;
+        const cleanMime = resolvedMime.includes('png') ? 'image/png' : resolvedMime.includes('webp') ? 'image/webp' : 'image/jpeg';
+        const dataUri = base64Data ? `data:${cleanMime};base64,${base64Data}` : '';
+        const userContent: any[] = [
+          {
+            type: 'text',
+            text: extractedText
+              ? `Extraia os dados fiscais deste comprovante. Texto extraído:\n${extractedText.slice(0, 12000)}`
+              : 'Extraia os dados fiscais deste comprovante:'
+          }
+        ];
+        if (dataUri && !resolvedMime.includes('pdf')) {
+          userContent.push({ type: 'image_url', image_url: { url: dataUri } });
+        }
 
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
@@ -143,10 +170,7 @@ Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de 
               { role: 'system', content: systemPrompt },
               {
                 role: 'user',
-                content: [
-                  { type: 'text', text: 'Extraia os dados fiscais deste comprovante:' },
-                  { type: 'image_url', image_url: { url: dataUri } }
-                ]
+                content: userContent
               }
             ],
             temperature: 0.1

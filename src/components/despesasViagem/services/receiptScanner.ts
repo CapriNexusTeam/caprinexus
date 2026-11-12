@@ -7,7 +7,13 @@ import {
   ReceiptValidationSummary
 } from '../types/rdv';
 import { PRESET_SAMPLE_RECEIPTS } from './sampleData';
-import { extractFiscalFieldsFromText, extractTextFromSvgDataUrl, PDFProcessResult } from './pdfService';
+import {
+  extractFiscalFieldsFromText,
+  extractTextFromSvgDataUrl,
+  isValidCnpj,
+  isValidFiscalKey,
+  PDFProcessResult
+} from './pdfService';
 import { detectDuplicateReceipt } from './storage';
 import { recognizeReceiptWithOcr } from './ocrEngine';
 import { CurrencyService } from './currencyService';
@@ -66,9 +72,45 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 
+  // Prioriza Hospedagem antes de "cafe" para evitar que "Hotel com café da manhã" caia em Alimentação
+  if (
+    (lower.includes('hotel') ||
+      lower.includes('pousada') ||
+      lower.includes('hosped') ||
+      lower.includes('ibis') ||
+      lower.includes('accor') ||
+      lower.includes('mercure') ||
+      lower.includes('comfort') ||
+      lower.includes('intercity') ||
+      lower.includes('blue tree') ||
+      lower.includes('slaviero') ||
+      lower.includes('marriott') ||
+      lower.includes('radisson') ||
+      lower.includes('novotel') ||
+      lower.includes('diaria') ||
+      lower.includes('lodging') ||
+      lower.includes('room') ||
+      lower.includes('hostel') ||
+      lower.includes('gasthof') ||
+      lower.includes('aparthotel') ||
+      lower.includes('albergo') ||
+      lower.includes('alloggio') ||
+      lower.includes('zimmer') ||
+      lower.includes('chambre') ||
+      lower.includes('hebergement')) &&
+    !lower.includes('restaurante') &&
+    !lower.includes('churrascaria')
+  ) {
+    return 'Hospedagem';
+  }
   if (
     lower.includes('restaurante') ||
     lower.includes('churrascaria') ||
+    lower.includes('pizzaria') ||
+    lower.includes('sorveteria') ||
+    lower.includes('supermercado') ||
+    lower.includes('marmita') ||
+    lower.includes('self service') ||
     lower.includes('refeic') ||
     lower.includes('alimento') ||
     lower.includes('lanche') ||
@@ -95,33 +137,17 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     return 'Alimentação';
   }
   if (
-    lower.includes('hotel') ||
-    lower.includes('pousada') ||
-    lower.includes('hosped') ||
-    lower.includes('marriott') ||
-    lower.includes('radisson') ||
-    lower.includes('novotel') ||
-    lower.includes('diaria') ||
-    lower.includes('lodging') ||
-    lower.includes('room') ||
-    lower.includes('hostel') ||
-    lower.includes('gasthof') ||
-    lower.includes('aparthotel') ||
-    lower.includes('albergo') ||
-    lower.includes('alloggio') ||
-    lower.includes('zimmer') ||
-    lower.includes('chambre') ||
-    lower.includes('hebergement')
-  ) {
-    return 'Hospedagem';
-  }
-  if (
     lower.includes('posto') ||
     lower.includes('combustivel') ||
+    lower.includes('abastecimento') ||
     lower.includes('gasolina') ||
     lower.includes('etanol') ||
     lower.includes('diesel') ||
+    lower.includes('gnv') ||
     lower.includes('petrobras') ||
+    lower.includes('ipiranga') ||
+    lower.includes('shell') ||
+    lower.includes('ale ') ||
     lower.includes('tankstelle') ||
     lower.includes('kraftstoff') ||
     lower.includes('benzin') ||
@@ -138,8 +164,13 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     lower.includes('uber') ||
     lower.includes('taxi') ||
     lower.includes('99pop') ||
+    lower.includes('cabify') ||
     lower.includes('transporte') ||
     lower.includes('aereo') ||
+    lower.includes('latam') ||
+    lower.includes('azul') ||
+    lower.includes('rodoviaria') ||
+    lower.includes('buser') ||
     lower.includes('passagem') ||
     lower.includes('corrida') ||
     lower.includes('deslocamento') ||
@@ -161,6 +192,11 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
     lower.includes('pedagio') ||
     lower.includes('concessionaria') ||
     lower.includes('sem parar') ||
+    lower.includes('veloe') ||
+    lower.includes('conectcar') ||
+    lower.includes('move mais') ||
+    lower.includes('ecovias') ||
+    lower.includes('arteris') ||
     lower.includes('maut') ||
     lower.includes('toll') ||
     lower.includes('peage') ||
@@ -171,6 +207,9 @@ export function inferExpenseCategory(text: string): ExpenseCategory {
   }
   if (
     lower.includes('estacionamento') ||
+    lower.includes('estapar') ||
+    lower.includes('indigo') ||
+    lower.includes('valet') ||
     lower.includes('parking') ||
     lower.includes('park') ||
     lower.includes('parkhaus') ||
@@ -295,6 +334,8 @@ export function validateExtractedReceipt(
           reason: `O CNPJ extraído ("${cnpjVal}") possui ${digits.length} dígitos numéricos (esperado: 14 dígitos para CNPJ). Verifique no documento.`,
           severity: 'error'
         });
+      } else if (digits.length === 14 && !isValidCnpj(cnpjVal)) {
+        addLog('WARN', 'VALIDATION', `Dígito verificador do CNPJ "${cnpjVal}" diverge do módulo 11 padrão.`);
       } else if (conf < 0.78) {
         fieldsRequiringReview.push({
           key: 'cnpj',
@@ -727,33 +768,38 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
     }
   }
 
-  // 2. Se for PDF com texto digital selecionável suficiente, extrai diretamente da camada de texto
-  if (pdfExtractedText && pdfExtractedText.trim().length > 30) {
-    const digitalParsed = extractFiscalFieldsFromText(pdfExtractedText);
-    const hasDigitalFiscal = Boolean(
-      digitalParsed.cnpj || digitalParsed.taxId || (digitalParsed.totalAmount && digitalParsed.totalAmount > 0)
-    );
+  // 2. Se for PDF com texto digital selecionável completo, extrai diretamente da camada de texto
+  const digitalParsed = pdfExtractedText && pdfExtractedText.trim().length > 30
+    ? extractFiscalFieldsFromText(pdfExtractedText)
+    : undefined;
+  const hasCompleteDigitalFiscal = Boolean(
+    digitalParsed &&
+    (digitalParsed.cnpj || digitalParsed.taxId) &&
+    digitalParsed.totalAmount &&
+    digitalParsed.totalAmount > 0 &&
+    digitalParsed.establishment &&
+    digitalParsed.date
+  );
 
-    if (hasDigitalFiscal) {
-      logStep('INFO', 'OCR_EXTRACTION', 'Documento processado via extração digital de texto nativa do PDF.');
-      return performLocalReceiptExtraction({
-        imageBase64,
-        mimeType,
-        fileName,
-        fileSizeBytes,
-        pdfExtractedText,
-        parsedPdfFields: { ...digitalParsed, ...parsedPdfFields },
-        existingExpenses,
-        sessionLogs
-      });
-    }
+  if (hasCompleteDigitalFiscal && digitalParsed) {
+    logStep('INFO', 'OCR_EXTRACTION', 'Documento processado via extração digital de texto nativa do PDF.');
+    return performLocalReceiptExtraction({
+      imageBase64,
+      mimeType,
+      fileName,
+      fileSizeBytes,
+      pdfExtractedText,
+      parsedPdfFields: { ...digitalParsed, ...parsedPdfFields },
+      existingExpenses,
+      sessionLogs
+    });
   }
 
   // 2.5 Acelerador Serverless de Visão Computacional (Vercel /api/ocr com IA Multimodal)
-  if (imageBase64 && !imageBase64.startsWith('data:image/svg+xml') && typeof window !== 'undefined') {
+  if ((imageBase64 && !imageBase64.startsWith('data:image/svg+xml') || pdfExtractedText) && typeof window !== 'undefined') {
     try {
       const serverlessController = new AbortController();
-      const serverlessTimeout = setTimeout(() => serverlessController.abort(), 8000);
+      const serverlessTimeout = setTimeout(() => serverlessController.abort(), 9500);
 
       const apiResp = await fetch('/api/ocr', {
         method: 'POST',
@@ -761,7 +807,8 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
         body: JSON.stringify({
           imageBase64,
           mimeType,
-          fileName
+          fileName,
+          extractedText: pdfExtractedText
         }),
         signal: serverlessController.signal
       });
@@ -849,9 +896,11 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
           cnpj: mergedFields.cnpj,
           taxId: mergedFields.taxId,
           receiptNumber: mergedFields.receiptNumber,
+          series: mergedFields.series,
           date: mergedFields.date,
           time: mergedFields.time,
           totalAmount: mergedFields.totalAmount,
+          taxesAmount: mergedFields.taxesAmount,
           currency: mergedFields.currency,
           paymentMethod: mergedFields.paymentMethod,
           fiscalKey: mergedFields.fiscalKey,
@@ -932,7 +981,12 @@ function normalizeExtractedData(
   const cnpj = (data.cnpj ?? parsedPdfFields?.cnpj ?? '').trim();
   const taxId = (data.taxId ?? parsedPdfFields?.taxId ?? cnpj ?? '').trim();
   const receiptNumber = (data.receiptNumber ?? parsedPdfFields?.receiptNumber ?? '').trim();
+  const series = (data.series ?? parsedPdfFields?.series ?? '').trim();
   const fiscalKey = (data.fiscalKey ?? parsedPdfFields?.fiscalKey ?? '').trim();
+  const rawTaxes = data.taxAmount ?? data.taxesAmount ?? parsedPdfFields?.taxesAmount;
+  const taxAmount = typeof rawTaxes === 'number'
+    ? rawTaxes
+    : parseFloat(String(rawTaxes || '').replace(',', '.')) || undefined;
   const currency = data.currency || parsedPdfFields?.currency || 'BRL';
   const currencyMeta = CurrencyService.getCurrencyMeta(currency);
   const currencySymbol = data.currencySymbol || parsedPdfFields?.currencySymbol || currencyMeta.symbol;
@@ -1000,9 +1054,11 @@ function normalizeExtractedData(
     cnpj: cnpj || taxId,
     taxId,
     receiptNumber,
+    series: series || undefined,
     date: dateStr,
     time: data.time || parsedPdfFields?.time || '',
     totalAmount: finalTotalAmount,
+    taxAmount,
     currency,
     currencySymbol,
     issuingCountry,

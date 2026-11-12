@@ -2,10 +2,52 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { ExpenseItem, PaymentMethod } from '../types/rdv';
 import { CurrencyService } from './currencyService';
 
-// Configure the worker source using unpkg CDN matching the installed version
-// or use fallback if offline
+// Configure the worker source using local static asset in public/ (works offline without CDN dependency)
 if (typeof window !== 'undefined') {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
+}
+
+export function isValidCnpj(raw?: string): boolean {
+  if (!raw) return false;
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length !== 14 || /^(\d)\1{13}$/.test(digits)) return false;
+
+  const calcDigit = (slice: string, weights: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < weights.length; i++) {
+      sum += Number(slice[i]) * weights[i];
+    }
+    const mod = sum % 11;
+    return mod < 2 ? 0 : 11 - mod;
+  };
+
+  const d1 = calcDigit(digits.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = calcDigit(digits.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return Number(digits[12]) === d1 && Number(digits[13]) === d2;
+}
+
+export function isValidFiscalKey(raw?: string): boolean {
+  if (!raw) return false;
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length !== 44) return false;
+
+  let weight = 2;
+  let sum = 0;
+  for (let i = 42; i >= 0; i--) {
+    sum += Number(digits[i]) * weight;
+    weight = weight === 9 ? 2 : weight + 1;
+  }
+  const mod = sum % 11;
+  const expected = mod === 0 || mod === 1 ? 0 : 11 - mod;
+  return Number(digits[43]) === expected;
+}
+
+export function isValidCalendarDate(isoDate?: string): boolean {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return false;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (y < 2000 || y > 2099 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 export interface PDFProcessResult {
@@ -80,15 +122,41 @@ export async function processPdfDocument(pdfData: ArrayBuffer | string): Promise
 
   const previewImageUrl = canvas.toDataURL('image/jpeg', 0.92);
 
-  // Extract text from pages
+  // Extract text from pages preserving visual line breaks via Y/X coordinates (crucial for DANFE, NFS-e & item tables)
   let allText = '';
-  for (let p = 1; p <= Math.min(pageCount, 3); p++) {
+  for (let p = 1; p <= Math.min(pageCount, 5); p++) {
     const pDoc = await pdfDoc.getPage(p);
     const textContent = await pDoc.getTextContent();
-    const pageText = textContent.items
-      .map((item: any) => item.str || '')
-      .join(' ');
-    allText += `\n--- Página ${p} ---\n` + pageText;
+    const rawItems = (textContent.items || []) as Array<{
+      str?: string;
+      transform?: number[];
+      hasEOL?: boolean;
+    }>;
+
+    const lineBuckets: Array<{ y: number; cells: Array<{ x: number; text: string }> }> = [];
+    for (const item of rawItems) {
+      const str = (item.str || '').replace(/\s+/g, ' ').trim();
+      if (!str) continue;
+      const x = Array.isArray(item.transform) ? Number(item.transform[4] || 0) : 0;
+      const y = Array.isArray(item.transform) ? Number(item.transform[5] || 0) : 0;
+
+      const existingBucket = lineBuckets.find(b => Math.abs(b.y - y) <= 4);
+      if (existingBucket) {
+        existingBucket.cells.push({ x, text: str });
+      } else {
+        lineBuckets.push({ y, cells: [{ x, text: str }] });
+      }
+    }
+
+    lineBuckets.sort((a, b) => b.y - a.y);
+    const pageLines = lineBuckets.map(bucket =>
+      bucket.cells
+        .sort((a, b) => a.x - b.x)
+        .map(c => c.text)
+        .join(' ')
+        .trim()
+    );
+    allText += `\n--- Página ${p} ---\n` + pageLines.join('\n');
   }
 
   // Parse fields from digital text using multilingual parser (PT, EN, ES, International)
@@ -582,14 +650,16 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     const y = jpDateMatch[1];
     const m = String(parseInt(jpDateMatch[2], 10)).padStart(2, '0');
     const d = String(parseInt(jpDateMatch[3], 10)).padStart(2, '0');
-    result.date = `${y}-${m}-${d}`;
+    const candidate = `${y}-${m}-${d}`;
+    if (isValidCalendarDate(candidate)) result.date = candidate;
   }
 
   // 4.1 Check ISO YYYY-MM-DD
   if (!result.date) {
     const isoDate = text.match(/\b(20\d{2})[\-\/\.](0[1-9]|1[0-2])[\-\/\.](0[1-9]|[12]\d|3[01])\b/);
     if (isoDate) {
-      result.date = `${isoDate[1]}-${isoDate[2]}-${isoDate[3]}`;
+      const candidate = `${isoDate[1]}-${isoDate[2]}-${isoDate[3]}`;
+      if (isValidCalendarDate(candidate)) result.date = candidate;
     }
   }
 
@@ -603,12 +673,16 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
         const p1 = parseInt(parts[0], 10);
         const p2 = parseInt(parts[1], 10);
         const year = parts[2];
+        let candidate = '';
         if ((result.detectedLanguage === 'en' || result.issuingCountry === 'Estados Unidos') && p1 <= 12 && p2 <= 31) {
-          result.date = `${year}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
+          candidate = `${year}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
         } else if (p2 >= 1 && p2 <= 12 && p1 >= 1 && p1 <= 31) {
-          result.date = `${year}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
+          candidate = `${year}-${String(p2).padStart(2, '0')}-${String(p1).padStart(2, '0')}`;
         } else if (p1 >= 1 && p1 <= 12 && p2 >= 1 && p2 <= 31) {
-          result.date = `${year}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
+          candidate = `${year}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
+        }
+        if (isValidCalendarDate(candidate)) {
+          result.date = candidate;
         }
       }
     }
@@ -851,6 +925,68 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
           quantity: 1,
           unitPrice: totVal,
           totalPrice: totVal
+        });
+        continue;
+      }
+    }
+
+    // Pattern 3: NFC-e / SAT em 2 linhas (Linha i: "001 789... DESCRICAO"; Linha i+1: "1,000 UN x 12,50 = 12,50")
+    if (i + 1 < lines.length) {
+      const nextLine = lines[i + 1];
+      const nextQtyMatch = nextLine.match(/^(?:QTD\s*[:=]?\s*)?(\d+(?:[\.,]\d+)?)\s*(?:UN|KG|L|LT|PC|UND|CX|PÇ|FL|HR|SRV)?\s*(?:[%xX*]|VL\.?\s*UNIT\.?\s*[:=]?\s*)\s*(?:R\$)?\s*([\d\.\,]+)\s*(?:[=<c]|VL\.?\s*TOTAL\.?\s*[:=]?\s*)?\s*(?:R\$)?\s*([\d\.\,]+)$/i);
+      const headerDescMatch = line.match(/^(?:\d{1,3}\s+)?(?:\d{6,14}\s+)?([A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9\s\-\/\(\)\.\,]{2,70})$/);
+      if (nextQtyMatch && headerDescMatch) {
+        const desc = headerDescMatch[1].trim();
+        const qty = parseFloat(nextQtyMatch[1].replace(',', '.')) || 1;
+        const unitVal = parseLocaleAmount(nextQtyMatch[2], result.currency) || 0;
+        const totVal = parseLocaleAmount(nextQtyMatch[3], result.currency) || 0;
+        if (desc && totVal > 0 && !/^(?:CNPJ|CPF|TOTAL|SUBTOTAL|CHAVE|EMISS)/i.test(desc)) {
+          extractedItems.push({
+            id: `item-parsed-${extractedItems.length + 1}`,
+            description: desc,
+            quantity: qty,
+            unitPrice: unitVal > 0 ? unitVal : Number((totVal / qty).toFixed(2)),
+            totalPrice: totVal
+          });
+          i++; // consome a linha de quantidade/preço
+          continue;
+        }
+      }
+    }
+
+    // Pattern 4: Linha tabular DANFE NF-e ("COD DESCRIÇÃO NCM CST CFOP UN QTD VL_UNIT VL_TOTAL")
+    const danfeRowMatch = line.match(/^(?:[A-Z0-9\-\.]{2,20}\s+)?([A-Za-zÀ-ÿ0-9\s\-\/\(\)\.]{3,75}?)\s+(?:\d{8}\s+\d{3,4}\s+\d{4}\s+)?(UN|UND|PC|PÇ|KG|LT|L|CX|MT|M2|HR|SV|DIARIA)\s+(\d+(?:[\.,]\d+)?)\s+([\d\.\,]+)\s+([\d\.\,]+)$/i);
+    if (danfeRowMatch) {
+      const desc = danfeRowMatch[1].trim();
+      const qty = parseLocaleAmount(danfeRowMatch[3]) || 1;
+      const unitVal = parseLocaleAmount(danfeRowMatch[4], result.currency) || 0;
+      const totVal = parseLocaleAmount(danfeRowMatch[5], result.currency) || 0;
+      if (desc && totVal > 0 && !/^(?:DESCRICAO|DESCRIÇÃO|PRODUTO|TOTAL|SUBTOTAL)/i.test(desc)) {
+        extractedItems.push({
+          id: `item-parsed-${extractedItems.length + 1}`,
+          description: desc,
+          quantity: qty,
+          unitMeasure: danfeRowMatch[2].toUpperCase(),
+          unitPrice: unitVal > 0 ? unitVal : Number((totVal / qty).toFixed(2)),
+          totalPrice: totVal
+        });
+      }
+    }
+  }
+
+  // Fallback para NFS-e: quando não há tabela de itens, extrai Discriminação/Descrição dos Serviços
+  if (extractedItems.length === 0 && result.totalAmount && result.totalAmount > 0) {
+    const nfseServiceMatch = text.match(/(?:DISCRIMINA[ÇC][ÃA]O\s*DOS\s*SERVI[ÇC]OS|DESCRI[ÇC][ÃA]O\s*DOS?\s*SERVI[ÇC]OS?)[\s\:\-\n]+([^\n]{4,120})/i);
+    if (nfseServiceMatch && nfseServiceMatch[1]) {
+      const serviceDesc = nfseServiceMatch[1].trim();
+      if (serviceDesc.length >= 4 && !/^(?:VALOR|TOTAL|ISS|CNPJ)/i.test(serviceDesc)) {
+        extractedItems.push({
+          id: 'item-parsed-1',
+          description: serviceDesc,
+          quantity: 1,
+          unitMeasure: 'SRV',
+          unitPrice: result.totalAmount,
+          totalPrice: result.totalAmount
         });
       }
     }
