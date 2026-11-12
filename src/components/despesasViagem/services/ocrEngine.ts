@@ -2,6 +2,7 @@ import { createWorker, Worker } from 'tesseract.js';
 import { extractFiscalFieldsFromText, PDFProcessResult } from './pdfService';
 import { recordReceiptTechnicalLog } from './receiptScanner';
 import { CurrencyService } from './currencyService';
+import { extractAllMonetaryCandidates, recordMonetaryTechnicalAudit } from './monetaryExtractor';
 import { ReceiptTechnicalLog } from '../types/rdv';
 
 export interface OcrProcessResult {
@@ -524,6 +525,8 @@ export async function recognizeReceiptWithOcr(
         });
         const bottomRes = await runWorker(activeWorker, bottomCropImg);
         const bottomParsed = extractFiscalFieldsFromText(bottomRes.text);
+        const bottomCandidates = extractAllMonetaryCandidates(bottomRes.text, parsedFields.currency || 'BRL');
+        const bestCandidate = bottomCandidates.length > 0 ? bottomCandidates[0] : null;
 
         if (bottomParsed.totalAmount && bottomParsed.totalAmount > 0) {
           parsedFields.totalAmount = bottomParsed.totalAmount;
@@ -539,6 +542,22 @@ export async function recognizeReceiptWithOcr(
             stage: 'OCR_EXTRACTION',
             message: `Segunda tentativa direcionada recuperou valor total (${parsedFields.currency} ${parsedFields.totalAmount}).`,
             details: `Texto da região de totais: ${bottomRes.text.slice(0, 160).replace(/\s+/g, ' ')}`
+          });
+        } else if (bestCandidate && bestCandidate.amount > 0) {
+          parsedFields.totalAmount = bestCandidate.amount;
+          parsedFields.originalAmount = bestCandidate.amount;
+          if (parsedFields.currency && parsedFields.currency !== 'BRL') {
+            parsedFields.convertedAmountBrl = CurrencyService.convert(bestCandidate.amount, parsedFields.currency, 'BRL');
+          }
+          if (bestCandidate.role === 'PAYMENT') {
+            parsedFields.paymentMethod = 'Cartão Pessoal';
+          }
+          preprocessingApplied.push(`Segunda tentativa recuperou valor total por análise de candidatos monetários: ${CurrencyService.getCurrencyMeta(parsedFields.currency || 'BRL').symbol} ${parsedFields.totalAmount}`);
+          recordReceiptTechnicalLog({
+            level: 'INFO',
+            stage: 'OCR_EXTRACTION',
+            message: `Segunda tentativa recuperou valor total (${parsedFields.currency || 'BRL'} ${parsedFields.totalAmount}) via motor monetário independente.`,
+            details: `Candidato selecionado: ${bestCandidate.rawText} | Regra: ${bestCandidate.role} | Score: ${bestCandidate.score}`
           });
         }
       } catch (_) {}
@@ -570,6 +589,12 @@ export async function recognizeReceiptWithOcr(
       } catch (_) {}
     }
   }
+
+  // 6. Auditoria Técnica Completa do Motor Monetário (9 etapas obrigatórias de diagnóstico)
+  try {
+    const fullMonetaryCandidates = extractAllMonetaryCandidates(ocrResult.text, parsedFields.currency || 'BRL');
+    recordMonetaryTechnicalAudit(fullMonetaryCandidates, parsedFields.currency || 'BRL', parsedFields.totalAmount);
+  } catch (_) {}
 
   recordReceiptTechnicalLog({
     level: ocrResult.confidence < 0.5 ? 'WARN' : 'INFO',

@@ -15,6 +15,10 @@ import {
   isValidEstablishmentName
 } from '../src/components/despesasViagem/services/pdfService';
 import {
+  extractAllMonetaryCandidates,
+  recordMonetaryTechnicalAudit
+} from '../src/components/despesasViagem/services/monetaryExtractor';
+import {
   analyzeReceiptImage,
   inferExpenseCategory,
   buildStandardizedOcrPayload
@@ -446,5 +450,102 @@ No. 9014
     assert.equal(parsed.currency, 'JPY');
     assert.equal(parsed.paymentMethod, 'Cartão Pessoal');
     assert.equal(parsed.receiptNumber, '9014');
+  });
+
+  await t.test('13. Motor Monetário Independente: Extração robusta nos 4 idiomas obrigatórios (PT, EN, ES, JA)', () => {
+    // 13.1 Português
+    const ptText = `AUTO POSTO SÃO PAULO
+    Gasolina Comum R$ 250,50
+    Troca de Óleo R$ 1.000,00
+    Subtotal R$ 1.250,50
+    Valor Total: R$ 1.250,50
+    Cartão Débito`;
+    const ptCandidates = extractAllMonetaryCandidates(ptText, 'BRL');
+    assert.ok(ptCandidates.length > 0, 'Deve encontrar candidatos em PT');
+    assert.equal(ptCandidates[0].amount, 1250.5);
+    assert.equal(ptCandidates[0].role, 'TOTAL');
+
+    // 13.2 Inglês
+    const enText = `NEW YORK BISTRO LLC
+    Steak Dinner $85.00
+    Wine Bottle $65.00
+    Subtotal $150.00
+    Sales Tax 8.875% $13.31
+    Grand Total: $163.31
+    Visa Credit Card Paid: $163.31`;
+    const enCandidates = extractAllMonetaryCandidates(enText, 'USD');
+    assert.ok(enCandidates.length > 0, 'Deve encontrar candidatos em EN');
+    assert.equal(enCandidates[0].amount, 163.31);
+    assert.equal(enCandidates[0].role, 'TOTAL');
+
+    // 13.3 Espanhol
+    const esText = `HOTEL MADRID CENTRO SL
+    Alojamiento 2 noches € 350,00
+    Desayuno buffet € 30,00
+    IVA (10%) € 38,00
+    Importe Total: € 418,00
+    Pago con Tarjeta: € 418,00`;
+    const esCandidates = extractAllMonetaryCandidates(esText, 'EUR');
+    assert.ok(esCandidates.length > 0, 'Deve encontrar candidatos em ES');
+    assert.equal(esCandidates[0].amount, 418.0);
+    assert.equal(esCandidates[0].role, 'TOTAL');
+
+    // 13.4 Japonês
+    const jaText = `FOOD SQUARE カスミ
+    品名 金額
+    商品A 1.200
+    商品B 3.000
+    小計 4.200
+    合計 (10%対象) 4.200
+    クレジット 4.200`;
+    const jaCandidates = extractAllMonetaryCandidates(jaText, 'JPY');
+    assert.ok(jaCandidates.length > 0, 'Deve encontrar candidatos em JA');
+    assert.equal(jaCandidates[0].amount, 4200);
+    assert.equal(jaCandidates[0].role, 'TOTAL');
+  });
+
+  await t.test('14. Diferenciação e descarte de preços unitários vs valor total da compra', () => {
+    const mixedText = `
+    SUPERMERCADO CENTRAL
+    001 CAFÉ TORRADO 500G 2 UN x R$ 18,90 = R$ 37,80
+    002 AÇÚCAR REFINADO 1KG 3 UN x R$ 4,50 = R$ 13,50
+    003 LEITE INTEGRAL 1L 6 UN x R$ 5,20 = R$ 31,20
+    Subtotal: R$ 82,50
+    Desconto Cupom: R$ 10,00
+    TOTAL A PAGAR: R$ 72,50
+    `;
+    const candidates = extractAllMonetaryCandidates(mixedText, 'BRL');
+    assert.ok(candidates.length >= 4, 'Deve identificar múltiplos números monetários');
+    // O candidato com maior score deve ser o TOTAL A PAGAR (72.50) e não o subtotal ou preços unitários
+    assert.equal(candidates[0].amount, 72.5, 'Candidato principal deve ser 72.50');
+    assert.equal(candidates[0].role, 'TOTAL');
+
+    // Verifica que itens unitários (18.90, 4.50, 5.20) receberam papel de ITEM
+    const itemCandidates = candidates.filter(c => c.role === 'ITEM');
+    assert.ok(itemCandidates.some(c => c.amount === 18.9), '18.90 classificado como ITEM');
+    assert.ok(itemCandidates.some(c => c.amount === 4.5), '4.50 classificado como ITEM');
+  });
+
+  await t.test('15. Auditoria Técnica Completa: Registro dos 9 passos no log técnico', () => {
+    const candidates = extractAllMonetaryCandidates(`
+      FOOD SQUARE
+      小計 4.200
+      合計 4.200
+      クレジット 4.200
+    `, 'JPY');
+
+    const logs = recordMonetaryTechnicalAudit(candidates, 'JPY', 4200);
+    assert.equal(logs.length, 9, 'Deve registrar exatamente as 9 etapas obrigatórias de diagnóstico');
+
+    // Verifica presença de passos essenciais
+    assert.ok(logs[0].message.includes('Passo 1/9'), 'Passo 1 presente');
+    assert.ok(logs[1].message.includes('Passo 2/9'), 'Passo 2 presente');
+    assert.ok(logs[2].message.includes('Passo 3/9'), 'Passo 3 presente');
+    assert.ok(logs[3].message.includes('Passo 4/9'), 'Passo 4 presente');
+    assert.ok(logs[4].message.includes('Passo 5/9'), 'Passo 5 presente');
+    assert.ok(logs[5].message.includes('Passo 6/9'), 'Passo 6 presente');
+    assert.ok(logs[6].message.includes('Passo 7/9'), 'Passo 7 presente');
+    assert.ok(logs[7].message.includes('Passo 8/9'), 'Passo 8 presente');
+    assert.ok(logs[8].message.includes('Passo 9/9'), 'Passo 9 presente');
   });
 });

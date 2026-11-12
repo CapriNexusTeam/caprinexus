@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import { ExpenseItem, PaymentMethod } from '../types/rdv';
 import { CurrencyService } from './currencyService';
+import { extractAllMonetaryCandidates } from './monetaryExtractor';
 
 // Configure the worker source using local static asset in public/ (works offline without CDN dependency)
 if (typeof window !== 'undefined') {
@@ -661,6 +662,21 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
+  // 3.0c Motor Especializado Independente de Extração Monetária (prioriza totalização ponderada)
+  if (!result.totalAmount) {
+    const monetarySummary = extractAllMonetaryCandidates(text, result.currency || 'BRL');
+    if (monetarySummary.selectedTotal && monetarySummary.selectedTotal > 0) {
+      result.totalAmount = monetarySummary.selectedTotal;
+      result.originalAmount = monetarySummary.selectedTotal;
+      if (!result.subtotal && monetarySummary.selectedSubtotal) {
+        result.subtotal = monetarySummary.selectedSubtotal;
+      }
+      if (!result.taxesAmount && monetarySummary.selectedTaxAmount) {
+        result.taxesAmount = monetarySummary.selectedTaxAmount;
+      }
+    }
+  }
+
   // 3.1 Valor dos Tributos / Impostos Multilíngues (MwSt, TVA, IVA, BTW, Tax, Lei 12.741)
   const taxPatterns = [
     /(?:税额|税款)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
@@ -996,9 +1012,9 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
-  // Sanitização e validação final do estabelecimento (rejeita termos espúrios como "cher", "kira", "memo")
+  // Sanitização e validação final do estabelecimento (rejeita termos espúrios como "cher", "kira", "memo", mantendo abreviações legítimas como Ltda.)
   if (result.establishment) {
-    result.establishment = result.establishment.replace(/^[\[\(\{<\s\:\-\.\_\#]+|[\]\)\}>\s\:\-\.\_\#]+$/g, '').trim();
+    result.establishment = result.establishment.replace(/^[\[\(\{<\s\:\-\.\_\#\|]+|[\]\)\}>\s\:\-\_\#\|]+$/g, '').trim();
     if (!isValidEstablishmentName(result.establishment)) {
       result.establishment = undefined;
     }

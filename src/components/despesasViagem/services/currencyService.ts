@@ -286,6 +286,14 @@ export const CurrencyService = {
   },
 
   /**
+   * Converte um valor monetário diretamente para BRL (ou moeda alvo) retornando o valor numérico
+   */
+  convert(amount: number, fromCurrency: string, toCurrency: string = 'BRL'): number {
+    if (fromCurrency.toUpperCase() === toCurrency.toUpperCase()) return amount;
+    return this.convertAmount(amount, fromCurrency).convertedAmountBrl;
+  },
+
+  /**
    * Converte um valor em moeda estrangeira para BRL mantendo todos os dados originais
    */
   convertAmount(
