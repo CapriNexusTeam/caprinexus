@@ -421,7 +421,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       const effRate = result.exchangeRate || CurrencyService.getExchangeRate(result.currency || 'BRL').rate;
       const rawOrig = (result.originalAmount && result.originalAmount > 0)
         ? result.originalAmount
-        : (isForeign && result.totalAmount && result.totalAmount > 0 ? result.totalAmount : undefined);
+        : (result.totalAmount && result.totalAmount > 0 ? result.totalAmount : undefined);
 
       if (result.currency) {
         setCurrency(result.currency);
@@ -461,7 +461,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
           : (rawOrig && rawOrig > 0 ? Number((rawOrig * effRate).toFixed(2)) : undefined);
         setTotalAmount(converted ? converted.toFixed(2) : '');
       } else {
-        setTotalAmount(result.totalAmount && result.totalAmount > 0 ? result.totalAmount.toFixed(2) : '');
+        const brlTotal = (result.totalAmount && result.totalAmount > 0)
+          ? result.totalAmount
+          : (rawOrig && rawOrig > 0 ? rawOrig : 0);
+        setTotalAmount(brlTotal > 0 ? brlTotal.toFixed(2) : '');
       }
       setSubtotal(result.subtotal ? (result.currency === 'JPY' ? Math.round(result.subtotal).toString() : result.subtotal.toFixed(2)) : '');
       setTaxAmount(result.taxAmount ? (result.currency === 'JPY' ? Math.round(result.taxAmount).toString() : result.taxAmount.toFixed(2)) : '');

@@ -47,10 +47,10 @@ export type MonetaryExtractionResult = MonetaryCandidate[] & MonetaryExtractionS
 
 // Termos que indicam TOTAL final pago em 4 idiomas
 const TOTAL_KEYWORDS: Record<string, RegExp> = {
-  ja: /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|領収金額)/i,
-  pt: /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA)?|TOTAL\s*DA\s*NOTA|VALOR\s*L[IÍ]QUIDO|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*GERAL|\bTOTAL\b)/i,
-  en: /(?:GRAND\s*TOTAL|TOTAL\s*AMOUNT|TOTAL\s*DUE|AMOUNT\s*DUE|BALANCE\s*DUE|TOTAL\s*PAID|INVOICE\s*TOTAL|\bTOTAL\b)/i,
-  es: /(?:IMPORTE\s*TOTAL|TOTAL\s*FACTURA|TOTAL\s*A\s*PAGAR|TOTAL\s*GENERAL|TOTAL\s*DOCUMENTO|\bTOTAL\b)/i
+  ja: /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|領収金額|総額|総合計|支払総額)/i,
+  pt: /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA(?:\s*FISCAL)?|\s*DA\s*COMPRA|\s*DA\s*DESPESA|\s*DOS\s*PRODUTOS|\s*DO\s*PEDIDO|\s*DA\s*OPERA[ÇC][ÃA]O|\s*DA\s*FATURA)?|TOTAL\s*(?:DA\s*NOTA(?:\s*FISCAL)?|DA\s*COMPRA|DO\s*CUPOM|A\s*PAGAR|PAGO|GERAL|L[IÍ]QUIDO|FINAL|DEVIDO|DA\s*FATURA|DOS\s*PRODUTOS|DO\s*PEDIDO|DA\s*OPERA[ÇC][ÃA]O)|VALOR\s*(?:A\s*PAGAR|PAGO|RECEBIDO|L[IÍ]QUIDO|FINAL|DA\s*COMPRA|DA\s*DESPESA|COBRADO|EFETIVO|DA\s*OPERA[ÇC][ÃA]O)|V(?:LR?|L|R)?\.?\s*TOTAL(?:\s*DA\s*NOTA|\s*DOS\s*PRODUTOS)?|\bTOTAL\b)/i,
+  en: /(?:GRAND\s*TOTAL|TOTAL\s*AMOUNT|TOTAL\s*DUE|AMOUNT\s*DUE|BALANCE\s*DUE|TOTAL\s*PAID|INVOICE\s*TOTAL|TOTAL\s*INVOICE|FINAL\s*TOTAL|\bTOTAL\b)/i,
+  es: /(?:IMPORTE\s*TOTAL|TOTAL\s*FACTURA|TOTAL\s*A\s*PAGAR|TOTAL\s*GENERAL|TOTAL\s*DOCUMENTO|IMPORTE\s*FINAL|TOTAL\s*DE\s*LA\s*FACTURA|\bTOTAL\b)/i
 };
 
 // Termos que indicam pagamento efetivo (ex: Cartão de Crédito クレジット que confirma o valor pago)
@@ -103,54 +103,74 @@ export function extractAllMonetaryCandidates(
   // Regex robusto para números monetários:
   // 1) Milhar com decimais: 1.250,50 ou 1,250.50
   // 2) Milhar sem decimais (comum em JPY ou notas de serviços): 4.200 ou 4,200
-  // 3) Decimais comuns: 250,50 ou 72.50 ou 18,90
+  // 3) Decimais comuns: 1.587,90 ou 250,50 ou 72.50 ou 18,90 ou 0,90
   // 4) Inteiros: 4200 ou 150
-  const numberTokenRegex = /(?:[¥￥\$€£R\\]*)\s*([1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d{2})?|[1-9]\d{0,5}(?:[.,]\d{2})|[1-9]\d{1,6})\s*(?:円|€|EUR|USD|BRL|JPY)?/gi;
+  const numberTokenRegex = /(?:[¥￥\$€£R\\]*)\s*([1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d{2})?|[1-9]\d{0,5}(?:[.,]\d{2})|0[.,]\d{2}|[1-9]\d{1,6})\s*(?:円|€|EUR|USD|BRL|JPY)?/gi;
+
+  let pendingMultiLineTotalTerm: string | null = null;
 
   lines.forEach((line, lineIdx) => {
     const isLowerHalf = lineIdx >= Math.floor(totalLines * 0.40);
 
     // Registra palavras-chave de total presentes na linha
+    let lineHasTotalKeyword = false;
+    let foundTotalTermKey: string | null = null;
     for (const [lang, re] of Object.entries(TOTAL_KEYWORDS)) {
       const tm = line.match(re);
       if (tm && tm[0]) {
         totalTermsFound.push(`${lang}:${tm[0]}`);
+        lineHasTotalKeyword = true;
+        foundTotalTermKey = `TOTAL_${lang}`;
       }
     }
 
     let match: RegExpExecArray | null;
     numberTokenRegex.lastIndex = 0;
+    const lineMatches: Array<{ raw: string; index: number; full: string }> = [];
 
     while ((match = numberTokenRegex.exec(line)) !== null) {
-      const rawNumStr = match[1];
-      if (!rawNumStr) continue;
+      if (match[1]) {
+        lineMatches.push({ raw: match[1], index: match.index, full: match[0] });
+      }
+    }
+
+    // Se esta linha possui rótulo de TOTAL mas nenhum número, armazena para a próxima linha (ex: DANFE e tabelas fiscais)
+    if (lineHasTotalKeyword && lineMatches.length === 0) {
+      pendingMultiLineTotalTerm = foundTotalTermKey || 'TOTAL_MULTI_LINE';
+      return;
+    }
+
+    const isInheritedTotalLine = Boolean(pendingMultiLineTotalTerm);
+    const inheritedTerm = pendingMultiLineTotalTerm;
+    pendingMultiLineTotalTerm = null;
+
+    lineMatches.forEach((mItem, mIdx) => {
+      const rawNumStr = mItem.raw;
 
       // Descarta códigos de barra, telefones, CNPJ ou anos (ex: 2024, 2025, 2026 isolados como ano)
       const digitsOnly = rawNumStr.replace(/\D/g, '');
-      if (digitsOnly.length > 8) continue;
-      if (/^202[4-9]$/.test(digitsOnly) && /(?:ANO|DATA|\/|\-|年)/i.test(line)) continue;
+      if (digitsOnly.length > 8) return;
+      if (/^202[4-9]$/.test(digitsOnly) && /(?:ANO|DATA|\/|\-|年)/i.test(line)) return;
 
       // Descarta alíquotas percentuais (ex: 10%, 8.875%, 10%対象)
-      const afterMatch = line.slice(match.index + match[0].length);
-      if (/^\s*[%％]/.test(afterMatch) || /[%％]/.test(rawNumStr)) continue;
+      const afterMatch = line.slice(mItem.index + mItem.full.length);
+      if (/^\s*[%％]/.test(afterMatch) || /[%％]/.test(rawNumStr)) return;
 
       rawNumbersFound.push(rawNumStr);
 
       const parsed = parseLocaleAmount(rawNumStr, preferredCurrency);
-      if (parsed === null || parsed <= 0) continue;
+      if (parsed === null || parsed <= 0) return;
 
       let score = 10;
       let role: MonetaryCandidate['role'] = 'UNKNOWN';
       let termFound: string | undefined;
 
-      // 1. Linha com Termo de Total
-      let isTotalLine = false;
-      for (const [lang, re] of Object.entries(TOTAL_KEYWORDS)) {
-        if (re.test(line)) {
-          isTotalLine = true;
-          termFound = `TOTAL_${lang}`;
-          break;
-        }
+      // 1. Linha com Termo de Total direto ou herdado de cabeçalho tabular anterior (DANFE)
+      let isTotalLine = lineHasTotalKeyword || isInheritedTotalLine;
+      if (lineHasTotalKeyword) {
+        termFound = foundTotalTermKey || 'TOTAL';
+      } else if (isInheritedTotalLine) {
+        termFound = `${inheritedTerm}_ALIGNED`;
       }
 
       // 2. Linha com Termo de Pagamento Efetivo (Cartão クレジット, etc.)
@@ -169,6 +189,10 @@ export function extractAllMonetaryCandidates(
       if (isTotalLine) {
         score += 65;
         role = 'TOTAL';
+        // Em linhas tabulares herdadas (como DANFE), o valor total costuma ser a última coluna
+        if (isInheritedTotalLine && mIdx === lineMatches.length - 1) {
+          score += 15;
+        }
       } else if (isPaymentLine) {
         score += 55;
         role = 'PAYMENT';
@@ -188,7 +212,7 @@ export function extractAllMonetaryCandidates(
       }
 
       // 4. Símbolos monetários explícitos (¥, ￥, R$, $, €)
-      if (/[¥￥\$€£]|R\$|円/i.test(line) || /[¥￥\$€£]|R\$|円/i.test(match[0])) {
+      if (/[¥￥\$€£]|R\$|円/i.test(line) || /[¥￥\$€£]|R\$|円/i.test(mItem.full)) {
         score += 15;
       }
 
@@ -218,7 +242,7 @@ export function extractAllMonetaryCandidates(
         lineNumber: lineIdx + 1,
         isLowerHalf
       });
-    }
+    });
   });
 
   // Ordena os candidatos pelo maior score ponderado; em caso de empate, prioriza o maior valor total

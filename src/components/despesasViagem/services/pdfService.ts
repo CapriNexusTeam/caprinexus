@@ -631,16 +631,18 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計|クレジット(?:\s*支払)?|クレジットカード)[\s\S]{0,35}?([\d\.\,]+)\s*円/i,
     // Japanese Total simples
     /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計)[\s\:\：\=\-]+[¥￥\\Yy\*\s]?\s*([\d\.\,]+)/i,
-    // English specific qualified total labels (TOTAL DUE, TOTAL AMOUNT, GRAND TOTAL, etc.)
-    /(?:TOTAL\s*AMOUNT|TOTAL\s*DUE|AMOUNT\s*DUE|BALANCE\s*DUE|GRAND\s*TOTAL|INVOICE\s*TOTAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
-    // Portuguese specific qualified total labels (suporte robusto a cupom fiscal, SAT, NFC-e, maquininha e ruídos de OCR como RS, R$, R $ e V.TOTAL)
-    /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA|\s*DA\s*COMPRA|\s*DA\s*DESPESA)?|TOTAL\s*(?:DA\s*NOTA|DA\s*COMPRA|DO\s*CUPOM|A\s*PAGAR|PAGO|GERAL|L[IÍ]QUIDO|FINAL|DEVIDO)|VALOR\s*(?:A\s*PAGAR|PAGO|RECEBIDO|L[IÍ]QUIDO|FINAL|DA\s*COMPRA|DA\s*DESPESA)|V(?:LR?|L|R)?\.?\s*TOTAL)[\s\:\=\-]+(?:R\$|RS|R\s*\$|R\$[\:\.]?|BRL|P\$|\$)?\s*([\d\.\,]+)/i,
+    // English specific qualified total labels (TOTAL DUE, TOTAL AMOUNT, GRAND TOTAL, TOTAL INVOICE, etc.)
+    /(?:TOTAL\s*AMOUNT|TOTAL\s*DUE|AMOUNT\s*DUE|BALANCE\s*DUE|GRAND\s*TOTAL|INVOICE\s*TOTAL|TOTAL\s*INVOICE|TOTAL\s*PAID|FINAL\s*TOTAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
+    // Portuguese specific qualified total labels (NF-e, NFC-e, SAT, DANFE, Cupom Fiscal, Maquininha, suporta parênteses como (R$), R$, RS, etc.)
+    /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA(?:\s*FISCAL)?|\s*DA\s*COMPRA|\s*DA\s*DESPESA|\s*DOS\s*PRODUTOS|\s*DO\s*PEDIDO|\s*DA\s*OPERA[ÇC][ÃA]O|\s*DA\s*FATURA)?|TOTAL\s*(?:DA\s*NOTA(?:\s*FISCAL)?|DA\s*COMPRA|DO\s*CUPOM|A\s*PAGAR|PAGO|GERAL|L[IÍ]QUIDO|FINAL|DEVIDO|DA\s*FATURA|DOS\s*PRODUTOS|DO\s*PEDIDO|DA\s*OPERA[ÇC][ÃA]O)|VALOR\s*(?:A\s*PAGAR|PAGO|RECEBIDO|L[IÍ]QUIDO|FINAL|DA\s*COMPRA|DA\s*DESPESA|COBRADO|EFETIVO|DA\s*OPERA[ÇC][ÃA]O)|V(?:LR?|L|R)?\.?\s*TOTAL(?:\s*DA\s*NOTA|\s*DOS\s*PRODUTOS)?)[^\S\r\n\d]*(?:[\:\=\-]|(?:\([^\)]*\)))*[^\S\r\n]*(?:R\$|RS|R\s*\$|R\$[\:\.]?|BRL|P\$|\$)?\s*([\d\.\,]+)/i,
+    // DANFE Tabular Block: Cabeçalho com "V. TOTAL DA NOTA" ou "VALOR TOTAL DA NOTA" na linha i e valores na linha seguinte
+    /(?:V(?:ALOR)?\.?\s*TOTAL\s*DA\s*NOTA|VALOR\s*TOTAL\s*DOS\s*PRODUTOS|V(?:ALOR)?\.?\s*TOTAL\s*DOS\s*PRODUTOS)[^\n]*\n[^\n]*?([1-9]\d{0,2}(?:[\.,]\d{3})*[\.,]\d{2}|[1-9]\d{0,5}[\.,]\d{2})\s*$/im,
     // Spanish specific qualified total labels
-    /(?:IMPORTE\s*TOTAL|TOTAL\s*FACTURA|TOTAL\s*A\s*PAGAR|TOTAL\s*GENERAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
-    // Portuguese: total simples em linha única "TOTAL R$ 157,90" ou "TOTAL 157,90" (início de linha obrigatório)
-    /(?:^|\n)[^\S\r\n]*(?:TOTAL|VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR)[\s\:\=\-]+(?:R\$|RS|R\s*\$|BRL|\$)?\s*([\d\.\,]+)/i,
+    /(?:IMPORTE\s*TOTAL|TOTAL\s*FACTURA|TOTAL\s*A\s*PAGAR|TOTAL\s*GENERAL|TOTAL\s*DOCUMENTO|IMPORTE\s*FINAL|TOTAL\s*DE\s*LA\s*FACTURA)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
+    // Portuguese: total simples em linha única "TOTAL R$ 157,90" ou "TOTAL 157,90" ou "TOTAL (R$): 1.587,90" (início de linha obrigatório)
+    /(?:^|\n)[^\S\r\n]*(?:TOTAL|VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR)[^\S\r\n\d]*(?:[\:\=\-]|(?:\([^\)]*\)))*[^\S\r\n]*(?:R\$|RS|R\s*\$|BRL|\$)?\s*([\d\.\,]+)/i,
     // Total em duas linhas (rótulo isolado na linha i, valor monetário na linha i+1 — início de linha obrigatório para não casar 'Line total')
-    /(?:^|\n)[^\S\r\n]*(?:VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|VALOR\s*DA\s*DESPESA|TOTAL\s*GERAL|TOTAL)[^\S\r\n\:\=\-]*[\:\=\-]*\n[^\S\r\n]*(?:R\$|RS|R\s*\$|BRL|\$)?\s*([\d\.\,]+)/i,
+    /(?:^|\n)[^\S\r\n]*(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA(?:\s*FISCAL)?)?|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|VALOR\s*DA\s*DESPESA|TOTAL\s*GERAL|TOTAL\s*DA\s*FATURA|TOTAL)[^\S\r\n\:\=\-]*[\:\=\-]*\n[^\S\r\n]*(?:R\$|RS|R\s*\$|BRL|\$)?\s*([\d\.\,]+)/i,
     // Generic TOTAL line
     /(?:^|\n)[^\S\r\n]*(?:TOTAL|VALOR(?:\s*FINAL)?|SUMME|MONTANT|TOTALE|TOTAAL|合計)[^\S\r\n\:\=\-]*[\:\=\-]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,\'\s]+)/i
   ];

@@ -303,4 +303,89 @@ test('INCIDENTE CRÍTICO — Auditoria e Validação das 7 Etapas Obrigatórias 
     assert.strictEqual(displayFinanceiro.nominalAmount, 157.90, 'Valor nominal na auditoria do Financeiro deve ser 157.90');
   });
 
+  await t.test('Teste 9 — Nota Fiscal Brasileira Real: R$ 1.587,90 em múltiplos layouts e DANFE tabular', () => {
+    // 1. Layout com rótulo "VALOR TOTAL DA NOTA FISCAL: R$ 1.587,90"
+    const rawNotaFiscal1 = `
+      COMERCIO DE EQUIPAMENTOS ELETRONICOS LTDA
+      CNPJ: 11.222.333/0001-44
+      DATA: 13/11/2026
+      VALOR TOTAL DA NOTA FISCAL: R$ 1.587,90
+    `;
+    const parsed1 = extractFiscalFieldsFromText(rawNotaFiscal1);
+    const monetary1 = extractAllMonetaryCandidates(rawNotaFiscal1, 'BRL');
+    const valor1 = parsed1.totalAmount || monetary1.selectedTotal;
+    assert.strictEqual(valor1, 1587.90, 'Deve identificar R$ 1.587,90 com "VALOR TOTAL DA NOTA FISCAL"');
+
+    // 2. Layout com parênteses de moeda "VALOR TOTAL (R$): 1.587,90"
+    const rawNotaFiscal2 = `
+      DISTRIBUIDORA DE PECAS E SERVICOS
+      CNPJ: 22.333.444/0001-55
+      DATA: 13/11/2026
+      VALOR TOTAL (R$): 1.587,90
+    `;
+    const parsed2 = extractFiscalFieldsFromText(rawNotaFiscal2);
+    const monetary2 = extractAllMonetaryCandidates(rawNotaFiscal2, 'BRL');
+    const valor2 = parsed2.totalAmount || monetary2.selectedTotal;
+    assert.strictEqual(valor2, 1587.90, 'Deve identificar R$ 1.587,90 com "VALOR TOTAL (R$):"');
+
+    // 3. Layout DANFE tabular (rótulo em uma linha e valores na linha seguinte)
+    const rawDanfe = `
+      DANFE - DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRONICA
+      EMITENTE: FORNECEDOR INDUSTRIAL LTDA
+      CNPJ: 33.444.555/0001-66
+      CHAVE: 35261133444555000166550010000015871234567890
+      CALCULO DO IMPOSTO
+      VALOR DO FRETE  VALOR DO SEGURO  DESCONTO  OUTRAS DESP  VALOR DO IPI  VALOR TOTAL DA NOTA
+      0,00            0,00             0,00      0,00         0,00          1.587,90
+    `;
+    const parsedDanfe = extractFiscalFieldsFromText(rawDanfe);
+    const monetaryDanfe = extractAllMonetaryCandidates(rawDanfe, 'BRL');
+    const valorDanfe = parsedDanfe.totalAmount || monetaryDanfe.selectedTotal;
+    assert.strictEqual(valorDanfe, 1587.90, 'Deve identificar R$ 1.587,90 na tabela de Cálculo do Imposto do DANFE');
+
+    // 4. Layout com TOTAL DA FATURA
+    const rawFatura = `
+      FATURA / DUPLICATA DE SERVICOS
+      TOTAL DA FATURA: R$ 1.587,90
+      PAGAMENTO: BOLETO / PIX
+    `;
+    const parsedFatura = extractFiscalFieldsFromText(rawFatura);
+    const monetaryFatura = extractAllMonetaryCandidates(rawFatura, 'BRL');
+    const valorFatura = parsedFatura.totalAmount || monetaryFatura.selectedTotal;
+    assert.strictEqual(valorFatura, 1587.90, 'Deve identificar R$ 1.587,90 com "TOTAL DA FATURA"');
+  });
+
+  await t.test('Teste 10 — Suporte a Moedas Globais: USD ($ 1,587.90), JPY (¥158,790), EUR (€ 1.587,90)', () => {
+    // 1. Dólar Americano (USD): TOTAL INVOICE: $ 1,587.90
+    const rawUsd = `
+      GLOBAL TECH SUPPLIES INC
+      TAX ID: 12-3456789
+      TOTAL INVOICE: $ 1,587.90
+    `;
+    const parsedUsd = extractFiscalFieldsFromText(rawUsd);
+    assert.strictEqual(parsedUsd.currency, 'USD');
+    assert.strictEqual(parsedUsd.totalAmount, 1587.90);
+
+    // 2. Iene Japonês (JPY): 税込合計 ¥158,790
+    const rawJpy = `
+      東京機器株式会社
+      登録番号 T1234567890123
+      税込合計 ¥158,790
+    `;
+    const parsedJpy = extractFiscalFieldsFromText(rawJpy);
+    assert.strictEqual(parsedJpy.currency, 'JPY');
+    assert.strictEqual(parsedJpy.totalAmount, 158790);
+
+    // 3. Euro Espanhol (EUR): TOTAL FACTURA: € 1.587,90
+    const rawEur = `
+      DISTRIBUCIONES MADRID S.L.
+      CIF: B-12345678
+      ESPAÑA
+      TOTAL FACTURA: € 1.587,90
+    `;
+    const parsedEur = extractFiscalFieldsFromText(rawEur);
+    assert.strictEqual(parsedEur.currency, 'EUR');
+    assert.strictEqual(parsedEur.totalAmount, 1587.90);
+  });
+
 });

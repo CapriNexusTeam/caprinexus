@@ -76,7 +76,13 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     const isForeign = docCurrency !== 'BRL';
     const rawNominal = (extracted.originalAmount && extracted.originalAmount > 0)
       ? extracted.originalAmount
-      : (extracted.totalAmount && extracted.totalAmount > 0 ? extracted.totalAmount : 0);
+      : (extracted.totalAmount && extracted.totalAmount > 0)
+      ? extracted.totalAmount
+      : (extracted.parsedPdfFields?.totalAmount && extracted.parsedPdfFields.totalAmount > 0)
+      ? extracted.parsedPdfFields.totalAmount
+      : (extracted.parsedFields?.totalAmount && extracted.parsedFields.totalAmount > 0)
+      ? extracted.parsedFields.totalAmount
+      : 0;
 
     const rate = extracted.exchangeRate || CurrencyService.getExchangeRate(docCurrency).rate;
     setExchangeRate(rate.toFixed(4));

@@ -75,9 +75,9 @@ Extraia os seguintes campos com fidelidade absoluta (NUNCA invente dados ausente
 - series: Série do documento se houver (ex: 007)
 - date: Data de emissão no formato YYYY-MM-DD
 - time: Hora de emissão no formato HH:mm (24h)
-- totalAmount: Valor numérico total final pago na moeda original (ex: 1250.50 ou 125000)
+- totalAmount: Valor numérico TOTAL FINAL DA NOTA/COMPRA (PRIORIDADE MÁXIMA). Exemplo: se houver "VALOR TOTAL: R$ 1.587,90" ou "TOTAL DA NOTA: 1587,90", preencha 1587.90. Não deixe zerado se houver total identificável.
 - subtotal: Valor numérico do subtotal antes de impostos/descontos se disponível
-- originalAmount: Valor numérico na moeda original do documento
+- originalAmount: Valor numérico na moeda original do documento (igual a totalAmount na moeda do país)
 - currency: Código ISO da moeda ('BRL', 'USD', 'EUR', 'JPY', etc.)
 - category: Exatamente uma entre: 'Alimentação', 'Hospedagem', 'Transporte', 'Combustível', 'Pedágio', 'Estacionamento' ou 'Outros'
 - paymentMethod: 'Cartão Corporativo', 'Cartão Pessoal', 'PIX', 'Dinheiro', 'Faturado pela Empresa' ou 'Outro'
@@ -240,6 +240,8 @@ export function formatStandardizedPayload(raw: any) {
 
   return {
     ...raw,
+    totalAmount: origAmt > 0 ? origAmt : Number(raw.totalAmount || 0),
+    originalAmount: origAmt > 0 ? origAmt : Number(raw.totalAmount || 0),
     success: true,
     supplier: {
       value: est,
