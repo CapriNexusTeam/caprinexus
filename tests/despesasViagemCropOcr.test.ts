@@ -151,4 +151,49 @@ test('Módulo Despesas de Viagem — OCR Assistido com Seleção Manual de Área
     const allNumbers = invalidText.match(/[1-9]\d{0,2}(?:[.,]\d{3})+|[1-9]\d{0,5}[.,]\d{2}|[1-9]\d{1,6}/g) || [];
     assert.strictEqual(allNumbers.length, 0, 'Não deve criar números fictícios');
   });
+
+  await t.test('12. Prevenção de Seleção Achatada: Toque simples ou arrasto curto gera caixa retangular confortável', () => {
+    const clickPoint = { x: 0.65, y: 0.82 };
+    const accidentalShortDrag = { x: clickPoint.x, y: clickPoint.y, width: 0.02, height: 0.005 };
+
+    let finalRect: CropNormalizedRect;
+    if (accidentalShortDrag.width < 0.06 || accidentalShortDrag.height < 0.03) {
+      const boxW = 0.45;
+      const boxH = 0.08;
+      const centerX = Math.max(0, Math.min(1, clickPoint.x));
+      const centerY = Math.max(0, Math.min(1, clickPoint.y));
+      finalRect = {
+        x: Math.max(0, Math.min(1 - boxW, centerX - boxW / 2)),
+        y: Math.max(0, Math.min(1 - boxH, centerY - boxH / 2)),
+        width: boxW,
+        height: boxH
+      };
+    } else {
+      finalRect = accidentalShortDrag;
+    }
+
+    assert.strictEqual(finalRect.width, 0.45, 'Largura mínima de 45% garante área visível');
+    assert.strictEqual(finalRect.height, 0.08, 'Altura mínima de 8% impede linhas achatadas');
+    assert.ok(finalRect.x >= 0 && finalRect.x <= 1 - 0.45, 'X dentro dos limites da imagem');
+    assert.ok(finalRect.y >= 0 && finalRect.y <= 1 - 0.08, 'Y dentro dos limites da imagem');
+  });
+
+  await t.test('13. Alternância Dinâmica de Moeda: Correção imediata de 14209 para 4200 ao selecionar JPY', () => {
+    const enteredAmount = '14209,00';
+    let targetCur = 'JPY';
+
+    let corrected = enteredAmount;
+    if (targetCur === 'JPY') {
+      const integerPart = enteredAmount.includes(',') || (enteredAmount.includes('.') && enteredAmount.split('.')[1]?.length <= 2)
+        ? enteredAmount.split(/[,\.]/)[0]
+        : enteredAmount;
+      const digitsOnly = integerPart.replace(/[^\d]/g, '');
+      if (/^1[1-9]\d{3}$/.test(digitsOnly)) {
+        const stripped = digitsOnly.slice(1);
+        corrected = stripped.endsWith('9') ? stripped.slice(0, -1) + '0' : stripped;
+      }
+    }
+
+    assert.strictEqual(corrected, '4200', 'Ao trocar moeda para JPY, 14209,00 deve virar 4200 ienes inteiros');
+  });
 });

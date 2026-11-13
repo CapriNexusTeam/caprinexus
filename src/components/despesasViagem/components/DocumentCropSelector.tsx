@@ -53,6 +53,18 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   const [ocrResult, setOcrResult] = useState<CropOcrResult | null>(null);
   const [customAmount, setCustomAmount] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedCurrency, setSelectedCurrency] = useState<string>(
+    hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL')
+  );
+
+  // Sincroniza moeda inicial se props mudarem
+  useEffect(() => {
+    if (hintCurrency) {
+      setSelectedCurrency(hintCurrency);
+    } else if (hintCountry === 'Japão') {
+      setSelectedCurrency('JPY');
+    }
+  }, [hintCurrency, hintCountry]);
 
   // Rolagem rápida para facilitar a seleção em notas longas/verticais
   const scrollToBottom = () => {
@@ -99,6 +111,38 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
     };
   }, []);
 
+  // Finaliza a seleção garantindo tamanho mínimo confortável e evitando caixas achatadas
+  const finalizeSelection = () => {
+    if (!isSelecting) return;
+    setIsSelecting(false);
+
+    if (!startPoint || !currentRect) {
+      setStartPoint(null);
+      return;
+    }
+
+    // Se o usuário apenas deu um toque/clique simples ou arrastou uma linha fina demais (ex: < 3% de altura):
+    // Cria automaticamente uma caixa retangular confortável centralizada no ponto de toque/clique
+    if (currentRect.width < 0.06 || currentRect.height < 0.03) {
+      const boxW = 0.45;
+      const boxH = 0.08;
+      const centerX = Math.max(0, Math.min(1, startPoint.x));
+      const centerY = Math.max(0, Math.min(1, startPoint.y));
+      const newX = Math.max(0, Math.min(1 - boxW, centerX - boxW / 2));
+      const newY = Math.max(0, Math.min(1 - boxH, centerY - boxH / 2));
+      setCurrentRect({ x: newX, y: newY, width: boxW, height: boxH });
+    } else {
+      // Garante dimensões mínimas para captura de alta resolução do OCR
+      const safeW = Math.max(0.08, currentRect.width);
+      const safeH = Math.max(0.035, currentRect.height);
+      const safeX = Math.min(1 - safeW, currentRect.x);
+      const safeY = Math.min(1 - safeH, currentRect.y);
+      setCurrentRect({ x: safeX, y: safeY, width: safeW, height: safeH });
+    }
+
+    setStartPoint(null);
+  };
+
   // Handlers de Mouse
   const handleMouseDown = (e: React.MouseEvent) => {
     if (isAnalyzing || ocrResult) return;
@@ -125,14 +169,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   };
 
   const handleMouseUp = () => {
-    if (isSelecting) {
-      setIsSelecting(false);
-      setStartPoint(null);
-      // Se a área for minúscula (um clique ou toque acidental), descarta para evitar caixas achatadas
-      if (currentRect && (currentRect.width < 0.04 || currentRect.height < 0.02 || (currentRect.width * currentRect.height < 0.002))) {
-        setCurrentRect(null);
-      }
-    }
+    finalizeSelection();
   };
 
   // Handlers de Touch (Mobile)
@@ -163,13 +200,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   };
 
   const handleTouchEnd = () => {
-    if (isSelecting) {
-      setIsSelecting(false);
-      setStartPoint(null);
-      if (currentRect && (currentRect.width < 0.04 || currentRect.height < 0.02 || (currentRect.width * currentRect.height < 0.002))) {
-        setCurrentRect(null);
-      }
-    }
+    finalizeSelection();
   };
 
   // Demarcação direta e assistida da região onde quase todos os cupons/recibos colocam o Total
@@ -184,6 +215,49 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
     scrollToBottom();
   };
 
+  // Expande a seleção atual em 25% para abranger eventuais rótulos cortados
+  const expandSelection = () => {
+    if (!currentRect) return;
+    const deltaW = currentRect.width * 0.25;
+    const deltaH = currentRect.height * 0.35;
+    const newW = Math.min(1.0, currentRect.width + deltaW);
+    const newH = Math.min(1.0, currentRect.height + deltaH);
+    const newX = Math.max(0, Math.min(1.0 - newW, currentRect.x - deltaW / 2));
+    const newY = Math.max(0, Math.min(1.0 - newH, currentRect.y - deltaH / 2));
+    setCurrentRect({ x: newX, y: newY, width: newW, height: newH });
+  };
+
+  // Alterna a moeda ativa e ajusta a formatação e correções de artefatos instantaneamente
+  const handleCurrencySwitch = (newCur: string) => {
+    setSelectedCurrency(newCur);
+    if (!customAmount.trim()) return;
+
+    if (newCur === 'JPY') {
+      // Se estava formatado com centavos (ex: 14209,00), extrai apenas a parte inteira
+      const integerPart = customAmount.includes(',') || (customAmount.includes('.') && customAmount.split('.')[1]?.length <= 2)
+        ? customAmount.split(/[,\.]/)[0]
+        : customAmount;
+      const digitsOnly = integerPart.replace(/[^\d]/g, '');
+      let fixedVal = digitsOnly;
+      // Corrige artefatos comuns de Yen lido como 1 ou zero térmico lido como 9
+      if (/^1[1-9]\d{3}$/.test(digitsOnly)) {
+        const stripped = digitsOnly.slice(1);
+        fixedVal = stripped.endsWith('9') ? stripped.slice(0, -1) + '0' : stripped;
+      } else if (/^[1-9]\d{2,3}9$/.test(digitsOnly)) {
+        fixedVal = digitsOnly.slice(0, -1) + '0';
+      }
+      setCustomAmount(fixedVal || digitsOnly);
+    } else {
+      // Se mudou para BRL/USD/EUR e era número inteiro, formata com casas decimais
+      if (!customAmount.includes(',') && !customAmount.includes('.')) {
+        const num = parseFloat(customAmount.replace(/[^\d]/g, ''));
+        if (!isNaN(num) && num > 0) {
+          setCustomAmount(num.toFixed(2).replace('.', ','));
+        }
+      }
+    }
+  };
+
   const handleExecuteOcr = async () => {
     if (!currentRect) {
       setErrorMessage('Por favor, selecione uma área da nota fiscal antes de prosseguir.');
@@ -195,14 +269,16 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
 
     try {
       const res = await processCropRegionOcr(imageSrc, currentRect, {
-        hintCurrency,
+        hintCurrency: selectedCurrency || hintCurrency,
         hintCountry,
         targetField: 'totalAmount'
       });
 
       setOcrResult(res);
 
-      const activeCurrency = hintCurrency || res.detectedCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
+      const activeCurrency = res.detectedCurrency || selectedCurrency || hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
+      setSelectedCurrency(activeCurrency);
+
       let valStr = '';
       if (res.identifiedAmount !== undefined && res.identifiedAmount > 0) {
         valStr = activeCurrency === 'JPY'
@@ -212,7 +288,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
 
       setCustomAmount(valStr);
       if (!valStr) {
-        setErrorMessage('Nenhum valor numérico foi detectado automaticamente na área selecionada. Digite o valor exibido na miniatura para preencher o campo.');
+        setErrorMessage('Não foi possível identificar o número automaticamente neste recorte. Digite o valor exibido na imagem para preencher o formulário.');
       }
     } catch (err: any) {
       setErrorMessage('Erro ao executar leitura da área selecionada: ' + (err?.message || 'Falha de comunicação.'));
@@ -222,7 +298,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   };
 
   const handleConfirm = () => {
-    const activeCurrency = hintCurrency || ocrResult?.detectedCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
+    const activeCurrency = selectedCurrency || ocrResult?.detectedCurrency || hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
     let finalAmount = ocrResult?.identifiedAmount;
 
     if (customAmount.trim()) {
@@ -280,6 +356,19 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
             <Crop className="w-3.5 h-3.5 text-rose-400" />
             <span>Demarcar Área do Total</span>
           </button>
+
+          {/* Botão para Expandir Área Selecionada */}
+          {currentRect && (
+            <button
+              type="button"
+              onClick={expandSelection}
+              title="Expandir a caixa de seleção em 25% para abranger eventuais rótulos cortados"
+              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 font-semibold text-xs flex items-center gap-1 border border-teal-500/30 transition-colors cursor-pointer"
+            >
+              <Maximize2 className="w-3 h-3 text-teal-400" />
+              <span className="hidden sm:inline">Ampliar Caixa</span>
+            </button>
+          )}
 
           {/* Botões de Rolagem Rápida para o Total / Topo da Nota */}
           <button
@@ -409,24 +498,55 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
         )}
 
         {ocrResult ? (() => {
-          const activeCur = hintCurrency || ocrResult.detectedCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
+          const activeCur = selectedCurrency || ocrResult.detectedCurrency || hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
           const curSymbol = CurrencyService.getCurrencyMeta(activeCur).symbol;
+          const isJpActive = activeCur === 'JPY';
+
           return (
             /* Card de Confirmação e Ajuste do Valor Extraído */
             <div className="p-3 bg-slate-950/90 border border-emerald-500/40 rounded-xl space-y-3 animate-fade-in shadow-lg">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3">
                 {ocrResult.croppedImageDataUrl && (
-                  <img
-                    src={ocrResult.croppedImageDataUrl}
-                    alt="Recorte da área"
-                    className="w-20 h-14 object-contain bg-slate-900 rounded-lg border border-slate-800 shrink-0"
-                  />
+                  <div className="flex flex-col items-center gap-1 shrink-0">
+                    <img
+                      src={ocrResult.croppedImageDataUrl}
+                      alt="Recorte da área"
+                      className="w-20 h-14 object-contain bg-slate-900 rounded-lg border border-slate-800"
+                    />
+                    <span className="text-[9px] text-slate-500">Recorte</span>
+                  </div>
                 )}
-                <div className="space-y-1.5 min-w-0 flex-1">
-                  <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-emerald-400" />
-                    Valor Identificado da Região
-                  </span>
+                <div className="space-y-2 min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                      <Sparkles className="w-3 h-3 text-emerald-400" />
+                      Valor Identificado da Região
+                    </span>
+
+                    {/* Seletor Rápido de Moeda (JPY, BRL, USD, EUR) */}
+                    <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+                      {[
+                        { code: 'JPY', label: '¥ JPY' },
+                        { code: 'BRL', label: 'R$ BRL' },
+                        { code: 'USD', label: '$ USD' },
+                        { code: 'EUR', label: '€ EUR' }
+                      ].map(c => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() => handleCurrencySwitch(c.code)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${
+                            activeCur === c.code
+                              ? 'bg-rose-600 text-white shadow-xs'
+                              : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                          }`}
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-bold text-amber-400">
                       {curSymbol}
@@ -435,12 +555,13 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
                       type="text"
                       value={customAmount}
                       onChange={e => setCustomAmount(e.target.value)}
-                      placeholder={activeCur === 'JPY' ? 'Ex: 4200' : '0,00'}
+                      placeholder={isJpActive ? 'Ex: 4200' : '0,00'}
+                      autoFocus
                       className="text-lg font-black bg-slate-900 text-white border border-slate-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2.5 py-1 w-32 focus:outline-none"
                     />
-                    {ocrResult.formattedAmount && (
+                    {customAmount.trim() && (
                       <span className="text-xs text-slate-400 truncate">
-                        ({curSymbol} {activeCur === 'JPY' ? Math.round(Number(customAmount || ocrResult.identifiedAmount || 0)).toLocaleString('pt-BR') : customAmount})
+                        ({curSymbol} {isJpActive ? Math.round(Number(customAmount.replace(/[^\d]/g, '') || 0)).toLocaleString('pt-BR') : customAmount})
                       </span>
                     )}
                   </div>
@@ -449,8 +570,8 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
                   {ocrResult.suggestedAlternatives && ocrResult.suggestedAlternatives.length > 0 && (
                     <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                       <span className="text-[10px] text-slate-400 font-semibold">Sugestões:</span>
-                      {ocrResult.suggestedAlternatives.slice(0, 3).map((altVal) => {
-                        const altStr = activeCur === 'JPY' ? Math.round(altVal).toString() : altVal.toFixed(2).replace('.', ',');
+                      {ocrResult.suggestedAlternatives.slice(0, 4).map((altVal) => {
+                        const altStr = isJpActive ? Math.round(altVal).toString() : altVal.toFixed(2).replace('.', ',');
                         const isSelected = customAmount === altStr;
                         return (
                           <button
@@ -463,7 +584,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
                                 : 'bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white border border-slate-700'
                             }`}
                           >
-                            {curSymbol} {activeCur === 'JPY' ? Math.round(altVal).toLocaleString('pt-BR') : altStr}
+                            {curSymbol} {isJpActive ? Math.round(altVal).toLocaleString('pt-BR') : altStr}
                           </button>
                         );
                       })}
@@ -491,7 +612,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirm}
-                  disabled={!customAmount.trim() && (!ocrResult.identifiedAmount || ocrResult.identifiedAmount <= 0)}
+                  disabled={!customAmount.trim()}
                   className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition-all cursor-pointer disabled:opacity-50"
                 >
                   <Check className="w-4 h-4" />

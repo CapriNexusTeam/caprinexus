@@ -178,13 +178,23 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setIsCropSelectionMode(false);
     const cur = cropCurrency || currency || 'BRL';
     setCurrency(cur);
+    const meta = CurrencyService.getCurrencyMeta(cur);
+    setIssuingCountry(meta.defaultCountry);
+
+    let activeRate = parseFloat(exchangeRate) || 1;
+    if (cur !== 'BRL' && (cur !== currency || activeRate === 1)) {
+      const rateInfo = CurrencyService.getExchangeRate(cur);
+      activeRate = rateInfo.rate;
+      setExchangeRate(rateInfo.rate.toFixed(4));
+      setExchangeRateDate(rateInfo.date);
+    }
+
     if (cur === 'BRL') {
       setTotalAmount(amount.toFixed(2));
       setOriginalAmount(amount.toFixed(2));
     } else {
       setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
-      const rate = parseFloat(exchangeRate) || 1;
-      setTotalAmount((amount * rate).toFixed(2));
+      setTotalAmount((amount * activeRate).toFixed(2));
     }
     setMobileReviewTab('formulario');
     toast({

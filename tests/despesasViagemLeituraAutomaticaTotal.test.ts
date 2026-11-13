@@ -102,3 +102,4 @@ test('Validação Prioritária — Leitura Automática do Valor Total de Notas F
     assert.strictEqual(parsedBack, 157.90);
   });
 });
+

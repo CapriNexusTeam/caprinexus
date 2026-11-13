@@ -14,6 +14,7 @@ import {
   isValidCnpj,
   isValidFiscalKey,
   isValidEstablishmentName,
+  parseLocaleAmount,
   PDFProcessResult
 } from './pdfService';
 import { detectDuplicateReceipt } from './storage';
@@ -1120,14 +1121,14 @@ function normalizeExtractedData(
   const issuingCountry = data.issuingCountry || parsedPdfFields?.issuingCountry || currencyMeta.defaultCountry;
   const detectedLanguage = data.detectedLanguage || parsedPdfFields?.detectedLanguage || 'pt';
 
-  // Extrai valor com validação estrita sem inventar zeros
+  // Extrai valor com validação estrita sem inventar zeros e suportando formatos com vírgula, milhar e símbolos
   const rawAmountVal = data.totalAmount ?? parsedPdfFields?.totalAmount;
   let parsedAmount: number | undefined = undefined;
   if (typeof rawAmountVal === 'number' && !isNaN(rawAmountVal) && rawAmountVal > 0) {
     parsedAmount = rawAmountVal;
   } else if (rawAmountVal !== undefined && rawAmountVal !== null && String(rawAmountVal).trim() !== '') {
-    const p = parseFloat(String(rawAmountVal).replace(',', '.'));
-    if (!isNaN(p) && p > 0) parsedAmount = p;
+    const p = parseLocaleAmount(String(rawAmountVal), currency);
+    if (p && p > 0) parsedAmount = p;
   }
 
   const rawOrigVal = data.originalAmount ?? parsedPdfFields?.originalAmount ?? parsedAmount;
@@ -1135,8 +1136,8 @@ function normalizeExtractedData(
   if (typeof rawOrigVal === 'number' && !isNaN(rawOrigVal) && rawOrigVal > 0) {
     parsedOrig = rawOrigVal;
   } else if (rawOrigVal !== undefined && rawOrigVal !== null && String(rawOrigVal).trim() !== '') {
-    const p = parseFloat(String(rawOrigVal).replace(',', '.'));
-    if (!isNaN(p) && p > 0) parsedOrig = p;
+    const p = parseLocaleAmount(String(rawOrigVal), currency);
+    if (p && p > 0) parsedOrig = p;
   }
 
   const amountIdentified = Boolean(parsedAmount || parsedOrig);

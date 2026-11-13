@@ -115,7 +115,7 @@ Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de 
         });
       }
 
-      const geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      const geminiModels = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
       for (const modelName of geminiModels) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiKey}`;
@@ -228,11 +228,40 @@ Responda SOMENTE um objeto JSON válido, sem formatação markdown ou blocos de 
 }
 
 /**
+ * Converte com segurança qualquer valor monetário (número ou string como '157,90', 'R$ 157,90', '1.587,90') em número float
+ */
+function parseSafeMonetary(val: any): number {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (!val) return 0;
+  const str = String(val).trim().replace(/[^\d.,]/g, '');
+  if (!str) return 0;
+
+  // Se possui vírgula e ponto (ex: 1.587,90 ou 1,587.90)
+  if (str.includes(',') && str.includes('.')) {
+    if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
+      // Formato brasileiro / europeu: 1.587,90
+      return parseFloat(str.replace(/\./g, '').replace(',', '.')) || 0;
+    } else {
+      // Formato americano: 1,587.90
+      return parseFloat(str.replace(/,/g, '')) || 0;
+    }
+  }
+
+  // Se possui apenas vírgula (ex: 157,90)
+  if (str.includes(',')) {
+    return parseFloat(str.replace(',', '.')) || 0;
+  }
+
+  return parseFloat(str) || 0;
+}
+
+/**
  * Normaliza os campos extraídos no formato JSON padronizado requisitado pelo sistema
  */
 export function formatStandardizedPayload(raw: any) {
   const est = raw.establishment || raw.supplier?.value || raw.supplier || '';
-  const origAmt = Number(raw.originalAmount ?? raw.original_amount?.value ?? raw.totalAmount ?? raw.total ?? 0);
+  const rawCandidate = raw.originalAmount ?? raw.original_amount?.value ?? raw.totalAmount ?? raw.total ?? raw.total_amount ?? raw.valorTotal;
+  const origAmt = parseSafeMonetary(rawCandidate);
   const cur = (raw.currency || 'BRL').toUpperCase();
   const ctry = raw.countryCode || raw.country_code || (cur === 'JPY' ? 'JP' : cur === 'USD' ? 'US' : cur === 'EUR' ? 'ES' : 'BR');
   const lang = raw.language || (cur === 'JPY' ? 'ja' : cur === 'USD' ? 'en' : cur === 'EUR' ? 'es' : 'pt');
@@ -240,8 +269,8 @@ export function formatStandardizedPayload(raw: any) {
 
   return {
     ...raw,
-    totalAmount: origAmt > 0 ? origAmt : Number(raw.totalAmount || 0),
-    originalAmount: origAmt > 0 ? origAmt : Number(raw.totalAmount || 0),
+    totalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(raw.totalAmount),
+    originalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(raw.totalAmount),
     success: true,
     supplier: {
       value: est,

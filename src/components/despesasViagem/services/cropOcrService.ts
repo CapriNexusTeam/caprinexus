@@ -184,12 +184,12 @@ export async function processCropRegionOcr(
   // Se o contexto informou hintCurrency (ex: JPY, USD, EUR) ou hintCountry ('Japão'),
   // preservamos essa moeda, a menos que o recorte contenha explicitamente o símbolo de outra moeda (ex: R$, $, €).
   const hasExplicitBrl = /R\$|\bBRL\b|CNPJ|SEFAZ|DANFE/i.test(rawText);
-  const hasExplicitJpy = /[¥￥円]|\bJPY\b|合計|内税/i.test(rawText);
+  const hasExplicitJpy = /[¥￥円]|\bJPY\b|合計|内税|小計|クレジット|領収/i.test(rawText) || /^[¥￥\\Y\/]\s*\d/.test(rawText);
   const hasExplicitUsd = /\bUS\$|\bUSD\b|\$\s*\d/i.test(rawText) && !hasExplicitBrl;
   const hasExplicitEur = /€|\bEUR\b/i.test(rawText);
 
   let finalCurrency = preferredCurrency;
-  if (hasExplicitJpy) {
+  if (hasExplicitJpy || preferredCurrency === 'JPY' || contextOptions.hintCountry === 'Japão') {
     finalCurrency = 'JPY';
   } else if (hasExplicitBrl) {
     finalCurrency = 'BRL';
@@ -222,12 +222,12 @@ export async function processCropRegionOcr(
   // Em notas fiscais japonesas, a haste vertical do '¥' é frequentemente lida como '1' (ex: ¥4.200 -> 14.209 ou 14.200)
   // e o último dígito em matriz térmica pode ter uma falha que parece '9' em vez de '0'.
   const suggestedAlternatives: number[] = [];
-  const isJp = finalCurrency === 'JPY' || preferredCurrency === 'JPY' || contextOptions.hintCountry === 'Japão';
+  const isJp = finalCurrency === 'JPY' || preferredCurrency === 'JPY' || contextOptions.hintCountry === 'Japão' || hasExplicitJpy;
 
-  if (isJp && identifiedAmount !== undefined && identifiedAmount > 0) {
+  if (identifiedAmount !== undefined && identifiedAmount > 0) {
     const rawValStr = Math.round(identifiedAmount).toString();
 
-    // Caso 1: 5 dígitos iniciando com 1 (ex: 14209 ou 14200 ou 12100) -> provém de '¥' colado ao valor de 4 dígitos
+    // Se possui 5 dígitos começando com 1 (ex: 14209 ou 14200 ou 12100) -> provém de '¥' colado ao valor de 4 dígitos
     if (/^1[1-9]\d{3}$/.test(rawValStr)) {
       const stripped = rawValStr.slice(1);
       const fixedZero = stripped.endsWith('9') ? stripped.slice(0, -1) + '0' : stripped;
@@ -238,9 +238,11 @@ export async function processCropRegionOcr(
       if (numStripped > 0 && numStripped !== numFixedZero) suggestedAlternatives.push(numStripped);
       suggestedAlternatives.push(identifiedAmount);
 
-      // Define como valor principal a interpretação corrigida
-      identifiedAmount = numFixedZero || numStripped || identifiedAmount;
-    } else if (/^[1-9]\d{2,3}9$/.test(rawValStr)) {
+      if (isJp) {
+        // Em contexto japonês, define como valor principal a interpretação corrigida
+        identifiedAmount = numFixedZero || numStripped || identifiedAmount;
+      }
+    } else if (/^[1-9]\d{2,3}9$/.test(rawValStr) && isJp) {
       // Caso 2: Termina com 9 em recibo japonês (onde os preços são redondos ex: 4209 -> 4200)
       const fixed = rawValStr.slice(0, -1) + '0';
       const numFixed = parseInt(fixed, 10);

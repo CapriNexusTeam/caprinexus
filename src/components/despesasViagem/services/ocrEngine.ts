@@ -792,18 +792,28 @@ export async function recognizeFocusedCropWithOcr(
     const genRes = await latinWorker.recognize(cropImageUri);
     const genText = (genRes.data.text || '').trim();
     if (genText) {
-      if (!bestText || genText.length > bestText.length) {
-        bestText = genText;
-      }
-      bestConf = Math.max(bestConf, (genRes.data.confidence || 0) / 100);
-      if (!identifiedAmount) {
-        const parsedGen = extractFiscalFieldsFromText(genText);
-        if (parsedGen.totalAmount && parsedGen.totalAmount > 0) {
-          identifiedAmount = parsedGen.totalAmount;
-        } else {
-          const cand = extractAllMonetaryCandidates(genText, preferredCurrency);
-          if (cand.selectedTotal && cand.selectedTotal > 0) {
-            identifiedAmount = cand.selectedTotal;
+      // Blindagem estrita: só aceita o texto da passada geral se ele contiver dígitos arábicos ou termos fiscais expressos
+      const hasDigits = /\d/.test(genText);
+      const hasFiscalTerms = /(?:TOTAL|VALOR|PAGO|SUBTOTAL|CREDIT|CART[AÃ]O|R\$|\$|€|¥|￥|合計|小計|クレジット|お会計)/i.test(genText);
+
+      if (hasDigits || hasFiscalTerms) {
+        // Se bestText atual já tiver dígitos arábicos e genText NÃO tiver dígitos, NUNCA sobrescreve com lixo!
+        const currentHasDigits = /\d/.test(bestText);
+        if (!currentHasDigits || hasDigits) {
+          if (!bestText || genText.length > bestText.length) {
+            bestText = genText;
+          }
+        }
+        bestConf = Math.max(bestConf, (genRes.data.confidence || 0) / 100);
+        if (!identifiedAmount) {
+          const parsedGen = extractFiscalFieldsFromText(genText);
+          if (parsedGen.totalAmount && parsedGen.totalAmount > 0) {
+            identifiedAmount = parsedGen.totalAmount;
+          } else {
+            const cand = extractAllMonetaryCandidates(genText, preferredCurrency);
+            if (cand.selectedTotal && cand.selectedTotal > 0) {
+              identifiedAmount = cand.selectedTotal;
+            }
           }
         }
       }
@@ -860,11 +870,20 @@ export async function recognizeFocusedCropWithOcr(
 
   // Correção de artefato de símbolo Yen '¥':
   // Em notas de papel térmico, o traço vertical do '¥' é frequentemente reconhecido como '1' (ex: ¥4.200 -> 14209 ou 14200)
-  if (isJapan && identifiedAmount !== undefined && identifiedAmount > 0) {
+  // e o último dígito em matriz de pontos frequentemente se confunde com '9' em vez de '0'
+  const hasOrientalReceiptClue = isJapan || /[¥￥円合計小計クレジット]/i.test(bestText) || /^[¥￥\\Y\/]/.test(bestText);
+  if (hasOrientalReceiptClue && identifiedAmount !== undefined && identifiedAmount > 0) {
     const rawValStr = Math.round(identifiedAmount).toString();
     if (/^1[1-9]\d{3}$/.test(rawValStr)) {
       const stripped = rawValStr.slice(1);
       const fixed = stripped.endsWith('9') ? stripped.slice(0, -1) + '0' : stripped;
+      const parsedFixed = parseInt(fixed, 10);
+      if (!isNaN(parsedFixed) && parsedFixed > 0) {
+        identifiedAmount = parsedFixed;
+      }
+    } else if (/^[1-9]\d{2,3}9$/.test(rawValStr)) {
+      // Caso 2: Dígito final térmico 9 em recibo japonês (onde os preços são redondos, ex: 4209 -> 4200)
+      const fixed = rawValStr.slice(0, -1) + '0';
       const parsedFixed = parseInt(fixed, 10);
       if (!isNaN(parsedFixed) && parsedFixed > 0) {
         identifiedAmount = parsedFixed;
