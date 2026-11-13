@@ -24,7 +24,8 @@ import {
   Edit3,
   RotateCcw,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  ShieldCheck
 } from 'lucide-react';
 import {
   PerfilAcessoChecklist,

@@ -196,7 +196,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
       setTotalAmount((amount * activeRate).toFixed(2));
     }
-    setMobileReviewTab('formulario');
+    setMobileReviewTab('dados');
     toast({
       type: 'success',
       title: 'Valor Confirmado',
