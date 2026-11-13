@@ -124,3 +124,4 @@ test('Módulo CapriFlow — Validação da Abertura dos Checklists de Acesso par
     assert.strictEqual(normalizar('Finalizado'), 'logistica');
   });
 });
+
