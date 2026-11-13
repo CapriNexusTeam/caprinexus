@@ -657,36 +657,43 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           )}
 
           {/* Modal Flutuante de Seleção Manual de Área (OCR Assistido) */}
-          {isCropModalOpen && receiptImageUrl && (
-            <div className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fade-in">
-              <div className="w-full max-w-4xl h-[85vh] max-h-[720px] flex flex-col shadow-2xl">
-                <DocumentCropSelector
-                  imageSrc={receiptImageUrl}
-                  hintCurrency={currency}
-                  hintCountry={issuingCountry}
-                  onConfirmAmount={(amount, formatted, cropCur) => {
-                    setIsCropModalOpen(false);
-                    const cur = cropCur || currency || 'BRL';
-                    setCurrency(cur);
-                    if (cur === 'BRL') {
-                      setTotalAmount(amount.toFixed(2));
-                      setOriginalAmount(amount.toFixed(2));
-                    } else {
-                      setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
-                      const rate = parseFloat(exchangeRate) || 1;
-                      setTotalAmount((amount * rate).toFixed(2));
-                    }
-                    toast({
-                      type: 'success',
-                      title: 'Valor Confirmado',
-                      description: `Valor ${formatted} confirmado e preenchido!`
-                    });
-                  }}
-                  onCancel={() => setIsCropModalOpen(false)}
-                />
+          {isCropModalOpen && receiptImageUrl && (() => {
+            const selectedRdv = availableRdvs.find(r => r.id === (rdvId || targetRdvId));
+            const isJapan = Boolean(selectedRdv && (
+              /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
+              /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
+            ));
+            return (
+              <div className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fade-in">
+                <div className="w-full max-w-4xl h-[85vh] max-h-[720px] flex flex-col shadow-2xl">
+                  <DocumentCropSelector
+                    imageSrc={receiptImageUrl}
+                    hintCurrency={isJapan ? 'JPY' : currency}
+                    hintCountry={isJapan ? 'Japão' : issuingCountry}
+                    onConfirmAmount={(amount, formatted, cropCur) => {
+                      setIsCropModalOpen(false);
+                      const cur = cropCur || (isJapan ? 'JPY' : currency) || 'BRL';
+                      setCurrency(cur);
+                      if (cur === 'BRL') {
+                        setTotalAmount(amount.toFixed(2));
+                        setOriginalAmount(amount.toFixed(2));
+                      } else {
+                        setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
+                        const rate = parseFloat(exchangeRate) || 1;
+                        setTotalAmount((amount * rate).toFixed(2));
+                      }
+                      toast({
+                        type: 'success',
+                        title: 'Valor Confirmado',
+                        description: `Valor ${formatted} confirmado e preenchido!`
+                      });
+                    }}
+                    onCancel={() => setIsCropModalOpen(false)}
+                  />
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="flex items-center pt-1">
             <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-200">

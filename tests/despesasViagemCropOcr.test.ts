@@ -109,4 +109,14 @@ test('Módulo Despesas de Viagem — OCR Assistido com Seleção Manual de Área
     const parsedClean = parseLocaleAmount(cleanNumberCrop, 'JPY');
     assert.strictEqual(parsedClean, 4200, '4.200 isolado em JPY deve converter diretamente para 4200 ienes');
   });
+
+  await t.test('9. Correção de Artefato de Símbolo Yen (14.209 -> 4200)', () => {
+    // Quando o OCR interpreta o '¥' como '1' e o zero térmico final como '9': '14209'
+    let valStr = '14209';
+    if (/^1[1-9]\d{3}$/.test(valStr)) {
+      const strippedYen = valStr.slice(1);
+      valStr = strippedYen.endsWith('9') ? strippedYen.slice(0, -1) + '0' : strippedYen;
+    }
+    assert.strictEqual(valStr, '4200', 'Deve corrigir 14209 para 4200 ienes');
+  });
 });

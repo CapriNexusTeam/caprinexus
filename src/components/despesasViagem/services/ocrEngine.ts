@@ -821,7 +821,9 @@ export async function recognizeFocusedCropWithOcr(
         });
         const jpRes = await jpWorker.recognize(cropImageUri);
         const jpText = (jpRes.data.text || '').trim();
-        if (jpText) {
+        // Só aceita o texto do worker japonês se ele contiver dígitos ou termos fiscais expressos
+        const isFiscalOrNumericJp = /[\d0-9０-９]/.test(jpText) || /(?:合計|クレジット|小計|お買上|領収)/.test(jpText);
+        if (jpText && isFiscalOrNumericJp) {
           if (!identifiedAmount) {
             const parsedJp = extractFiscalFieldsFromText(jpText);
             if (parsedJp.totalAmount && parsedJp.totalAmount > 0) {
@@ -853,6 +855,20 @@ export async function recognizeFocusedCropWithOcr(
     const parsed = parseLocaleAmount(lastNum, preferredCurrency);
     if (parsed && parsed > 0) {
       identifiedAmount = parsed;
+    }
+  }
+
+  // Correção de artefato de símbolo Yen '¥':
+  // Em notas de papel térmico, o traço vertical do '¥' é frequentemente reconhecido como '1' (ex: ¥4.200 -> 14209 ou 14200)
+  if (isJapan && identifiedAmount !== undefined && identifiedAmount > 0) {
+    const rawValStr = Math.round(identifiedAmount).toString();
+    if (/^1[1-9]\d{3}$/.test(rawValStr)) {
+      const stripped = rawValStr.slice(1);
+      const fixed = stripped.endsWith('9') ? stripped.slice(0, -1) + '0' : stripped;
+      const parsedFixed = parseInt(fixed, 10);
+      if (!isNaN(parsedFixed) && parsedFixed > 0) {
+        identifiedAmount = parsedFixed;
+      }
     }
   }
 

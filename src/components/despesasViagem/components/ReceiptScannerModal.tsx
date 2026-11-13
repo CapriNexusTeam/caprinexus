@@ -87,6 +87,12 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [issuingCountry, setIssuingCountry] = useState<string>('Brasil');
   const [detectedLanguage, setDetectedLanguage] = useState<string>('pt');
 
+  const selectedRdv = availableRdvs.find(r => r.id === rdvId);
+  const isJapanDestination = Boolean(selectedRdv && (
+    /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
+    /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
+  ));
+
   // Consulta cotação cambial em tempo real ao montar o modal
   useEffect(() => {
     CurrencyService.fetchLiveExchangeRates().catch(() => {});
@@ -195,6 +201,19 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setRdvId(availableRdvs[0].id);
     }
   }, [targetRdvId, availableRdvs]);
+
+  // Sincroniza moeda e país automaticamente se o RDV vinculado for no Japão ou internacional
+  useEffect(() => {
+    const sel = availableRdvs.find(r => r.id === rdvId);
+    if (sel) {
+      const isJapan = /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka|SCAJ/i.test((sel.destination || '') + ' ' + (sel.title || ''));
+      if (isJapan && currency === 'BRL') {
+        setCurrency('JPY');
+        setIssuingCountry('Japão');
+        setDetectedLanguage('ja');
+      }
+    }
+  }, [rdvId, availableRdvs, currency]);
 
   // Cleanup camera stream when closing
   useEffect(() => {
@@ -425,11 +444,6 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setZoomLevel(1);
 
     try {
-      const selectedRdv = availableRdvs.find(r => r.id === rdvId);
-      const isJapanDestination = Boolean(selectedRdv && (
-        /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
-        /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
-      ));
       const hintCountry = isJapanDestination ? 'Japão' : (selectedRdv?.destination || undefined);
       const hintCurrency = isJapanDestination ? 'JPY' : undefined;
 
@@ -965,8 +979,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                     <div className="w-full h-[380px] sm:h-[480px]">
                       <DocumentCropSelector
                         imageSrc={selectedImage}
-                        hintCurrency={currency}
-                        hintCountry={issuingCountry}
+                        hintCurrency={isJapanDestination ? 'JPY' : currency}
+                        hintCountry={isJapanDestination ? 'Japão' : issuingCountry}
                         onConfirmAmount={handleCropAmountConfirmed}
                         onCancel={() => setIsCropSelectionMode(false)}
                       />
