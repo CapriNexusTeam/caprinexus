@@ -42,12 +42,8 @@ export function purgeDisposableStorage(): { freedKeys: number; freedApproxBytes:
       const isProtected = PROTECTED_KEY_PREFIXES.some(prefix => key.startsWith(prefix));
       if (isProtected) continue;
 
-      // 1. Chaves de mutações transitórias do Firestore que ficaram órfãs/presas
-      if (
-        key.startsWith('firestore_mutations_') ||
-        key.startsWith('firestore_clients_') ||
-        key.startsWith('firestore_sequence_number_')
-      ) {
+      // 1. Chaves de mutações transitórias ou metadados de abas do Firestore que ficaram órfãs/presas no localStorage
+      if (key.startsWith('firestore_')) {
         keysToRemove.push(key);
         continue;
       }

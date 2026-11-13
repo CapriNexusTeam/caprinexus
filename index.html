@@ -41,7 +41,7 @@
             }
             for (var j = 0; j < allKeys.length; j++) {
               var k = allKeys[j];
-              if (k && (k.indexOf('firestore_mutations_') === 0 || k.indexOf('firestore_clients_') === 0 || k.indexOf('firestore_sequence_') === 0)) {
+              if (k && k.indexOf('firestore_') === 0) {
                 try { window.localStorage.removeItem(k); } catch (_) {}
               }
             }

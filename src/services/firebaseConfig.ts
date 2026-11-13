@@ -57,12 +57,19 @@ if (typeof window !== 'undefined') {
     purgeDisposableStorage();
   } catch (_) { }
 
-  db.enablePersistence({ synchronizeTabs: true }).catch((err) => {
-    if (err?.code !== 'failed-precondition' && err?.code !== 'unimplemented') {
-      console.warn("Firestore multi-tab persistence warning, tentando fallback:", err);
-      db.enablePersistence().catch((singleErr) => {
-        console.warn("Firestore persistence indisponível, operando online:", singleErr);
-      });
+  // Persistência offline segura e resiliente via IndexedDB nativo.
+  // IMPORTANTE: Não utilizar { synchronizeTabs: true } pois força o Firestore SDK a usar o window.localStorage
+  // para sincronizar mutações entre abas, excedendo a cota rígida de 5MB do navegador e disparando
+  // 'QuotaExceededError' e 'FIRESTORE INTERNAL ASSERTION FAILED (ID: b615)'.
+  // O IndexedDB nativo possui dezenas de gigabytes de cota e garante persistência offline total sem sobrecarregar o localStorage.
+  db.enablePersistence().catch((err) => {
+    if (err?.code === 'failed-precondition') {
+      // Múltiplas abas abertas simultâneas: a primeira aba retém o cache local no IndexedDB e as demais operam online com sucesso
+      console.info("[Firestore] Aba secundária detectada; operando em modo online seguro.");
+    } else if (err?.code === 'unimplemented') {
+      console.warn("[Firestore] Navegador sem suporte a IndexedDB; operando online.");
+    } else {
+      console.warn("[Firestore] Persistência indisponível, operando online:", err);
     }
   });
 }

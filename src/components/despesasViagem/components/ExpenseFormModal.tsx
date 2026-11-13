@@ -208,8 +208,18 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     }
   };
 
+  const prevIsOpenRef = useRef(false);
+  const prevEditingIdRef = useRef<string | undefined>(undefined);
+
   useEffect(() => {
-    if (editingExpense) {
+    const justOpened = !prevIsOpenRef.current && isOpen;
+    const editingChanged = editingExpense?.id !== prevEditingIdRef.current;
+    prevIsOpenRef.current = isOpen;
+    prevEditingIdRef.current = editingExpense?.id;
+
+    if (!isOpen) return;
+
+    if (editingExpense && editingChanged) {
       setRdvId(editingExpense.rdvId || '');
       setEstablishment(editingExpense.establishment);
       setCnpj(editingExpense.cnpj || '');
@@ -238,7 +248,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setItems(editingExpense.items || []);
       setReceiptImageUrl(editingExpense.receiptImageUrl || editingExpense.receiptThumbnail);
       setScanNotice(null);
-    } else {
+    } else if (justOpened && !editingExpense) {
       setRdvId(targetRdvId || (availableRdvs[0]?.id || ''));
       setEstablishment('');
       setCnpj('');
