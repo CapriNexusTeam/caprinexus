@@ -29,6 +29,8 @@ export interface ScanReceiptOptions {
   pdfExtractedText?: string;
   parsedPdfFields?: PDFProcessResult['parsedFields'];
   existingExpenses?: Expense[];
+  hintCountry?: string;
+  hintCurrency?: string;
 }
 
 const TECHNICAL_LOG_HISTORY_KEY = 'rdv_ocr_technical_logs_v1';
@@ -928,7 +930,9 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
 
       const ocrResult = await recognizeReceiptWithOcr(imageBase64, {
         fileName,
-        maxAttempts: 4
+        maxAttempts: 4,
+        hintCountry: options.hintCountry,
+        hintCurrency: options.hintCurrency
       });
 
       let ocrFields = ocrResult.parsedFields || {};

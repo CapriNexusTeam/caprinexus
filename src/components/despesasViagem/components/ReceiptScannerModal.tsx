@@ -402,6 +402,14 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setZoomLevel(1);
 
     try {
+      const selectedRdv = availableRdvs.find(r => r.id === rdvId);
+      const isJapanDestination = Boolean(selectedRdv && (
+        /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
+        /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
+      ));
+      const hintCountry = isJapanDestination ? 'Japão' : (selectedRdv?.destination || undefined);
+      const hintCurrency = isJapanDestination ? 'JPY' : undefined;
+
       const result: ExtractedReceiptData = await analyzeReceiptImage({
         imageBase64: imgData,
         mimeType: mimeType || (imgData.startsWith('data:image/svg') ? 'image/svg+xml' : 'image/jpeg'),
@@ -410,7 +418,9 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         fileSizeBytes,
         pdfExtractedText,
         parsedPdfFields,
-        existingExpenses
+        existingExpenses,
+        hintCountry,
+        hintCurrency
       });
 
       // Populate extracted fields

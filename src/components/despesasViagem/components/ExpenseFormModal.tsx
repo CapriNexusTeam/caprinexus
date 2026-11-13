@@ -123,6 +123,14 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     setIsAnalyzing(true);
     setScanNotice(null);
     try {
+      const selectedRdv = availableRdvs.find(r => r.id === (rdvId || targetRdvId));
+      const isJapanDestination = Boolean(selectedRdv && (
+        /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
+        /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
+      ));
+      const hintCountry = isJapanDestination ? 'Japão' : (selectedRdv?.destination || undefined);
+      const hintCurrency = isJapanDestination ? 'JPY' : undefined;
+
       const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
       if (isPdf) {
         const buffer = await file.arrayBuffer();
@@ -135,7 +143,9 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           fileName: file.name,
           fileSizeBytes: file.size,
           pdfExtractedText: pdfRes.extractedText,
-          parsedPdfFields: pdfRes.parsedFields
+          parsedPdfFields: pdfRes.parsedFields,
+          hintCountry,
+          hintCurrency
         });
 
         applyExtractedFields(extracted, file.name);
@@ -156,7 +166,9 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           imageBase64: b64,
           mimeType: file.type || 'image/jpeg',
           fileName: file.name,
-          fileSizeBytes: file.size
+          fileSizeBytes: file.size,
+          hintCountry,
+          hintCurrency
         });
 
         applyExtractedFields(extracted, file.name);

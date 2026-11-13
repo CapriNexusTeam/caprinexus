@@ -87,11 +87,19 @@ async function getJapaneseOcrWorker(): Promise<Worker | null> {
     try {
       const initPromise = createWorker(['jpn', 'eng'], 1, options);
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout ao carregar pacote OCR Japonês (30s)')), 30000)
+        setTimeout(() => reject(new Error('Timeout ao carregar pacote OCR Japonês (18s)')), 18000)
       );
       worker = await Promise.race([initPromise, timeoutPromise]);
     } catch {
-      worker = await createWorker(['jpn', 'eng']);
+      try {
+        const cdnOptions = {
+          langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast',
+          gzip: true
+        };
+        worker = await createWorker(['jpn', 'eng'], 1, cdnOptions as any);
+      } catch {
+        worker = await createWorker(['jpn', 'eng']);
+      }
     }
     sharedJapaneseWorker = worker;
     return worker;
@@ -181,10 +189,10 @@ export async function preprocessImageCanvas(
             srcCropY,
             rawSrcWidth,
             rawSrcHeight,
-            -Math.round((baseWidth * scale) / 2),
-            -Math.round((baseHeight * scale) / 2),
-            Math.round(baseWidth * scale),
-            Math.round(baseHeight * scale)
+            -Math.round((rawSrcWidth * scale) / 2),
+            -Math.round((rawSrcHeight * scale) / 2),
+            Math.round(rawSrcWidth * scale),
+            Math.round(rawSrcHeight * scale)
           );
         } else {
           ctx.drawImage(
@@ -335,6 +343,8 @@ export async function recognizeReceiptWithOcr(
     fileName?: string;
     onProgress?: (progress: number, stageLabel: string) => void;
     maxAttempts?: number;
+    hintCurrency?: string;
+    hintCountry?: string;
   } = {}
 ): Promise<OcrProcessResult> {
   let attemptsCount = 0;
@@ -348,14 +358,26 @@ export async function recognizeReceiptWithOcr(
     preprocessingApplied.push('QR Code complementar detectado');
   }
 
+  const isExpectedJapanese = Boolean(
+    options.hintCurrency === 'JPY' ||
+    options.hintCountry === 'Japão' ||
+    /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(options.hintCountry || '')
+  );
+
   recordReceiptTechnicalLog({
     level: 'INFO',
     stage: 'OCR_EXTRACTION',
-    message: `Iniciando motor nativo de OCR para ${options.fileName || 'documento'} (${meta.resolution || 'resolução desconhecida'}).`,
+    message: `Iniciando motor nativo de OCR para ${options.fileName || 'documento'} (${meta.resolution || 'resolução desconhecida'}${isExpectedJapanese ? ' • Modo Prioritário Japonês' : ''}).`,
     details: meta.qrData ? `QR Code: ${meta.qrData.slice(0, 120)}` : undefined
   });
 
-  const worker = await getOcrWorker();
+  const latinWorkerPromise = getOcrWorker();
+  const jpWorkerPromise = isExpectedJapanese ? getJapaneseOcrWorker() : null;
+
+  const primaryWorker = isExpectedJapanese
+    ? ((await jpWorkerPromise) || (await latinWorkerPromise))
+    : (await latinWorkerPromise);
+  let engineUsed = isExpectedJapanese && primaryWorker === sharedJapaneseWorker ? 'Tesseract (jpn+eng)' : 'Tesseract (por+eng+spa)';
 
   // Função auxiliar para rodar reconhecimento em uma imagem específica
   const runWorker = async (w: Worker, imgUri: string): Promise<{ text: string; confidence: number }> => {
@@ -368,15 +390,19 @@ export async function recognizeReceiptWithOcr(
 
   // 1. TENTATIVA 1: Orientação Nativa (0 graus) preservando alta resolução
   attemptsCount++;
-  preprocessingApplied.push('Escala adaptativa (até 2600px, ampliação mínima 1200px) em 0°');
-  if (options.onProgress) options.onProgress(20, 'Analisando documento fiscal em alta resolução (0°)...');
+  preprocessingApplied.push(`Escala adaptativa (até 2600px, ampliação mínima 1200px) em 0° (${engineUsed})`);
+  if (options.onProgress) options.onProgress(20, `Analisando documento fiscal (${engineUsed})...`);
 
-  let currentImg = await preprocessImageCanvas(imageSource, { maxDimension: 2600 });
-  let ocrResult = await runWorker(worker, currentImg);
+  let currentImg = await preprocessImageCanvas(imageSource, {
+    maxDimension: 2600,
+    grayscale: isExpectedJapanese,
+    enhanceContrast: isExpectedJapanese
+  });
+  let ocrResult = await runWorker(primaryWorker, currentImg);
   let parsedFields = extractFiscalFieldsFromText(ocrResult.text);
+  if (isExpectedJapanese && !parsedFields.currency) parsedFields.currency = 'JPY';
   let bestScore = scoreFiscalExtraction(parsedFields, ocrResult.text);
   let bestRotation = 0;
-  let engineUsed = 'Tesseract (por+eng+spa)';
 
   // Só aceita saída imediata da Tentativa 1 se o valor total foi identificado E a confiança for sólida
   const hasValidAmount = Boolean(parsedFields.totalAmount && parsedFields.totalAmount > 0);
@@ -411,10 +437,13 @@ export async function recognizeReceiptWithOcr(
 
     const rotatedImg = await preprocessImageCanvas(imageSource, {
       rotationDegrees: deg,
-      maxDimension: 2600
+      maxDimension: 2600,
+      grayscale: isExpectedJapanese,
+      enhanceContrast: isExpectedJapanese
     });
-    const rotResult = await runWorker(worker, rotatedImg);
+    const rotResult = await runWorker(primaryWorker, rotatedImg);
     const rotParsed = extractFiscalFieldsFromText(rotResult.text);
+    if (isExpectedJapanese && !rotParsed.currency) rotParsed.currency = 'JPY';
     const rotScore = scoreFiscalExtraction(rotParsed, rotResult.text);
 
     if (rotScore > bestScore || (rotResult.confidence > ocrResult.confidence + 0.08 && rotResult.text.length > 20)) {
@@ -459,7 +488,7 @@ export async function recognizeReceiptWithOcr(
     sharpen: false,
     maxDimension: 2600
   });
-  const enhResult = await runWorker(worker, enhancedImg);
+  const enhResult = await runWorker(primaryWorker, enhancedImg);
   const enhParsed = extractFiscalFieldsFromText(enhResult.text);
   const enhScore = scoreFiscalExtraction(enhParsed, enhResult.text);
 
@@ -535,15 +564,17 @@ export async function recognizeReceiptWithOcr(
     }
   }
 
-  // 5. SEGUNDA TENTATIVA DIRECIONADA: Quando valor total não foi identificado (totalAmount <= 0) ou estabelecimento ruidoso/ausente
-  const needsTotalRecovery = !parsedFields.totalAmount || parsedFields.totalAmount <= 0;
+  // 5. SEGUNDA TENTATIVA DIRECIONADA: Quando valor total não foi identificado, ou valor JPY suspeito (< 300), ou confiança baixa
+  const isSuspiciousJpyTotal = (parsedFields.currency === 'JPY' || isExpectedJapanese) && (parsedFields.totalAmount || 0) > 0 && (parsedFields.totalAmount || 0) < 300;
+  const isLowConfidence = ocrResult.confidence < 0.65 || ocrResult.text.trim().length < 45;
+  const needsTotalRecovery = !parsedFields.totalAmount || parsedFields.totalAmount <= 0 || isSuspiciousJpyTotal || isLowConfidence;
   const needsEstablishmentRecovery = !parsedFields.establishment || parsedFields.establishment.length < 4 || /^[\[\(\{<]/.test(parsedFields.establishment);
 
   if ((needsTotalRecovery || needsEstablishmentRecovery) && typeof document !== 'undefined') {
     preprocessingApplied.push('Segunda tentativa direcionada ativada (fatiamento de alta resolução por quadrantes)');
     if (options.onProgress) options.onProgress(92, 'Executando leitura direcionada em regiões específicas...');
 
-    const activeWorker = engineUsed.includes('jpn') ? (await getJapaneseOcrWorker()) || worker : worker;
+    const activeWorker = engineUsed.includes('jpn') ? (await getJapaneseOcrWorker()) || primaryWorker : primaryWorker;
 
     // 5.1 Foco na Área de Totais / Pagamento (faixa média-inferior do documento onde residem totais e pagamento com cartão)
     if (needsTotalRecovery) {

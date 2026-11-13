@@ -388,4 +388,22 @@ test('INCIDENTE CRÍTICO — Auditoria e Validação das 7 Etapas Obrigatórias 
     assert.strictEqual(parsedEur.totalAmount, 1587.90);
   });
 
+  test('Teste 11 — Recibo Japonês Real de Hambúrguer e Ginger Ale: Total ¥4,200 e Pagamento クレジット', () => {
+    const rawJpReceipt = `■ ジンジャーエール(S ¥0内)
+■ チーズバーガー (Set ¥2,100内)
+■ ジンジャーエール(S ¥0内)
+小計 ¥4,200
+(内税10%課税 ¥4,200)
+(内税10%税額 (381))
+合 計 ¥4,200
+クレジット ¥4,200`;
+
+    const parsed = extractFiscalFieldsFromText(rawJpReceipt);
+    assert.strictEqual(parsed.currency, 'JPY', `Moeda esperada JPY mas obteve ${parsed.currency}`);
+    assert.strictEqual(parsed.totalAmount, 4200, `Total esperado 4200 mas obteve ${parsed.totalAmount}`);
+
+    const candidates = extractAllMonetaryCandidates(rawJpReceipt, 'JPY');
+    assert.strictEqual(candidates.selectedTotal, 4200, `Total de candidatos esperado 4200 mas obteve ${candidates.selectedTotal}`);
+  });
+
 });

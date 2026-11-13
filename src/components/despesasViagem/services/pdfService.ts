@@ -243,12 +243,17 @@ export function parseLocaleAmount(raw: string, currencyHint?: string): number | 
     const parts = cleaned.split('.');
     if (parts.length === 2) {
       if (parts[1].length <= 2) {
+        if (cur === 'JPY') {
+          // Em Ienes não há casas decimais (ex: 4200 lido como 42.00 ou 4200.)
+          const num = parseFloat(parts[0] + parts[1]);
+          return isNaN(num) ? null : num;
+        }
         // Dot is decimal: 85.50
         const num = parseFloat(cleaned);
         return isNaN(num) ? null : num;
       }
-      if (parts[1].length === 3 && isCommaDecimalCurrency) {
-        // European thousands without decimals (e.g. 1.000 EUR)
+      if (parts[1].length === 3 && (isCommaDecimalCurrency || cur === 'JPY')) {
+        // Thousands without decimals (e.g. 1.000 EUR or 4.200 JPY)
         const num = parseFloat(parts[0] + parts[1]);
         return isNaN(num) ? null : num;
       }
@@ -305,7 +310,7 @@ export const INVALID_ESTABLISHMENT_WORDS = new Set([
   'cher', 'cashier', 'voucher', 'register', 'memo', 'card', 'copy', 'item', 'items', 'sub', 'total', 'tax', 'taxes',
   'page', 'date', 'time', 'phone', 'visa', 'debit', 'credit', 'order', 'table', 'guest', 'server', 'check', 'receipt',
   'kira', 'me mo', 'cnpj', 'cpf', 'tel', 'fax', 'pos', 'terminal', 'balance', 'change', 'due', 'amount',
-  'seto', 'setor', 'reg', 'caixa', 'balcao', 'oper', 'operator', 'ry ec oa', 'ec oa',
+  'seto', 'setor', 'reg', 'caixa', 'balcao', 'oper', 'operator', 'ry ec oa', 'ec oa', 'sor ni', 'sor in',
   'ilegivel', 'ilegível', 'borrado', 'falha', 'desconhecido', 'indefinido'
 ]);
 
