@@ -979,7 +979,39 @@ export async function excluirVeiculoFirestore(id: string): Promise<void> {
   systemSyncService.publishSystemUpdate('CONFIG', PATIO_COLLECTIONS.VEICULOS, { id, deleted: true }).catch(() => {});
 }
 
+export function validarChecklistAcesso(checklist: RegistroChecklistAcesso): { valido: boolean; erro?: string } {
+  if (!checklist) return { valido: false, erro: 'Checklist inválido ou não informado.' };
+  if (!checklist.placa || !checklist.placa.trim()) {
+    return { valido: false, erro: 'Placa do veículo é obrigatória.' };
+  }
+  if (!checklist.responsavel || !checklist.responsavel.trim()) {
+    return { valido: false, erro: 'Responsável pelo checklist é obrigatório.' };
+  }
+
+  // Validação estrita dos checks bloqueantes e obrigatórios da Portaria
+  if (checklist.acesso === 'portaria') {
+    const respVazamento = checklist.respostas?.['vazamento_oleo'];
+    if (!respVazamento || typeof respVazamento.aprovado !== 'boolean') {
+      return { valido: false, erro: 'Verificação obrigatória pendente: Inspeção de vazamento de óleo ou combustível não foi respondida.' };
+    }
+    if (respVazamento.aprovado === false && (!respVazamento.observacao || !respVazamento.observacao.trim())) {
+      return { valido: false, erro: 'Justificativa obrigatória pendente: Descreva a ocorrência do vazamento de óleo detectado.' };
+    }
+    const respLimpeza = checklist.respostas?.['precisa_limpeza'];
+    if (!respLimpeza || typeof respLimpeza.aprovado !== 'boolean') {
+      return { valido: false, erro: 'Verificação obrigatória pendente: Condição de limpeza da carroceria não foi respondida.' };
+    }
+  }
+
+  return { valido: true };
+}
+
 export async function salvarChecklistFirestore(checklist: RegistroChecklistAcesso): Promise<void> {
+  const validacao = validarChecklistAcesso(checklist);
+  if (!validacao.valido) {
+    throw new Error(validacao.erro || 'Checklist incompleto: preencha todas as verificações obrigatórias.');
+  }
+
   let checklistParaSalvar = {
     ...checklist,
     atualizadoEm: new Date().toISOString()

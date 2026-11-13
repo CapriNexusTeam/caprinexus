@@ -41,6 +41,7 @@ import {
 import { CHECKLIST_CONFIGS_BY_ROLE } from '../constants';
 import { CadastrarEntradaModal } from '../components/CadastrarEntradaModal';
 import { ManualPortariaModal } from '../components/ManualPortariaModal';
+import { PortariaSequentialChecklist } from '../components/PortariaSequentialChecklist';
 import { cn } from '../../../utils/cn';
 
 interface ChecklistsAcessoTabProps {
@@ -804,86 +805,78 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         </div>
       )}
 
-      {/* Cabeçalho do Checklist Ativo */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            <h2 className="text-xl font-black text-slate-900 dark:text-white">
-              {configAtual.subtitulo}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {configAtual.descricao}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setModalManualAberto(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer border border-slate-200 dark:border-slate-700"
-              title="Abrir Manual Rápido da Portaria"
-            >
-              <BookOpen size={15} className="text-teal-500" />
-              Manual da Portaria
-            </button>
-            {/* Botão Primário: Nova Entrada no Pátio (Padrão Oficial CapriNexus com animação pulsante) */}
-            <button
-              type="button"
-              onClick={() => setModalEntradaAberto(true)}
-              className="animate-portaria-pulse inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/30 ring-2 ring-teal-400/60 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
-              title="Registrar Nova Entrada no Pátio"
-              aria-label="Registrar Nova Entrada no Pátio"
-            >
-              <Plus size={16} className="shrink-0" />
-              <span>Nova Entrada no Pátio</span>
-            </button>
-            {bloqueanteReprovado && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold animate-pulse">
-                <AlertTriangle size={15} />
-                Item bloqueante reprovado impede liberação
-              </div>
-            )}
-            {itensComFotoPendente.length > 0 && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-xs font-bold">
-                <Camera size={15} />
-                {itensComFotoPendente.length} foto(s) obrigatória(s) pendente(s)
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Banner Operacional Informativo da Portaria quando sem veículo pré-selecionado */}
-        {acessoEfetivo === 'portaria' && !checklistEmEdicaoId && !veiculoId && !veiculoPreSelecionado && !placaManual.trim() && (
-          <div className="mt-5 p-4 sm:p-5 rounded-2xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/50 dark:bg-teal-950/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 border border-teal-500/20">
-                <ShieldCheck size={20} />
-              </div>
-              <div>
-                <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                  Checklist da Portaria Aberto e Pronto para Preenchimento
-                </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Preencha a placa abaixo, selecione um veículo da fila ou registre uma <strong>Nova Entrada no Pátio</strong> para conferência.
-                </p>
-              </div>
+      {/* Visual e Fluxo Especializado: Portaria (Sequencial com Checks Bloqueantes) OU Demais Cargos */}
+      {acessoEfetivo === 'portaria' ? (
+        <PortariaSequentialChecklist
+          veiculos={veiculos}
+          veiculoId={veiculoId}
+          placaManual={placaManual}
+          motoristaManual={motoristaManual}
+          responsavel={responsavel}
+          respostas={respostas}
+          fotosLocais={fotosLocais}
+          observacaoGeral={observacaoGeral}
+          checklistEmEdicaoId={checklistEmEdicaoId}
+          onSelecionarVeiculo={handleSelecionarVeiculo}
+          onAtualizarPlaca={setPlacaManual}
+          onAtualizarMotorista={setMotoristaManual}
+          onAtualizarResponsavel={setResponsavel}
+          onToggleRespostaBoolean={handleToggleRespostaBoolean}
+          onSelectResposta={handleSelectResposta}
+          onTextResposta={handleTextResposta}
+          onAtualizarObservacaoGeral={setObservacaoGeral}
+          onSalvarChecklist={handleSalvar}
+          onAbrirNovaEntrada={() => setModalEntradaAberto(true)}
+          onAbrirManual={() => setModalManualAberto(true)}
+          onAbrirCamera={(cat) => abrirCamera(cat ? `portaria_cat_${cat}` : 'geral', 'Registro da Portaria')}
+          onRemoverFoto={(fotoId) => removerFotoDoItem('geral', fotoId)}
+          onZoomFoto={setFotoZoom}
+          fileInputRef={fileInputRef}
+          nativeCameraInputRef={nativeCameraInputRef}
+          setItemUploadAlvo={setItemUploadAlvo}
+          onCancelarEdicao={handleCancelarEdicao}
+        />
+      ) : (
+        /* Cabeçalho e Formulário dos demais cargos (Balança, Armazém, Qualidade, Logística) */
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h2 className="text-xl font-black text-slate-900 dark:text-white">
+                {configAtual.subtitulo}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {configAtual.descricao}
+              </p>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setModalEntradaAberto(true)}
-                className="animate-portaria-pulse inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 ring-2 ring-teal-400/50 transition cursor-pointer select-none"
+                className="animate-portaria-pulse inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/30 ring-2 ring-teal-400/60 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
+                title="Registrar Nova Entrada no Pátio"
+                aria-label="Registrar Nova Entrada no Pátio"
               >
-                <Plus size={15} />
-                <span>Nova Entrada</span>
+                <Plus size={16} className="shrink-0" />
+                <span>Nova Entrada no Pátio</span>
               </button>
+              {bloqueanteReprovado && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold animate-pulse">
+                  <AlertTriangle size={15} />
+                  Item bloqueante reprovado impede liberação
+                </div>
+              )}
+              {itensComFotoPendente.length > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                  <Camera size={15} />
+                  {itensComFotoPendente.length} foto(s) obrigatória(s) pendente(s)
+                </div>
+              )}
             </div>
           </div>
-        )}
 
-        {/* Formulário Oficial de Preenchimento do Checklist (Aberto para todos os cargos) */}
-        <form onSubmit={handleSalvar} className="mt-6 space-y-6">
+          {/* Formulário Oficial de Preenchimento do Checklist para Balança, Armazém, Qualidade e Logística */}
+          <form onSubmit={handleSalvar} className="mt-6 space-y-6">
           {/* Alerta de Modo de Atualização */}
           {checklistEmEdicaoId && (
             <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -1200,186 +1193,8 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             })}
           </div>
 
-          {/* Fotografias da Portaria por Categoria OU Galeria Geral de Evidências */}
-          {acessoEfetivo === 'portaria' ? (
-            isContainer ? (
-              /* Expedição de Container: Banner de Dispensa de Fotos na Portaria */
-              <div className="p-5 rounded-2xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
-                    <CheckCircle2 size={22} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-teal-600 text-white">
-                        Expedição de Container
-                      </span>
-                      <span className="text-xs font-black text-teal-950 dark:text-teal-200">
-                        Dispensa de Fotos na Portaria
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      A Portaria não exige fotos nesta etapa. A conferência completa, checklist e fotos obrigatórias serão cumpridos pelo Armazém.
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[11px] font-bold text-teal-700 dark:text-teal-300 bg-teal-100/70 dark:bg-teal-900/40 px-3 py-1.5 rounded-xl shrink-0">
-                  Responsabilidade transferida ao Armazém
-                </span>
-              </div>
-            ) : (
-              /* Recebimento de Café e Expedição Mercado Interno: 6 Categorias Fotográficas */
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-4 shadow-2xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-teal-600 text-white">
-                        Portaria · {operacaoAtual || 'Recebimento e Expedição'}
-                      </span>
-                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <Camera size={15} className="text-teal-600" />
-                        Fotografias da Portaria (6 Categorias Operacionais)
-                      </h4>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Inclusão de fotos habilitada após o cadastro. Organize as evidências fotográficas por categoria.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                      Categorias com fotos:
-                    </span>
-                    <span className="text-xs font-black text-teal-600 dark:text-teal-400">
-                      {CATEGORIAS_FOTOS_PORTARIA.filter(cat =>
-                        fotosLocais.some(f => f.categoria === cat.id || f.tipo === cat.id)
-                      ).length}{' '}
-                      de 6
-                    </span>
-                  </div>
-                </div>
-
-                {/* Grid das 6 Categorias */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {CATEGORIAS_FOTOS_PORTARIA.map(cat => {
-                    const fotosDaCategoria = fotosLocais.filter(
-                      f => f.categoria === cat.id || f.tipo === cat.id
-                    );
-                    const temFotos = fotosDaCategoria.length > 0;
-
-                    return (
-                      <div
-                        key={cat.id}
-                        className={`p-3.5 rounded-2xl border transition-all ${
-                          temFotos
-                            ? 'border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 shadow-2xs'
-                            : 'border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <h5 className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
-                              <Camera size={14} className={temFotos ? 'text-emerald-600' : 'text-slate-400'} />
-                              {cat.label}
-                            </h5>
-                            <p className="text-[11px] text-slate-400 mt-0.5 truncate">{cat.desc}</p>
-                          </div>
-
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 flex items-center gap-1 ${
-                              temFotos
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-black'
-                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                            }`}
-                          >
-                            {temFotos ? (
-                              <>
-                                <Check size={11} strokeWidth={3} />
-                                {fotosDaCategoria.length} foto(s)
-                              </>
-                            ) : (
-                              'Disponível'
-                            )}
-                          </span>
-                        </div>
-
-                        {/* Botões de Ação da Categoria */}
-                        <div className="flex items-center gap-1.5 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
-                          <button
-                            type="button"
-                            onClick={() => abrirCamera(`portaria_cat_${cat.id}`, cat.label)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer"
-                            title="Tirar foto com câmera"
-                          >
-                            <Camera size={13} />
-                            Foto
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => abrirUploadArquivo(`portaria_cat_${cat.id}`)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
-                            title="Selecionar da galeria ou arquivo"
-                          >
-                            <Upload size={13} />
-                            Galeria
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLinkModalItem({ id: `portaria_cat_${cat.id}`, titulo: cat.label });
-                              setLinkInputUrl('');
-                            }}
-                            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition cursor-pointer"
-                            title="Inserir link URL"
-                          >
-                            <LinkIcon size={13} />
-                          </button>
-                        </div>
-
-                        {/* Miniaturas de Fotos Anexadas nesta Categoria */}
-                        {temFotos && (
-                          <div className="grid grid-cols-3 gap-1.5 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                            {fotosDaCategoria.map(f => (
-                              <div
-                                key={f.id}
-                                className="relative group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
-                              >
-                                <img
-                                  src={f.url}
-                                  alt={f.descricao}
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                />
-                                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => setFotoZoom(f)}
-                                    className="p-1 rounded bg-white/80 hover:bg-white text-slate-900 transition cursor-pointer"
-                                    title="Visualizar em tamanho real"
-                                  >
-                                    <ZoomIn size={12} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => removerFotoDoItem('geral', f.id)}
-                                    className="p-1 rounded bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer"
-                                    title="Remover foto"
-                                  >
-                                    <Trash2 size={12} />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )
-          ) : (
-            /* Registro de Fotos Gerais para os Demais Acessos (Balança, Armazém, Qualidade, Logística) */
-            <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-3">
+          {/* Galeria Geral de Evidências do Setor (Balança, Armazém, Qualidade, Logística) */}
+          <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
@@ -1442,7 +1257,6 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                 </div>
               )}
             </div>
-          )}
 
           {/* Observações Gerais */}
           <div>
@@ -1488,10 +1302,6 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                   <CheckCircle2 size={16} />
                   {checklistEmEdicaoId
                     ? 'Atualizar Checklist'
-                    : acessoEfetivo === 'portaria'
-                    ? isContainer
-                      ? 'Liberar Entrada e Encaminhar para o Armazém ➔'
-                      : 'Liberar Entrada e Encaminhar para Balança ➔'
                     : 'Salvar e Concluir Checklist ➔'}
                 </button>
               )}
@@ -1499,6 +1309,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           </div>
         </form>
       </div>
+      )}
 
       {/* Histórico de Checklists Salvos deste Acesso */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
