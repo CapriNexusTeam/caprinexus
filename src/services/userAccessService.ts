@@ -295,6 +295,18 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
     allowed.push('almoxarifado');
   }
 
+  // Regra dos Checklists de Acesso:
+  // Se possuir acesso a qualquer um dos cinco checklists de acesso, garante permissão para carregar o portal Pátio e Logística
+  const hasAnyChecklistAcesso =
+    allowed.includes('patio_checklist_portaria') ||
+    allowed.includes('patio_checklist_logistica') ||
+    allowed.includes('patio_checklist_qualidade') ||
+    allowed.includes('patio_checklist_armazem') ||
+    allowed.includes('patio_checklist_balanca');
+  if (hasAnyChecklistAcesso && !allowed.includes('patio_logistica')) {
+    allowed.push('patio_logistica');
+  }
+
   // allowedSet para checagem interna de rotas
   const allowedSet = new Set(allowed.map(m => normalizeNavigationId(m)));
   allowedSet.add('welcome');

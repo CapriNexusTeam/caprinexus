@@ -50,6 +50,7 @@ export type NavigationGroupKey =
   | 'operacoes_armazem'
   | 'operacoes_classificacao'
   | 'operacoes_balanca'
+  | 'checklists_acesso'
   | 'manutencao'
   | 'admin';
 
@@ -64,8 +65,9 @@ export const NAVIGATION_GROUPS: NavigationGroupConfig[] = [
   { key: 'operacoes_armazem', label: 'Operações Armazém', order: 2 },
   { key: 'operacoes_classificacao', label: 'Operações Classificação', order: 3 },
   { key: 'operacoes_balanca', label: 'Operações Balança', order: 4 },
-  { key: 'manutencao', label: 'Operações Manutenção', order: 5 },
-  { key: 'admin', label: 'Administração', order: 6 }
+  { key: 'checklists_acesso', label: 'Checklists de Acesso', order: 5 },
+  { key: 'manutencao', label: 'Operações Manutenção', order: 6 },
+  { key: 'admin', label: 'Administração', order: 7 }
 ];
 
 export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
@@ -284,14 +286,64 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
     route: '/patio_logistica',
     order: 3,
     iconName: 'Truck',
-    permissionNode: true,
-    specialCapabilities: [
-      { id: 'patio_portaria', label: 'Checklist Portaria', description: 'Acesso às rotinas de entrada e saída na portaria' },
-      { id: 'patio_balanca', label: 'Checklist Balança', description: 'Acesso à pesagem e conformidade de bicas' },
-      { id: 'patio_armazem', label: 'Checklist Armazém', description: 'Acesso à inspeção interna e estufagem de contêineres' },
-      { id: 'patio_qualidade', label: 'Checklist Qualidade', description: 'Acesso à coleta e classificação rápida no fluxo de pátio' },
-      { id: 'patio_logistica_chk', label: 'Checklist Logística', description: 'Acesso à conferência documental e faturamento final' }
-    ]
+    permissionNode: true
+  },
+
+  // --- CHECKLISTS DE ACESSO ---
+  {
+    id: 'patio_checklist_portaria',
+    aliases: ['portaria', 'patio_portaria', 'checklist_portaria', 'patio-checklist-portaria'],
+    label: 'Portaria',
+    group: 'checklists_acesso',
+    groupLabel: 'Checklists de Acesso',
+    route: '/patio_logistica?tab=checklists&cargo=portaria',
+    order: 1,
+    iconName: 'ShieldCheck',
+    permissionNode: true
+  },
+  {
+    id: 'patio_checklist_logistica',
+    aliases: ['logistica', 'patio_logistica_chk', 'checklist_logistica', 'patio-checklist-logistica'],
+    label: 'Logística',
+    group: 'checklists_acesso',
+    groupLabel: 'Checklists de Acesso',
+    route: '/patio_logistica?tab=checklists&cargo=logistica',
+    order: 2,
+    iconName: 'Truck',
+    permissionNode: true
+  },
+  {
+    id: 'patio_checklist_qualidade',
+    aliases: ['qualidade', 'patio_qualidade', 'checklist_qualidade', 'patio-checklist-qualidade'],
+    label: 'Qualidade',
+    group: 'checklists_acesso',
+    groupLabel: 'Checklists de Acesso',
+    route: '/patio_logistica?tab=checklists&cargo=qualidade',
+    order: 3,
+    iconName: 'ClipboardCheck',
+    permissionNode: true
+  },
+  {
+    id: 'patio_checklist_armazem',
+    aliases: ['armazem', 'patio_armazem', 'checklist_armazem', 'patio-checklist-armazem'],
+    label: 'Armazém',
+    group: 'checklists_acesso',
+    groupLabel: 'Checklists de Acesso',
+    route: '/patio_logistica?tab=checklists&cargo=armazem',
+    order: 4,
+    iconName: 'Package',
+    permissionNode: true
+  },
+  {
+    id: 'patio_checklist_balanca',
+    aliases: ['balanca', 'patio_balanca', 'checklist_balanca', 'patio-checklist-balanca'],
+    label: 'Balança',
+    group: 'checklists_acesso',
+    groupLabel: 'Checklists de Acesso',
+    route: '/patio_logistica?tab=checklists&cargo=balanca',
+    order: 5,
+    iconName: 'Scale',
+    permissionNode: true
   },
 
   // --- OPERAÇÕES MANUTENÇÃO ---

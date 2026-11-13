@@ -97,14 +97,16 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   // Checklists com permissão concedida
   const allowedChecklists = useMemo<PerfilAcessoChecklist[]>(() => {
     // 1. Respeita estritamente permissões customizadas concedidas individualmente pelo Admin
-    if (user?.useCustomPermissions && user.permissions) {
+    if (user?.useCustomPermissions) {
       const list: PerfilAcessoChecklist[] = [];
-      const perms = user.permissions;
-      if (perms['patio_checklist_portaria'] && perms['patio_checklist_portaria'].length > 0) list.push('portaria');
-      if (perms['patio_checklist_balanca'] && perms['patio_checklist_balanca'].length > 0) list.push('balanca');
-      if (perms['patio_checklist_armazem'] && perms['patio_checklist_armazem'].length > 0) list.push('armazem');
-      if (perms['patio_checklist_qualidade'] && perms['patio_checklist_qualidade'].length > 0) list.push('qualidade');
-      if (perms['patio_checklist_logistica'] && perms['patio_checklist_logistica'].length > 0) list.push('logistica');
+      const perms = user.permissions || {};
+      const allowed = Array.isArray((user as any).allowedModules) ? (user as any).allowedModules : [];
+
+      if ((perms['patio_checklist_portaria'] && perms['patio_checklist_portaria'].length > 0) || allowed.includes('patio_checklist_portaria')) list.push('portaria');
+      if ((perms['patio_checklist_balanca'] && perms['patio_checklist_balanca'].length > 0) || allowed.includes('patio_checklist_balanca')) list.push('balanca');
+      if ((perms['patio_checklist_armazem'] && perms['patio_checklist_armazem'].length > 0) || allowed.includes('patio_checklist_armazem')) list.push('armazem');
+      if ((perms['patio_checklist_qualidade'] && perms['patio_checklist_qualidade'].length > 0) || allowed.includes('patio_checklist_qualidade')) list.push('qualidade');
+      if ((perms['patio_checklist_logistica'] && perms['patio_checklist_logistica'].length > 0) || allowed.includes('patio_checklist_logistica')) list.push('logistica');
 
       if (list.length > 0) return list;
 
