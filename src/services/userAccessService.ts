@@ -276,6 +276,12 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
     const extracted = extractAllowedModulesFromUser(user);
     allowed = extracted.allowedModules;
     capabilities = extracted.specialCapabilities;
+
+    // Fallback de segurança: se a lista personalizada extraída estiver vazia mas o usuário possuir papel definido
+    if (allowed.length === 0 && user.role && ROLE_DEFAULT_PERMISSIONS[user.role]) {
+      const roleDefaults = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
+      allowed = getOperationalModules(roleDefaults.map(m => normalizeNavigationId(String(m))));
+    }
   } else {
     // Fallback: Permissões padrão do perfil (Role Default Permissions)
     const roleDefaults = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
@@ -283,6 +289,25 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
     if (user.role === 'control') {
       capabilities.push('rdv_validar_pagamento', 'despesas_aprovar');
     }
+  }
+
+  // Regra inviolável de papéis operacionais do Pátio e Logística:
+  // Operadores de Portaria, Balança, Armazém, Qualidade ou Logística sempre mantêm acesso garantido ao seu respectivo checklist
+  if (user.role === 'portaria' || user.username?.toLowerCase().includes('portaria')) {
+    if (!allowed.includes('patio_checklist_portaria')) allowed.push('patio_checklist_portaria');
+    if (!allowed.includes('patio_logistica')) allowed.push('patio_logistica');
+  } else if (user.role === 'balanca') {
+    if (!allowed.includes('patio_checklist_balanca')) allowed.push('patio_checklist_balanca');
+    if (!allowed.includes('patio_logistica')) allowed.push('patio_logistica');
+  } else if (user.role === 'armazem') {
+    if (!allowed.includes('patio_checklist_armazem')) allowed.push('patio_checklist_armazem');
+    if (!allowed.includes('patio_logistica')) allowed.push('patio_logistica');
+  } else if (user.role === 'qualidade') {
+    if (!allowed.includes('patio_checklist_qualidade')) allowed.push('patio_checklist_qualidade');
+    if (!allowed.includes('patio_logistica')) allowed.push('patio_logistica');
+  } else if (user.role === 'logistica') {
+    if (!allowed.includes('patio_checklist_logistica')) allowed.push('patio_checklist_logistica');
+    if (!allowed.includes('patio_logistica')) allowed.push('patio_logistica');
   }
 
   // Regra do portal Almoxarifado:

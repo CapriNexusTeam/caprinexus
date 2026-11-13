@@ -10,7 +10,7 @@ interface WelcomeViewProps {
   setView?: (view: View) => void;
 }
 
-export const WelcomeView: React.FC<WelcomeViewProps> = ({ setView }) => {
+export const WelcomeView: React.FC<WelcomeViewProps> = ({ userRole, setView }) => {
   return (
     <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden animate-fade-in px-4 py-8 sm:py-12">
       {/* Background Imagery with Dark Atmosphere */}
@@ -93,6 +93,20 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ setView }) => {
               </span>
             </div>
           </div>
+
+          {/* Acesso Operacional Direto para Portaria */}
+          {userRole === 'portaria' && setView && (
+            <div className="pt-2 flex justify-center max-w-sm mx-auto">
+              <button
+                type="button"
+                onClick={() => setView('patio_checklist_portaria')}
+                className="animate-portaria-pulse w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-teal-500 via-emerald-600 to-teal-600 hover:from-teal-400 hover:to-emerald-500 text-slate-950 font-black text-sm shadow-xl shadow-teal-500/30 ring-2 ring-teal-400/80 transition-all cursor-pointer select-none active:scale-95 border border-teal-300/60"
+              >
+                <ShieldCheck size={18} strokeWidth={2.5} />
+                <span>Acessar Checklist da Portaria ➔</span>
+              </button>
+            </div>
+          )}
 
           {/* Action Links */}
           <div className="pt-2 flex items-center justify-center max-w-xs mx-auto">

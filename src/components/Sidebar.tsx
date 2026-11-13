@@ -415,10 +415,11 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'classificacao_fila', label: 'Fila de Maquinação', icon: <Layers size={18} />, group: 'operacoes_classificacao' },
   { view: 'classificacao_necessidade_compra', label: 'Necessidade de Compra', icon: <ShoppingCart size={18} />, group: 'operacoes_classificacao' },
 
-  // Operações Balança
+  // Operações Balança / Pátio e Portaria
   { view: 'controle_lotes', label: 'Controle de Lotes', icon: <Scale size={18} />, group: 'operacoes_balanca' },
   { view: 'calculadora_paletizacao', label: 'Calculadora de Paletização', icon: <Box size={18} />, group: 'operacoes_balanca' },
   { view: 'patio_logistica', label: 'Pátio e Logística', icon: <Truck size={18} />, group: 'operacoes_balanca' },
+  { view: 'patio_checklist_portaria', label: 'Checklist da Portaria', icon: <ShieldCheck size={18} />, group: 'operacoes_balanca' },
 
   // Manutenção e Qualidade (ordem homologada)
   { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={18} />, group: 'manutencao' },
@@ -714,8 +715,11 @@ const Sidebar: React.FC<SidebarProps> = ({
       return item?.group || null;
     }, [view, itensEmRevisao]);
 
+    const isPortariaUser = userOrRole === 'portaria' || (typeof userOrRole === 'object' && (userOrRole?.role === 'portaria' || userOrRole?.username?.toLowerCase().includes('portaria')));
+
     // Estado controlado das categorias: na tela inicial ('welcome'), todas iniciam fechadas; apenas a categoria ativa permanece aberta
     const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+      if (isPortariaUser) return { operacoes_balanca: true };
       if (view === 'welcome') return {};
       if (view === 'em_revisao' || itensEmRevisao.some(r => r.viewKey === view)) {
         return { revisao: true };
@@ -729,13 +733,17 @@ const Sidebar: React.FC<SidebarProps> = ({
     // Ao ir para a Área de Trabalho (welcome), todas as categorias se fecham.
     React.useEffect(() => {
       if (view === 'welcome') {
-        setOpenGroups({});
+        if (isPortariaUser) {
+          setOpenGroups({ operacoes_balanca: true });
+        } else {
+          setOpenGroups({});
+        }
         return;
       }
       if (activeGroup) {
         setOpenGroups({ [activeGroup]: true });
       }
-    }, [activeGroup, view]);
+    }, [activeGroup, view, isPortariaUser]);
 
     // Fechar categorias abertas ao clicar fora da barra lateral quando estiver na tela inicial / dashboard ('welcome')
     React.useEffect(() => {
@@ -895,9 +903,15 @@ const Sidebar: React.FC<SidebarProps> = ({
     const shouldDisplayMenuItem = React.useCallback(
       (item: MenuItemConfig) => {
         if (itensEmRevisao.some(rev => rev.viewKey === item.view)) return false;
+        if (isPortariaUser) {
+          if (item.view === 'patio_logistica') return false;
+          if (item.view === 'patio_checklist_portaria') return true;
+        } else {
+          if (item.view === 'patio_checklist_portaria') return false;
+        }
         return showRestrictedItems || !isRestrictedMenuItem(item);
       },
-      [showRestrictedItems, isRestrictedMenuItem, itensEmRevisao]
+      [showRestrictedItems, isRestrictedMenuItem, itensEmRevisao, isPortariaUser]
     );
 
     const handleRestrictedNavigation = React.useCallback((item: MenuItemConfig) => {
@@ -1256,9 +1270,9 @@ const Sidebar: React.FC<SidebarProps> = ({
           </AccordionGroup>
 
           <AccordionGroup 
-            title="Operações Balança" 
-            accentColor="sky"
-            icon={<Scale size={15} />}
+            title={isPortariaUser ? 'Portaria e Pátio' : 'Operações Balança'} 
+            accentColor={isPortariaUser ? 'teal' : 'sky'}
+            icon={isPortariaUser ? <ShieldCheck size={15} /> : <Scale size={15} />}
             isOpen={isGroupOpen('operacoes_balanca')}
             onToggle={() => toggleGroup('operacoes_balanca')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
