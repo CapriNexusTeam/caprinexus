@@ -747,7 +747,7 @@ export async function recognizeFocusedCropWithOcr(
   try {
     await latinWorker.setParameters({
       tessedit_pageseg_mode: 7 as any, // PSM.SINGLE_LINE
-      tessedit_char_whitelist: '0123456789.,¥￥$€£R- '
+      tessedit_char_whitelist: '0123456789.,¥￥$€£R\\Y/- '
     });
     const numRes = await latinWorker.recognize(cropImageUri);
     const numText = (numRes.data.text || '').trim();
@@ -768,7 +768,7 @@ export async function recognizeFocusedCropWithOcr(
     try {
       await latinWorker.setParameters({
         tessedit_pageseg_mode: 6 as any, // PSM.SINGLE_BLOCK
-        tessedit_char_whitelist: '0123456789.,¥￥$€£R- '
+        tessedit_char_whitelist: '0123456789.,¥￥$€£R\\Y/- '
       });
       const blockNumRes = await latinWorker.recognize(cropImageUri);
       const blockNumText = (blockNumRes.data.text || '').trim();

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Truck,
   ClipboardCheck,
@@ -339,7 +340,18 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     return localSugestoes.filter(s => s.status === 'PENDENTE').length;
   }, [localSugestoes]);
 
+  const [searchParams] = useSearchParams();
+
   const [acessoChecklist, setAcessoChecklist] = useState<PerfilAcessoChecklist>(() => {
+    // 1. Checa parâmetro de rota ou sessão direta
+    const param = searchParams.get('acesso') || sessionStorage.getItem('capri_target_checklist_acesso');
+    if (param) {
+      const clean = param.toLowerCase().replace('patio_checklist_', '').trim();
+      const valid: PerfilAcessoChecklist = clean === 'operacao' ? 'armazem' : clean as any;
+      if (['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'].includes(valid)) {
+        return valid;
+      }
+    }
     if (acessoRestrito) return acessoRestrito;
     try {
       const saved = localStorage.getItem(STORAGE_PATIO_KEYS.ACTIVE_CHECKLIST_ROLE);
@@ -349,6 +361,28 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     } catch (_) {}
     return allowedChecklists[0] || 'portaria';
   });
+
+  // Sincroniza quando a rota ou a aba for solicitada externamente
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    const acessoParam = searchParams.get('acesso') || sessionStorage.getItem('capri_target_checklist_acesso');
+
+    if (tabParam === 'checklists') {
+      setActiveTab('checklists');
+    }
+
+    if (acessoParam) {
+      sessionStorage.removeItem('capri_target_checklist_acesso');
+      const clean = acessoParam.toLowerCase().replace('patio_checklist_', '').trim();
+      const valid: PerfilAcessoChecklist = clean === 'operacao' ? 'armazem' : clean as any;
+      if (['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'].includes(valid)) {
+        if (allowedChecklists.length === 0 || allowedChecklists.includes(valid)) {
+          setAcessoChecklist(valid);
+          setActiveTab('checklists');
+        }
+      }
+    }
+  }, [searchParams, allowedChecklists]);
 
   useEffect(() => {
     if (acessoRestrito && acessoChecklist !== acessoRestrito) {
@@ -781,15 +815,10 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         : singleRole === 'logistica' ? 'Checklist da Logística'
         : 'Checklists por Acesso';
 
-      // Bloqueio da aba da Portaria: não pode ser aberta diretamente pelo clique superior sem vínculo,
-      // sendo acionada exclusivamente após "+ Nova Entrada no Pátio" ou seleção de caminhão
-      const isBloqueadoDireto = isPortariaTab && activeTab !== 'checklists';
-
       tabs.push({
         id: 'checklists',
         label,
-        icon: isBloqueadoDireto ? Lock : ClipboardCheck,
-        disabled: isBloqueadoDireto
+        icon: ClipboardCheck
       });
     }
 
@@ -815,7 +844,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     }
 
     return tabs;
-  }, [canPatio, canChecklists, canDoc, allowedChecklists, isPortariaRole, isBalancaRole, isQualidadeRole, isAdmin, isLogisticaRole, pendentesSugestoesCount, localLogs.length, activeTab]);
+  }, [canPatio, canChecklists, canDoc, allowedChecklists, isPortariaRole, isBalancaRole, isQualidadeRole, isAdmin, isLogisticaRole, pendentesSugestoesCount, localLogs.length]);
 
   useEffect(() => {
     const idsValidos = tabsConfig.map(t => t.id);
@@ -830,9 +859,6 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         tabs={tabsConfig}
         activeTab={activeTab}
         onChange={tabId => {
-          if (tabId === 'checklists' && (isPortariaRole || (allowedChecklists.length === 1 && allowedChecklists[0] === 'portaria')) && !veiculoPreSelecionado) {
-            return;
-          }
           setActiveTab(tabId as any);
           setVeiculoPreSelecionado(null);
         }}
@@ -860,7 +886,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
             onSelecionarAcesso={setAcessoChecklist}
             onSalvarChecklist={handleSalvarChecklist}
             veiculoPreSelecionado={veiculoPreSelecionado}
-            allowedAcessos={isAdmin ? ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'] : undefined}
+            allowedAcessos={allowedChecklists.length > 0 ? allowedChecklists : ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica']}
             onAdicionarVeiculo={handleAdicionarVeiculo}
             motoristasHistorico={motoristas}
             onRegistrarMotorista={handleRegistrarMotorista}

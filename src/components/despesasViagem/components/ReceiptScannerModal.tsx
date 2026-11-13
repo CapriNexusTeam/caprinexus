@@ -186,10 +186,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       const rate = parseFloat(exchangeRate) || 1;
       setTotalAmount((amount * rate).toFixed(2));
     }
+    setMobileReviewTab('formulario');
     toast({
       type: 'success',
       title: 'Valor Confirmado',
-      description: `Valor ${formatted} confirmado e preenchido com sucesso!`
+      description: `Valor ${formatted} confirmado e preenchido no campo Valor!`
     });
   };
 

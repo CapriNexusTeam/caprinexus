@@ -352,9 +352,17 @@ const App: React.FC = () => {
         <Route path="/logistica_armazem" element={<ProtectedRoute requiredView="logistica_armazem"><LogisticaArmazemModuleView /></ProtectedRoute>} />
         <Route path="/patio_logistica" element={<ProtectedRoute requiredView="patio_logistica"><PatioLogisticaModuleView /></ProtectedRoute>} />
         <Route path="/patio-logistica" element={<Navigate to="/patio_logistica" replace />} />
-        <Route path="/patio_checklist_portaria" element={<Navigate to="/patio_logistica" replace />} />
-        <Route path="/checklist_portaria" element={<Navigate to="/patio_logistica" replace />} />
-        <Route path="/checklist-portaria" element={<Navigate to="/patio_logistica" replace />} />
+        <Route path="/patio_checklist_portaria" element={<Navigate to="/patio_logistica?tab=checklists&acesso=portaria" replace />} />
+        <Route path="/checklist_portaria" element={<Navigate to="/patio_logistica?tab=checklists&acesso=portaria" replace />} />
+        <Route path="/checklist-portaria" element={<Navigate to="/patio_logistica?tab=checklists&acesso=portaria" replace />} />
+        <Route path="/patio_checklist_balanca" element={<Navigate to="/patio_logistica?tab=checklists&acesso=balanca" replace />} />
+        <Route path="/checklist_balanca" element={<Navigate to="/patio_logistica?tab=checklists&acesso=balanca" replace />} />
+        <Route path="/patio_checklist_armazem" element={<Navigate to="/patio_logistica?tab=checklists&acesso=armazem" replace />} />
+        <Route path="/checklist_armazem" element={<Navigate to="/patio_logistica?tab=checklists&acesso=armazem" replace />} />
+        <Route path="/patio_checklist_qualidade" element={<Navigate to="/patio_logistica?tab=checklists&acesso=qualidade" replace />} />
+        <Route path="/checklist_qualidade" element={<Navigate to="/patio_logistica?tab=checklists&acesso=qualidade" replace />} />
+        <Route path="/patio_checklist_logistica" element={<Navigate to="/patio_logistica?tab=checklists&acesso=logistica" replace />} />
+        <Route path="/checklist_logistica" element={<Navigate to="/patio_logistica?tab=checklists&acesso=logistica" replace />} />
         <Route path="/controle_lotes" element={<ProtectedRoute requiredView="controle_lotes"><ControleLotesModuleView /></ProtectedRoute>} />
         <Route path="/calculadora_paletizacao" element={<ProtectedRoute requiredView="calculadora_paletizacao"><CalculadoraPaletizacaoModuleView /></ProtectedRoute>} />
         <Route path="/logistica_balanca" element={<Navigate to="/controle_lotes" replace />} />

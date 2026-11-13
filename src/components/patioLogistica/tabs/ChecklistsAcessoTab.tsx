@@ -147,15 +147,30 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   onRegistrarMotorista
 }) => {
   const acessoEfetivo: PerfilAcessoChecklist = useMemo(() => {
-    if (apenasAcesso) return apenasAcesso;
-    if (allowedAcessos && allowedAcessos.length === 1) return allowedAcessos[0];
-    if (allowedAcessos && allowedAcessos.length > 0 && !allowedAcessos.includes(acessoAtivo)) {
-      return allowedAcessos[0];
+    const normalizar = (val: string | undefined): PerfilAcessoChecklist => {
+      if (!val) return 'portaria';
+      const clean = String(val).toLowerCase().replace('patio_checklist_', '').trim();
+      if (clean === 'operacao') return 'armazem';
+      if (['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'].includes(clean)) {
+        return clean as PerfilAcessoChecklist;
+      }
+      return 'portaria';
+    };
+
+    if (apenasAcesso) return normalizar(apenasAcesso);
+    if (allowedAcessos && allowedAcessos.length === 1) return normalizar(allowedAcessos[0]);
+    if (allowedAcessos && allowedAcessos.length > 0) {
+      const normAtivo = normalizar(acessoAtivo);
+      const normAllowed = allowedAcessos.map(normalizar);
+      if (!normAllowed.includes(normAtivo)) {
+        return normAllowed[0];
+      }
+      return normAtivo;
     }
-    return acessoAtivo;
+    return normalizar(acessoAtivo);
   }, [apenasAcesso, allowedAcessos, acessoAtivo]);
 
-  const configAtual = CHECKLIST_CONFIGS_BY_ROLE[acessoEfetivo];
+  const configAtual = CHECKLIST_CONFIGS_BY_ROLE[acessoEfetivo] || CHECKLIST_CONFIGS_BY_ROLE['portaria'];
 
   const [modalEntradaAberto, setModalEntradaAberto] = useState(false);
   const [modalManualAberto, setModalManualAberto] = useState(false);

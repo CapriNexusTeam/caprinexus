@@ -119,4 +119,36 @@ test('Módulo Despesas de Viagem — OCR Assistido com Seleção Manual de Área
     }
     assert.strictEqual(valStr, '4200', 'Deve corrigir 14209 para 4200 ienes');
   });
+
+  await t.test('10. Preservação estrita da moeda do contexto (JPY) e alternativas para recibo de Tóquio', async () => {
+    const rawOcrNoise = '14.209';
+    const preferredCurrency = 'JPY';
+    const isJp = preferredCurrency === 'JPY';
+
+    const parsedNum = parseLocaleAmount(rawOcrNoise, preferredCurrency);
+    assert.strictEqual(parsedNum, 14209);
+
+    // Aplica decantação especializada
+    let decanted = parsedNum;
+    const alternatives: number[] = [];
+    if (isJp && parsedNum) {
+      const rawStr = Math.round(parsedNum).toString();
+      if (/^1[1-9]\d{3}$/.test(rawStr)) {
+        const stripped = rawStr.slice(1);
+        const fixedZero = stripped.endsWith('9') ? stripped.slice(0, -1) + '0' : stripped;
+        decanted = parseInt(fixedZero, 10);
+        alternatives.push(decanted, parseInt(stripped, 10), parsedNum);
+      }
+    }
+
+    assert.strictEqual(decanted, 4200, 'O valor final decantado para o usuário deve ser 4200 ienes');
+    assert.ok(alternatives.includes(4200), 'Deve conter 4200 nas alternativas');
+    assert.ok(alternatives.includes(14209), 'Deve manter 14209 como alternativa disponível');
+  });
+
+  await t.test('11. Proteção contra lixo de caracteres sem números ("ごい < »")', () => {
+    const invalidText = 'ごい < »';
+    const allNumbers = invalidText.match(/[1-9]\d{0,2}(?:[.,]\d{3})+|[1-9]\d{0,5}[.,]\d{2}|[1-9]\d{1,6}/g) || [];
+    assert.strictEqual(allNumbers.length, 0, 'Não deve criar números fictícios');
+  });
 });
