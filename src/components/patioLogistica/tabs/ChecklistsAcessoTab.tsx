@@ -790,6 +790,13 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                 <p className={`text-[11px] mt-0.5 truncate ${isAtivo ? 'text-teal-100' : 'text-slate-400'}`}>
                   {acesso.setor}
                 </p>
+
+                <div className="mt-3 pt-2.5 border-t border-slate-100/20 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold">
+                  <span className={isAtivo ? 'text-teal-100' : 'text-teal-600 dark:text-teal-400'}>
+                    Abrir Checklist
+                  </span>
+                  <span className={isAtivo ? 'text-white' : 'text-slate-400'}>➔</span>
+                </div>
               </button>
             );
           })}
@@ -844,76 +851,38 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           </div>
         </div>
 
-        {/* ESTADO INICIAL BLOQUEADO / DESATIVADO DA PORTARIA */}
-        {acessoEfetivo === 'portaria' && !checklistEmEdicaoId && !veiculoId && !veiculoPreSelecionado && !placaManual.trim() ? (
-          <div className="mt-6 p-8 sm:p-12 rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 text-center relative overflow-hidden">
-            <div className="max-w-md mx-auto space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto border border-amber-500/20 shadow-inner">
-                <Lock size={26} />
+        {/* Banner Operacional Informativo da Portaria quando sem veículo pré-selecionado */}
+        {acessoEfetivo === 'portaria' && !checklistEmEdicaoId && !veiculoId && !veiculoPreSelecionado && !placaManual.trim() && (
+          <div className="mt-5 p-4 sm:p-5 rounded-2xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/50 dark:bg-teal-950/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 border border-teal-500/20">
+                <ShieldCheck size={20} />
               </div>
-
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
-                <Lock size={11} />
-                <span>Etapa Bloqueada · Aguardando Entrada</span>
+              <div>
+                <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                  Checklist da Portaria Aberto e Pronto para Preenchimento
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Preencha a placa abaixo, selecione um veículo da fila ou registre uma <strong>Nova Entrada no Pátio</strong> para conferência.
+                </p>
               </div>
+            </div>
 
-              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-                Nenhum veículo em conferência
-              </h3>
-
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Nenhum veículo em conferência. Clique em <strong>"Nova Entrada no Pátio"</strong> ou selecione um caminhão da fila para iniciar o checklist.
-              </p>
-
-              {/* Botão Primário no Centro do Card (Padrão Oficial CapriNexus com animação pulsante) */}
-              <div className="pt-2 pb-1 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setModalEntradaAberto(true)}
-                  className="animate-portaria-pulse inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/30 ring-2 ring-teal-400/60 hover:ring-teal-400 transition-all duration-150 cursor-pointer select-none active:scale-95 border border-teal-500/30"
-                  aria-label="Registrar Nova Entrada no Pátio"
-                >
-                  <Plus size={18} className="shrink-0" />
-                  <span>Nova Entrada no Pátio</span>
-                </button>
-              </div>
-
-              {/* Fila rápida de caminhões aguardando na portaria */}
-              {veiculos.filter(v => v.status === 'Portaria' && !v.bloqueado).length > 0 && (
-                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-left">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2 text-center">
-                    Ou selecione um caminhão aguardando na Portaria:
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {veiculos
-                      .filter(v => v.status === 'Portaria' && !v.bloqueado)
-                      .slice(0, 4)
-                      .map(v => (
-                        <button
-                          key={v.id}
-                          type="button"
-                          onClick={() => handleSelecionarVeiculo(v.id)}
-                          className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-teal-500 bg-white dark:bg-slate-800/80 text-left transition cursor-pointer flex items-center justify-between group shadow-xs"
-                        >
-                          <div>
-                            <span className="font-mono font-black text-xs text-slate-900 dark:text-white group-hover:text-teal-400">
-                              {v.placa}
-                            </span>
-                            <span className="text-[11px] text-slate-400 block truncate">
-                              {v.motorista} ({v.operacao})
-                            </span>
-                          </div>
-                          <ChevronRight size={16} className="text-slate-400 group-hover:text-teal-400 transition-transform group-hover:translate-x-0.5" />
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setModalEntradaAberto(true)}
+                className="animate-portaria-pulse inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 ring-2 ring-teal-400/50 transition cursor-pointer select-none"
+              >
+                <Plus size={15} />
+                <span>Nova Entrada</span>
+              </button>
             </div>
           </div>
-        ) : (
-          /* Formulário de Preenchimento Desbloqueado */
-          <form onSubmit={handleSalvar} className="mt-6 space-y-6">
+        )}
+
+        {/* Formulário Oficial de Preenchimento do Checklist (Aberto para todos os cargos) */}
+        <form onSubmit={handleSalvar} className="mt-6 space-y-6">
           {/* Alerta de Modo de Atualização */}
           {checklistEmEdicaoId && (
             <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -1528,7 +1497,6 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             </div>
           </div>
         </form>
-        )}
       </div>
 
       {/* Histórico de Checklists Salvos deste Acesso */}

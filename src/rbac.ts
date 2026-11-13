@@ -415,6 +415,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'nc_ac2',
     'controle_goteiras',
     'fog',
+    'patio_logistica',
+    'patio_checklist_qualidade',
     'welcome',
     'new_ticket',
     'my_tickets'

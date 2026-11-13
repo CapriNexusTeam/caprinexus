@@ -104,3 +104,4 @@ test('Gestão de Usuários — Exibição e Edição de Checklists de Acesso em 
     assert.strictEqual(access.hasAccess('patio_checklist_portaria'), false);
   });
 });
+
