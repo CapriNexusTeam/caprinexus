@@ -965,6 +965,15 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() => setIsCropSelectionMode(true)}
+                        title="Selecionar área da nota fiscal com marca-texto"
+                        className="px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 text-rose-300 border border-rose-500/50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Crop className="w-3.5 h-3.5 text-rose-400" />
+                        <span className="hidden sm:inline">Selecionar Área</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={resetForm}
                         title="Trocar documento"
                         className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer ml-1"
@@ -974,40 +983,28 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Image/PDF Container with Zoom & Pan OR Interactive Crop Selector */}
-                  {isCropSelectionMode && selectedImage ? (
-                    <div className="w-full h-[380px] sm:h-[480px]">
-                      <DocumentCropSelector
-                        imageSrc={selectedImage}
-                        hintCurrency={isJapanDestination ? 'JPY' : currency}
-                        hintCountry={isJapanDestination ? 'Japão' : issuingCountry}
-                        onConfirmAmount={handleCropAmountConfirmed}
-                        onCancel={() => setIsCropSelectionMode(false)}
+                  {/* Image/PDF Container with Zoom & Pan */}
+                  <div className="relative w-full h-[280px] sm:h-[460px] bg-slate-950 rounded-xl overflow-auto border border-slate-800 flex items-center justify-center p-2">
+                    {isProcessing && (
+                      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs z-10 flex flex-col items-center justify-center text-white p-4">
+                        <RefreshCw className="w-8 h-8 animate-spin text-rose-400 mb-3" />
+                        <p className="text-sm font-semibold">Analisando documento fiscal...</p>
+                        <p className="text-xs text-slate-400 mt-1">Extraindo CNPJ, Razão Social, Data e Itens</p>
+                      </div>
+                    )}
+                    {selectedImage && (
+                      <img
+                        src={selectedImage}
+                        alt="Nota Fiscal de Despesa"
+                        style={{
+                          transform: `scale(${zoomLevel}) rotate(${rotationDegrees}deg)`,
+                          filter: highContrast ? 'contrast(170%) brightness(95%)' : 'none',
+                          transition: 'transform 0.2s ease, filter 0.2s ease'
+                        }}
+                        className="max-h-full max-w-full object-contain rounded shadow-md origin-center"
                       />
-                    </div>
-                  ) : (
-                    <div className="relative w-full h-[280px] sm:h-[460px] bg-slate-950 rounded-xl overflow-auto border border-slate-800 flex items-center justify-center p-2">
-                      {isProcessing && (
-                        <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs z-10 flex flex-col items-center justify-center text-white p-4">
-                          <RefreshCw className="w-8 h-8 animate-spin text-rose-400 mb-3" />
-                          <p className="text-sm font-semibold">Analisando documento fiscal...</p>
-                          <p className="text-xs text-slate-400 mt-1">Extraindo CNPJ, Razão Social, Data e Itens</p>
-                        </div>
-                      )}
-                      {selectedImage && (
-                        <img
-                          src={selectedImage}
-                          alt="Nota Fiscal de Despesa"
-                          style={{
-                            transform: `scale(${zoomLevel}) rotate(${rotationDegrees}deg)`,
-                            filter: highContrast ? 'contrast(170%) brightness(95%)' : 'none',
-                            transition: 'transform 0.2s ease, filter 0.2s ease'
-                          }}
-                          className="max-h-full max-w-full object-contain rounded shadow-md origin-center"
-                        />
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   {/* Confidence & Quality Metrics */}
                   <div className="bg-slate-900 rounded-xl p-3 border border-slate-800 text-xs space-y-2">
@@ -1754,6 +1751,21 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                     </div>
                   </form>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal Flutuante Focado de Seleção Manual de Área (OCR Assistido) */}
+          {isCropSelectionMode && selectedImage && (
+            <div className="fixed inset-0 z-[140] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5 animate-fade-in">
+              <div className="w-full max-w-4xl h-[90vh] max-h-[820px] flex flex-col shadow-2xl">
+                <DocumentCropSelector
+                  imageSrc={selectedImage}
+                  hintCurrency={isJapanDestination ? 'JPY' : currency}
+                  hintCountry={isJapanDestination ? 'Japão' : issuingCountry}
+                  onConfirmAmount={handleCropAmountConfirmed}
+                  onCancel={() => setIsCropSelectionMode(false)}
+                />
               </div>
             </div>
           )}

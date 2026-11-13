@@ -9,8 +9,11 @@ import {
   Sparkles,
   DollarSign,
   Maximize2,
+  Minimize2,
   ZoomIn,
   ZoomOut,
+  ArrowDown,
+  ArrowUp,
   Info
 } from 'lucide-react';
 import {
@@ -43,12 +46,32 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
   const [currentRect, setCurrentRect] = useState<CropNormalizedRect | null>(null);
   const [zoomLevel, setZoomLevel] = useState(1.0);
+  const [fitMode, setFitMode] = useState<'fit' | 'natural'>('natural');
 
   // Estados de processamento
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [ocrResult, setOcrResult] = useState<CropOcrResult | null>(null);
   const [customAmount, setCustomAmount] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Rolagem rápida para facilitar a seleção em notas longas/verticais
+  const scrollToBottom = () => {
+    if (containerRef.current) {
+      containerRef.current.scrollTo({
+        top: containerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
+    }
+  };
+
+  const scrollToTop = () => {
+    if (containerRef.current) {
+      containerRef.current.scrollTo({
+        top: 0,
+        behavior: 'smooth'
+      });
+    }
+  };
 
   // Reseta seleção ao trocar de imagem
   useEffect(() => {
@@ -105,8 +128,8 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
     if (isSelecting) {
       setIsSelecting(false);
       setStartPoint(null);
-      // Se a área for minúscula (um clique acidental), descarta
-      if (currentRect && (currentRect.width < 0.02 || currentRect.height < 0.015)) {
+      // Se a área for minúscula (um clique ou toque acidental), descarta
+      if (currentRect && (currentRect.width < 0.03 || currentRect.height < 0.02 || (currentRect.width * currentRect.height < 0.001))) {
         setCurrentRect(null);
       }
     }
@@ -143,7 +166,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
     if (isSelecting) {
       setIsSelecting(false);
       setStartPoint(null);
-      if (currentRect && (currentRect.width < 0.02 || currentRect.height < 0.015)) {
+      if (currentRect && (currentRect.width < 0.03 || currentRect.height < 0.02 || (currentRect.width * currentRect.height < 0.001))) {
         setCurrentRect(null);
       }
     }
@@ -242,7 +265,40 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {/* Botões de Rolagem Rápida para o Total / Topo da Nota */}
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            title="Rolar direto para a região do Total no rodapé da nota"
+            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs flex items-center gap-1 border border-amber-500/30 transition-colors cursor-pointer"
+          >
+            <ArrowDown className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">Ir ao Total</span>
+          </button>
+          <button
+            type="button"
+            onClick={scrollToTop}
+            title="Rolar para o topo da nota"
+            className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Alternar entre Enquadramento Total (Fit) e Tamanho Real */}
+          <button
+            type="button"
+            onClick={() => setFitMode(prev => prev === 'fit' ? 'natural' : 'fit')}
+            title={fitMode === 'fit' ? 'Ver em largura natural com rolagem' : 'Enquadrar nota inteira na tela'}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+              fitMode === 'fit'
+                ? 'bg-rose-950/70 text-rose-300 border border-rose-500 font-bold'
+                : 'bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700'
+            }`}
+          >
+            {fitMode === 'fit' ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+
           <button
             type="button"
             onClick={() => setZoomLevel(prev => Math.min(prev + 0.25, 2.5))}
@@ -273,11 +329,11 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
       {/* Área Central de Visualização com Canvas de Seleção Retangular */}
       <div
         ref={containerRef}
-        className="relative flex-1 bg-slate-950 overflow-auto flex items-center justify-center p-3 select-none touch-none"
+        className="relative flex-1 bg-slate-950 overflow-y-auto overflow-x-auto p-4 select-none flex flex-col items-center"
       >
         <div
-          className="relative inline-block cursor-crosshair"
-          style={{ transform: `scale(${zoomLevel})`, transition: 'transform 0.15s ease' }}
+          className="relative inline-block cursor-crosshair max-w-full my-auto"
+          style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'top center', transition: 'transform 0.15s ease' }}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
@@ -289,7 +345,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
             ref={imgRef}
             src={imageSrc}
             alt="Documento para recorte"
-            className="max-h-[380px] sm:max-h-[500px] w-auto max-w-full rounded shadow-xl pointer-events-none block"
+            className={`${fitMode === 'fit' ? 'max-h-[58vh] w-auto object-contain' : 'w-auto max-w-full sm:max-w-[480px]'} rounded shadow-2xl pointer-events-none block`}
             draggable={false}
           />
 
