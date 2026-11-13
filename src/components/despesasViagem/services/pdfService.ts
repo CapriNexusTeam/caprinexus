@@ -638,16 +638,16 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:合計金額|お買上合計|税込合計|お会計|合\s*計|ご請求額|お支払金額|現計)[\s\:\：\=\-]+[¥￥\\Yy\*\s]?\s*([\d\.\,]+)/i,
     // English specific qualified total labels (TOTAL DUE, TOTAL AMOUNT, GRAND TOTAL, TOTAL INVOICE, etc.)
     /(?:TOTAL\s*AMOUNT|TOTAL\s*DUE|AMOUNT\s*DUE|BALANCE\s*DUE|GRAND\s*TOTAL|INVOICE\s*TOTAL|TOTAL\s*INVOICE|TOTAL\s*PAID|FINAL\s*TOTAL)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
-    // Portuguese specific qualified total labels (NF-e, NFC-e, SAT, DANFE, Cupom Fiscal, Maquininha, suporta parênteses como (R$), R$, RS, etc.)
-    /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA(?:\s*FISCAL)?|\s*DA\s*COMPRA|\s*DA\s*DESPESA|\s*DOS\s*PRODUTOS|\s*DO\s*PEDIDO|\s*DA\s*OPERA[ÇC][ÃA]O|\s*DA\s*FATURA)?|TOTAL\s*(?:DA\s*NOTA(?:\s*FISCAL)?|DA\s*COMPRA|DO\s*CUPOM|A\s*PAGAR|PAGO|GERAL|L[IÍ]QUIDO|FINAL|DEVIDO|DA\s*FATURA|DOS\s*PRODUTOS|DO\s*PEDIDO|DA\s*OPERA[ÇC][ÃA]O)|VALOR\s*(?:A\s*PAGAR|PAGO|RECEBIDO|L[IÍ]QUIDO|FINAL|DA\s*COMPRA|DA\s*DESPESA|COBRADO|EFETIVO|DA\s*OPERA[ÇC][ÃA]O)|V(?:LR?|L|R)?\.?\s*TOTAL(?:\s*DA\s*NOTA|\s*DOS\s*PRODUTOS)?)[^\S\r\n\d]*(?:[\:\=\-]|(?:\([^\)]*\)))*[^\S\r\n]*(?:R\$|RS|R\s*\$|R\$[\:\.]?|BRL|P\$|\$)?\s*([\d\.\,]+)/i,
+    // Portuguese specific qualified total labels (NF-e, NFC-e, SAT, DANFE, Cupom Fiscal, Maquininha, suporta pontilhados, parênteses (R$), R$, RS, etc.)
+    /(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA(?:\s*FISCAL)?|\s*DA\s*COMPRA|\s*DA\s*DESPESA|\s*DOS\s*PRODUTOS|\s*DO\s*PEDIDO|\s*DA\s*OPERA[ÇC][ÃA]O|\s*DA\s*FATURA)?|TOTAL\s*(?:DA\s*NOTA(?:\s*FISCAL)?|DA\s*COMPRA|DO\s*CUPOM|A\s*PAGAR|PAGO|GERAL|L[IÍ]QUIDO|FINAL|DEVIDO|DA\s*FATURA|DOS\s*PRODUTOS|DO\s*PEDIDO|DA\s*OPERA[ÇC][ÃA]O)|VALOR\s*(?:A\s*PAGAR|PAGO|RECEBIDO|L[IÍ]QUIDO|FINAL|DA\s*COMPRA|DA\s*DESPESA|COBRADO|EFETIVO|DA\s*OPERA[ÇC][ÃA]O)|V(?:LR?|L|R)?\.?\s*TOTAL(?:\s*DA\s*NOTA|\s*DOS\s*PRODUTOS)?)[^\n\r\d]{0,80}?(?:R\$|RS|R\s*\$|R\$[\:\.]?|BRL|P\$|\$)?\s*([1-9]\d{0,2}(?:[\.,\s]\d{3})*[\.,\s]\d{2}|[1-9]\d{0,5}[\.,\s]\d{2})/i,
     // DANFE Tabular Block: Cabeçalho com "V. TOTAL DA NOTA" ou "VALOR TOTAL DA NOTA" na linha i e valores na linha seguinte
     /(?:V(?:ALOR)?\.?\s*TOTAL\s*DA\s*NOTA|VALOR\s*TOTAL\s*DOS\s*PRODUTOS|V(?:ALOR)?\.?\s*TOTAL\s*DOS\s*PRODUTOS)[^\n]*\n[^\n]*?([1-9]\d{0,2}(?:[\.,]\d{3})*[\.,]\d{2}|[1-9]\d{0,5}[\.,]\d{2})\s*$/im,
     // Spanish specific qualified total labels
     /(?:IMPORTE\s*TOTAL|TOTAL\s*FACTURA|TOTAL\s*A\s*PAGAR|TOTAL\s*GENERAL|TOTAL\s*DOCUMENTO|IMPORTE\s*FINAL|TOTAL\s*DE\s*LA\s*FACTURA)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
     // Portuguese: total simples em linha única "TOTAL R$ 157,90" ou "TOTAL 157,90" ou "TOTAL (R$): 1.587,90" (início de linha obrigatório)
-    /(?:^|\n)[^\S\r\n]*(?:TOTAL|VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR)[^\S\r\n\d]*(?:[\:\=\-]|(?:\([^\)]*\)))*[^\S\r\n]*(?:R\$|RS|R\s*\$|BRL|\$)?\s*([\d\.\,]+)/i,
-    // Total em duas linhas (rótulo isolado na linha i, valor monetário na linha i+1 — início de linha obrigatório para não casar 'Line total')
-    /(?:^|\n)[^\S\r\n]*(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA(?:\s*FISCAL)?)?|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|VALOR\s*DA\s*DESPESA|TOTAL\s*GERAL|TOTAL\s*DA\s*FATURA|TOTAL)[^\S\r\n\:\=\-]*[\:\=\-]*\n[^\S\r\n]*(?:R\$|RS|R\s*\$|BRL|\$)?\s*([\d\.\,]+)/i,
+    /(?:^|\n)[^\S\r\n]*(?:VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|VALOR\s*DA\s*COMPRA|TOTAL\s*DA\s*COMPRA|TOTAL)[^\n\r\d]{0,60}?(?:R\$|RS|R\s*\$|BRL|\$)?\s*([1-9]\d{0,2}(?:[\.,\s]\d{3})*[\.,\s]\d{2}|[1-9]\d{0,5}[\.,\s]\d{2})/i,
+    // Total em duas linhas (rótulo isolado na linha i, valor monetário na linha i+1 ou i+2 com traços intermediários)
+    /(?:^|\n)[^\S\r\n]*(?:VALOR\s*TOTAL(?:\s*DA\s*NOTA(?:\s*FISCAL)?)?|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|VALOR\s*DA\s*DESPESA|TOTAL\s*GERAL|TOTAL\s*DA\s*FATURA|TOTAL)[^\S\r\n\:\=\-]*[\:\=\-]*\n(?:[^\n\d]*\n)?[^\S\r\n]*(?:R\$|RS|R\s*\$|BRL|\$)?\s*([\d\.\,]+)/i,
     // Generic TOTAL line
     /(?:^|\n)[^\S\r\n]*(?:TOTAL|VALOR(?:\s*FINAL)?|SUMME|MONTANT|TOTALE|TOTAAL|合計)[^\S\r\n\:\=\-]*[\:\=\-]+[^\S\r\n]*(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$|CHF)?[^\S\r\n]*([\d\.\,\'\s]+)/i
   ];
@@ -656,6 +656,11 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     const match = text.match(pat);
     if (match && match[1]) {
       if (/(\[ILEG|\?\?\?|\*{3})/i.test(match[0])) continue;
+      // Proteção rigorosa contra capturar linha de desconto, tributo ou quantidade de itens como se fosse valor total
+      if (/(?:DESCONTO|TRIBUTO|IMPOSTO|BASE\s*DE\s*C[AÁ]LCULO|QTD|QUANTIDADE|ITENS|ICMS|PIS|COFINS)/i.test(match[0]) &&
+          !/(?:VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*DA\s*NOTA|VALOR\s*DA\s*COMPRA|TOTAL\s*DA\s*COMPRA)/i.test(match[0])) {
+        continue;
+      }
       const parsedAmount = parseLocaleAmount(match[1], result.currency);
       if (parsedAmount && parsedAmount > 0) {
         result.totalAmount = parsedAmount;
@@ -668,8 +673,10 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   // 3.0b Fallback de Valor Total em caso de dobras de papel, cupons térmicos e comprovantes de pagamento
   if (!result.totalAmount) {
     const fallbackTotalPatterns = [
-      // Comprovante de Cartão de Crédito ou Débito vinculado (ex: "Cartao de Credito R$ 195,36" ou "クレジット ¥4.200")
-      /(?:CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD|クレジット(?:\s*支払)?|クレジットカード)[\s\S]{0,35}?[R\$€£¥US￥]*\s*([\d\.\,]+)\s*円?/i,
+      // Comprovante de Cartão de Crédito ou Débito vinculado (ex: "Cartao de Credito R$ 157,90" ou "クレジット ¥4.200")
+      /(?:CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD|PAGAMENTO\s*PIX|PAGTO\s*CART[ÃA]O|クレジット(?:\s*支払)?|クレジットカード)[\s\S]{0,45}?[R\$€£¥US￥]*\s*([\d\.\,]+)\s*円?/i,
+      // Valor recebido / pago efetivo em maquininha ou cupom
+      /(?:VALOR\s*RECEBIDO|VALOR\s*PAGO|TOTAL\s*PAGO|VALOR\s*COBRADO)[\s\S]{0,35}?[R\$€£¥US￥]*\s*([\d\.\,]+)/i,
       // Subtotal (se o rodapé do documento sofreu dobra ou rasgo)
       /(?:SUBTOTAL|SUB\-TOTAL)[\s\S]{0,20}?[R\$€£¥US￥]*\s*([\d\.\,]+)/i,
       // Linha com TOTAL onde o valor aparece na linha seguinte devido a quebra de linha do OCR
@@ -684,6 +691,10 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
       const match = text.match(pat);
       if (match && match[1]) {
         if (/(\[ILEG|\?\?\?|\*{3})/i.test(match[0])) continue;
+        if (/(?:DESCONTO|TRIBUTO|IMPOSTO|BASE\s*DE\s*C[AÁ]LCULO|QTD|QUANTIDADE|ITENS|ICMS|PIS|COFINS)/i.test(match[0]) &&
+            !/(?:VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*DA\s*NOTA|VALOR\s*DA\s*COMPRA|TOTAL\s*DA\s*COMPRA|PAGO)/i.test(match[0])) {
+          continue;
+        }
         const parsedAmount = parseLocaleAmount(match[1], result.currency);
         if (parsedAmount && parsedAmount > 0) {
           result.totalAmount = parsedAmount;

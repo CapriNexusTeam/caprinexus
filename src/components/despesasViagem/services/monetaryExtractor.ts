@@ -140,6 +140,17 @@ export function extractAllMonetaryCandidates(
       return;
     }
 
+    // Se for linha intermediária em branco ou de separadores (ex: traços, underscores, pontilhado), preserva o termo de total para a próxima linha
+    if (/^[\s\-\=\_\.\*\#\~]+$/.test(line)) {
+      return;
+    }
+
+    // Descarta falsos totais decorrentes de linhas de tributos, itens ou descontos
+    const isExclusionLine = /(?:ITENS|ITEM|DESCONTO|TRIBUTO|IMPOSTO|BASE\s*DE\s*C[AÁ]LCULO|ICMS|PIS|COFINS|RETEN[CÇ]|ISENTO)/i.test(line);
+    if (isExclusionLine && !/(?:VALOR\s*TOTAL|TOTAL\s*A\s*PAGAR|VALOR\s*A\s*PAGAR|TOTAL\s*DA\s*NOTA|VALOR\s*DA\s*COMPRA|TOTAL\s*DA\s*COMPRA)/i.test(line)) {
+      lineHasTotalKeyword = false;
+    }
+
     const isInheritedTotalLine = Boolean(pendingMultiLineTotalTerm);
     const inheritedTerm = pendingMultiLineTotalTerm;
     pendingMultiLineTotalTerm = null;

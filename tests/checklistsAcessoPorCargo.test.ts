@@ -92,3 +92,4 @@ test('Módulo CapriFlow — Validação dos Checklists de Acesso por Cargo', asy
     assert.strictEqual(normalizarCargoChecklist('patio_checklist_qualidade'), 'qualidade');
   });
 });
+

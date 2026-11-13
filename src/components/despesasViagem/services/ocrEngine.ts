@@ -395,8 +395,8 @@ export async function recognizeReceiptWithOcr(
 
   let currentImg = await preprocessImageCanvas(imageSource, {
     maxDimension: 2600,
-    grayscale: isExpectedJapanese,
-    enhanceContrast: isExpectedJapanese
+    grayscale: true,
+    enhanceContrast: true
   });
   let ocrResult = await runWorker(primaryWorker, currentImg);
   let parsedFields = extractFiscalFieldsFromText(ocrResult.text);
@@ -438,8 +438,8 @@ export async function recognizeReceiptWithOcr(
     const rotatedImg = await preprocessImageCanvas(imageSource, {
       rotationDegrees: deg,
       maxDimension: 2600,
-      grayscale: isExpectedJapanese,
-      enhanceContrast: isExpectedJapanese
+      grayscale: true,
+      enhanceContrast: true
     });
     const rotResult = await runWorker(primaryWorker, rotatedImg);
     const rotParsed = extractFiscalFieldsFromText(rotResult.text);
