@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord, RDVStatus, AuditHistoryItem } from '../types/rdv';
 import { calculateRDVFinancials, StorageService, ActiveUser } from '../services/storage';
+import { getExpenseDisplayValues } from '../services/expenseFormatter';
 import { exportExpensesToCSV, downloadRDVReportPDF } from '../services/exportService';
 import { useToast } from '../components/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -832,12 +833,19 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                       </td>
 
                       <td className="p-3 text-right font-black text-slate-900 dark:text-white text-sm">
-                        <div>R$ {exp.totalAmount.toFixed(2)}</div>
-                        {exp.isForeignCurrency && exp.originalAmount != null && exp.currency && (
-                          <div className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                            {exp.currencySymbol || exp.currency} {exp.originalAmount.toFixed(2)}
-                          </div>
-                        )}
+                        {(() => {
+                          const display = getExpenseDisplayValues(exp);
+                          return (
+                            <div>
+                              <div>{display.primary}</div>
+                              {display.secondary && (
+                                <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                  {display.secondary}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       <td className="p-3 text-right pr-4">

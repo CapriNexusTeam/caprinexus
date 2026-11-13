@@ -2,6 +2,7 @@ import React from 'react';
 import { X, Printer, Download, FileText, CheckCircle, AlertTriangle } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
 import { exportExpensesToCSV, downloadRDVReportPDF } from '../services/exportService';
+import { getExpenseDisplayValues } from '../services/expenseFormatter';
 
 interface RDVPrintViewProps {
   isOpen: boolean;
@@ -144,12 +145,19 @@ export const RDVPrintView: React.FC<RDVPrintViewProps> = ({
                     <td className="p-2 border-r border-slate-200 font-mono">{exp.receiptNumber || '-'}</td>
                     <td className="p-2 border-r border-slate-200 text-slate-600">{exp.paymentMethod}</td>
                     <td className="p-2 text-right font-bold text-slate-900">
-                      <div>R$ {exp.totalAmount.toFixed(2)}</div>
-                      {exp.isForeignCurrency && exp.originalAmount != null && exp.currency && (
-                        <div className="text-[10px] text-slate-500 font-normal">
-                          {exp.currencySymbol || exp.currency} {exp.originalAmount.toFixed(2)} (câmbio R$ {exp.exchangeRate?.toFixed(2) || '-'})
-                        </div>
-                      )}
+                      {(() => {
+                        const display = getExpenseDisplayValues(exp);
+                        return (
+                          <div>
+                            <div>{display.primary}</div>
+                            {display.secondary && (
+                              <div className="text-[10px] text-slate-500 font-normal">
+                                {display.secondary} {display.rateInfo ? `(${display.rateInfo})` : ''}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}
@@ -278,7 +286,7 @@ export const RDVPrintView: React.FC<RDVPrintViewProps> = ({
                         {exp.establishment}
                       </p>
                       <p className="text-[10px] text-slate-500">
-                        {exp.date} — R$ {exp.totalAmount.toFixed(2)}
+                        {exp.date} — {getExpenseDisplayValues(exp).primary}
                       </p>
                     </div>
                   ))}

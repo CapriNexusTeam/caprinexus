@@ -1,6 +1,12 @@
 import { CompanyPolicy, Expense, MileageRecord, RDVReport, RDVParticipant, RDVStatus } from '../types/rdv';
 import { DEFAULT_POLICY, SAMPLE_EXPENSES, SAMPLE_MILEAGE, SAMPLE_RDVS } from './sampleData';
 import { db } from '../../../services/firebaseConfig';
+import {
+  saveReceiptImageToVault,
+  getReceiptImageFromVault,
+  deleteReceiptImageFromVault,
+  createLightweightThumbnail
+} from './receiptVaultService';
 
 const STORAGE_KEYS = {
   RDVS: 'rdv_reports_v1',
@@ -104,10 +110,54 @@ export const StorageService = {
 
   saveExpenses(expenses: Expense[]): void {
     try {
-      localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+      // 1. Persiste comprovantes em alta resolução no IndexedDB para não estourar a cota de 5MB do localStorage
+      const leanExpenses = expenses.map(exp => {
+        const fullImg = exp.receiptImageUrl;
+        if (fullImg && fullImg.length > 25000 && !fullImg.startsWith('http')) {
+          // Salva no cofre assíncrono do IndexedDB
+          saveReceiptImageToVault(exp.id, fullImg).catch(() => {});
+          
+          // Se não houver miniatura leve, gera em background
+          if (!exp.receiptThumbnail || exp.receiptThumbnail.length > 35000) {
+            createLightweightThumbnail(fullImg, 240, 0.65).then(thumb => {
+              exp.receiptThumbnail = thumb;
+            }).catch(() => {});
+          }
+
+          // No localStorage, armazena apenas a miniatura compacta (10-15KB)
+          return {
+            ...exp,
+            receiptImageUrl: exp.receiptThumbnail || fullImg.slice(0, 1000)
+          };
+        }
+        return exp;
+      });
+
+      localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(leanExpenses));
     } catch (e) {
       console.error('Error saving expenses:', e);
+      try {
+        // Fallback emergencial: remove imagens pesadas do payload do localStorage
+        const minimalExpenses = expenses.map(exp => ({
+          ...exp,
+          receiptImageUrl: undefined,
+          receiptThumbnail: undefined
+        }));
+        localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(minimalExpenses));
+      } catch (_) {}
     }
+  },
+
+  async getExpenseFullDocument(expense: Expense): Promise<string | undefined> {
+    if (!expense) return undefined;
+    // Se a imagem em memória for completa (> 25KB ou URL HTTP), usa diretamente
+    if (expense.receiptImageUrl && (expense.receiptImageUrl.length > 25000 || expense.receiptImageUrl.startsWith('http'))) {
+      return expense.receiptImageUrl;
+    }
+    // Caso contrário, recupera do cofre persistente do IndexedDB
+    const fromVault = await getReceiptImageFromVault(expense.id);
+    if (fromVault) return fromVault;
+    return expense.receiptImageUrl || expense.receiptThumbnail;
   },
 
   getMileage(): MileageRecord[] {

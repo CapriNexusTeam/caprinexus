@@ -48,6 +48,7 @@ import {
   VerificationStatus
 } from '../types/rdv';
 import { StorageService } from '../services/storage';
+import { getExpenseDisplayValues, formatCurrencyAmount } from '../services/expenseFormatter';
 import { useToast } from './Toast';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -111,6 +112,18 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [rotationDegrees, setRotationDegrees] = useState<number>(0);
   const [isDocExpanded, setIsDocExpanded] = useState<boolean>(false);
+  const [loadedFullImage, setLoadedFullImage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selectedExpense) {
+      setLoadedFullImage(selectedExpense.receiptImageUrl || selectedExpense.receiptThumbnail || null);
+      StorageService.getExpenseFullDocument(selectedExpense).then(full => {
+        if (full) setLoadedFullImage(full);
+      }).catch(() => {});
+    } else {
+      setLoadedFullImage(null);
+    }
+  }, [selectedExpense?.id]);
 
   // Accordion & Drawer states
   const [isDetailsExpanded, setIsDetailsExpanded] = useState<boolean>(false);
@@ -604,7 +617,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       </span>
                     )}
                     <span className="text-[11px] font-mono opacity-90">
-                      R$ {exp.totalAmount.toFixed(2)}
+                      {getExpenseDisplayValues(exp).primary}
                     </span>
                     {isVerified && <CheckCircle2 className={`w-3 h-3 ${active ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />}
                     {hasProblem && <AlertTriangle className={`w-3 h-3 ${active ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />}
@@ -713,7 +726,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       <option value="">Todo o Relatório de Viagem</option>
                       {rdvExpenses.map((exp, idx) => (
                         <option key={exp.id} value={exp.id}>
-                          #{idx + 1} - {exp.establishment} (R$ {exp.totalAmount.toFixed(2)}) — {exp.userName || exp.userEmail || rdv.employeeName}
+                          #{idx + 1} - {exp.establishment} ({getExpenseDisplayValues(exp).primary}) — {exp.userName || exp.userEmail || rdv.employeeName}
                         </option>
                       ))}
                     </select>
@@ -959,21 +972,26 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       </p>
                     </div>
 
-                    {/* Linha 4: Valor Informado (Destaque Principal) */}
+                    {/* Linha 4: Valor Declarado (Na Moeda da Nota Fiscal) */}
                     <div className="p-3.5 bg-rose-50/60 dark:bg-rose-950/30 rounded-xl border border-rose-200 dark:border-rose-900/50 flex items-center justify-between">
-                      <div>
-                        <span className="text-[10px] uppercase font-extrabold text-rose-700 dark:text-rose-300 block">
-                          Valor Declarado
-                        </span>
-                        <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">
-                          R$ {(selectedExpense?.totalAmount || 0).toFixed(2)}
-                        </p>
-                        {selectedExpense?.isForeignCurrency && selectedExpense?.originalAmount != null && (
-                          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono mt-0.5">
-                            Original: {selectedExpense.currencySymbol || selectedExpense.currency} {selectedExpense.originalAmount.toFixed(2)} (Câmbio R$ {selectedExpense.exchangeRate?.toFixed(2) || '-'})
-                          </p>
-                        )}
-                      </div>
+                      {(() => {
+                        const display = getExpenseDisplayValues(selectedExpense || {});
+                        return (
+                          <div>
+                            <span className="text-[10px] uppercase font-extrabold text-rose-700 dark:text-rose-300 block">
+                              Valor Declarado ({display.currency})
+                            </span>
+                            <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">
+                              {display.primary}
+                            </p>
+                            {display.secondary && (
+                              <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
+                                {display.secondary} {display.rateInfo ? `· ${display.rateInfo}` : ''}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-900 px-2 py-1 rounded-md border border-rose-200 dark:border-rose-900/50">
                         {selectedExpense?.currency || 'BRL'}
                       </span>
@@ -1078,7 +1096,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     {hasDocument ? (
                       <>
                         <img
-                          src={selectedExpense?.receiptImageUrl}
+                          src={loadedFullImage || selectedExpense?.receiptImageUrl || selectedExpense?.receiptThumbnail}
                           alt="Comprovante da Nota Fiscal"
                           style={{
                             transform: `scale(${zoomLevel}) rotate(${rotationDegrees}deg)`,
@@ -1153,19 +1171,24 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
                     {/* Linha 4: Valor Total Lido na Nota */}
                     <div className="p-3.5 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-900/50 flex items-center justify-between">
-                      <div>
-                        <span className="text-[10px] uppercase font-extrabold text-emerald-700 dark:text-emerald-300 block">
-                          Valor Lido no Documento
-                        </span>
-                        <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">
-                          R$ {(selectedExpense?.totalAmount || 0).toFixed(2)}
-                        </p>
-                        {selectedExpense?.isForeignCurrency && selectedExpense?.originalAmount != null && (
-                          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 font-mono mt-0.5">
-                            Original: {selectedExpense.currencySymbol || selectedExpense.currency} {selectedExpense.originalAmount.toFixed(2)} (Câmbio R$ {selectedExpense.exchangeRate?.toFixed(2) || '-'})
-                          </p>
-                        )}
-                      </div>
+                      {(() => {
+                        const display = getExpenseDisplayValues(selectedExpense || {});
+                        return (
+                          <div>
+                            <span className="text-[10px] uppercase font-extrabold text-emerald-700 dark:text-emerald-300 block">
+                              Valor Lido no Documento (IA / OCR)
+                            </span>
+                            <p className="text-xl font-black text-slate-900 dark:text-white font-mono mt-0.5">
+                              {display.primary}
+                            </p>
+                            {display.secondary && (
+                              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 font-mono mt-0.5">
+                                {display.secondary}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 shrink-0">
                         ✓ Valor Confere
                       </span>

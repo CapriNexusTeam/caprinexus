@@ -35,6 +35,7 @@ import {
 } from '../types/rdv';
 import { PRESET_SAMPLE_RECEIPTS } from '../services/sampleData';
 import { CurrencyService } from '../services/currencyService';
+import { formatCurrencyAmount } from '../services/expenseFormatter';
 import { analyzeReceiptImage, rotateImage } from '../services/receiptScanner';
 import { preprocessImageCanvas } from '../services/ocrEngine';
 import { detectDuplicateReceipt, auditExpensePolicies, StorageService } from '../services/storage';
@@ -439,7 +440,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         }
       }
       if (rawOrig && rawOrig > 0) {
-        setOriginalAmount(rawOrig.toFixed(2));
+        setOriginalAmount(result.currency === 'JPY' ? Math.round(rawOrig).toString() : rawOrig.toFixed(2));
       } else {
         setOriginalAmount('');
       }
@@ -462,8 +463,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       } else {
         setTotalAmount(result.totalAmount && result.totalAmount > 0 ? result.totalAmount.toFixed(2) : '');
       }
-      setSubtotal(result.subtotal ? result.subtotal.toFixed(2) : '');
-      setTaxAmount(result.taxAmount ? result.taxAmount.toFixed(2) : '');
+      setSubtotal(result.subtotal ? (result.currency === 'JPY' ? Math.round(result.subtotal).toString() : result.subtotal.toFixed(2)) : '');
+      setTaxAmount(result.taxAmount ? (result.currency === 'JPY' ? Math.round(result.taxAmount).toString() : result.taxAmount.toFixed(2)) : '');
       setCategory(result.category || 'Alimentação');
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod);
       setIsFiscalDocument(result.isFiscalDocument);
@@ -473,10 +474,9 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setExtractedRawNotes(result.notes || result.extractedText || '');
       setValidationSummary(result.validationSummary || null);
 
-      const curSymbol = (result.currency || 'BRL') === 'USD' ? 'US$' : (result.currency || 'BRL') === 'EUR' ? '€' : (result.currency || 'BRL') === 'GBP' ? '£' : (result.currency || 'BRL') === 'JPY' ? '¥' : 'R$';
       const status = result.validationSummary?.overallStatus;
       const displayAmt = isForeign ? rawOrig : (result.totalAmount && result.totalAmount > 0 ? result.totalAmount : undefined);
-      const displayAmtStr = displayAmt ? `${curSymbol} ${displayAmt.toFixed(2)}` : 'valor a preencher';
+      const displayAmtStr = displayAmt ? formatCurrencyAmount(displayAmt, result.currency || 'BRL') : 'valor a preencher';
 
       if (status === 'FALHA') {
         toast({
@@ -618,13 +618,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     };
 
     onSaveExpense(newExpense);
-    const curSymbol = currency === 'USD' ? 'US$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : 'R$';
+    const displayAmountStr = formatCurrencyAmount(parsedOriginalAmount, currency);
 
     if (closeAfterSave) {
       toast({
         type: 'success',
         title: 'Nota fiscal cadastrada!',
-        description: `Lançada com sucesso em ${category} — ${curSymbol} ${numAmount.toFixed(2)}`
+        description: `Lançada com sucesso em ${category} — ${displayAmountStr}${isForeign ? ` (~ R$ ${convertedBrl.toFixed(2)})` : ''}`
       });
       onClose();
     } else {

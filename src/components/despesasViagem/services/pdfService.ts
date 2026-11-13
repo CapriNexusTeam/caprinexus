@@ -277,7 +277,13 @@ export function extractTextFromSvgDataUrl(dataUrl: string): string {
     let svgXml = '';
     if (dataUrl.includes(';base64,')) {
       const b64 = dataUrl.split(';base64,')[1] || '';
-      svgXml = typeof atob !== 'undefined' ? atob(b64) : Buffer.from(b64, 'base64').toString('utf8');
+      if (typeof Buffer !== 'undefined') {
+        svgXml = Buffer.from(b64, 'base64').toString('utf8');
+      } else if (typeof atob !== 'undefined') {
+        const bin = atob(b64);
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        svgXml = new TextDecoder('utf-8').decode(bytes);
+      }
     } else {
       const commaIdx = dataUrl.indexOf(',');
       if (commaIdx !== -1) {
@@ -299,7 +305,8 @@ export const INVALID_ESTABLISHMENT_WORDS = new Set([
   'cher', 'cashier', 'voucher', 'register', 'memo', 'card', 'copy', 'item', 'items', 'sub', 'total', 'tax', 'taxes',
   'page', 'date', 'time', 'phone', 'visa', 'debit', 'credit', 'order', 'table', 'guest', 'server', 'check', 'receipt',
   'kira', 'me mo', 'cnpj', 'cpf', 'tel', 'fax', 'pos', 'terminal', 'balance', 'change', 'due', 'amount',
-  'seto', 'setor', 'reg', 'caixa', 'balcao', 'oper', 'operator', 'ry ec oa', 'ec oa'
+  'seto', 'setor', 'reg', 'caixa', 'balcao', 'oper', 'operator', 'ry ec oa', 'ec oa',
+  'ilegivel', 'ilegível', 'borrado', 'falha', 'desconhecido', 'indefinido'
 ]);
 
 /**
@@ -340,6 +347,7 @@ export function isValidEstablishmentName(name?: string): boolean {
 
   const lower = clean.toLowerCase();
   if (INVALID_ESTABLISHMENT_WORDS.has(lower)) return false;
+  if (/(?:ileg[^\w\s]*vel|borrad|falha|desconhecid|indefinid|rasurad)/i.test(clean)) return false;
   if (/^[a-z]{1,5}$/.test(lower)) return false; // Palavra curta isolada em minúsculas
   if (/^[\[\(\{<]/.test(raw)) return false; // Fragmento com colchetes não fechados
   return true;
@@ -542,13 +550,17 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   if (!result.taxId) {
-    // Generic European VAT (FR, IT, ES, NL, GB, etc.)
-    const vatMatch = text.match(/(?:VAT(?:\s*REG)?|NIF|CIF|TVA|IVA|BTW(?:\s*NR)?|P\.?\s*IVA)[\s\:\#\/]*([A-Z]{1,2}[\s\-]?[0-9A-Z]{7,12}|[A-Z]\-[0-9]{8})/i) ||
-      text.match(/\b([A-Z]{2}\s*[0-9A-Z]{8,12})\b/);
+    // Generic European VAT (FR, IT, ES, NL, GB, etc.) - exige prefixo de VAT ou combinação alfanumérica com dígitos
+    const vatMatch = text.match(/(?:VAT(?:\s*REG)?|NIF|CIF|TVA|IVA|BTW(?:\s*NR|\-NUMMER|\s*NUMMER)?|P\.?\s*IVA)[\s\:\#\/]*([A-Z]{1,2}[\s\-]?[0-9A-Z]{7,12}|[A-Z]\-[0-9]{8})/i) ||
+      (result.detectedLanguage !== 'pt' ? text.match(/\b([A-Z]{2}\s*\d{7,12})\b/) : null);
     if (vatMatch && vatMatch[1]) {
       const val = vatMatch[1].replace(/\s+/g, '').trim();
-      result.taxId = val;
-      result.cnpj = val;
+      if (/\d{4,}/.test(val)) {
+        result.taxId = val;
+        if (result.detectedLanguage === 'pt') {
+          result.cnpj = val;
+        }
+      }
     }
   }
 
@@ -955,7 +967,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   if (!result.establishment) {
     const wordBoundaryKeywords = [
       'LTDA', 'S.A.', 'S/A', 'ME', 'EPP', 'EIRELI', 'HOTEL', 'RESTAURANTE', 'POSTO', 'AEROPORTO', 'LOCADORA', 'AUTO POSTO', 'CHURRASCARIA', 'PADARIA', 'LANCHONETE', 'POUSADA', 'ESTACIONAMENTO', 'CONCESSIONARIA', 'TRANSPORTES', 'TECNOLOGIA',
-      'INC', 'LLC', 'LTD', 'CORP', 'CORPORATION', 'INN', 'RESTAURANT', 'CAFE', 'AIRLINES', 'RENTAL', 'EXPRESS', 'CO.', 'MARRIOTT', 'OFFICE SUPPLIES', 'FOOD SQUARE',
+      'INC', 'LLC', 'LTD', 'CORP', 'CORPORATION', 'INN', 'RESTAURANT', 'CAFE', 'AIRLINES', 'RENTAL', 'EXPRESS', 'CO.', 'MARRIOTT', 'HYATT', 'HILTON', 'SHERATON', 'IBIS', 'MERCURE', 'RADISSON', 'NOVOTEL', 'OFFICE SUPPLIES', 'FOOD SQUARE',
       'GMBH', 'AG', 'KG', 'UG', 'SARL', 'SAS', 'SRL', 'SPA', 'BV', 'NV', 'SÀRL', 'GASTHOF', 'APARTHOTEL', 'TRATTORIA', 'RISTORANTE', 'BISTRO', 'BRASSERIE',
       'S.L.', 'S.A.U.', 'S.L.U.', 'BAR', 'HOSTAL', 'SOCIEDAD'
     ];
@@ -1023,6 +1035,25 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
+  // Fallback geral para linha de cabeçalho com nome do estabelecimento (ex: faturas em inglês, notas comerciais)
+  if (!result.establishment) {
+    for (const line of lines.slice(0, 5)) {
+      const clean = line.replace(/^[\[\(\{<\s]+|[\]\)\}>\s]+$/g, '').trim();
+      if (
+        clean.length >= 4 &&
+        clean.length <= 65 &&
+        isValidEstablishmentName(clean) &&
+        !/^(?:INVOICE|RECEIPT|FACTURA|CUPOM|NOTA|EXTRATO|P[ÁA]GINA|PAGE|COMPROVANTE|TEL|FAX|DATE|DATA|TAX|EIN|CNPJ|CPF|RUA|AV|AVENIDA|SUITE|STREET)/i.test(clean) &&
+        !/[¥￥\$€£]\s*\d|円$|R\$\s*\d/.test(clean) &&
+        !/(\[ILEG|\?\?\?|\*{3}|#{3})/.test(clean) &&
+        !/^[\d\s\-\/\:\.\,\#]+$/.test(clean)
+      ) {
+        result.establishment = clean;
+        break;
+      }
+    }
+  }
+
   // Sanitização e validação final do estabelecimento (rejeita termos espúrios como "cher", "kira", "memo", mantendo abreviações legítimas como Ltda.)
   if (result.establishment) {
     result.establishment = result.establishment.replace(/^[\[\(\{<\s\:\-\.\_\#\|]+|[\]\)\}>\s\:\-\_\#\|]+$/g, '').trim();
@@ -1052,6 +1083,29 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     const line = lines[i];
     if (/(?:VALOR\s*TOTAL|TOTAL\s*DA\s*NOTA|TOTAL\s*A\s*PAGAR|TOTAL\s*DUE|TOTAL\s*AMOUNT|IMPORTE\s*TOTAL|合計金額|合\s*計|お買上合計|税込合計|小\s*計|SUBTOTAL|DESCONTO|DISCOUNT|TAX|内消費税|消費税|CHAVE|CNPJ|TAX\s*ID|登録番号|FORMA\s*DE\s*PAG|支払方法|レシート\s*NO|取引\s*NO|伝票番号|領収)/i.test(line)) {
       continue;
+    }
+
+    // Pattern 0.9: Quantity first with multiplier "1x SUCO NATURAL R$ 12,50 R$ 12,50" or "2x ALMOCO $ 45.00 $ 90.00"
+    const qtyMultiplierMatch = line.match(/^(\d+(?:[\.,]\d+)?)\s*[xX*]\s+([A-Za-zÀ-ÿ\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF0-9\s\-\/\(\)\.\,]+?)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)\s+(?:R\$|US\$|\$|€|£|¥)?\s*([\d\.\,]+)(?:\s*(?:€|EUR|USD|BRL|JPY|円))?$/);
+    if (qtyMultiplierMatch) {
+      const qty = parseLocaleAmount(qtyMultiplierMatch[1]) || 1;
+      const desc = qtyMultiplierMatch[2].trim();
+      const unitVal = parseLocaleAmount(qtyMultiplierMatch[3], result.currency) || 0;
+      const totVal = parseLocaleAmount(qtyMultiplierMatch[4], result.currency) || 0;
+      if (
+        desc &&
+        totVal > 0 &&
+        !/^(?:Item|No\.|Número|番号|Descrição|Description|Subtotal|Total|Desconto|Tax)/i.test(desc)
+      ) {
+        extractedItems.push({
+          id: `item-parsed-${extractedItems.length + 1}`,
+          description: desc,
+          quantity: qty,
+          unitPrice: unitVal > 0 ? unitVal : Number((totVal / qty).toFixed(2)),
+          totalPrice: totVal
+        });
+        continue;
+      }
     }
 
     // Pattern 1: Table row with "Item/No." + "Description" + "Qty" + "UnitPrice" + "TotalPrice"

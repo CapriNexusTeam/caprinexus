@@ -30,6 +30,52 @@
           }
         } catch (e) {}
       })();
+      // Guard de Quota e Purga Imediata de Mutações Órfãs do Firestore (Proteção Millisecond-Zero)
+      (function() {
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            var keysToRemove = [];
+            for (var i = 0; i < window.localStorage.length; i++) {
+              var k = window.localStorage.key(i);
+              if (k && (k.indexOf('firestore_mutations_') === 0 || k.indexOf('firestore_clients_') === 0 || k.indexOf('firestore_sequence_') === 0)) {
+                keysToRemove.push(k);
+              }
+            }
+            for (var j = 0; j < keysToRemove.length; j++) {
+              try { window.localStorage.removeItem(keysToRemove[j]); } catch (_) {}
+            }
+            if (!window.__CAPRI_STORAGE_QUOTA_GUARD_INSTALLED__ && window.Storage && window.Storage.prototype) {
+              window.__CAPRI_STORAGE_QUOTA_GUARD_INSTALLED__ = true;
+              var origSet = window.Storage.prototype.setItem;
+              window.Storage.prototype.setItem = function(k, v) {
+                try {
+                  origSet.call(this, k, v);
+                } catch (err) {
+                  var isQuota = err && (err.name === 'QuotaExceededError' || err.code === 22 || String(err).toLowerCase().indexOf('quota') !== -1);
+                  if (isQuota) {
+                    try {
+                      for (var x = 0; x < window.localStorage.length; x++) {
+                        var lk = window.localStorage.key(x);
+                        if (lk && (lk.indexOf('firestore_') === 0 || lk.indexOf('cache') !== -1 || lk.indexOf('backup') !== -1 || lk.indexOf('log') !== -1)) {
+                          window.localStorage.removeItem(lk);
+                        }
+                      }
+                      origSet.call(this, k, v);
+                      return;
+                    } catch (retryErr) {
+                      if (k && (k.indexOf('firestore_') === 0 || k.indexOf('cache') !== -1 || k.indexOf('log') !== -1)) {
+                        return; // Suprime com segurança para evitar crash de Assertion Failed do Firestore
+                      }
+                      throw retryErr;
+                    }
+                  }
+                  throw err;
+                }
+              };
+            }
+          }
+        } catch (e) {}
+      })();
     </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
