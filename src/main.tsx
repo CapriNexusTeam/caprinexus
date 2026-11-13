@@ -112,13 +112,20 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error:", error, errorInfo);
-    if (isMainChunkError(error)) {
-      const storageKey = 'talos_main_eb_chunk_reload';
+    const errText = String(error?.message || error || '').toLowerCase();
+    const isQuotaOrFirestoreCrash =
+      errText.includes('quotaexceedederror') ||
+      errText.includes('quota') ||
+      (errText.includes('firestore') && (errText.includes('assertion failed') || errText.includes('b515') || errText.includes('b615')));
+
+    if (isMainChunkError(error) || isQuotaOrFirestoreCrash) {
+      const storageKey = isQuotaOrFirestoreCrash ? 'talos_main_eb_quota_reload' : 'talos_main_eb_chunk_reload';
       const lastReload = sessionStorage.getItem(storageKey);
       const now = Date.now();
-      if (!lastReload || now - Number(lastReload) > 15000) {
+      if (!lastReload || now - Number(lastReload) > 10000) {
         try {
           sessionStorage.setItem(storageKey, String(now));
+          purgeDisposableStorage();
         } catch (_) {}
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.getRegistrations().then((regs) => {

@@ -34,37 +34,76 @@
       (function() {
         try {
           if (typeof window !== 'undefined' && window.localStorage) {
-            var keysToRemove = [];
+            // Snapshot seguro de todas as chaves existentes para evitar falhas por reindexação
+            var allKeys = [];
             for (var i = 0; i < window.localStorage.length; i++) {
-              var k = window.localStorage.key(i);
+              allKeys.push(window.localStorage.key(i));
+            }
+            for (var j = 0; j < allKeys.length; j++) {
+              var k = allKeys[j];
               if (k && (k.indexOf('firestore_mutations_') === 0 || k.indexOf('firestore_clients_') === 0 || k.indexOf('firestore_sequence_') === 0)) {
-                keysToRemove.push(k);
+                try { window.localStorage.removeItem(k); } catch (_) {}
               }
             }
-            for (var j = 0; j < keysToRemove.length; j++) {
-              try { window.localStorage.removeItem(keysToRemove[j]); } catch (_) {}
-            }
-            if (!window.__CAPRI_STORAGE_QUOTA_GUARD_INSTALLED__ && window.Storage && window.Storage.prototype) {
+
+            if (!window.__CAPRI_STORAGE_QUOTA_GUARD_INSTALLED__) {
               window.__CAPRI_STORAGE_QUOTA_GUARD_INSTALLED__ = true;
-              var origSet = window.Storage.prototype.setItem;
-              window.Storage.prototype.setItem = function(k, v) {
+              var origSetProto = (window.Storage && window.Storage.prototype) ? window.Storage.prototype.setItem : null;
+              var origSetLocal = window.localStorage.setItem;
+
+              var safeSetItem = function(key, val) {
                 try {
-                  origSet.call(this, k, v);
+                  if (origSetProto) {
+                    origSetProto.call(this, key, val);
+                  } else {
+                    origSetLocal.call(window.localStorage, key, val);
+                  }
                 } catch (err) {
-                  var isQuota = err && (err.name === 'QuotaExceededError' || err.code === 22 || String(err).toLowerCase().indexOf('quota') !== -1);
+                  var errStr = String(err && (err.message || err)).toLowerCase();
+                  var isQuota = err && (
+                    err.name === 'QuotaExceededError' ||
+                    err.code === 22 ||
+                    err.code === 1014 ||
+                    err.number === -2147024882 ||
+                    errStr.indexOf('quota') !== -1 ||
+                    errStr.indexOf('exceeded') !== -1
+                  );
+
                   if (isQuota) {
                     try {
+                      var curKeys = [];
                       for (var x = 0; x < window.localStorage.length; x++) {
-                        var lk = window.localStorage.key(x);
-                        if (lk && (lk.indexOf('firestore_') === 0 || lk.indexOf('cache') !== -1 || lk.indexOf('backup') !== -1 || lk.indexOf('log') !== -1)) {
-                          window.localStorage.removeItem(lk);
+                        curKeys.push(window.localStorage.key(x));
+                      }
+                      for (var y = 0; y < curKeys.length; y++) {
+                        var lk = curKeys[y];
+                        if (lk && (
+                          lk.indexOf('firestore_') === 0 ||
+                          lk.indexOf('cache') !== -1 ||
+                          lk.indexOf('backup') !== -1 ||
+                          lk.indexOf('log') !== -1 ||
+                          lk.indexOf('forecast') !== -1
+                        )) {
+                          try { window.localStorage.removeItem(lk); } catch (_) {}
                         }
                       }
-                      origSet.call(this, k, v);
+                      if (origSetProto) {
+                        origSetProto.call(this, key, val);
+                      } else {
+                        origSetLocal.call(window.localStorage, key, val);
+                      }
                       return;
                     } catch (retryErr) {
-                      if (k && (k.indexOf('firestore_') === 0 || k.indexOf('cache') !== -1 || k.indexOf('log') !== -1)) {
-                        return; // Suprime com segurança para evitar crash de Assertion Failed do Firestore
+                      // Se for chave de infraestrutura transitória do Firestore ou cache, suprime silenciosamente
+                      // para blindar a aplicação contra 'FIRESTORE INTERNAL ASSERTION FAILED (b515/b615)'
+                      if (key && (
+                        key.indexOf('firestore_') === 0 ||
+                        key.indexOf('cache') !== -1 ||
+                        key.indexOf('log') !== -1 ||
+                        key.indexOf('backup') !== -1 ||
+                        key.indexOf('forecast') !== -1
+                      )) {
+                        return;
                       }
                       throw retryErr;
                     }
@@ -72,6 +111,13 @@
                   throw err;
                 }
               };
+
+              if (window.Storage && window.Storage.prototype) {
+                window.Storage.prototype.setItem = safeSetItem;
+              }
+              try {
+                window.localStorage.setItem = safeSetItem;
+              } catch (_) {}
             }
           }
         } catch (e) {}

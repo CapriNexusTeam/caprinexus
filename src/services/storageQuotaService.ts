@@ -169,6 +169,12 @@ export function installStorageQuotaGuard(): void {
     }
   };
 
+  try {
+    if (window.localStorage) {
+      window.localStorage.setItem = window.Storage.prototype.setItem;
+    }
+  } catch (_) {}
+
   console.info('[StorageQuotaGuard] Guard de proteção contra QuotaExceededError instalado com sucesso.');
 }
 

@@ -4,6 +4,7 @@ import { Expense, ExpenseCategory, PaymentMethod, ExpenseItem, RDVReport } from 
 import { StorageService } from '../services/storage';
 import { processPdfDocument } from '../services/pdfService';
 import { analyzeReceiptImage } from '../services/receiptScanner';
+import { preprocessImageCanvas } from '../services/ocrEngine';
 import { CurrencyService } from '../services/currencyService';
 import { formatCurrencyAmount } from '../services/expenseFormatter';
 import { useToast } from './Toast';
@@ -133,22 +134,29 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
         applyExtractedFields(extracted, file.name);
       } else {
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const b64 = reader.result as string;
-          setReceiptImageUrl(b64);
-          const extracted = await analyzeReceiptImage({
-            imageBase64: b64,
-            mimeType: file.type || 'image/jpeg',
-            fileName: file.name,
-            fileSizeBytes: file.size
-          });
+        let b64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
 
-          applyExtractedFields(extracted, file.name);
-        };
-        reader.readAsDataURL(file);
+        if (b64 && !b64.startsWith('data:image/svg') && (file.size > 1_200_000 || b64.length > 1_500_000)) {
+          b64 = await preprocessImageCanvas(b64, { maxDimension: 1800 });
+        }
+        setReceiptImageUrl(b64);
+
+        const extracted = await analyzeReceiptImage({
+          imageBase64: b64,
+          mimeType: file.type || 'image/jpeg',
+          fileName: file.name,
+          fileSizeBytes: file.size
+        });
+
+        applyExtractedFields(extracted, file.name);
       }
     } catch (err) {
+      console.error('Erro na leitura do documento anexado:', err);
       toast({
         type: 'error',
         title: 'Erro na leitura do documento',
@@ -156,6 +164,9 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       });
     } finally {
       setIsAnalyzing(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
   };
 
@@ -471,7 +482,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Valor Nominal na Moeda ({CurrencyService.getCurrencyMeta(currency).symbol}) *
+                  {currency === 'BRL' ? 'Valor da Despesa (R$) *' : `Valor Original (${CurrencyService.getCurrencyMeta(currency).symbol}) *`}
                 </label>
                 <div className="relative">
                   <span className="text-xs font-bold text-slate-500 dark:text-slate-400 absolute left-3 top-2.5">

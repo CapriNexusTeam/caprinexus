@@ -322,7 +322,8 @@ function hasKeyFiscalData(fields: PDFProcessResult['parsedFields'], text: string
   const hasDate = Boolean(fields.date);
   const hasNumber = Boolean(fields.receiptNumber);
 
-  return score >= 50 || (hasAmount && (hasCnpjOrTax || hasEstablishment)) || (hasEstablishment && (hasDate || hasNumber));
+  // Regra crítica: uma leitura só pode ser considerada antecipadamente satisfeita se contiver o VALOR TOTAL!
+  return hasAmount && (score >= 45 || hasCnpjOrTax || hasEstablishment || (hasDate && hasNumber));
 }
 
 /**
@@ -377,8 +378,9 @@ export async function recognizeReceiptWithOcr(
   let bestRotation = 0;
   let engineUsed = 'Tesseract (por+eng+spa)';
 
-  // Só aceita saída imediata da Tentativa 1 se a confiança real do OCR for >= 0.60 E houver dados fiscais sólidos
-  if (ocrResult.confidence >= 0.60 && hasKeyFiscalData(parsedFields, ocrResult.text)) {
+  // Só aceita saída imediata da Tentativa 1 se o valor total foi identificado E a confiança for sólida
+  const hasValidAmount = Boolean(parsedFields.totalAmount && parsedFields.totalAmount > 0);
+  if (hasValidAmount && ocrResult.confidence >= 0.60 && hasKeyFiscalData(parsedFields, ocrResult.text)) {
     recordReceiptTechnicalLog({
       level: 'INFO',
       stage: 'OCR_EXTRACTION',
@@ -637,9 +639,16 @@ export async function recognizeReceiptWithOcr(
     parsedFields.establishment = undefined;
   }
 
-  // 6. Auditoria Técnica Completa do Motor Monetário (9 etapas obrigatórias de diagnóstico)
+  // 6. Auditoria Técnica e Fallback do Motor Monetário (garante identificação do total se presente)
   try {
     const fullMonetaryCandidates = extractAllMonetaryCandidates(ocrResult.text, parsedFields.currency || 'BRL');
+    if ((!parsedFields.totalAmount || parsedFields.totalAmount <= 0) && fullMonetaryCandidates.selectedTotal && fullMonetaryCandidates.selectedTotal > 0) {
+      parsedFields.totalAmount = fullMonetaryCandidates.selectedTotal;
+      parsedFields.originalAmount = fullMonetaryCandidates.selectedTotal;
+      if (parsedFields.currency && parsedFields.currency !== 'BRL') {
+        parsedFields.convertedAmountBrl = CurrencyService.convert(fullMonetaryCandidates.selectedTotal, parsedFields.currency, 'BRL');
+      }
+    }
     recordMonetaryTechnicalAudit(fullMonetaryCandidates, parsedFields.currency || 'BRL', parsedFields.totalAmount);
   } catch (_) {}
 

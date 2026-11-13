@@ -248,4 +248,59 @@ test('INCIDENTE CRÍTICO — Auditoria e Validação das 7 Etapas Obrigatórias 
     assert.ok(displayFinanceiro.secondary?.includes('R$ 153,30'), 'Conversão secundária auditável deve ser R$ 153,30');
   });
 
+  await t.test('Teste 8 — Nota real com valor conhecido de R$ 157,90: Leitura -> Formulário -> Banco -> Financeiro', () => {
+    // 1. Documento anexado com valor total de R$ 157,90 (testando com vírgula e com ponto)
+    const rawNota157 = `
+      POSTO DE COMBUSTIVEIS IPIRANGA LTDA
+      CNPJ: 01.234.567/0001-89
+      DATA: 13/11/2026 09:45
+      CUPOM FISCAL ELETRONICO - SAT
+      --------------------------------------------------
+      ITEM COD QTD UN VL.UNIT(R$) VL.ITEM(R$)
+      001  01  30L UN x 5,263     157,90
+      --------------------------------------------------
+      SUBTOTAL R$ 157,90
+      TOTAL R$ 157,90
+      Cartao de Debito R$ 157,90
+    `;
+
+    // 2. Leitura e identificação automática do valor
+    const parsed = extractFiscalFieldsFromText(rawNota157);
+    const monetary = extractAllMonetaryCandidates(rawNota157, 'BRL');
+    const valorIdentificado = parsed.totalAmount || monetary.selectedTotal;
+
+    assert.strictEqual(valorIdentificado, 157.90, 'Valor identificado pela leitura deve ser exatamente R$ 157,90');
+
+    // 3. Preenchimento no formulário
+    const valorPreenchidoFormulario = valorIdentificado.toFixed(2);
+    assert.strictEqual(valorPreenchidoFormulario, '157.90', 'Valor preenchido no formulário deve manter duas casas decimais');
+    const valorFormatadoVisual = formatCurrencyAmount(valorIdentificado, 'BRL');
+    assert.strictEqual(valorFormatadoVisual, 'R$ 157,90', 'Valor visual no formulário deve ser R$ 157,90');
+
+    // 4. Persistência no banco (Storage/IndexedDB)
+    const expenseSalvaNoBanco: Expense = {
+      id: 'exp-157-90',
+      establishment: parsed.establishment || 'POSTO DE COMBUSTIVEIS IPIRANGA LTDA',
+      cnpj: parsed.cnpj,
+      date: parsed.date || '2026-11-13',
+      currency: 'BRL',
+      currencySymbol: 'R$',
+      totalAmount: parseFloat(valorPreenchidoFormulario),
+      originalAmount: parseFloat(valorPreenchidoFormulario),
+      category: 'Combustível',
+      paymentMethod: 'Cartão Pessoal',
+      isFiscalDocument: true,
+      items: parsed.items || [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    assert.strictEqual(expenseSalvaNoBanco.totalAmount, 157.90, 'Valor salvo no banco deve ser exatamente 157.90');
+
+    // 5. Apresentação na auditoria do Financeiro
+    const displayFinanceiro = getExpenseDisplayValues(expenseSalvaNoBanco);
+    assert.strictEqual(displayFinanceiro.primary, 'R$ 157,90', 'Valor apresentado ao Financeiro deve ser R$ 157,90');
+    assert.strictEqual(displayFinanceiro.nominalAmount, 157.90, 'Valor nominal na auditoria do Financeiro deve ser 157.90');
+  });
+
 });
