@@ -1,6 +1,6 @@
 // src/components/despesasViagem/services/cropOcrService.ts
-import { recognizeReceiptWithOcr } from './ocrEngine';
-import { extractFiscalFieldsFromText } from './pdfService';
+import { recognizeFocusedCropWithOcr } from './ocrEngine';
+import { extractFiscalFieldsFromText, parseLocaleAmount } from './pdfService';
 import { extractAllMonetaryCandidates } from './monetaryExtractor';
 import { CurrencyService } from './currencyService';
 
@@ -27,7 +27,8 @@ export interface CropOcrResult {
 
 /**
  * Recorta com precisão milimétrica a região retangular da imagem original em alta resolução,
- * aplicando upscaling e aprimoramento de nitidez/contraste em Canvas independente.
+ * aplicando upscaling (altura mínima otimizada de 220px para dígtos nítidos), contraste adaptativo
+ * e borda branca de respiro (padding de 32px) essencial para o motor Tesseract.
  */
 export async function cropImageRegion(
   sourceImageUri: string,
@@ -51,48 +52,49 @@ export async function cropImageRegion(
         const origHeight = img.naturalHeight || img.height;
 
         // Garante limites seguros dentro de 0..1
-        const normX = Math.max(0, Math.min(1, normalizedRect.x));
-        const normY = Math.max(0, Math.min(1, normalizedRect.y));
-        const normW = Math.max(0.01, Math.min(1 - normX, normalizedRect.width));
-        const normH = Math.max(0.01, Math.min(1 - normY, normalizedRect.height));
+        const normX = Math.max(0, Math.min(0.99, normalizedRect.x));
+        const normY = Math.max(0, Math.min(0.99, normalizedRect.y));
+        const normW = Math.max(0.01, Math.min(1.0 - normX, normalizedRect.width));
+        const normH = Math.max(0.01, Math.min(1.0 - normY, normalizedRect.height));
 
         const srcX = Math.round(normX * origWidth);
         const srcY = Math.round(normY * origHeight);
         const srcW = Math.max(1, Math.round(normW * origWidth));
         const srcH = Math.max(1, Math.round(normH * origHeight));
 
-        // Se a região for pequena (ex: linha de valor com menos de 250px de altura), aplica upscaling para máxima legibilidade no OCR
-        const minTargetDim = options.minDimension || 400;
+        // Dimensionamento ideal para Tesseract: a altura do texto recortado deve ter entre 180px e 300px
         let scale = 1.0;
-        if (srcH < minTargetDim || srcW < minTargetDim) {
-          scale = Math.min(3.5, minTargetDim / Math.min(srcW, srcH));
+        if (srcH < 180) {
+          scale = Math.max(1.0, Math.min(8.0, 220 / Math.max(12, srcH)));
+        } else if (srcH > 1000) {
+          scale = 1000 / srcH;
         }
 
         const targetW = Math.round(srcW * scale);
         const targetH = Math.round(srcH * scale);
 
-        const canvas = document.createElement('canvas');
-        canvas.width = targetW;
-        canvas.height = targetH;
+        const innerCanvas = document.createElement('canvas');
+        innerCanvas.width = targetW;
+        innerCanvas.height = targetH;
 
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) {
+        const innerCtx = innerCanvas.getContext('2d', { willReadFrequently: true });
+        if (!innerCtx) {
           resolve(sourceImageUri);
           return;
         }
 
         // Fundo branco limpo para evitar artefatos de transparência
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, targetW, targetH);
+        innerCtx.fillStyle = '#FFFFFF';
+        innerCtx.fillRect(0, 0, targetW, targetH);
 
-        // Renderiza o recorte ampliado
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, targetW, targetH);
+        // Renderiza o recorte ampliado com suavização de alta fidelidade
+        innerCtx.imageSmoothingEnabled = true;
+        innerCtx.imageSmoothingQuality = 'high';
+        innerCtx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, targetW, targetH);
 
-        // Aplica contraste adaptativo para documentos claros ou com dobra
+        // Aplica contraste adaptativo para documentos claros ou com dobra térmica
         if (options.enhanceContrast !== false) {
-          const imgData = ctx.getImageData(0, 0, targetW, targetH);
+          const imgData = innerCtx.getImageData(0, 0, targetW, targetH);
           const data = imgData.data;
 
           let minVal = 255;
@@ -116,10 +118,26 @@ export async function cropImageRegion(
             data[i + 1] = enhanced;
             data[i + 2] = enhanced;
           }
-          ctx.putImageData(imgData, 0, 0);
+          innerCtx.putImageData(imgData, 0, 0);
         }
 
-        resolve(canvas.toDataURL('image/jpeg', 0.95));
+        // Borda de respiro branca (Padding de 32px) para que caracteres que tocam a borda do recorte
+        // não sejam descartados ou fundidos com artefatos de contorno pelo Tesseract
+        const padding = 32;
+        const paddedCanvas = document.createElement('canvas');
+        paddedCanvas.width = targetW + padding * 2;
+        paddedCanvas.height = targetH + padding * 2;
+        const paddedCtx = paddedCanvas.getContext('2d');
+        if (!paddedCtx) {
+          resolve(innerCanvas.toDataURL('image/png'));
+          return;
+        }
+
+        paddedCtx.fillStyle = '#FFFFFF';
+        paddedCtx.fillRect(0, 0, paddedCanvas.width, paddedCanvas.height);
+        paddedCtx.drawImage(innerCanvas, padding, padding);
+
+        resolve(paddedCanvas.toDataURL('image/png'));
       } catch (err) {
         console.warn('[CropOcrService] Falha ao recortar região da imagem:', err);
         resolve(sourceImageUri);
@@ -150,36 +168,29 @@ export async function processCropRegionOcr(
 
   const preferredCurrency = contextOptions.hintCurrency || (contextOptions.hintCountry === 'Japão' ? 'JPY' : 'BRL');
 
-  const ocrResult = await recognizeReceiptWithOcr(croppedDataUrl, {
-    fileName: 'crop_selection.jpg',
-    maxAttempts: 2,
+  const focusedResult = await recognizeFocusedCropWithOcr(croppedDataUrl, {
     hintCurrency: preferredCurrency,
     hintCountry: contextOptions.hintCountry
   });
 
-  const rawText = ocrResult.text.trim();
+  const rawText = focusedResult.text.trim();
+  let identifiedAmount: number | undefined = focusedResult.identifiedAmount;
+
   const parsedFields = extractFiscalFieldsFromText(rawText);
   const candidatesResult = extractAllMonetaryCandidates(rawText, preferredCurrency);
 
-  let identifiedAmount: number | undefined = undefined;
-
-  // 1. Prioridade para total direto extraído pela análise estruturada
-  if (parsedFields.totalAmount && parsedFields.totalAmount > 0) {
-    identifiedAmount = parsedFields.totalAmount;
-  } else if (candidatesResult.selectedTotal && candidatesResult.selectedTotal > 0) {
-    identifiedAmount = candidatesResult.selectedTotal;
-  } else if (candidatesResult.candidates.length > 0) {
-    // Se a seleção foi pequena e contém apenas o número (ex: "1.587,90" ou "¥4,200" sem rótulo)
-    identifiedAmount = candidatesResult.candidates[0].amount;
-  } else {
-    // Fallback de extração direta de qualquer sequência numérica formatada presente no recorte
-    const cleanNumbers = rawText.match(/[1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d{2})?|[1-9]\d{0,5}[.,]\d{2}|[1-9]\d{1,6}/g);
-    if (cleanNumbers && cleanNumbers.length > 0) {
-      const lastNum = cleanNumbers[cleanNumbers.length - 1];
-      const parsed = preferredCurrency === 'JPY'
-        ? parseInt(lastNum.replace(/[.,]/g, ''), 10)
-        : parseFloat(lastNum.replace(/\./g, '').replace(',', '.'));
-      if (!isNaN(parsed) && parsed > 0) {
+  // 1. Se o motor focado identificou diretamente o valor com whitelist
+  if (!identifiedAmount) {
+    if (parsedFields.totalAmount && parsedFields.totalAmount > 0) {
+      identifiedAmount = parsedFields.totalAmount;
+    } else if (candidatesResult.selectedTotal && candidatesResult.selectedTotal > 0) {
+      identifiedAmount = candidatesResult.selectedTotal;
+    } else if (candidatesResult.candidates.length > 0) {
+      identifiedAmount = candidatesResult.candidates[0].amount;
+    } else if (focusedResult.allNumbers.length > 0) {
+      const lastNum = focusedResult.allNumbers[focusedResult.allNumbers.length - 1];
+      const parsed = parseLocaleAmount(lastNum, preferredCurrency);
+      if (parsed && parsed > 0) {
         identifiedAmount = parsed;
       }
     }
@@ -187,7 +198,7 @@ export async function processCropRegionOcr(
 
   const finalCurrency = parsedFields.currency || candidatesResult.detectedCurrency || preferredCurrency;
   let formattedAmount = '';
-  if (identifiedAmount !== undefined) {
+  if (identifiedAmount !== undefined && identifiedAmount > 0) {
     const symbol = CurrencyService.getCurrencyMeta(finalCurrency).symbol;
     formattedAmount = finalCurrency === 'JPY'
       ? `${symbol} ${Math.round(identifiedAmount).toLocaleString('pt-BR')}`
@@ -199,9 +210,9 @@ export async function processCropRegionOcr(
     identifiedAmount,
     formattedAmount,
     detectedCurrency: finalCurrency,
-    confidence: Math.max(0.60, ocrResult.confidence || 0.85),
+    confidence: Math.max(0.70, focusedResult.confidence || 0.88),
     croppedImageDataUrl: croppedDataUrl,
-    candidatesCount: candidatesResult.candidates.length
+    candidatesCount: candidatesResult.candidates.length || (identifiedAmount ? 1 : 0)
   };
 }
 

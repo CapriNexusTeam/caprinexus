@@ -18,6 +18,7 @@ import {
   CropOcrResult,
   processCropRegionOcr
 } from '../services/cropOcrService';
+import { CurrencyService } from '../services/currencyService';
 
 interface DocumentCropSelectorProps {
   imageSrc: string;
@@ -46,12 +47,14 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   // Estados de processamento
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [ocrResult, setOcrResult] = useState<CropOcrResult | null>(null);
+  const [customAmount, setCustomAmount] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Reseta seleção ao trocar de imagem
   useEffect(() => {
     setCurrentRect(null);
     setOcrResult(null);
+    setCustomAmount('');
     setErrorMessage(null);
   }, [imageSrc]);
 
@@ -163,8 +166,14 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
       });
 
       setOcrResult(res);
-      if (res.identifiedAmount === undefined || res.identifiedAmount <= 0) {
-        setErrorMessage('Nenhum valor numérico foi detectado na área selecionada. Tente ampliar a seleção ao redor do valor ou incluir o rótulo (ex: "TOTAL").');
+      if (res.identifiedAmount !== undefined && res.identifiedAmount > 0) {
+        const valStr = res.detectedCurrency === 'JPY'
+          ? Math.round(res.identifiedAmount).toString()
+          : res.identifiedAmount.toFixed(2).replace('.', ',');
+        setCustomAmount(valStr);
+      } else {
+        setCustomAmount('');
+        setErrorMessage('Nenhum valor numérico foi detectado automaticamente. Você pode digitar o valor visto no recorte abaixo para confirmar.');
       }
     } catch (err: any) {
       setErrorMessage('Erro ao executar leitura da área selecionada: ' + (err?.message || 'Falha de comunicação.'));
@@ -174,18 +183,32 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   };
 
   const handleConfirm = () => {
-    if (ocrResult && ocrResult.identifiedAmount !== undefined && ocrResult.identifiedAmount > 0) {
-      onConfirmAmount(
-        ocrResult.identifiedAmount,
-        ocrResult.formattedAmount || ocrResult.identifiedAmount.toString(),
-        ocrResult.detectedCurrency || hintCurrency || 'BRL'
-      );
+    const cur = ocrResult?.detectedCurrency || hintCurrency || 'BRL';
+    let finalAmount = ocrResult?.identifiedAmount;
+
+    if (customAmount.trim()) {
+      const parsed = cur === 'JPY'
+        ? parseInt(customAmount.replace(/[^\d]/g, ''), 10)
+        : parseFloat(customAmount.replace(/\./g, '').replace(',', '.'));
+      if (!isNaN(parsed) && parsed > 0) {
+        finalAmount = parsed;
+      }
+    }
+
+    if (finalAmount !== undefined && finalAmount > 0) {
+      const symbol = CurrencyService.getCurrencyMeta(cur).symbol;
+      const formatted = cur === 'JPY'
+        ? `${symbol} ${Math.round(finalAmount).toLocaleString('pt-BR')}`
+        : `${symbol} ${finalAmount.toFixed(2).replace('.', ',')}`;
+
+      onConfirmAmount(finalAmount, formatted, cur);
     }
   };
 
   const handleResetSelection = () => {
     setCurrentRect(null);
     setOcrResult(null);
+    setCustomAmount('');
     setErrorMessage(null);
   };
 
@@ -303,23 +326,37 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
         )}
 
         {ocrResult ? (
-          /* Card de Confirmação do Valor Extraído */
-          <div className="p-3 bg-slate-950/80 border border-emerald-500/40 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-fade-in shadow-lg">
-            <div className="flex items-center gap-3 w-full sm:w-auto">
+          /* Card de Confirmação e Ajuste do Valor Extraído */
+          <div className="p-3 bg-slate-950/80 border border-emerald-500/40 rounded-xl flex flex-col md:flex-row items-center justify-between gap-3 animate-fade-in shadow-lg">
+            <div className="flex items-center gap-3 w-full md:w-auto">
               {ocrResult.croppedImageDataUrl && (
                 <img
                   src={ocrResult.croppedImageDataUrl}
                   alt="Recorte da área"
-                  className="w-16 h-12 object-contain bg-slate-900 rounded-lg border border-slate-800 shrink-0"
+                  className="w-20 h-14 object-contain bg-slate-900 rounded-lg border border-slate-800 shrink-0"
                 />
               )}
-              <div className="space-y-0.5">
+              <div className="space-y-1 min-w-0">
                 <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-emerald-400" />
-                  Valor Identificado com Sucesso
+                  {ocrResult.identifiedAmount ? 'Valor Identificado da Região' : 'Confirmação do Valor do Recorte'}
                 </span>
-                <div className="text-xl font-black text-white">
-                  {ocrResult.formattedAmount || 'Valor não formatado'}
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-amber-400">
+                    {CurrencyService.getCurrencyMeta(ocrResult.detectedCurrency || hintCurrency || 'BRL').symbol}
+                  </span>
+                  <input
+                    type="text"
+                    value={customAmount}
+                    onChange={e => setCustomAmount(e.target.value)}
+                    placeholder={ocrResult.detectedCurrency === 'JPY' ? 'Ex: 4200' : '0,00'}
+                    className="text-lg font-black bg-slate-900 text-white border border-slate-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-lg px-2.5 py-1 w-32 focus:outline-none"
+                  />
+                  {ocrResult.formattedAmount && (
+                    <span className="text-xs text-slate-400 hidden sm:inline">
+                      ({ocrResult.formattedAmount})
+                    </span>
+                  )}
                 </div>
                 {ocrResult.text && (
                   <span className="text-[10px] text-slate-400 truncate block max-w-[280px]" title={ocrResult.text}>
@@ -329,7 +366,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <div className="flex items-center gap-2 w-full md:w-auto justify-end">
               <button
                 type="button"
                 onClick={handleResetSelection}
@@ -341,7 +378,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
               <button
                 type="button"
                 onClick={handleConfirm}
-                disabled={!ocrResult.identifiedAmount || ocrResult.identifiedAmount <= 0}
+                disabled={!customAmount.trim() && (!ocrResult.identifiedAmount || ocrResult.identifiedAmount <= 0)}
                 className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition-all cursor-pointer disabled:opacity-50"
               >
                 <Check className="w-4 h-4" />

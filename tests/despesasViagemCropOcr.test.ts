@@ -5,7 +5,7 @@ import {
   CropNormalizedRect,
   processCropRegionOcr
 } from '../src/components/despesasViagem/services/cropOcrService';
-import { extractFiscalFieldsFromText } from '../src/components/despesasViagem/services/pdfService';
+import { extractFiscalFieldsFromText, parseLocaleAmount } from '../src/components/despesasViagem/services/pdfService';
 import { extractAllMonetaryCandidates } from '../src/components/despesasViagem/services/monetaryExtractor';
 
 test('Módulo Despesas de Viagem — OCR Assistido com Seleção Manual de Área', async (t) => {
@@ -97,5 +97,16 @@ test('Módulo Despesas de Viagem — OCR Assistido com Seleção Manual de Área
 
     const candidates = extractAllMonetaryCandidates(receiptSnippet, 'JPY');
     assert.strictEqual(candidates.selectedTotal, 4200);
+  });
+
+  await t.test('8. Extração Numérica Focada de Recorte com Algarismos Arábicos em Iene (¥4.200)', () => {
+    // Simula a passada numérica do Tesseract no recorte focado de linha única
+    const singleLineCrop = '¥4.200';
+    const parsed = parseLocaleAmount(singleLineCrop, 'JPY');
+    assert.strictEqual(parsed, 4200, '¥4.200 deve converter diretamente para 4200 ienes');
+
+    const cleanNumberCrop = '4.200';
+    const parsedClean = parseLocaleAmount(cleanNumberCrop, 'JPY');
+    assert.strictEqual(parsedClean, 4200, '4.200 isolado em JPY deve converter diretamente para 4200 ienes');
   });
 });

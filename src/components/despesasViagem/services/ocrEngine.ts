@@ -1,5 +1,5 @@
 import { createWorker, Worker } from 'tesseract.js';
-import { extractFiscalFieldsFromText, isValidEstablishmentName, PDFProcessResult } from './pdfService';
+import { extractFiscalFieldsFromText, isValidEstablishmentName, PDFProcessResult, parseLocaleAmount } from './pdfService';
 import { recordReceiptTechnicalLog } from './receiptScanner';
 import { CurrencyService } from './currencyService';
 import { extractAllMonetaryCandidates, recordMonetaryTechnicalAudit } from './monetaryExtractor';
@@ -713,6 +713,154 @@ export async function recognizeReceiptWithOcr(
     preprocessingApplied,
     qrData: meta.qrData,
     parsedFields
+  };
+}
+
+export interface FocusedCropOcrResult {
+  text: string;
+  confidence: number;
+  identifiedAmount?: number;
+  allNumbers: string[];
+}
+
+/**
+ * Reconhecimento ultra-focado para recortes selecionados manualmente (marca-texto)
+ * Utiliza PSM específicos para linha única / bloco isolado (PSM 7 e PSM 6)
+ * com whitelist numérica prioritária para que algarismos arábicos (ex: 4.200, 1.587,90)
+ * nunca sejam confundidos com caracteres Kanji/Kana ou ruído gráfico.
+ */
+export async function recognizeFocusedCropWithOcr(
+  cropImageUri: string,
+  options: {
+    hintCurrency?: string;
+    hintCountry?: string;
+  } = {}
+): Promise<FocusedCropOcrResult> {
+  const preferredCurrency = options.hintCurrency || (options.hintCountry === 'Japão' ? 'JPY' : 'BRL');
+  const latinWorker = await getOcrWorker();
+
+  let bestText = '';
+  let bestConf = 0;
+  let identifiedAmount: number | undefined;
+
+  // 1. Passada Numérica Especializada (PSM 7 - Linha Única com Whitelist de Moedas e Dígitos)
+  try {
+    await latinWorker.setParameters({
+      tessedit_pageseg_mode: 7 as any, // PSM.SINGLE_LINE
+      tessedit_char_whitelist: '0123456789.,¥￥$€£R- '
+    });
+    const numRes = await latinWorker.recognize(cropImageUri);
+    const numText = (numRes.data.text || '').trim();
+    if (numText) {
+      bestText = numText;
+      bestConf = (numRes.data.confidence || 0) / 100;
+      const parsed = parseLocaleAmount(numText, preferredCurrency);
+      if (parsed && parsed > 0) {
+        identifiedAmount = parsed;
+      }
+    }
+  } catch (err) {
+    console.warn('[ocrEngine] Falha na passada numérica PSM 7 do recorte:', err);
+  }
+
+  // 2. Se não identificou valor na linha única, tenta PSM 6 (Bloco uniforme de texto) com whitelist
+  if (!identifiedAmount) {
+    try {
+      await latinWorker.setParameters({
+        tessedit_pageseg_mode: 6 as any, // PSM.SINGLE_BLOCK
+        tessedit_char_whitelist: '0123456789.,¥￥$€£R- '
+      });
+      const blockNumRes = await latinWorker.recognize(cropImageUri);
+      const blockNumText = (blockNumRes.data.text || '').trim();
+      if (blockNumText) {
+        const parsed = parseLocaleAmount(blockNumText, preferredCurrency);
+        if (parsed && parsed > 0) {
+          identifiedAmount = parsed;
+          bestText = blockNumText;
+          bestConf = Math.max(bestConf, (blockNumRes.data.confidence || 0) / 100);
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 3. Passada Geral Sem Whitelist (para capturar palavras completas como "TOTAL R$ 157,90" ou "VALOR")
+  try {
+    await latinWorker.setParameters({
+      tessedit_pageseg_mode: 6 as any,
+      tessedit_char_whitelist: ''
+    });
+    const genRes = await latinWorker.recognize(cropImageUri);
+    const genText = (genRes.data.text || '').trim();
+    if (genText) {
+      if (!bestText || genText.length > bestText.length) {
+        bestText = genText;
+      }
+      bestConf = Math.max(bestConf, (genRes.data.confidence || 0) / 100);
+      if (!identifiedAmount) {
+        const parsedGen = extractFiscalFieldsFromText(genText);
+        if (parsedGen.totalAmount && parsedGen.totalAmount > 0) {
+          identifiedAmount = parsedGen.totalAmount;
+        } else {
+          const cand = extractAllMonetaryCandidates(genText, preferredCurrency);
+          if (cand.selectedTotal && cand.selectedTotal > 0) {
+            identifiedAmount = cand.selectedTotal;
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 4. Se o país for Japão e a seleção pode conter Kanji (ex: 合計 ¥4,200), consulta o worker japonês com PSM 6
+  const isJapan = options.hintCountry === 'Japão' || preferredCurrency === 'JPY';
+  if (isJapan) {
+    try {
+      const jpWorker = await getJapaneseOcrWorker();
+      if (jpWorker) {
+        await jpWorker.setParameters({
+          tessedit_pageseg_mode: 6 as any
+        });
+        const jpRes = await jpWorker.recognize(cropImageUri);
+        const jpText = (jpRes.data.text || '').trim();
+        if (jpText) {
+          if (!identifiedAmount) {
+            const parsedJp = extractFiscalFieldsFromText(jpText);
+            if (parsedJp.totalAmount && parsedJp.totalAmount > 0) {
+              identifiedAmount = parsedJp.totalAmount;
+              bestText = jpText;
+            }
+          } else if (/(?:合計|クレジット|小計)/.test(jpText)) {
+            // Enriquece o texto com os caracteres Kanji reconhecidos se os houver
+            bestText = `${jpText} (${bestText})`;
+          }
+        }
+        await jpWorker.setParameters({ tessedit_pageseg_mode: 3 as any });
+      }
+    } catch (_) {}
+  }
+
+  // Restaura worker latino para modo padrão
+  try {
+    await latinWorker.setParameters({
+      tessedit_pageseg_mode: 3 as any,
+      tessedit_char_whitelist: ''
+    });
+  } catch (_) {}
+
+  // 5. Fallback de extração de dígitos se ainda não houver amount
+  const allNumbers = (bestText.match(/[1-9]\d{0,2}(?:[.,]\d{3})+|[1-9]\d{0,5}[.,]\d{2}|[1-9]\d{1,6}/g) || []);
+  if (!identifiedAmount && allNumbers.length > 0) {
+    const lastNum = allNumbers[allNumbers.length - 1];
+    const parsed = parseLocaleAmount(lastNum, preferredCurrency);
+    if (parsed && parsed > 0) {
+      identifiedAmount = parsed;
+    }
+  }
+
+  return {
+    text: bestText,
+    confidence: bestConf,
+    identifiedAmount,
+    allNumbers
   };
 }
 
