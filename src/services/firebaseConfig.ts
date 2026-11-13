@@ -5,6 +5,10 @@ import "firebase/compat/firestore";
 import "firebase/compat/auth";
 import "firebase/compat/storage";
 import "firebase/compat/analytics";
+import { installStorageQuotaGuard, purgeDisposableStorage } from "./storageQuotaService";
+
+// Instala guard de proteção de cota do localStorage imediatamente
+installStorageQuotaGuard();
 
 // Configuração oficial do Firebase - talos-capricornio-app
 export const firebaseConfig = {
@@ -49,9 +53,16 @@ try {
 }
 
 if (typeof window !== 'undefined') {
+  try {
+    purgeDisposableStorage();
+  } catch (_) { }
+
   db.enablePersistence({ synchronizeTabs: true }).catch((err) => {
-    if (err.code !== 'failed-precondition' && err.code !== 'unimplemented') {
-      console.warn("Firestore persistence warning:", err);
+    if (err?.code !== 'failed-precondition' && err?.code !== 'unimplemented') {
+      console.warn("Firestore multi-tab persistence warning, tentando fallback:", err);
+      db.enablePersistence().catch((singleErr) => {
+        console.warn("Firestore persistence indisponível, operando online:", singleErr);
+      });
     }
   });
 }

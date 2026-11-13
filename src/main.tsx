@@ -1,12 +1,16 @@
 import React, { ErrorInfo, ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-import { Wrench, RefreshCw } from 'lucide-react';
+import { Wrench, RefreshCw, Database } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { UIProvider } from './context/UIContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { HashRouter } from 'react-router-dom';
+import { installStorageQuotaGuard, purgeDisposableStorage } from './services/storageQuotaService';
+
+// Garante proteção de cota do localStorage antes de qualquer outro módulo
+installStorageQuotaGuard();
 
 import { preloadAllModuleImages } from './services/imagePreloader';
 
@@ -132,6 +136,10 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   handleReload = async () => {
+    try {
+      purgeDisposableStorage();
+    } catch (_) {}
+
     if ('serviceWorker' in navigator) {
       try {
         const regs = await navigator.serviceWorker.getRegistrations();
@@ -163,7 +171,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
             </h1>
             <p className="text-slate-300 text-sm mb-6">
               {isChunk
-                ? "Uma versão atualizada do TALOS foi publicada. O sistema precisa recarregar para carregar os recursos mais recentes."
+                ? "Uma versão atualizada do Caprinexus foi publicada. O sistema precisa recarregar para carregar os recursos mais recentes."
                 : "Ocorreu um erro inesperado e a aplicação precisou ser interrompida para segurança."}
             </p>
             {this.state.error && !isChunk && (

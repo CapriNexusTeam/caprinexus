@@ -2,8 +2,9 @@
 import * as React from 'react';
 import { ErrorInfo, ReactNode } from 'react';
 import { Card, Button } from './ui';
-import { AlertTriangle, RotateCcw, RefreshCw, Sparkles, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, RotateCcw, RefreshCw, Sparkles, ShieldCheck, Database } from 'lucide-react';
 import { updateCheckerService } from '../services/updateCheckerService';
+import { purgeDisposableStorage } from '../services/storageQuotaService';
 
 interface Props {
   children: ReactNode;
@@ -27,6 +28,17 @@ const isChunkLoadError = (error: Error | null): boolean => {
   );
 };
 
+const isStorageQuotaError = (error: Error | null): boolean => {
+  if (!error) return false;
+  const msg = String(error.message || error);
+  return (
+    msg.includes('QuotaExceededError') ||
+    msg.includes('exceeded the quota') ||
+    msg.includes('firestore_mutations_') ||
+    (msg.includes('FIRESTORE') && msg.includes('INTERNAL ASSERTION FAILED'))
+  );
+};
+
 class ErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
@@ -44,15 +56,29 @@ class ErrorBoundary extends React.Component<Props, State> {
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary] Erro capturado:', error, errorInfo);
 
-    // REGRA DO SISTEMA: Desativada auto-recuperação/recarregamento automático.
-    // O ErrorBoundary exibe o card de nova versão com o botão explícito "Atualizar Agora".
     if (isChunkLoadError(error)) {
       console.warn('[ErrorBoundary] Chunk desatualizado detectado. Operador deve confirmar atualização.');
+    } else if (isStorageQuotaError(error)) {
+      console.warn('[ErrorBoundary] Quota de armazenamento excedida. Executando purga de emergência.');
+      try {
+        purgeDisposableStorage();
+      } catch (_) {}
     }
   }
 
   private handleReset = () => {
+    try {
+      purgeDisposableStorage();
+    } catch (_) {}
     this.setState({ hasError: false, error: null, isReloading: false });
+    window.location.reload();
+  };
+
+  private handleStorageRecover = () => {
+    this.setState({ isReloading: true });
+    try {
+      purgeDisposableStorage();
+    } catch (_) {}
     window.location.reload();
   };
 
@@ -64,6 +90,7 @@ class ErrorBoundary extends React.Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       const isChunkError = isChunkLoadError(this.state.error);
+      const isQuotaError = isStorageQuotaError(this.state.error);
 
       // Card customizado para Atualização de Versão / Chunks
       if (isChunkError) {
@@ -83,7 +110,7 @@ class ErrorBoundary extends React.Component<Props, State> {
                   Atualização Publicada no Servidor
                 </h2>
                 <p className="text-sm text-slate-300 leading-relaxed max-w-md mx-auto">
-                  Uma nova versão do TALOS foi publicada com melhorias e correções nos módulos.
+                  Uma nova versão do Caprinexus foi publicada com melhorias e correções nos módulos.
                   Seus dados continuam 100% seguros. Clique abaixo para carregar a versão mais recente.
                 </p>
               </div>
@@ -102,7 +129,50 @@ class ErrorBoundary extends React.Component<Props, State> {
 
               <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400">
                 <ShieldCheck size={14} className="text-emerald-400" />
-                <span>Atualização automática e segura do TALOS</span>
+                <span>Atualização automática e segura do Caprinexus</span>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // Card customizado para Erro de Cota de Armazenamento Local / Firestore
+      if (isQuotaError) {
+        return (
+          <div className="min-h-[420px] flex items-center justify-center p-6">
+            <div className="relative overflow-hidden rounded-2xl bg-slate-900/95 text-white max-w-lg w-full p-8 border border-amber-500/40 shadow-2xl shadow-amber-950/80 backdrop-blur-xl text-center space-y-6">
+              <div className="w-16 h-16 bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl flex items-center justify-center text-white mx-auto shadow-lg shadow-amber-500/30 ring-2 ring-amber-300/30">
+                <Database size={30} className={this.state.isReloading ? "animate-spin" : ""} />
+              </div>
+
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30 mb-2">
+                  <ShieldCheck size={13} />
+                  Memória Temporária Otimizada
+                </div>
+                <h2 className="text-2xl font-black text-white tracking-tight">
+                  Armazenamento Local Saturado
+                </h2>
+                <p className="text-sm text-slate-300 leading-relaxed max-w-md mx-auto">
+                  O navegador atingiu a cota de memória local de sincronização. Seus dados cadastrados na nuvem continuam 100% preservados e seguros.
+                </p>
+              </div>
+
+              <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center items-center">
+                <button
+                  type="button"
+                  onClick={this.handleStorageRecover}
+                  disabled={this.state.isReloading}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/30 transition-all transform active:scale-95 cursor-pointer disabled:opacity-70"
+                >
+                  <RotateCcw size={16} className={this.state.isReloading ? "animate-spin" : ""} />
+                  {this.state.isReloading ? "Restaurando Acesso..." : "Liberar Memória e Restaurar Sistema"}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400">
+                <ShieldCheck size={14} className="text-emerald-400" />
+                <span>Restauração automática e segura sem perda de dados</span>
               </div>
             </div>
           </div>

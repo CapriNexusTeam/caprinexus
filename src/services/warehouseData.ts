@@ -646,12 +646,11 @@ export function saveLocalQuickBackup(
   try {
     // 1. Salva o snapshot mais recente
     localStorage.setItem(STORAGE_KEY_BACKUP_LATEST, JSON.stringify(snapshot));
-    localStorage.setItem(`talos_warehouse_backup_${selectedDate}`, JSON.stringify(snapshot));
     
     // 2. Garante persistência dos registros no storage principal
     saveStoredProductionEntries(allEntries);
 
-    // 3. Atualiza o histórico de backups locais (mantém últimos 10)
+    // 3. Atualiza o histórico de backups locais (mantém últimos 2 snapshots para economizar cota de storage)
     const historyRaw = localStorage.getItem(STORAGE_KEY_BACKUP_HISTORY);
     let history: WarehouseQuickBackupSnapshot[] = [];
     if (historyRaw) {
@@ -662,7 +661,7 @@ export function saveLocalQuickBackup(
       }
     }
     // Remove duplicados da mesma data/id e adiciona no início
-    history = [snapshot, ...history.filter(h => h.id !== snapshot.id)].slice(0, 10);
+    history = [snapshot, ...history.filter(h => h.id !== snapshot.id)].slice(0, 2);
     localStorage.setItem(STORAGE_KEY_HISTORY_SAFE(STORAGE_KEY_BACKUP_HISTORY), JSON.stringify(history));
   } catch (e) {
     console.error('Erro ao gravar backup rápido no localStorage:', e);
