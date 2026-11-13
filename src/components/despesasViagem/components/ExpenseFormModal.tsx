@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Building, Calendar, DollarSign, Plus, Trash2, Check, Upload, Sparkles, RefreshCw, FileText, Globe } from 'lucide-react';
+import { X, Building, Calendar, DollarSign, Plus, Trash2, Check, Upload, Sparkles, RefreshCw, FileText, Globe, Crop } from 'lucide-react';
 import { Expense, ExpenseCategory, PaymentMethod, ExpenseItem, RDVReport } from '../types/rdv';
 import { StorageService } from '../services/storage';
 import { processPdfDocument } from '../services/pdfService';
@@ -7,6 +7,7 @@ import { analyzeReceiptImage } from '../services/receiptScanner';
 import { preprocessImageCanvas } from '../services/ocrEngine';
 import { CurrencyService } from '../services/currencyService';
 import { formatCurrencyAmount } from '../services/expenseFormatter';
+import { DocumentCropSelector } from './DocumentCropSelector';
 import { useToast } from './Toast';
 
 interface ExpenseFormModalProps {
@@ -52,6 +53,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [receiptImageUrl, setReceiptImageUrl] = useState<string | undefined>(undefined);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const applyExtractedFields = (extracted: any, fileName: string) => {
@@ -633,13 +635,56 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                   </span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setReceiptImageUrl(undefined)}
-                className="text-xs text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 p-1.5 cursor-pointer"
-              >
-                Remover anexo
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsCropModalOpen(true)}
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 flex items-center gap-1 cursor-pointer transition-colors"
+                  title="Selecionar área específica para leitura do valor (marca-texto)"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  <span>Selecionar Área</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptImageUrl(undefined)}
+                  className="text-xs text-rose-500 hover:text-rose-700 dark:hover:text-rose-400 p-1.5 cursor-pointer ml-1"
+                >
+                  Remover
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Modal Flutuante de Seleção Manual de Área (OCR Assistido) */}
+          {isCropModalOpen && receiptImageUrl && (
+            <div className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fade-in">
+              <div className="w-full max-w-4xl h-[85vh] max-h-[720px] flex flex-col shadow-2xl">
+                <DocumentCropSelector
+                  imageSrc={receiptImageUrl}
+                  hintCurrency={currency}
+                  hintCountry={issuingCountry}
+                  onConfirmAmount={(amount, formatted, cropCur) => {
+                    setIsCropModalOpen(false);
+                    const cur = cropCur || currency || 'BRL';
+                    setCurrency(cur);
+                    if (cur === 'BRL') {
+                      setTotalAmount(amount.toFixed(2));
+                      setOriginalAmount(amount.toFixed(2));
+                    } else {
+                      setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
+                      const rate = parseFloat(exchangeRate) || 1;
+                      setTotalAmount((amount * rate).toFixed(2));
+                    }
+                    toast({
+                      type: 'success',
+                      title: 'Valor Confirmado',
+                      description: `Valor ${formatted} confirmado e preenchido!`
+                    });
+                  }}
+                  onCancel={() => setIsCropModalOpen(false)}
+                />
+              </div>
             </div>
           )}
 

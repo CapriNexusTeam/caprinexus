@@ -446,7 +446,18 @@ export async function recognizeReceiptWithOcr(
     if (isExpectedJapanese && !rotParsed.currency) rotParsed.currency = 'JPY';
     const rotScore = scoreFiscalExtraction(rotParsed, rotResult.text);
 
-    if (rotScore > bestScore || (rotResult.confidence > ocrResult.confidence + 0.08 && rotResult.text.length > 20)) {
+    const previousHadAmount = Boolean(parsedFields.totalAmount && parsedFields.totalAmount > 0);
+    const rotationHasAmount = Boolean(rotParsed.totalAmount && rotParsed.totalAmount > 0);
+    const hasFiscalTerms = /(?:TOTAL|VALOR|R\$|\$|€|¥|￥|円|合計|小計|クレジット|RECEIPT|INVOICE)/i.test(rotResult.text);
+
+    // Proteção rigorosa contra falsos positivos de rotação:
+    // Nunca substitui orientação original por rotação 90°/270° a menos que haja ganho fiscal comprovado
+    const isStrictlyBetterFiscalScore = rotScore > bestScore;
+    const isFirstRecoveryOfMissingAmount = !previousHadAmount && rotationHasAmount;
+    const isLegitimateRotationWithoutPriorData =
+      bestScore < 20 && hasFiscalTerms && rotScore >= 25 && rotResult.confidence > ocrResult.confidence + 0.15;
+
+    if (isStrictlyBetterFiscalScore || isFirstRecoveryOfMissingAmount || isLegitimateRotationWithoutPriorData) {
       bestScore = rotScore;
       bestRotation = deg;
       ocrResult = rotResult;
@@ -579,12 +590,13 @@ export async function recognizeReceiptWithOcr(
     // 5.1 Foco na Área de Totais / Pagamento (faixa média-inferior do documento onde residem totais e pagamento com cartão)
     if (needsTotalRecovery) {
       try {
-        const bottomCropImg = await preprocessImageCanvas(currentImg, {
+        const bottomCropImg = await preprocessImageCanvas(imageSource, {
+          rotationDegrees: bestRotation,
           cropYStartRatio: 0.38,
-          cropYEndRatio: 0.95,
+          cropYEndRatio: 0.98,
           enhanceContrast: true,
           grayscale: true,
-          maxDimension: 2200
+          maxDimension: 2600
         });
         const bottomRes = await runWorker(activeWorker, bottomCropImg);
         const bottomParsed = extractFiscalFieldsFromText(bottomRes.text);

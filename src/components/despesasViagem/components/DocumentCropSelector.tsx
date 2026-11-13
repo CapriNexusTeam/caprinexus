@@ -1,0 +1,404 @@
+// src/components/despesasViagem/components/DocumentCropSelector.tsx
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  Crop,
+  Check,
+  RotateCcw,
+  X,
+  RefreshCw,
+  Sparkles,
+  DollarSign,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  Info
+} from 'lucide-react';
+import {
+  CropNormalizedRect,
+  CropOcrResult,
+  processCropRegionOcr
+} from '../services/cropOcrService';
+
+interface DocumentCropSelectorProps {
+  imageSrc: string;
+  hintCurrency?: string;
+  hintCountry?: string;
+  onConfirmAmount: (amount: number, formatted: string, currency: string) => void;
+  onCancel: () => void;
+}
+
+export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
+  imageSrc,
+  hintCurrency,
+  hintCountry,
+  onConfirmAmount,
+  onCancel
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  // Estados de seleção
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [startPoint, setStartPoint] = useState<{ x: number; y: number } | null>(null);
+  const [currentRect, setCurrentRect] = useState<CropNormalizedRect | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(1.0);
+
+  // Estados de processamento
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [ocrResult, setOcrResult] = useState<CropOcrResult | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Reseta seleção ao trocar de imagem
+  useEffect(() => {
+    setCurrentRect(null);
+    setOcrResult(null);
+    setErrorMessage(null);
+  }, [imageSrc]);
+
+  /**
+   * Converte coordenadas de tela (clientX, clientY) para coordenadas normalizadas (0..1)
+   * estritamente relativas à imagem renderizada
+   */
+  const getNormalizedPoint = useCallback((clientX: number, clientY: number): { x: number; y: number } | null => {
+    if (!imgRef.current) return null;
+    const rect = imgRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+
+    const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const relY = Math.max(0, Math.min(rect.height, clientY - rect.top));
+
+    return {
+      x: relX / rect.width,
+      y: relY / rect.height
+    };
+  }, []);
+
+  // Handlers de Mouse
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (isAnalyzing || ocrResult) return;
+    const pt = getNormalizedPoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    setIsSelecting(true);
+    setStartPoint(pt);
+    setCurrentRect({ x: pt.x, y: pt.y, width: 0.01, height: 0.01 });
+    setErrorMessage(null);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isSelecting || !startPoint) return;
+    const pt = getNormalizedPoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    const x = Math.min(startPoint.x, pt.x);
+    const y = Math.min(startPoint.y, pt.y);
+    const width = Math.max(0.01, Math.abs(pt.x - startPoint.x));
+    const height = Math.max(0.01, Math.abs(pt.y - startPoint.y));
+
+    setCurrentRect({ x, y, width, height });
+  };
+
+  const handleMouseUp = () => {
+    if (isSelecting) {
+      setIsSelecting(false);
+      setStartPoint(null);
+      // Se a área for minúscula (um clique acidental), descarta
+      if (currentRect && (currentRect.width < 0.02 || currentRect.height < 0.015)) {
+        setCurrentRect(null);
+      }
+    }
+  };
+
+  // Handlers de Touch (Mobile)
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (isAnalyzing || ocrResult || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const pt = getNormalizedPoint(touch.clientX, touch.clientY);
+    if (!pt) return;
+
+    setIsSelecting(true);
+    setStartPoint(pt);
+    setCurrentRect({ x: pt.x, y: pt.y, width: 0.01, height: 0.01 });
+    setErrorMessage(null);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!isSelecting || !startPoint || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const pt = getNormalizedPoint(touch.clientX, touch.clientY);
+    if (!pt) return;
+
+    const x = Math.min(startPoint.x, pt.x);
+    const y = Math.min(startPoint.y, pt.y);
+    const width = Math.max(0.01, Math.abs(pt.x - startPoint.x));
+    const height = Math.max(0.01, Math.abs(pt.y - startPoint.y));
+
+    setCurrentRect({ x, y, width, height });
+  };
+
+  const handleTouchEnd = () => {
+    if (isSelecting) {
+      setIsSelecting(false);
+      setStartPoint(null);
+      if (currentRect && (currentRect.width < 0.02 || currentRect.height < 0.015)) {
+        setCurrentRect(null);
+      }
+    }
+  };
+
+  const handleExecuteOcr = async () => {
+    if (!currentRect) {
+      setErrorMessage('Por favor, selecione uma área da nota fiscal antes de prosseguir.');
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setErrorMessage(null);
+
+    try {
+      const res = await processCropRegionOcr(imageSrc, currentRect, {
+        hintCurrency,
+        hintCountry,
+        targetField: 'totalAmount'
+      });
+
+      setOcrResult(res);
+      if (res.identifiedAmount === undefined || res.identifiedAmount <= 0) {
+        setErrorMessage('Nenhum valor numérico foi detectado na área selecionada. Tente ampliar a seleção ao redor do valor ou incluir o rótulo (ex: "TOTAL").');
+      }
+    } catch (err: any) {
+      setErrorMessage('Erro ao executar leitura da área selecionada: ' + (err?.message || 'Falha de comunicação.'));
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleConfirm = () => {
+    if (ocrResult && ocrResult.identifiedAmount !== undefined && ocrResult.identifiedAmount > 0) {
+      onConfirmAmount(
+        ocrResult.identifiedAmount,
+        ocrResult.formattedAmount || ocrResult.identifiedAmount.toString(),
+        ocrResult.detectedCurrency || hintCurrency || 'BRL'
+      );
+    }
+  };
+
+  const handleResetSelection = () => {
+    setCurrentRect(null);
+    setOcrResult(null);
+    setErrorMessage(null);
+  };
+
+  return (
+    <div className="flex flex-col h-full w-full bg-slate-950 text-slate-100 rounded-2xl overflow-hidden border border-rose-500/30 shadow-2xl animate-fade-in">
+      {/* Barra Superior Informativa e de Controles */}
+      <div className="flex items-center justify-between px-4 py-2.5 bg-slate-900 border-b border-slate-800">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center border border-rose-500/30">
+            <Crop className="w-4 h-4" />
+          </div>
+          <div>
+            <span className="text-xs font-bold text-white uppercase tracking-wider block">
+              Seleção Manual de Área (OCR Assistido)
+            </span>
+            <span className="text-[11px] text-slate-400 block">
+              Arraste sobre a região da nota que contém o <strong>Valor Total</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setZoomLevel(prev => Math.min(prev + 0.25, 2.5))}
+            title="Aumentar Zoom"
+            className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoomLevel(prev => Math.max(prev - 0.25, 0.75))}
+            title="Diminuir Zoom"
+            className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            title="Fechar seleção manual"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer ml-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Área Central de Visualização com Canvas de Seleção Retangular */}
+      <div
+        ref={containerRef}
+        className="relative flex-1 bg-slate-950 overflow-auto flex items-center justify-center p-3 select-none touch-none"
+      >
+        <div
+          className="relative inline-block cursor-crosshair"
+          style={{ transform: `scale(${zoomLevel})`, transition: 'transform 0.15s ease' }}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        >
+          <img
+            ref={imgRef}
+            src={imageSrc}
+            alt="Documento para recorte"
+            className="max-h-[380px] sm:max-h-[500px] w-auto max-w-full rounded shadow-xl pointer-events-none block"
+            draggable={false}
+          />
+
+          {/* Retângulo de Seleção Sobreposto */}
+          {currentRect && (
+            <div
+              className="absolute border-2 border-rose-400 bg-rose-500/25 pointer-events-none z-10 transition-none shadow-[0_0_12px_rgba(244,63,94,0.5)] rounded-xs"
+              style={{
+                left: `${currentRect.x * 100}%`,
+                top: `${currentRect.y * 100}%`,
+                width: `${currentRect.width * 100}%`,
+                height: `${currentRect.height * 100}%`
+              }}
+            >
+              {/* Marcadores nos 4 cantos para precisão visual */}
+              <div className="absolute -top-1 -left-1 w-2.5 h-2.5 bg-white border border-rose-600 rounded-full shadow" />
+              <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-white border border-rose-600 rounded-full shadow" />
+              <div className="absolute -bottom-1 -left-1 w-2.5 h-2.5 bg-white border border-rose-600 rounded-full shadow" />
+              <div className="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-white border border-rose-600 rounded-full shadow" />
+
+              {/* Tag com dimensões aproximadas */}
+              <div className="absolute -top-6 left-0 bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+                Área Selecionada
+              </div>
+            </div>
+          )}
+
+          {/* Overlay de carregamento do recorte */}
+          {isAnalyzing && (
+            <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center text-white z-30 p-4 rounded">
+              <RefreshCw className="w-8 h-8 animate-spin text-rose-400 mb-2" />
+              <span className="text-xs font-bold">Processando região selecionada...</span>
+              <span className="text-[11px] text-slate-400 mt-0.5">Executando OCR com contraste adaptativo</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Painel Inferior: Confirmação do Resultado ou Ações de Leitura */}
+      <div className="bg-slate-900 border-t border-slate-800 p-3 sm:p-4 space-y-2.5">
+        {errorMessage && (
+          <div className="p-2.5 bg-rose-950/40 border border-rose-800/60 rounded-xl text-xs text-rose-300 flex items-start gap-2">
+            <Info className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {ocrResult ? (
+          /* Card de Confirmação do Valor Extraído */
+          <div className="p-3 bg-slate-950/80 border border-emerald-500/40 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-fade-in shadow-lg">
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              {ocrResult.croppedImageDataUrl && (
+                <img
+                  src={ocrResult.croppedImageDataUrl}
+                  alt="Recorte da área"
+                  className="w-16 h-12 object-contain bg-slate-900 rounded-lg border border-slate-800 shrink-0"
+                />
+              )}
+              <div className="space-y-0.5">
+                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-emerald-400" />
+                  Valor Identificado com Sucesso
+                </span>
+                <div className="text-xl font-black text-white">
+                  {ocrResult.formattedAmount || 'Valor não formatado'}
+                </div>
+                {ocrResult.text && (
+                  <span className="text-[10px] text-slate-400 truncate block max-w-[280px]" title={ocrResult.text}>
+                    Texto lido: "{ocrResult.text.replace(/\s+/g, ' ')}"
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <button
+                type="button"
+                onClick={handleResetSelection}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Refazer Seleção
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={!ocrResult.identifiedAmount || ocrResult.identifiedAmount <= 0}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-md shadow-emerald-500/20 transition-all cursor-pointer disabled:opacity-50"
+              >
+                <Check className="w-4 h-4" />
+                Confirmar e Preencher Valor
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Ações Primárias de Seleção */
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+            <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+              <Maximize2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span>
+                {currentRect
+                  ? 'Área selecionada. Clique em "Ler Área Selecionada" para extrair.'
+                  : 'Clique e arraste um retângulo sobre o documento para demarcar o valor.'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              {currentRect && (
+                <button
+                  type="button"
+                  onClick={handleResetSelection}
+                  disabled={isAnalyzing}
+                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Limpar Seleção
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onCancel}
+                disabled={isAnalyzing}
+                className="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white font-semibold text-xs transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteOcr}
+                disabled={!currentRect || isAnalyzing}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-rose-500/20 transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isAnalyzing ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Crop className="w-3.5 h-3.5" />
+                )}
+                Ler Área Selecionada
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
