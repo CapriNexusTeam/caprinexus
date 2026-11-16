@@ -120,7 +120,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
       setLoadedFullImage(selectedExpense.receiptImageUrl || selectedExpense.receiptThumbnail || null);
       StorageService.getExpenseFullDocument(selectedExpense).then(full => {
         if (full) setLoadedFullImage(full);
-      }).catch(() => {});
+      }).catch(() => { });
     } else {
       setLoadedFullImage(null);
     }
@@ -228,6 +228,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
       setEditEstablishment(selectedExpense.establishment);
       setEditCnpj(selectedExpense.cnpj || '');
       setEditTaxId(selectedExpense.taxId || selectedExpense.cnpj || '');
+      setEditCurrency(selectedExpense.currency || 'BRL');
       const opCur = selectedExpense.currency || 'BRL';
       const recCur = selectedExpense.receiptCurrency || opCur;
       setEditReceiptCurrency(recCur);
@@ -263,11 +264,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   const possibleDuplicateExpense = selectedExpense
     ? rdvExpenses.find(
-        e =>
-          e.id !== selectedExpense.id &&
-          Math.abs(e.totalAmount - selectedExpense.totalAmount) < 0.01 &&
-          e.date === selectedExpense.date
-      )
+      e =>
+        e.id !== selectedExpense.id &&
+        Math.abs(e.totalAmount - selectedExpense.totalAmount) < 0.01 &&
+        e.date === selectedExpense.date
+    )
     : null;
 
   if (!isOpen) return null;
@@ -515,7 +516,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-xs overflow-hidden animate-in fade-in">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-6xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100">
-        
+
         {/* --- Top Header: Padrão CapriNexus com Identidade Visual Homologada --- */}
         <div className="px-4 sm:px-6 py-3.5 bg-slate-50 dark:bg-slate-850/90 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -543,22 +544,20 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('conferencia')}
-                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                  viewMode === 'conferencia'
+                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${viewMode === 'conferencia'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 Conferência
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('historico')}
-                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                  viewMode === 'historico'
+                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${viewMode === 'historico'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 <History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                 <span className="hidden sm:inline">Histórico</span> ({rdv.history.length})
@@ -566,11 +565,10 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('devolver')}
-                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                  viewMode === 'devolver'
+                className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${viewMode === 'devolver'
                     ? 'bg-amber-500 text-slate-950 shadow-2xs font-bold'
                     : 'text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-200'
-                }`}
+                  }`}
               >
                 <Undo2 className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Devolver</span>
@@ -663,15 +661,14 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                   <button
                     key={exp.id}
                     onClick={() => setSelectedExpenseId(exp.id)}
-                    className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
-                      active
+                    className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${active
                         ? 'bg-rose-600 text-white border-rose-600 shadow-xs font-bold'
                         : hasProblem
-                        ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                        : isVerified
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                    }`}
+                          ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                          : isVerified
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
                   >
                     <span>#{idx + 1} {exp.establishment.slice(0, 14)}</span>
                     {participants.length > 1 && (
@@ -855,28 +852,26 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
           ) : (
             /* Mode 3: CONFERÊNCIA LADO A LADO SIMPLIFICADA (2 Colunas Alinhadas) */
             <div className="space-y-4">
-              
+
               {/* Mobile Tab Switcher */}
               <div className="lg:hidden flex items-center p-1 bg-slate-200 dark:bg-slate-800/80 rounded-xl border border-slate-300 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setMobileConferenceTab('lancamento')}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                    mobileConferenceTab === 'lancamento'
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${mobileConferenceTab === 'lancamento'
                       ? 'bg-rose-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                    }`}
                 >
                   1. Lançamento do Viajante
                 </button>
                 <button
                   type="button"
                   onClick={() => setMobileConferenceTab('documento')}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                    mobileConferenceTab === 'documento'
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${mobileConferenceTab === 'documento'
                       ? 'bg-rose-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                    }`}
                 >
                   2. Documento e IA
                 </button>
@@ -945,12 +940,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
               {/* As Duas Colunas Alinhadas Horizontalmente */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-                
+
                 {/* --- COLUNA ESQUERDA: Lançamento do Viajante --- */}
                 <div
-                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
-                    mobileConferenceTab === 'documento' ? 'hidden lg:block' : 'block'
-                  }`}
+                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${mobileConferenceTab === 'documento' ? 'hidden lg:block' : 'block'
+                    }`}
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
                     <div className="flex items-center gap-2">
@@ -1132,9 +1126,8 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
                 {/* --- COLUNA DIREITA: Nota Fiscal e Leitura da IA --- */}
                 <div
-                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
-                    mobileConferenceTab === 'lancamento' ? 'hidden lg:block' : 'block'
-                  }`}
+                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${mobileConferenceTab === 'lancamento' ? 'hidden lg:block' : 'block'
+                    }`}
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
                     <div className="flex items-center gap-2">
@@ -1215,7 +1208,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
                   {/* Campos Extraídos pela IA alinhados com a Coluna Esquerda */}
                   <div className="space-y-3">
-                    
+
                     {/* Linha 1: Estabelecimento lido */}
                     <div className="p-3 bg-slate-50 dark:bg-slate-850/60 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                       <div className="truncate mr-2">
@@ -1296,11 +1289,10 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           {selectedExpense?.cnpj || selectedExpense?.taxId || 'Não consta CNPJ na leitura'}
                         </p>
                       </div>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 border ${
-                        selectedExpense?.cnpj
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 border ${selectedExpense?.cnpj
                           ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
                           : 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
-                      }`}>
+                        }`}>
                         {selectedExpense?.cnpj ? 'CNPJ Identificado' : 'Sem CNPJ'}
                       </span>
                     </div>
@@ -1321,22 +1313,21 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
               {/* --- Barra de Ações Rápidas da Nota (Fácil de Encontrar, Sem Poluição) --- */}
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-                
+
                 {/* Status Atual da Conferência */}
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Situação da Nota:</span>
                   <span
-                    className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                      selectedExpense?.verificationStatus === 'Conferido'
+                    className={`text-xs font-bold px-3 py-1 rounded-full border ${selectedExpense?.verificationStatus === 'Conferido'
                         ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700'
                         : selectedExpense?.verificationStatus === 'Com divergência'
-                        ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700'
-                        : selectedExpense?.verificationStatus === 'Documento ausente'
-                        ? 'bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border-red-200 dark:border-red-700'
-                        : selectedExpense?.verificationStatus === 'Documento ilegível'
-                        ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-                    }`}
+                          ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700'
+                          : selectedExpense?.verificationStatus === 'Documento ausente'
+                            ? 'bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border-red-200 dark:border-red-700'
+                            : selectedExpense?.verificationStatus === 'Documento ilegível'
+                              ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                      }`}
                   >
                     {selectedExpense?.verificationStatus || 'Pendente de Conferência'}
                   </span>
@@ -1349,7 +1340,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
                 {/* Botões de Ação para a Nota Atual */}
                 <div className="flex flex-wrap items-center gap-2">
-                  
+
                   {/* Botão Secundário: Apontar Divergência */}
                   <button
                     type="button"
@@ -1374,11 +1365,10 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSetVerificationStatus('Conferido')}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs ${
-                      selectedExpense?.verificationStatus === 'Conferido'
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs ${selectedExpense?.verificationStatus === 'Conferido'
                         ? 'bg-emerald-700 hover:bg-emerald-600 text-white'
                         : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                    }`}
+                      }`}
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>{selectedExpense?.verificationStatus === 'Conferido' ? 'Conferência Confirmada' : 'Marcar como Conferida'}</span>

@@ -460,11 +460,17 @@ export async function saveUserAccess(
       });
     }
 
-    // Busca por username
+    // Busca por username (com proteção estrita contra contaminação cruzada de contas com e-mails distintos)
     if (targetUsername) {
       const uSnaps = await db.collection('users').where('username', '==', targetUsername).get();
       uSnaps.forEach(s => {
-        if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
+        if (s.id !== userId) {
+          const sData = s.data() as any;
+          if (targetEmail && sData?.email && sData.email.toLowerCase().trim() !== targetEmail) {
+            return; // Bloqueia contaminação cruzada entre contas com e-mails diferentes
+          }
+          relatedDocRefs.set(s.id, s.ref);
+        }
       });
     }
 

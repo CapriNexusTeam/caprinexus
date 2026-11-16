@@ -392,7 +392,7 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   },
   {
     id: 'ordens_servico',
-    aliases: ['os', 'manutencao'],
+    aliases: ['os', 'manutencao', 'om', 'ordem_manutencao'],
     label: 'Ordem de Serviço',
     group: 'manutencao',
     groupLabel: 'Operações Manutenção',
@@ -425,7 +425,7 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   },
   {
     id: 'nc_ac2',
-    aliases: ['nc_ac', 'plano_acao', '5w2h'],
+    aliases: ['nc_ac', 'plano_acao', '5w2h', 'om', 'oportunidade_melhoria', 'nc_om'],
     label: 'NC/AC E OM',
     group: 'manutencao',
     groupLabel: 'Operações Manutenção',

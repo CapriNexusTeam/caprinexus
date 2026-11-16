@@ -727,8 +727,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         (r.ishikawa?.cincoPorques?.causaRaizFinal || '').toLowerCase().includes(term) ||
         (r.ishikawa?.causaRaizConclusiva || '').toLowerCase().includes(term);
 
-      // Tipo (NC vs OM)
-      const matchTipo = !tipoFilter || tipoFilter === 'TODOS' || (tipoFilter === 'OM' ? r.tipo === 'OM' : (r.tipo === 'NC' || !r.tipo));
+      // Tipo (NC vs OM - Oportunidade de Melhoria)
+      const isOM = r.tipo === 'OM' || (r as any).tipoRegistro === 'OM' || (r.numRegistro && r.numRegistro.trim().toUpperCase().startsWith('OM'));
+      const matchTipo = !tipoFilter || tipoFilter === 'TODOS' || (tipoFilter === 'OM' ? isOM : !isOM);
 
       // Status
       const currentStatus = getStatusReal(r);

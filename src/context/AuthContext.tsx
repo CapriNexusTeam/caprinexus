@@ -83,13 +83,20 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
         await userDocRef.set(mirrorPayload, { merge: true }).catch(() => {});
       } else {
         const existingMirror = await userDocRef.get().catch(() => null);
+        const resolvedName = targetUser.name || targetUser.displayName || targetUser.username;
+        const resolvedDisplayName = targetUser.displayName || targetUser.name || targetUser.username;
+        const resolvedStatus = targetUser.status || 'Ativo';
+
         if (!existingMirror || !existingMirror.exists) {
           await userDocRef.set({
             id: fbUser.uid,
             sourceDocId: targetUser.id,
             username: targetUser.username,
+            name: resolvedName,
+            displayName: resolvedDisplayName,
             email: rawEmail,
             role: 'requester',
+            status: resolvedStatus,
             useCustomPermissions: true,
             forcePasswordChange: Boolean(targetUser.forcePasswordChange),
             updatedAt: new Date().toISOString()
@@ -98,7 +105,10 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
           await userDocRef.update({
             sourceDocId: targetUser.id,
             username: targetUser.username,
+            name: resolvedName,
+            displayName: resolvedDisplayName,
             email: rawEmail,
+            status: resolvedStatus,
             forcePasswordChange: Boolean(targetUser.forcePasswordChange),
             updatedAt: new Date().toISOString()
           }).catch(() => {});
@@ -306,12 +316,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         getOperationalModules(newAllowed),
                         newCaps || []
                       );
+                      const isMismatchedUsername = Boolean(
+                        data.username &&
+                        (data.email || prev.email) &&
+                        !String(data.email || prev.email).toLowerCase().includes(String(data.username).toLowerCase().split('.')[0])
+                      );
+                      const safeUsername = isMismatchedUsername ? (prev.username || data.username) : (data.username || prev.username);
+                      const safeName = data.name || data.nome || data.displayName || prev.name || prev.displayName || safeUsername;
+                      const safeDisplayName = data.displayName || data.name || data.nome || prev.displayName || prev.name || safeUsername;
+
                       const freshUser: AppUser = {
                         ...prev,
                         ...data,
                         id: data.sourceDocId || prev.id || snap.id,
-                        name: data.name || data.nome || data.displayName || prev.name || prev.displayName || prev.username,
-                        displayName: data.displayName || data.name || data.nome || prev.displayName || prev.name || prev.username,
+                        username: safeUsername,
+                        name: safeName,
+                        displayName: safeDisplayName,
                         permissions: resolvedPerms,
                         allowedModules: newAllowed,
                         specialCapabilities: newCaps,
@@ -367,12 +387,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities || [])
               : prev.permissions);
 
+        const isMismatchedUsername = Boolean(
+          data.username &&
+          (data.email || prev.email) &&
+          !String(data.email || prev.email).toLowerCase().includes(String(data.username).toLowerCase().split('.')[0])
+        );
+        const safeUsername = isMismatchedUsername ? (prev.username || data.username) : (data.username || prev.username);
+        const safeName = data.name || data.nome || data.displayName || prev.name || prev.displayName || safeUsername;
+        const safeDisplayName = data.displayName || data.name || data.nome || prev.displayName || prev.name || safeUsername;
+
         const updated: AppUser = {
           ...prev,
           ...data,
           id: prev.id, // Preserva ID original de sessão
-          name: data.name || data.nome || data.displayName || prev.name || prev.displayName || prev.username,
-          displayName: data.displayName || data.name || data.nome || prev.displayName || prev.name || prev.username,
+          username: safeUsername,
+          name: safeName,
+          displayName: safeDisplayName,
           forcePasswordChange: resolvedForceChange,
           role: (data.role as UserRole) || prev.role,
           permissions: resolvedPermissions,

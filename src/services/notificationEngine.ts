@@ -65,9 +65,17 @@ export function canUserAccessNotification(
   const userName = (user.username || '').toLowerCase().trim();
   const userId = (user.id || '').toLowerCase().trim();
 
+  // Verifica se o usuário tem permissão de módulo compatível com o grupo de destinatários
+  const isEligibleByModuleAccess =
+    (destinatarios.includes('manutencao') && hasPermission(user, 'ordens_servico', 'view')) ||
+    (destinatarios.includes('qualidade') && (hasPermission(user, 'nc_ac2', 'view') || hasPermission(user, 'nc_ac', 'view'))) ||
+    (notif.targetView === 'ordens_servico' && hasPermission(user, 'ordens_servico', 'view')) ||
+    ((notif.targetView === 'nc_ac2' || notif.targetView === 'nc_ac') && (hasPermission(user, 'nc_ac2', 'view') || hasPermission(user, 'nc_ac', 'view')));
+
   const isEligibleRecipient =
     destinatarios.includes('all') ||
     destinatarios.includes(userRole) ||
+    isEligibleByModuleAccess ||
     (userEmail && destinatarios.some(d => d.toLowerCase().trim() === userEmail)) ||
     (userName && destinatarios.some(d => d.toLowerCase().trim() === userName)) ||
     (userEmail && recipientId && recipientId.toLowerCase().trim() === userEmail) ||
@@ -92,7 +100,7 @@ export function canUserAccessNotification(
     targetView === 'controle_goteiras' ||
     entityType === 'fog' ||
     dedupKey.startsWith('goteiras:') ||
-    notifId.startsWith('NOTIF-')
+    (notifId.startsWith('NOTIF-') && !['OS', 'NC_AC', 'NC/AC', 'OM', 'ALMOXARIFADO'].includes(modUpper) && entityType !== 'os' && entityType !== 'nc_ac' && entityType !== 'om')
   ) {
     return hasPermission(user, 'controle_goteiras', 'view');
   }
@@ -124,15 +132,21 @@ export function canUserAccessNotification(
     return hasPermission(user, 'almoxarifado', 'view');
   }
 
-  // Ordens de Serviço / Manutenção
+  // Ordens de Serviço / Manutenção / OM
   if (
     modUpper === 'OS' ||
+    modUpper === 'OM' ||
     modUpper === 'MANUTENÇÃO' ||
     modUpper === 'MANUTENCAO' ||
+    modUpper === 'ORDEM_MANUTENCAO' ||
+    modUpper === 'ORDEM_SERVICO' ||
+    modUpper === 'ORDENS_SERVICO' ||
     targetView === 'ordens_servico' ||
-    entityType === 'os'
+    (targetView as any) === 'os' ||
+    entityType === 'os' ||
+    entityType === 'om'
   ) {
-    return hasPermission(user, 'ordens_servico', 'view');
+    return hasPermission(user, 'ordens_servico', 'view') || hasPermission(user, 'nc_ac2', 'view');
   }
 
   // Registro Patrimonial
@@ -146,13 +160,17 @@ export function canUserAccessNotification(
     return hasPermission(user, 'inventario_patrimonial', 'view');
   }
 
-  // Não Conformidades e Ações Corretivas (NC_AC)
+  // Não Conformidades e Ações Corretivas (NC/AC e OM)
   if (
     modUpper === 'NC_AC' ||
+    modUpper === 'NC/AC' ||
+    modUpper === 'NC/AC E OM' ||
+    modUpper === 'OM' ||
     modUpper === 'QUALIDADE' ||
     targetView === 'nc_ac' ||
     targetView === 'nc_ac2' ||
-    entityType === 'nc_ac'
+    entityType === 'nc_ac' ||
+    entityType === 'om'
   ) {
     return hasPermission(user, 'nc_ac', 'view') || hasPermission(user, 'nc_ac2', 'view');
   }
