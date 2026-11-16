@@ -8,6 +8,8 @@ export type ExpenseCategory =
   | 'Outros';
 
 export type PaymentMethod =
+  | 'Cartão Corporativo — VISA final 5945'
+  | 'Cartão Corporativo — AMEX final 69'
   | 'Cartão Corporativo'
   | 'Cartão Pessoal'
   | 'PIX'
@@ -168,6 +170,8 @@ export interface Expense {
   isFlaggedForCorrection?: boolean;
   currency?: string; // BRL, USD, EUR, GBP, JPY, CHF, CNY, MXN, ARS, etc.
   currencySymbol?: string;
+  receiptCurrency?: string; // Moeda indicada fisicamente na nota/comprovante
+  receiptAmount?: number; // Valor original impresso na nota/comprovante
   issuingCountry?: string; // País de emissão do documento fiscal
   originalAmount?: number;
   exchangeRate?: number; // Taxa de conversão para BRL utilizada

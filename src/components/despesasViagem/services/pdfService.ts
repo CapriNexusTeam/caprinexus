@@ -463,6 +463,18 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   } else if (/(?:\bCNY\b|\bRMB\b|元|人民币)/i.test(text)) {
     currency = 'CNY';
     issuingCountry = 'China';
+  } else if (/(?:\bAED\b|\bDIRHAM\b)/i.test(text) || (/(?:DUBAI|ABU\s*DHABI|EMIRATES)/i.test(text) && !/(?:BRL|USD|EUR)/i.test(text))) {
+    currency = 'AED';
+    issuingCountry = 'Emirados Árabes Unidos';
+  } else if (/(?:\bQAR\b|\bQR\b)/i.test(text) || (/(?:QATAR|DOHA)/i.test(text) && !/(?:BRL|USD|EUR)/i.test(text))) {
+    currency = 'QAR';
+    issuingCountry = 'Catar';
+  } else if (/(?:\bKES\b|\bKSh\b)/i.test(text) || (/(?:KENYA|NAIROBI|MOMBASA)/i.test(text) && !/(?:BRL|USD|EUR)/i.test(text))) {
+    currency = 'KES';
+    issuingCountry = 'Quênia';
+  } else if (/(?:\bPEN\b|S\/\.?\s*\d)/i.test(text) || (/(?:PERU|LIMA|SUNAT)/i.test(text) && !/(?:BRL|USD|EUR)/i.test(text))) {
+    currency = 'PEN';
+    issuingCountry = 'Peru';
   } else {
     // SEM IDENTIFICAÇÃO CONFIÁVEL: NUNCA PREENCHER ARBITRARIAMENTE
     currency = '';
@@ -1124,10 +1136,14 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   }
 
   // 7. Forma de Pagamento (Cartão de Crédito / クレジット, Débito, PIX, Dinheiro)
-  if (/(?:クレジットカード|クレジット(?:\s*支払)?|CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD)/i.test(text)) {
-    result.paymentMethod = /CORPORATIVO|CORPORATE/i.test(text) ? 'Cartão Corporativo' : 'Cartão Pessoal';
+  if (/5945/i.test(text) && /(?:CORP|VISA|CART[ÃA]O)/i.test(text)) {
+    result.paymentMethod = 'Cartão Corporativo — VISA final 5945';
+  } else if (/(?:AMEX|AMERICAN\s*EXPRESS|6911|\b69\b)/i.test(text) && /(?:CORP|CART[ÃA]O|CARD)/i.test(text)) {
+    result.paymentMethod = 'Cartão Corporativo — AMEX final 69';
+  } else if (/(?:クレジットカード|クレジット(?:\s*支払)?|CART[ÃA]O\s*(?:DE\s*)?(?:CR[ÉE]DITO|D[ÉE]BITO)|CREDIT\s*CARD)/i.test(text)) {
+    result.paymentMethod = /CORPORATIVO|CORPORATE/i.test(text) ? 'Cartão Corporativo — VISA final 5945' : 'Cartão Pessoal';
   } else if (/CART[ÃA]O\s*CORPORATIVO|CORPORATE\s*(?:VISA|CARD|MASTERCARD)/i.test(text)) {
-    result.paymentMethod = 'Cartão Corporativo';
+    result.paymentMethod = 'Cartão Corporativo — VISA final 5945';
   } else if (/\bPIX\b/i.test(text)) {
     result.paymentMethod = 'PIX';
   } else if (/\bDINHEIRO\b|\bESP[ÉE]CIE\b|\bCASH\b|現金/i.test(text)) {

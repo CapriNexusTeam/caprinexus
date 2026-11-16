@@ -34,6 +34,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   const [cnpj, setCnpj] = useState('');
   const [taxId, setTaxId] = useState('');
   const [currency, setCurrency] = useState('');
+  const [receiptCurrency, setReceiptCurrency] = useState('');
+  const [receiptAmount, setReceiptAmount] = useState('');
   const [originalAmount, setOriginalAmount] = useState('');
   const [exchangeRate, setExchangeRate] = useState('1.0000');
   const [exchangeRateDate, setExchangeRateDate] = useState(new Date().toISOString().split('T')[0]);
@@ -72,6 +74,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
     const docCurrency = (extracted.currency || '').toUpperCase().trim();
     setCurrency(docCurrency);
+    const docReceiptCurrency = (extracted.receiptCurrency || docCurrency || '').toUpperCase().trim();
+    setReceiptCurrency(docReceiptCurrency);
     if (docCurrency) {
       const meta = CurrencyService.getCurrencyMeta(docCurrency);
       setIssuingCountry(extracted.issuingCountry || meta.defaultCountry);
@@ -97,6 +101,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     if (rawNominal > 0) {
       const formattedNominal = docCurrency === 'JPY' ? Math.round(rawNominal).toString() : rawNominal.toFixed(2);
       setOriginalAmount(formattedNominal);
+      const recAmt = extracted.receiptAmount && extracted.receiptAmount > 0 ? extracted.receiptAmount : rawNominal;
+      setReceiptAmount(docReceiptCurrency === 'JPY' ? Math.round(recAmt).toString() : recAmt.toFixed(2));
       if (isForeign) {
         const converted = extracted.convertedAmountBrl || Number((rawNominal * rate).toFixed(2));
         setTotalAmount(converted.toFixed(2));
@@ -243,11 +249,15 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setTime(editingExpense.time || '12:00');
       const cur = (editingExpense.currency || 'BRL').toUpperCase();
       setCurrency(cur);
+      const recCur = (editingExpense.receiptCurrency || cur).toUpperCase();
+      setReceiptCurrency(recCur);
       const isForeign = cur !== 'BRL';
       const orig = (editingExpense.originalAmount && editingExpense.originalAmount > 0)
         ? editingExpense.originalAmount
         : editingExpense.totalAmount;
       setOriginalAmount(cur === 'JPY' ? Math.round(orig).toString() : orig.toString());
+      const recAmt = editingExpense.receiptAmount !== undefined ? editingExpense.receiptAmount : orig;
+      setReceiptAmount(recCur === 'JPY' ? Math.round(recAmt).toString() : recAmt.toString());
       setTotalAmount(editingExpense.totalAmount.toString());
       setExchangeRate((editingExpense.exchangeRate || 1).toFixed(4));
       setExchangeRateDate(editingExpense.exchangeRateDate || new Date().toISOString().split('T')[0]);
@@ -268,6 +278,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setCnpj('');
       setTaxId('');
       setCurrency('');
+      setReceiptCurrency('');
+      setReceiptAmount('');
       setOriginalAmount('');
       setExchangeRate('1.0000');
       setExchangeRateDate(new Date().toISOString().split('T')[0]);
@@ -339,6 +351,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       date,
       time,
       totalAmount: convertedBrl,
+      receiptCurrency: receiptCurrency || currency || undefined,
+      receiptAmount: receiptAmount ? (parseFloat(receiptAmount.replace(',', '.')) || parsedOriginal) : parsedOriginal,
       currency,
       currencySymbol: meta.symbol,
       issuingCountry: issuingCountry || meta.defaultCountry,
@@ -618,7 +632,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
               >
                 <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
-                <option value="Cartão Corporativo">Cartão Corporativo</option>
+                <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
+                <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
+                {paymentMethod === 'Cartão Corporativo' && (
+                  <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
+                )}
                 <option value="PIX">PIX</option>
                 <option value="Dinheiro">Dinheiro</option>
                 <option value="Faturado pela Empresa">Faturado pela Empresa</option>
@@ -720,7 +738,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                   />
                 </div>
               </div>
-          )}
+            )}
 
           <div className="flex items-center pt-1">
             <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-200">

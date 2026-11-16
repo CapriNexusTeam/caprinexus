@@ -20,10 +20,13 @@ import {
   Clock,
   AlertCircle,
   HelpCircle,
-  BadgeAlert
+  BadgeAlert,
+  CreditCard,
+  Coins
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
 import { calculateRDVFinancials, ActiveUser, StorageService } from '../services/storage';
+import { CurrencyService } from '../services/currencyService';
 import {
   exportConsolidatedReportToCSV,
   exportExpensesToCSV,
@@ -55,6 +58,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('Em Análise');
   const [travelerFilter, setTravelerFilter] = useState<string>('todos');
+  const [paymentFilter, setPaymentFilter] = useState<string>('todos');
   const [sortOption, setSortOption] = useState<string>('data_desc');
 
   // Security guard: acesso exclusivo aos perfis autorizados (Administrador e Financeiro)
@@ -134,6 +138,27 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         return false;
       }
 
+      if (paymentFilter !== 'todos') {
+        const rdvExps = expenses.filter(e => e.rdvId === r.id);
+        const matchesPayment = rdvExps.some(e => {
+          const pm = e.paymentMethod || '';
+          if (paymentFilter === 'visa_5945') {
+            return pm.includes('5945') || pm.includes('VISA');
+          }
+          if (paymentFilter === 'amex_69') {
+            return pm.includes('69') || pm.includes('AMEX');
+          }
+          if (paymentFilter === 'pessoal') {
+            return pm === 'Cartão Pessoal';
+          }
+          if (paymentFilter === 'outros') {
+            return pm === 'PIX' || pm === 'Dinheiro' || pm === 'Faturado pela Empresa';
+          }
+          return true;
+        });
+        if (!matchesPayment) return false;
+      }
+
       if (searchTerm) {
         const term = searchTerm.toLowerCase();
         const matchesCode = r.code.toLowerCase().includes(term);
@@ -182,7 +207,75 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
     });
 
     return result;
-  }, [computedRdvs, statusFilter, travelerFilter, searchTerm, sortOption, pendenciasRdvs]);
+  }, [computedRdvs, statusFilter, travelerFilter, paymentFilter, searchTerm, sortOption, pendenciasRdvs, expenses]);
+
+  // Multi-Currency Breakdown (Agrupamento por moeda sem somar moedas diferentes nominalmente; consolidação estrita em BRL)
+  const currencyBreakdown = useMemo(() => {
+    const relevantExpenses = expenses.filter(e => filteredAndSortedRdvs.some(r => r.id === e.rdvId));
+    const map = new Map<string, { currency: string; symbol: string; nominalTotal: number; brlTotal: number; count: number }>();
+
+    relevantExpenses.forEach(e => {
+      const cur = (e.currency || 'BRL').toUpperCase();
+      const meta = CurrencyService.getCurrencyMeta(cur);
+      const nominal = (e.originalAmount && e.originalAmount > 0) ? e.originalAmount : e.totalAmount;
+      const brl = e.totalAmount || 0;
+      const current = map.get(cur) || {
+        currency: cur,
+        symbol: meta.symbol,
+        nominalTotal: 0,
+        brlTotal: 0,
+        count: 0
+      };
+      current.nominalTotal += nominal;
+      current.brlTotal += brl;
+      current.count += 1;
+      map.set(cur, current);
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.brlTotal - a.brlTotal);
+  }, [filteredAndSortedRdvs, expenses]);
+
+  // Corporate Card Breakdown (Identificação individual: VISA final 5945 vs AMEX final 69)
+  const corporateCardBreakdown = useMemo(() => {
+    const relevantExpenses = expenses.filter(e => filteredAndSortedRdvs.some(r => r.id === e.rdvId));
+    let visa5945Total = 0;
+    let visa5945Count = 0;
+    let amex69Total = 0;
+    let amex69Count = 0;
+    let personalTotal = 0;
+    let personalCount = 0;
+    let otherTotal = 0;
+    let otherCount = 0;
+
+    relevantExpenses.forEach(e => {
+      const pm = e.paymentMethod || '';
+      const brl = e.totalAmount || 0;
+      if (pm.includes('5945') || pm.includes('VISA')) {
+        visa5945Total += brl;
+        visa5945Count += 1;
+      } else if (pm.includes('69') || pm.includes('AMEX')) {
+        amex69Total += brl;
+        amex69Count += 1;
+      } else if (pm === 'Cartão Pessoal') {
+        personalTotal += brl;
+        personalCount += 1;
+      } else {
+        otherTotal += brl;
+        otherCount += 1;
+      }
+    });
+
+    return {
+      visa5945Total,
+      visa5945Count,
+      amex69Total,
+      amex69Count,
+      personalTotal,
+      personalCount,
+      otherTotal,
+      otherCount
+    };
+  }, [filteredAndSortedRdvs, expenses]);
 
   const handleExportConsolidatedCsv = () => {
     exportConsolidatedReportToCSV(filteredAndSortedRdvs, expenses, mileage);
@@ -377,17 +470,106 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         </div>
       </div>
 
+      {/* 2.5. Consolidação Financeira por Moeda e Cartão Corporativo */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <Coins className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+              Consolidação Cambial e Cartões Corporativos
+            </h3>
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Valores consolidados estritamente em BRL com segregação individual por moeda e cartão
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+          {/* Cartões Corporativos Individuais */}
+          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  VISA final 5945
+                </span>
+                <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                  {corporateCardBreakdown.visa5945Count} notas
+                </span>
+              </div>
+              <div className="text-lg font-black text-blue-900 dark:text-blue-200 font-mono">
+                R$ {corporateCardBreakdown.visa5945Total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="text-[10px] text-blue-600/80 dark:text-blue-400/80 mt-0.5">
+                Cartão Corporativo Principal
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  AMEX final 69
+                </span>
+                <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+                  {corporateCardBreakdown.amex69Count} notas
+                </span>
+              </div>
+              <div className="text-lg font-black text-sky-900 dark:text-sky-200 font-mono">
+                R$ {corporateCardBreakdown.amex69Total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="text-[10px] text-sky-600/80 dark:text-sky-400/80 mt-0.5">
+                Cartão Corporativo Internacional
+              </div>
+            </div>
+          </div>
+
+          {/* Segregação por Moeda (Nunca somar moedas diferentes diretamente) */}
+          <div className="lg:col-span-6 p-3 rounded-xl bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 block mb-1.5">
+              Valores Originais por Moeda (Sem Mistura Nominal)
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {currencyBreakdown.map(item => (
+                <div
+                  key={item.currency}
+                  className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono flex items-center gap-1.5 shadow-2xs"
+                >
+                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                    {item.currency}:
+                  </span>
+                  <span className="text-slate-600 dark:text-slate-300">
+                    {item.symbol} {item.currency === 'JPY' ? Math.round(item.nominalTotal).toLocaleString('pt-BR') : item.nominalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  {item.currency !== 'BRL' && (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
+                      (R$ {item.brlTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                    </span>
+                  )}
+                </div>
+              ))}
+              {currencyBreakdown.length === 0 && (
+                <span className="text-xs text-slate-400">Nenhuma despesa para exibir</span>
+              )}
+            </div>
+            <div className="text-[10px] text-slate-400 mt-2">
+              Cartão Pessoal Reembolsável: <strong className="text-slate-700 dark:text-slate-300">R$ {corporateCardBreakdown.personalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> ({corporateCardBreakdown.personalCount} notas)
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* 3. Barra de Filtros e Pesquisa */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
           {/* Universal Search Input */}
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-3 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
             <input
               type="text"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Buscar por código RDV, viajante, cidade, centro de custo..."
+              placeholder="Buscar RDV, viajante, cidade..."
               className="w-full text-xs pl-9 pr-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
             />
           </div>
@@ -404,6 +586,21 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
               <option value="Devolvido para Correção">Status: Devolvidos p/ Correção ({returnedRdvs.length})</option>
               <option value="Aprovado">Status: Aprovados ({approvedRdvs.length})</option>
               <option value="todos">Todos os Status ({computedRdvs.length})</option>
+            </select>
+          </div>
+
+          {/* Payment Method / Corporate Card Filter */}
+          <div className="md:col-span-2">
+            <select
+              value={paymentFilter}
+              onChange={e => setPaymentFilter(e.target.value)}
+              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer font-medium"
+            >
+              <option value="todos">Todos os Pagamentos</option>
+              <option value="visa_5945">💳 VISA final 5945</option>
+              <option value="amex_69">💳 AMEX final 69</option>
+              <option value="pessoal">Cartão Pessoal</option>
+              <option value="outros">Outros (PIX/Dinheiro)</option>
             </select>
           </div>
 
@@ -456,6 +653,18 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
                 </button>
               </span>
             )}
+            {paymentFilter !== 'todos' && (
+              <span className="ml-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400 text-[10px] font-bold border border-blue-200 dark:border-blue-800">
+                Cartão/Pgto: {paymentFilter === 'visa_5945' ? 'VISA final 5945' : paymentFilter === 'amex_69' ? 'AMEX final 69' : paymentFilter === 'pessoal' ? 'Cartão Pessoal' : 'Outros'}
+                <button
+                  type="button"
+                  onClick={() => setPaymentFilter('todos')}
+                  className="hover:text-blue-900 dark:hover:text-white cursor-pointer ml-1"
+                >
+                  ×
+                </button>
+              </span>
+            )}
             {travelerFilter !== 'todos' && (
               <span className="ml-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400 text-[10px] font-bold border border-rose-200 dark:border-rose-800">
                 Viajante: {uniqueTravelers.find(t => t.email === travelerFilter)?.name || travelerFilter}
@@ -470,11 +679,12 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
             )}
           </div>
 
-          {(statusFilter !== 'todos' || travelerFilter !== 'todos' || searchTerm) && (
+          {(statusFilter !== 'todos' || paymentFilter !== 'todos' || travelerFilter !== 'todos' || searchTerm) && (
             <button
               type="button"
               onClick={() => {
                 setStatusFilter('todos');
+                setPaymentFilter('todos');
                 setTravelerFilter('todos');
                 setSearchTerm('');
               }}

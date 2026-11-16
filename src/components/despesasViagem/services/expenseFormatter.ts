@@ -57,6 +57,41 @@ export function formatCurrencyAmount(amount: number | undefined | null, currency
       });
       return `CHF ${formatted}`;
     }
+    case 'AED': {
+      const formatted = num.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      return `AED ${formatted}`;
+    }
+    case 'QAR': {
+      const formatted = num.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      return `QR ${formatted}`;
+    }
+    case 'KES': {
+      const formatted = num.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      return `KSh ${formatted}`;
+    }
+    case 'PEN': {
+      const formatted = num.toLocaleString('es-PE', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      return `S/ ${formatted}`;
+    }
+    case 'CNY': {
+      const formatted = num.toLocaleString('zh-CN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      return `¥ ${formatted}`;
+    }
     case 'BRL':
     default: {
       const formatted = num.toLocaleString('pt-BR', {
@@ -76,6 +111,9 @@ export interface ExpenseDisplayValues {
   currencySymbol: string;
   isForeign: boolean;
   rateInfo?: string;
+  receiptDisplay?: string;
+  receiptNominal?: number;
+  receiptCurrency?: string;
 }
 
 /**
@@ -106,6 +144,12 @@ export function getExpenseDisplayValues(expense: Partial<Expense>): ExpenseDispl
     rateInfo = `Câmbio: R$ ${rate.toFixed(4)}${expense.exchangeRateDate ? ` (${expense.exchangeRateDate})` : ''}`;
   }
 
+  const receiptNominal = expense.receiptAmount && expense.receiptAmount > 0 ? expense.receiptAmount : undefined;
+  const receiptCur = expense.receiptCurrency ? expense.receiptCurrency.toUpperCase().trim() : undefined;
+  const receiptDisplay = receiptCur && receiptNominal
+    ? `Nota: ${formatCurrencyAmount(receiptNominal, receiptCur)}`
+    : undefined;
+
   return {
     primary,
     secondary,
@@ -113,6 +157,9 @@ export function getExpenseDisplayValues(expense: Partial<Expense>): ExpenseDispl
     currency: cur,
     currencySymbol: expense.currencySymbol || meta.symbol,
     isForeign,
-    rateInfo
+    rateInfo,
+    receiptDisplay,
+    receiptNominal,
+    receiptCurrency: receiptCur
   };
 }

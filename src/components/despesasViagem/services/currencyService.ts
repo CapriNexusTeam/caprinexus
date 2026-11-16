@@ -144,6 +144,46 @@ export const SUPPORTED_CURRENCIES: Record<string, CurrencyMetadata> = {
     thousandsSeparator: ',',
     hasDecimals: true,
     standardFlag: '🇦🇺'
+  },
+  AED: {
+    code: 'AED',
+    name: 'Dirham dos Emirados Árabes Unidos',
+    symbol: 'AED',
+    defaultCountry: 'Emirados Árabes Unidos',
+    decimalSeparator: '.',
+    thousandsSeparator: ',',
+    hasDecimals: true,
+    standardFlag: '🇦🇪'
+  },
+  QAR: {
+    code: 'QAR',
+    name: 'Rial do Catar',
+    symbol: 'QR',
+    defaultCountry: 'Catar',
+    decimalSeparator: '.',
+    thousandsSeparator: ',',
+    hasDecimals: true,
+    standardFlag: '🇶🇦'
+  },
+  KES: {
+    code: 'KES',
+    name: 'Xelim Queniano',
+    symbol: 'KSh',
+    defaultCountry: 'Quênia',
+    decimalSeparator: '.',
+    thousandsSeparator: ',',
+    hasDecimals: true,
+    standardFlag: '🇰🇪'
+  },
+  PEN: {
+    code: 'PEN',
+    name: 'Sol Peruano',
+    symbol: 'S/',
+    defaultCountry: 'Peru',
+    decimalSeparator: '.',
+    thousandsSeparator: ',',
+    hasDecimals: true,
+    standardFlag: '🇵🇪'
   }
 };
 
@@ -159,6 +199,10 @@ const DEFAULT_FALLBACK_RATES: Record<string, number> = {
   CHF: 6.15,
   JPY: 0.036,
   CNY: 0.76,
+  AED: 1.48,
+  QAR: 1.50,
+  KES: 0.042,
+  PEN: 1.46,
   MXN: 0.27,
   ARS: 0.0055,
   CAD: 3.95,

@@ -1571,7 +1571,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           className="w-full min-w-0 text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100"
                         >
                           <option value="Cartão Pessoal" className="bg-slate-900 text-slate-200">Cartão Pessoal (Reembolsável)</option>
-                          <option value="Cartão Corporativo" className="bg-slate-900 text-slate-200">Cartão Corporativo da Empresa</option>
+                          <option value="Cartão Corporativo — VISA final 5945" className="bg-slate-900 text-slate-200">Cartão Corporativo — VISA final 5945</option>
+                          <option value="Cartão Corporativo — AMEX final 69" className="bg-slate-900 text-slate-200">Cartão Corporativo — AMEX final 69</option>
+                          {paymentMethod === 'Cartão Corporativo' && (
+                            <option value="Cartão Corporativo" className="bg-slate-900 text-slate-200">Cartão Corporativo (Histórico)</option>
+                          )}
                           <option value="PIX" className="bg-slate-900 text-slate-200">PIX</option>
                           <option value="Dinheiro" className="bg-slate-900 text-slate-200">Dinheiro em Espécie</option>
                           <option value="Faturado pela Empresa" className="bg-slate-900 text-slate-200">Faturado Direto</option>
