@@ -340,6 +340,9 @@ export function isValidEstablishmentName(name?: string): boolean {
   // Rejeita strings com pipe/barra vertical ou barras duplas de tabelas
   if (/[\|｜]/.test(clean)) return false;
 
+  // Rejeita linhas de itens com cálculos ou percentuais (ex: "= 92,39", "1.000 UM % 9,90", "KG x 137,90")
+  if (/[=\%]|(?:\b(?:KG|UM|UN|PC|QTD)\s*[\*xX])|(?:[\*xX]\s*\d+[\.,]\d+)/i.test(clean)) return false;
+
   // Rejeita linhas que representem totais, pagamentos ou valores monetários (ex: "Total R$ 50,00", "Valor 100")
   if (/^(?:total|subtotal|valor|saldo|troco|imposto|tax|due|amount)\b/i.test(clean)) return false;
   if (/(?:R\$|US\$|EUR|CHF|JPY|[¥￥€£])/i.test(clean)) return false;
@@ -723,8 +726,10 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
   // 3.1 Valor dos Tributos / Impostos Multilíngues (MwSt, TVA, IVA, BTW, Tax, Lei 12.741)
   const taxPatterns = [
     /(?:税额|税款)[\s\S]{0,15}?[（(]?(?:小写)?[）)]?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
-    /(?:(?:Valor|[eao]tor|[eao]lor)?\s*aproximado\s*dos\s*Tributos(?:\s*deste\s*Cup[oa]m)?|Tributos\s*Aproximados|Total\s*dos\s*Tributos|Tributos\s*deste\s*Cup[oa]m)[\s\S]{0,35}?[R\$€£¥US]*\s*([\d\.\,]+)/i,
-    /(?:MWST(?:\s*\d{1,2}%)?|UST(?:\s*\d{1,2}%)?|TVA(?:\s*\d{1,2}%)?|IVA(?:\s*\d{1,2}%)?|BTW(?:\s*\d{1,2}%)?|SALES\s*TAX|VAT(?:\s*\d{1,2}%)?)[\s\:\=\-]+[R\$€£¥USCHF]*\s*([\d\.\,\'\s]+)/i,
+    /(?:消費税(?:等)?|内消費税|税額)(?:[^\n\r\d]{0,25}?\([^\)]*\))?[\s\:\：\=\-]+[¥￥\s]*([\d\.\,]+)/i,
+    /(?:TOTAL\s*TAX(?:ES)?|SALES\s*TAX)[\s\:\=\-]+(?:[A-Z]{1,4}[\$€£¥]|\$|€|£|¥|R\$)?\s*([\d\.\,]+)/i,
+    /(?:(?:Valor|[eao]tor|[eao]lor)?\s*(?:aprox(?:imados?)?|total)?\s*dos\s*Tributos(?:\s*deste\s*Cup[oa]m)?|Tributos\s*Aproximados|Total\s*dos\s*Tributos|Tributos\s*deste\s*Cup[oa]m)(?:[^\n\r]{0,60}?(?:\(LEI\s*[\d\.\/\-]+\)|Lei\s*[\d\.\/\-]+|\([^\)]*\)))?[\s\.\:\=\-]+(?:R\$|\$)?\s*([\d\.\,]+)/i,
+    /(?:MWST(?:\s*\d{1,2}%)?|UST(?:\s*\d{1,2}%)?|TVA(?:\s*\d{1,2}%)?|IVA(?:\s*\d{1,2}%)?|BTW(?:\s*\d{1,2}%)?|VAT(?:\s*\d{1,2}%)?)[\s\:\=\-]+[R\$€£¥USCHF]*\s*([\d\.\,\'\s]+)/i,
     /(?:^|\n)\s*(?:TRIBUTOS|TAX|IMPOSTO|MWST|TVA|IVA|BTW)[\s\:\=\-]+[R\$€£¥USCHF]*\s*([\d\.\,\'\s]+)/i
   ];
   for (const pat of taxPatterns) {
@@ -820,16 +825,18 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
-  // 4.2 Standard slashed/dotted date DD/MM/YYYY or MM/DD/YYYY
+  // 4.2 Standard slashed/dotted date DD/MM/YYYY or DD/MM/YY (suporte a 4 e 2 dígitos de ano com tolerância a OCR)
   if (!result.date) {
-    const slashedMatch = text.match(/(?:DATA(?:\s*DE\s*EMISS[ÃA]O|\/HORA)?|EMISS[ÃA]O|EMISSAN|DATE|ISSUE\s*DATE|FECHA|DATUM|RECHNUNGSDATUM|DATE\s*(?:DE\s*FACTURE)?|DATA\s*(?:EMISSIONE)?|FACTUURDATUM)[\s\:\=\;]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/i) ||
-      text.match(/\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})\b/);
+    const slashedMatch = text.match(/(?:DATA(?:\s*DE\s*EMISS[ÃA]O|\/HORA)?|EMISS[ÃA]O|EMISSAO|EMISSIO|EMISSAN|DT\.?\s*EMIS|EMIS|DATE|ISSUE\s*DATE|FECHA|DATUM|RECHNUNGSDATUM|DATE\s*(?:DE\s*FACTURE)?|DATA\s*(?:EMISSIONE)?|FACTUURDATUM)[\s\:\=\;]*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.](?:20\d{2}|\d{2}))/i) ||
+      text.match(/\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})\b/) ||
+      text.match(/(?:^|\s|[^\w])(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.](?:2[3-9]|3[0-5]))(?:\s|\b|$)/);
     if (slashedMatch && slashedMatch[1]) {
-      const parts = slashedMatch[1].split(/[\/\-\.]/);
+      const parts = slashedMatch[1].trim().split(/[\/\-\.]/);
       if (parts.length === 3) {
         const p1 = parseInt(parts[0], 10);
         const p2 = parseInt(parts[1], 10);
-        const year = parts[2];
+        const rawYear = parts[2];
+        const year = rawYear.length === 2 ? `20${rawYear}` : rawYear;
         let candidate = '';
         if ((result.detectedLanguage === 'en' || result.issuingCountry === 'Estados Unidos') && p1 <= 12 && p2 <= 31) {
           candidate = `${year}-${String(p1).padStart(2, '0')}-${String(p2).padStart(2, '0')}`;
@@ -904,7 +911,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     // Portuguese
     /(?:(?:^|\s|\n)(?:No[^\da-zA-Z\n]{0,5}\.?|N[ºo][^\da-zA-Z\n]{0,5}\.?|Doc\s*N[ºo]?|Extrato\s*N[ºo]?)\s*[:#=\-\.]?\s*(\d{4,15}))/i,
     /(?:(?:^|\s|\n)No[\s\.\:\d]{0,4}\s+(\d{6,15}))/i,
-    /(?:(?:NFC\-e|NF\-e|NFS\-e)\s*(?:Nº?|No\.?|N)?\s*[:#=\-]?\s*(\d{3,15}))/i,
+    /(?:(?:NFC\-e|NF\-e|NFS\-e)\s*(?:Nº?|No\.?|N)?\s*[:#=\-]?\s*(\d{3}(?:\.\d{3}){1,3}|\d{3,15}))/i,
     // Chinese Invoice Number (发票号码, 发票代码, 单号, 收据号)
     /(?:发票号码|发票代码|单号|收据号)[\s\:\：\.]*([A-Z0-9\-]{6,25})/i,
     // Japanese
@@ -913,8 +920,9 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     /(?:INVOICE\s*(?:NUMBER|NO|\#)|INVOICE\s*REF|RECEIPT\s*(?:NO|\#)|CHECK\s*\#|TICKET\s*\#)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
     // Spanish
     /(?:FACTURA\s*(?:Nº|NO|\#)|Nº\s*FACTURA|FOLIO\s*(?:FISCAL)?)[\s\:\.]*([A-Z0-9\-]{3,36})/i,
-    /(?:EXTRATO\s*(?:Nº?|N)|CUPOM\s*FISCAL(?:\s*Nº?)?|CCF|COO|SAT\s*Nº?)[\s\:\.]*([A-Z0-9\-]{3,25})/i,
-    /(?:N[ÚU]MERO(?:\s*DA\s*NOTA|\s*DO\s*DOCUMENTO)?)[\s\:\.Nºo]*([A-Z0-9\.\-]{3,25})/i,
+    /(?:EXTRATO\s*(?:N[º°\.]?|N)|CUPOM\s*FISCAL(?:\s*N[º°\.]?)?|CCF|COO|SAT\s*N[º°\.]?)[\s\:\.\#\-]*([A-Z0-9\-]{3,25})/i,
+    /(?:N[ÚU]MERO(?:\s*DA\s*NOTA|\s*DO\s*DOCUMENTO)?)[\s\:\.Nºo\#\-]*([A-Z0-9\.\-]{3,25})/i,
+    /(?:^|\n)\s*(?:Not[a-z]?|NFC\-?e|NF\-?e)[\s\:\;\#\.\-]*0*([1-9]\d{2,11})/i,
     /(?:^|\n)\s*Número[\s\:\.]*([A-Z0-9\-]{3,25})/i
   ];
   for (const pat of numPatterns) {
@@ -986,11 +994,31 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     }
   }
 
+  // Prioridade de Cabeçalho: Nome Fantasia impresso no topo do comprovante (linhas 0 a 4)
+  if (!result.establishment) {
+    for (const topCandidate of lines.slice(0, 5)) {
+      const clean = topCandidate.replace(/^[\[\(\{<\s\:\-\.\_\#\|\d\)\*\>]+|[\]\)\}>\s\:\-\.\_\#\|]+$/g, '').trim();
+      if (
+        clean.length >= 3 &&
+        clean.length <= 70 &&
+        isValidEstablishmentName(clean) &&
+        !/^(?:DANFE|NFC\-?e|NF\-?e|CUPOM|NOTA|EXTRATO|COMPROVANTE|DOCUMENTO|INVOICE|RECEIPT|BILL|FACTURA|P[AÁ]GINA|PAGE|CONSUMIDOR|領収書|領収証|レシート|請求書)/i.test(clean) &&
+        !/^(?:RUA|AV|AVENIDA|ROD|RODOVIA|TRAVESSA|ALAMEDA|ESTRADA|PRACA|PRAÇA|STREET|AVENUE|SUITE|BLVD|CEP|KM\b|oque\b|所在地|住所)/i.test(clean) &&
+        !/^(?:CNPJ|CPF|INSCRI[ÇC]|IE|IM|CCM|EIN|TAX\s*ID|VAT|REGISTER|TEL|FONE|PHONE|EMAIL|SITE|WWW|HTTP|登録番号)/i.test(clean) &&
+        !/(?:\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}|\d{1,2}:\d{2})/i.test(clean) &&
+        !/[=\%]|(?:\b(?:KG|UM|UN|PC|QTD)\s*[\*xX])|(?:[\*xX]\s*\d+[\.,]\d+)/i.test(clean)
+      ) {
+        result.establishment = clean;
+        break;
+      }
+    }
+  }
+
   if (!result.establishment) {
     const wordBoundaryKeywords = [
       'LTDA', 'S.A.', 'S/A', 'ME', 'EPP', 'EIRELI', 'HOTEL', 'RESTAURANTE', 'POSTO', 'AEROPORTO', 'LOCADORA', 'AUTO POSTO', 'CHURRASCARIA', 'PADARIA', 'LANCHONETE', 'POUSADA', 'ESTACIONAMENTO', 'CONCESSIONARIA', 'TRANSPORTES', 'TECNOLOGIA',
       'INC', 'LLC', 'LTD', 'CORP', 'CORPORATION', 'INN', 'RESTAURANT', 'CAFE', 'AIRLINES', 'RENTAL', 'EXPRESS', 'CO.', 'MARRIOTT', 'HYATT', 'HILTON', 'SHERATON', 'IBIS', 'MERCURE', 'RADISSON', 'NOVOTEL', 'OFFICE SUPPLIES', 'FOOD SQUARE',
-      'GMBH', 'AG', 'KG', 'UG', 'SARL', 'SAS', 'SRL', 'SPA', 'BV', 'NV', 'SÀRL', 'GASTHOF', 'APARTHOTEL', 'TRATTORIA', 'RISTORANTE', 'BISTRO', 'BRASSERIE',
+      'GMBH', 'AG', 'UG', 'SARL', 'SAS', 'SRL', 'SPA', 'BV', 'NV', 'SÀRL', 'GASTHOF', 'APARTHOTEL', 'TRATTORIA', 'RISTORANTE', 'BISTRO', 'BRASSERIE',
       'S.L.', 'S.A.U.', 'S.L.U.', 'BAR', 'HOSTAL', 'SOCIEDAD'
     ];
     const cjkStoreKeywords = ['株式会社', '有限会社', '商事', 'フードスクエア', '支店', '店'];
@@ -1005,6 +1033,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
         !/DOCUMENTO\s*FICT[IÍ]CIO|SOMENTE\s*PARA\s*TESTE|SAMPLE|TESTE\s*DE\s*LEITURA/i.test(line) &&
         !/^(?:INVOICE|RECEIPT|FACTURA|CUPOM FISCAL|NOTA FISCAL|領収書|領収証|請求明細|レシート)/i.test(line) &&
         !/^(?:CNPJ|CPF|DATA|EXTRATO|CHAVE|TOTAL|ITEM|QTD|DESCRI|NO\.|SUBTOTAL|SALES TAX|TEL|登録番号)/i.test(line) &&
+        !/[=\%]|(?:\b(?:KG|UM|UN|PC|QTD)\s*[\*xX])|(?:[\*xX]\s*\d+[\.,]\d+)/i.test(line) &&
         !/(\[ILEG|\?\?\?|\*{3})/i.test(line)
       ) {
         const upperLine = line.toUpperCase();
@@ -1184,7 +1213,7 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     if (simpleItemMatch) {
       const desc = simpleItemMatch[1].replace(/\.+$/g, '').trim();
       const totVal = parseLocaleAmount(simpleItemMatch[2]) || 0;
-      if (desc && totVal > 0 && !/^(?:TOTAL|SUBTOTAL|VALOR|TROCO|IMPOSTO|TAX|合計|小計)/i.test(desc)) {
+      if (desc && totVal > 0 && !/^(?:TOTAL|SUBTOTAL|VALOR|TROCO|IMPOSTO|TAX|EXTRATO|NOTA|NOT|NFC|SERIE|COO|CCF|CHAVE|CNPJ|CPF|DATA|EMISS|TEL|LEI|合計|小計)/i.test(desc)) {
         extractedItems.push({
           id: `item-parsed-${extractedItems.length + 1}`,
           description: desc,

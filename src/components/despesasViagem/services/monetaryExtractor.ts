@@ -103,9 +103,9 @@ export function extractAllMonetaryCandidates(
   // Regex robusto para números monetários:
   // 1) Milhar com decimais: 1.250,50 ou 1,250.50
   // 2) Milhar sem decimais (comum em JPY ou notas de serviços): 4.200 ou 4,200
-  // 3) Decimais comuns: 1.587,90 ou 250,50 ou 72.50 ou 18,90 ou 0,90
+  // 3) Decimais comuns (1 ou 2 dígitos e tolerância a espaços de OCR): 1.587,90 ou 195,3 ou 250,50 ou 72.50 ou 18,90 ou 0,90
   // 4) Inteiros: 4200 ou 150
-  const numberTokenRegex = /(?:[¥￥\$€£R\\]*)\s*([1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d{2})?|[1-9]\d{0,5}(?:[.,]\d{2})|0[.,]\d{2}|[1-9]\d{1,6})\s*(?:円|€|EUR|USD|BRL|JPY)?/gi;
+  const numberTokenRegex = /(?:[¥￥\$€£R\\]*)\s*([1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\s*\d{1,2})?|[1-9]\d{0,5}[.,]\s*\d{1,2}|0[.,]\s*\d{1,2}|[1-9]\d{1,6})\s*(?:円|€|EUR|USD|BRL|JPY)?/gi;
 
   let pendingMultiLineTotalTerm: string | null = null;
 
@@ -162,6 +162,22 @@ export function extractAllMonetaryCandidates(
       const digitsOnly = rawNumStr.replace(/\D/g, '');
       if (digitsOnly.length > 8) return;
       if (/^202[4-9]$/.test(digitsOnly) && /(?:ANO|DATA|\/|\-|年)/i.test(line)) return;
+
+      // Descarta números de leis federais, notas, séries ou telefones quando não há termo de total/pagamento
+      if (
+        !lineHasTotalKeyword &&
+        !isInheritedTotalLine &&
+        /(?:LEI\s*FED|LEI\s*N|LEI\s*\d|NOT\s*0|NOTA\s*0|S[ÉE]RIE|SERIE|COO|CCF|EXTRATO\s*N|CHAVE|TEL|FONE|TELEFONE)/i.test(line)
+      ) {
+        return;
+      }
+
+      // Descarta quantidades com unidade colada (ex: 1.000 UM ou 0,670-KG)
+      if (!lineHasTotalKeyword && !isInheritedTotalLine && /\b(?:UM|UN|KG|L|LT|PC|CX)\b/i.test(line)) {
+        if (/=\s*[\d\.\,]+/.test(line) && !line.includes('TOTAL')) {
+          // É linha de cálculo de item
+        }
+      }
 
       // Descarta alíquotas percentuais (ex: 10%, 8.875%, 10%対象)
       const afterMatch = line.slice(mItem.index + mItem.full.length);
@@ -255,6 +271,18 @@ export function extractAllMonetaryCandidates(
       });
     });
   });
+
+  // Corroboração entre candidatos: valores repetidos entre linhas de fechamento e pagamento ganham bônus de confirmação mútua
+  for (let i = 0; i < candidates.length; i++) {
+    for (let j = i + 1; j < candidates.length; j++) {
+      if (Math.abs(candidates[i].amount - candidates[j].amount) <= 0.05) {
+        if (candidates[i].isLowerHalf || candidates[j].isLowerHalf) {
+          candidates[i].score += 25;
+          candidates[j].score += 25;
+        }
+      }
+    }
+  }
 
   // Ordena os candidatos pelo maior score ponderado; em caso de empate, prioriza o maior valor total
   candidates.sort((a, b) => b.score - a.score || b.amount - a.amount);

@@ -25,8 +25,11 @@ let isInitializingJpWorker = false;
 
 function getTessdataOptions() {
   if (typeof window !== 'undefined' && window.location && window.location.origin) {
+    const origin = window.location.origin;
     return {
-      langPath: `${window.location.origin}/tessdata`,
+      workerPath: `${origin}/tessdata/worker.min.js`,
+      corePath: `${origin}/tessdata/tesseract-core-simd-lstm.wasm.js`,
+      langPath: `${origin}/tessdata`,
       gzip: false
     };
   }
@@ -36,7 +39,7 @@ function getTessdataOptions() {
 }
 
 /**
- * Obtém ou inicializa uma instância reutilizável do Worker Tesseract (PT, EN, ES) com timeout de segurança
+ * Obtém ou inicializa uma instância reutilizável do Worker Tesseract (PT, EN) com timeout de segurança
  */
 async function getOcrWorker(): Promise<Worker> {
   if (sharedWorker) return sharedWorker;
@@ -52,13 +55,13 @@ async function getOcrWorker(): Promise<Worker> {
     const options = getTessdataOptions();
     let worker: Worker;
     try {
-      const initPromise = createWorker(['por', 'eng', 'spa'], 1, options);
+      const initPromise = createWorker(['por', 'eng'], 1, options);
       const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('Timeout de inicialização do motor OCR (25s)')), 25000)
       );
       worker = await Promise.race([initPromise, timeoutPromise]);
     } catch {
-      worker = await createWorker(['por', 'eng', 'spa']);
+      worker = await createWorker(['por', 'eng']);
     }
     sharedWorker = worker;
     return worker;
