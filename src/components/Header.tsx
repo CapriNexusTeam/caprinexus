@@ -55,6 +55,16 @@ const Header: React.FC<HeaderProps> = ({
 
     const displayName = username || userEmail.split('@')[0] || 'Usuário';
 
+    const roleLower = (userRole || '').toLowerCase();
+    const canAccessFinanceiro =
+        roleLower === 'admin' ||
+        roleLower === 'administrador' ||
+        roleLower === 'adm' ||
+        roleLower === 'control' ||
+        roleLower === 'qualidade' ||
+        roleLower === 'financeiro' ||
+        roleLower === 'auditor';
+
     let headerClass = "";
     if (isWelcome) {
         headerClass = "absolute top-0 left-0 right-0 z-50 bg-slate-900/30 backdrop-blur-md border-b border-white/10 h-16";
@@ -101,8 +111,31 @@ const Header: React.FC<HeaderProps> = ({
                 </button>
             </div>
 
-            {/* Right Side: Notificações + Seletor de Temas + Menu do Usuário */}
+            {/* Right Side: Botão Financeiro + Notificações + Seletor de Temas + Menu do Usuário */}
             <div className="flex items-center gap-2 sm:gap-2.5 pointer-events-auto">
+
+                {/* Botão Oficial Exclusivo: 💼 FINANCEIRO */}
+                {canAccessFinanceiro && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (setView) {
+                                setView('despesas_viagem');
+                            }
+                            window.location.hash = '#/conferencia';
+                        }}
+                        className={`px-3 py-1.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 border transition-all cursor-pointer shadow-xs active:scale-95 ${
+                            isWelcome
+                                ? 'bg-rose-950/70 hover:bg-rose-900/90 text-rose-200 border-rose-500/40 shadow-rose-900/30'
+                                : 'bg-gradient-to-r from-rose-50 to-rose-100/80 hover:from-rose-100 hover:to-rose-200/90 dark:from-rose-950/50 dark:to-rose-900/50 dark:hover:from-rose-900/60 dark:hover:to-rose-850/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60 shadow-xs'
+                        }`}
+                        title="Acessar Mesa de Conferência e Controladoria Financeira"
+                        aria-label="Acessar Módulo Financeiro"
+                    >
+                        <span className="text-sm">💼</span>
+                        <span className="font-black text-[11px] sm:text-xs">FINANCEIRO</span>
+                    </button>
+                )}
 
                 {/* 1. Botão do Sino de Notificações Globais */}
                 <button

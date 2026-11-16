@@ -35,10 +35,14 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [destination, setDestination] = useState('');
+  const [route, setRoute] = useState('');
   const [purpose, setPurpose] = useState('');
   const [employeeName, setEmployeeName] = useState(activeUser.name);
   const [employeeEmail, setEmployeeEmail] = useState(activeUser.email);
   const [department, setDepartment] = useState(activeUser.department);
+  const [costCenter, setCostCenter] = useState('');
+  const [managerApprover, setManagerApprover] = useState('');
+  const [pixKey, setPixKey] = useState('');
   const [project, setProject] = useState('');
   const [departureDate, setDepartureDate] = useState(new Date().toISOString().split('T')[0]);
   const [returnDate, setReturnDate] = useState(new Date().toISOString().split('T')[0]);
@@ -107,10 +111,14 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
     if (editingRdv) {
       setTitle(editingRdv.title);
       setDestination(editingRdv.destination);
+      setRoute(editingRdv.route || '');
       setPurpose(editingRdv.purpose);
       setEmployeeName(editingRdv.employeeName);
       setEmployeeEmail(editingRdv.employeeEmail);
       setDepartment(editingRdv.department);
+      setCostCenter(editingRdv.costCenter || '');
+      setManagerApprover(editingRdv.managerApprover || '');
+      setPixKey(editingRdv.pixKey || '');
       setProject(editingRdv.project || '');
       setDepartureDate(editingRdv.departureDate);
       setReturnDate(editingRdv.returnDate);
@@ -120,10 +128,14 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
     } else {
       setTitle('');
       setDestination('');
+      setRoute('');
       setPurpose('');
       setEmployeeName(activeUser.name);
       setEmployeeEmail(activeUser.email);
       setDepartment(activeUser.department);
+      setCostCenter('');
+      setManagerApprover('');
+      setPixKey('');
       setProject('');
       setDepartureDate(new Date().toISOString().split('T')[0]);
       setReturnDate(new Date().toISOString().split('T')[0]);
@@ -213,10 +225,14 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
           ...editingRdv,
           title: title.trim(),
           destination: destination.trim(),
+          route: route.trim() || destination.trim(),
           purpose: purpose.trim(),
           employeeName: employeeName.trim(),
           employeeEmail: employeeEmail.trim(),
           department,
+          costCenter: costCenter.trim() || undefined,
+          managerApprover: managerApprover.trim() || undefined,
+          pixKey: pixKey.trim() || undefined,
           project: project.trim() || undefined,
           departureDate,
           returnDate,
@@ -230,10 +246,14 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
           code: `RDV-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
           title: title.trim(),
           destination: destination.trim(),
+          route: route.trim() || destination.trim(),
           purpose: purpose.trim(),
           employeeName: employeeName.trim(),
           employeeEmail: employeeEmail.trim(),
           department,
+          costCenter: costCenter.trim() || undefined,
+          managerApprover: managerApprover.trim() || undefined,
+          pixKey: pixKey.trim() || undefined,
           project: project.trim() || undefined,
           departureDate,
           returnDate,
@@ -305,19 +325,34 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Destino (Cidade / UF) *
-            </label>
-            <div className="relative">
-              <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Destino Principal *
+              </label>
+              <div className="relative">
+                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  required
+                  value={destination}
+                  onChange={e => setDestination(e.target.value)}
+                  placeholder="Ex: Belo Horizonte / MG"
+                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Roteiro da Viagem
+              </label>
               <input
                 type="text"
-                required
-                value={destination}
-                onChange={e => setDestination(e.target.value)}
-                placeholder="Ex: Belo Horizonte / MG"
-                className="w-full text-xs sm:text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                value={route}
+                onChange={e => setRoute(e.target.value)}
+                placeholder="Ex: Campinas → Congonhas → Confins → Fábrica Betim"
+                className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
               />
             </div>
           </div>
@@ -425,6 +460,45 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
               <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
                 Valor prévio depositado pela empresa para custear a viagem
               </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Centro de Custo
+              </label>
+              <input
+                type="text"
+                value={costCenter}
+                onChange={e => setCostCenter(e.target.value)}
+                placeholder="Ex: Operações Betim / Logística"
+                className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Gestor Responsável pela Aprovação
+              </label>
+              <input
+                type="text"
+                value={managerApprover}
+                onChange={e => setManagerApprover(e.target.value)}
+                placeholder="Ex: Rogério Dias"
+                className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Chave PIX para Reembolso
+              </label>
+              <input
+                type="text"
+                value={pixKey}
+                onChange={e => setPixKey(e.target.value)}
+                placeholder="Ex: CPF, celular ou e-mail"
+                className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono"
+              />
             </div>
           </div>
 

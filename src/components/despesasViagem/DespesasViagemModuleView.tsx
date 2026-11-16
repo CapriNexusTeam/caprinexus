@@ -7,6 +7,8 @@ import { AllExpensesView } from './views/AllExpensesView';
 import { ApprovalsView } from './views/ApprovalsView';
 import { SettingsView } from './views/SettingsView';
 import { AdminView } from './views/AdminView';
+import { ReembolsosAdiantamentosView } from './views/ReembolsosAdiantamentosView';
+import { ConciliacaoCartoesView } from './views/ConciliacaoCartoesView';
 
 import { ReceiptScannerModal } from './components/ReceiptScannerModal';
 import { RDVFormModal } from './components/RDVFormModal';
@@ -35,12 +37,19 @@ import {
   CheckSquare,
   CheckCircle2,
   Sliders,
-  Users
+  Users,
+  Wallet,
+  CreditCard
 } from 'lucide-react';
+
+export interface DespesasViagemModuleViewProps {
+  initialTab?: RdvTab;
+  initialRdvId?: string;
+}
 
 export type { RdvTab };
 
-const RdvModuleInner: React.FC = () => {
+const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, initialRdvId }) => {
   const { user: capriUser } = useAuth();
 
   // Active User State - sincronizado com o usuário do CapriNexus ou memória local
@@ -89,13 +98,36 @@ const RdvModuleInner: React.FC = () => {
   const [expenses, setExpenses] = useState<Expense[]>(() => StorageService.getExpenses());
   const [mileage, setMileage] = useState<MileageRecord[]>(() => StorageService.getMileage());
 
-  // Navigation State - Inicia rigorosamente na primeira aba permitida para o perfil
+  // Navigation State - Inicia respeitando rotas específicas (/conferencia, /reembolsos, etc.) ou aba inicial
   const [currentTab, setCurrentTab] = useState<RdvTab>(() => {
+    if (initialTab && StorageService.canAccessTab(initialTab, activeUser)) {
+      return initialTab;
+    }
+    const hash = typeof window !== 'undefined' ? window.location.hash.toLowerCase() : '';
+    const path = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '';
+    if (hash.includes('conferencia') || path.includes('/conferencia') || hash.includes('aprovacoes') || path.includes('/aprovacoes')) {
+      if (StorageService.canAccessTab('approvals', activeUser)) return 'approvals';
+    }
+    if (hash.includes('reembolsos') || path.includes('/reembolsos')) {
+      if (StorageService.canAccessTab('reembolsos', activeUser)) return 'reembolsos';
+    }
+    if (hash.includes('cartoes') || path.includes('/cartoes')) {
+      if (StorageService.canAccessTab('cartoes', activeUser)) return 'cartoes';
+    }
+    if (hash.includes('viagens') || path.includes('/viagens')) {
+      if (StorageService.canAccessTab('rdvs', activeUser)) return 'rdvs';
+    }
+    if (hash.includes('spec') || path.includes('/spec')) {
+      if (StorageService.canAccessTab('settings', activeUser)) return 'settings';
+    }
+    if (hash.includes('cadastros') || path.includes('/cadastros') || hash.includes('acessos') || path.includes('/acessos')) {
+      if (StorageService.canAccessTab('admin', activeUser)) return 'admin';
+    }
     const allowed = StorageService.getAllowedTabsForUser(activeUser);
     return allowed[0] || 'expenses';
   });
 
-  const [selectedRdvId, setSelectedRdvId] = useState<string | null>(null);
+  const [selectedRdvId, setSelectedRdvId] = useState<string | null>(initialRdvId || null);
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   // Modals state
@@ -298,10 +330,30 @@ const RdvModuleInner: React.FC = () => {
       expenses: { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
       approvals: {
         id: 'approvals',
-        label: 'Fila de Auditoria',
+        label: 'Mesa de Conferência',
         icon: CheckSquare,
         badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
         highlightPulse: pendingApprovalsCount > 0,
+      },
+      conferencia: {
+        id: 'conferencia',
+        label: 'Mesa de Conferência',
+        icon: CheckSquare
+      },
+      reembolsos: {
+        id: 'reembolsos',
+        label: 'Reembolsos e Adiantamentos',
+        icon: Wallet
+      },
+      cartoes: {
+        id: 'cartoes',
+        label: 'Conciliação de Cartões',
+        icon: CreditCard
+      },
+      aprovacoes: {
+        id: 'aprovacoes',
+        label: 'Aprovações Gerenciais',
+        icon: ShieldCheck
       },
       completed: {
         id: 'completed',
@@ -314,9 +366,19 @@ const RdvModuleInner: React.FC = () => {
         label: 'Gestão de Usuários',
         icon: Users,
       },
+      cadastros: {
+        id: 'cadastros',
+        label: 'Cadastros',
+        icon: Users
+      },
+      acessos: {
+        id: 'acessos',
+        label: 'Acessos e Permissões',
+        icon: ShieldCheck
+      },
       settings: {
         id: 'settings',
-        label: 'Políticas e Tetos',
+        label: 'Políticas Financeiras',
         icon: Sliders,
       },
     };
@@ -483,7 +545,7 @@ const RdvModuleInner: React.FC = () => {
             onSelectRDV={id => setSelectedRdvId(id)}
             searchTerm={searchTerm}
           />
-        ) : currentTab === 'approvals' && StorageService.canAccessTab('approvals', activeUser) ? (
+        ) : (currentTab === 'approvals' || currentTab === 'conferencia' || currentTab === 'aprovacoes') && StorageService.canAccessTab('approvals', activeUser) ? (
           <ApprovalsView
             rdvs={rdvs}
             expenses={expenses}
@@ -495,7 +557,24 @@ const RdvModuleInner: React.FC = () => {
               setIsAuditModalOpen(true);
             }}
           />
-        ) : currentTab === 'admin' && StorageService.canAccessTab('admin', activeUser) ? (
+        ) : currentTab === 'reembolsos' && StorageService.canAccessTab('reembolsos', activeUser) ? (
+          <ReembolsosAdiantamentosView
+            rdvs={rdvs}
+            expenses={expenses}
+            mileage={mileage}
+            activeUser={activeUser}
+            onSelectRDV={id => setSelectedRdvId(id)}
+            onUpdateRDV={handleSaveRDV}
+          />
+        ) : currentTab === 'cartoes' && StorageService.canAccessTab('cartoes', activeUser) ? (
+          <ConciliacaoCartoesView
+            rdvs={rdvs}
+            expenses={expenses}
+            activeUser={activeUser}
+            onUpdateExpense={handleSaveExpense}
+            onSelectRDV={id => setSelectedRdvId(id)}
+          />
+        ) : (currentTab === 'admin' || currentTab === 'cadastros' || currentTab === 'acessos') && StorageService.canAccessTab('admin', activeUser) ? (
           <AdminView
             activeUser={activeUser}
             rdvs={rdvs}
@@ -593,11 +672,11 @@ const RdvModuleInner: React.FC = () => {
   );
 };
 
-export const DespesasViagemModuleView: React.FC = () => {
+export const DespesasViagemModuleView: React.FC<DespesasViagemModuleViewProps> = (props) => {
   return (
     <ToastProvider>
       <ModuleContainer>
-        <RdvModuleInner />
+        <RdvModuleInner {...props} />
       </ModuleContainer>
     </ToastProvider>
   );

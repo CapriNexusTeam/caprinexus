@@ -1,15 +1,25 @@
 export type ExpenseCategory =
-  | 'Alimentação'
+  | 'Passagens'
   | 'Hospedagem'
+  | 'Alimentação'
   | 'Transporte'
   | 'Combustível'
+  | 'Pedágios'
   | 'Pedágio'
   | 'Estacionamento'
+  | 'Despesas operacionais'
+  | 'Outras despesas'
   | 'Outros';
 
 export type PaymentMethod =
+  | 'VISA final 5945'
+  | 'AMEX final 69'
+  | 'VISA final 5947'
+  | 'Faturado CNPJ'
+  | 'Recurso Próprio'
   | 'Cartão Corporativo — VISA final 5945'
   | 'Cartão Corporativo — AMEX final 69'
+  | 'Cartão Corporativo — VISA final 5947'
   | 'Cartão Corporativo'
   | 'Cartão Pessoal'
   | 'PIX'
@@ -18,13 +28,19 @@ export type PaymentMethod =
   | 'Outro';
 
 export type RDVStatus =
+  | 'Em preenchimento'
+  | 'Aguardando aprovação'
+  | 'Aprovado pelo gestor'
+  | 'Em conferência financeira'
+  | 'Devolvido para correção'
+  | 'Finalizado'
+  | 'Cancelado'
   | 'Rascunho'
   | 'Em Análise'
   | 'Devolvido para Correção'
   | 'Aprovado'
   | 'Rejeitado'
-  | 'Reembolsado'
-  | 'Cancelado';
+  | 'Reembolsado';
 
 export interface ExpenseItem {
   id: string;
@@ -183,6 +199,9 @@ export interface Expense {
   verificationNote?: string;
   verifiedBy?: string;
   verifiedAt?: string;
+  cardReconciled?: boolean;
+  cardReconciledAt?: string;
+  cardReconciledBy?: string;
   userId?: string;
   userEmail?: string;
   userName?: string;
@@ -201,6 +220,9 @@ export interface MileageRecord {
   ratePerKm: number;
   totalAmount: number;
   notes?: string;
+  cardReconciled?: boolean;
+  cardReconciledAt?: string;
+  cardReconciledBy?: string;
   userId?: string;
   userEmail?: string;
   userName?: string;
@@ -263,6 +285,32 @@ export interface RDVReport {
   notes?: string;
   correctionRequest?: CorrectionRequest;
   participants?: RDVParticipant[];
+  managerApprover?: string;
+  route?: string;
+  pixKey?: string;
+  reimbursementStatus?: 'Pendente' | 'Pago' | 'Não Reembolsável' | 'Devolução Solicitada';
+  reimbursementDate?: string;
+  isReconciled?: boolean;
+  corporateCardTotals?: {
+    visa5945: number;
+    amex69: number;
+    visa5947: number;
+    faturadoCnpj: number;
+    recursoProprio: number;
+  };
+  financialBreakdown?: {
+    totalExpenses: number;
+    totalVisa5945: number;
+    totalAmex69: number;
+    totalVisa5947: number;
+    totalFaturadoCnpj: number;
+    totalRecursoProprio: number;
+    totalReimbursable: number;
+    advanceAmount: number;
+    finalBalance: number;
+    refundDue?: number;
+    additionalReimbursementDue?: number;
+  };
   // Computed values
   totalExpenses?: number;
   totalMileage?: number;

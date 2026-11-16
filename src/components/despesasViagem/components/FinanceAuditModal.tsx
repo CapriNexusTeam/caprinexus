@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   FileText,
@@ -47,7 +47,7 @@ import {
   CorrectionRequest,
   VerificationStatus
 } from '../types/rdv';
-import { StorageService } from '../services/storage';
+import { StorageService, calculateRDVFinancials } from '../services/storage';
 import { CurrencyService, SUPPORTED_CURRENCIES } from '../services/currencyService';
 import { getExpenseDisplayValues, formatCurrencyAmount } from '../services/expenseFormatter';
 import { useToast } from './Toast';
@@ -402,23 +402,39 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
     });
   };
 
-  // 3. Finance executes final approval
+  // Resumo Financeiro Oficial da Controladoria
+  const [isFinancialSummaryExpanded, setIsFinancialSummaryExpanded] = useState<boolean>(false);
+  const computedAuditFinancials = useMemo(() => {
+    return calculateRDVFinancials(rdv, rdvExpenses, []);
+  }, [rdv, rdvExpenses]);
+  const auditFb = computedAuditFinancials.financialBreakdown;
+
+  // 3. Finance executes final approval (CONFERIDO — FINALIZAR)
   const handleExecuteApproval = () => {
+    const unverifiedExpenses = rdvExpenses.filter(e => e.verificationStatus !== 'Conferido');
+    if (unverifiedExpenses.length > 0) {
+      toast({
+        type: 'warning',
+        title: 'Conferência Incompleta',
+        description: `Existem ${unverifiedExpenses.length} despesa(s) ainda não conferidas neste RDV. Todas as notas devem ser conferidas antes da finalização.`
+      });
+    }
+
     const verifiedChecklistCount = Object.values(auditChecklist).filter(Boolean).length;
     const historyItem: AuditHistoryItem = {
       id: `hist-${Date.now()}`,
       date: new Date().toISOString(),
       user: activeUser.name,
       role: activeUser.role,
-      action: 'Aprovação de Despesas',
+      action: 'CONFERIDO — FINALIZADO',
       previousStatus: rdv.status,
-      newStatus: 'Aprovado',
-      comment: `Todas as notas fiscais e comprovantes conferidos e validados pela controladoria (${verifiedChecklistCount}/7 itens do checklist guiado de auditoria atendidos).`
+      newStatus: 'Finalizado',
+      comment: `Todas as notas fiscais e comprovantes conferidos e validados pela controladoria (${verifiedChecklistCount}/7 itens do checklist atendidos). Prestação de contas encerrada e liberada para reembolso.`
     };
 
     const updated: RDVReport = {
       ...rdv,
-      status: 'Aprovado',
+      status: 'Finalizado',
       approvedAt: new Date().toISOString(),
       approvedBy: `${activeUser.name} (${activeUser.role})`,
       reviewerName: activeUser.name,
@@ -431,8 +447,8 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
     setShowConfirmApproval(false);
     toast({
       type: 'success',
-      title: 'RDV Aprovado com Sucesso!',
-      description: `${rdv.code} liberado para lote de reembolso.`
+      title: 'RDV Conferido e Finalizado!',
+      description: `${rdv.code} finalizado com sucesso e liberado para liquidação financeira.`
     });
     onClose();
   };
@@ -585,25 +601,118 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
           </div>
         </div>
 
-        {/* --- Sub-header: Resumo Financeiro Sucinto (1 Linha) --- */}
-        <div className="px-4 sm:px-6 py-2.5 bg-slate-50/70 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0 text-slate-600 dark:text-slate-300">
-          <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400 text-[11px]">
-            {rdv.costCenter && (
-              <>
-                <span>Centro de Custo: <strong className="text-slate-800 dark:text-slate-200">{rdv.costCenter}</strong></span>
-                <span>·</span>
-              </>
-            )}
-            <span>Total Declarado: <strong className="text-slate-900 dark:text-white">R$ {rdvExpenses.reduce((s, e) => s + e.totalAmount, 0).toFixed(2)}</strong></span>
-            <span>·</span>
-            <span>Adiantamento: <strong className="text-slate-800 dark:text-slate-200">R$ {rdv.advanceAmount.toFixed(2)}</strong></span>
+        {/* --- Sub-header: Resumo Financeiro da Controladoria e Resumo da Viagem (Seção 3.2) --- */}
+        <div className="bg-slate-50/90 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="px-4 sm:px-6 py-2.5 text-xs flex flex-wrap items-center justify-between gap-3 text-slate-600 dark:text-slate-300">
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
+              <span>Total Despesas: <strong className="text-slate-900 dark:text-white font-mono">R$ {(auditFb?.totalExpenses || 0).toFixed(2)}</strong></span>
+              <span>·</span>
+              <span>Recurso Próprio (Reembolsável): <strong className="text-emerald-700 dark:text-emerald-300 font-mono">R$ {(auditFb?.totalRecursoProprio || 0).toFixed(2)}</strong></span>
+              <span>·</span>
+              <span>Adiantamento: <strong className="text-slate-800 dark:text-slate-200 font-mono">R$ {(auditFb?.advanceAmount || 0).toFixed(2)}</strong></span>
+              <span>·</span>
+              <span className={(auditFb?.finalBalance || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
+                {(auditFb?.finalBalance || 0) >= 0 ? 'A Reembolsar: ' : 'A Devolver: '}
+                <strong className="font-mono">R$ {Math.abs(auditFb?.finalBalance || 0).toFixed(2)}</strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsFinancialSummaryExpanded(!isFinancialSummaryExpanded)}
+              className="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>{isFinancialSummaryExpanded ? 'Recolher Resumo Formal' : 'Exibir Resumo Formal da Viagem e Cartões'}</span>
+              {isFinancialSummaryExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
           </div>
-          <div className="text-xs font-bold">
-            <span className={rdv.netBalance && rdv.netBalance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-              {rdv.netBalance && rdv.netBalance >= 0 ? 'Saldo a Reembolsar: ' : 'Saldo a Devolver: '}
-              <strong>R$ {Math.abs(rdv.netBalance || 0).toFixed(2)}</strong>
-            </span>
-          </div>
+
+          {/* Painel Formal Expandido de Auditoria (Detalhamento por Cartão e Viagem) */}
+          {isFinancialSummaryExpanded && (
+            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs animate-in fade-in">
+              {/* Resumo Financeiro Segregado por Cartão */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850/80 border border-slate-200 dark:border-slate-800 space-y-2">
+                <span className="font-bold text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <DollarSign className="w-3.5 h-3.5 text-rose-500" />
+                  Resumo Financeiro da Auditoria
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 font-mono text-[11px]">
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Total Geral</span>
+                    <strong className="text-slate-900 dark:text-white">R$ {(auditFb?.totalExpenses || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">VISA 5945</span>
+                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalVisa5945 || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">AMEX 69</span>
+                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalAmex69 || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">VISA 5947</span>
+                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalVisa5947 || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Faturado CNPJ</span>
+                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalFaturadoCnpj || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Recurso Próprio</span>
+                    <strong className="text-emerald-600 dark:text-emerald-400">R$ {(auditFb?.totalRecursoProprio || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Total Reembolsável</span>
+                    <strong className="text-emerald-700 dark:text-emerald-300">R$ {(auditFb?.totalReimbursable || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Adiantamento</span>
+                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.advanceAmount || 0).toFixed(2)}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Saldo Final</span>
+                    <strong className={(auditFb?.finalBalance || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
+                      R$ {Math.abs(auditFb?.finalBalance || 0).toFixed(2)}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Resumo Oficial da Viagem */}
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850/80 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                <span className="font-bold text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <Building className="w-3.5 h-3.5 text-rose-500" />
+                  Resumo Oficial da Viagem
+                </span>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Colaborador</span>
+                    <strong className="text-slate-800 dark:text-slate-200">{rdv.employeeName}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Motivo</span>
+                    <strong className="text-slate-800 dark:text-slate-200 truncate block">{rdv.purpose || rdv.title}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Período</span>
+                    <span className="text-slate-700 dark:text-slate-300 font-mono">{rdv.departureDate} a {rdv.returnDate}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Destino / Roteiro</span>
+                    <span className="text-slate-700 dark:text-slate-300 truncate block">{rdv.route || rdv.destination}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Centro de Custo</span>
+                    <span className="text-slate-700 dark:text-slate-300">{rdv.costCenter || 'Operações'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">Gestor Aprovador</span>
+                    <span className="text-slate-700 dark:text-slate-300">{rdv.managerApprover || rdv.approvedBy || 'Controladoria'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* --- Expense Selector Ribbon com Atalhos Anterior / Próxima --- */}
@@ -1604,9 +1713,15 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
                           className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500"
                         >
+                          <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
+                          <option value="VISA final 5945">VISA final 5945</option>
+                          <option value="AMEX final 69">AMEX final 69</option>
+                          <option value="VISA final 5947">VISA final 5947</option>
+                          <option value="Faturado CNPJ">Faturado CNPJ</option>
                           <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
                           <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
                           <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
+                          <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
                           {editPaymentMethod === 'Cartão Corporativo' && (
                             <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
                           )}
@@ -1625,10 +1740,14 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           className="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                         >
                           <option value="Alimentação">Alimentação</option>
-                          <option value="Transporte">Transporte</option>
                           <option value="Hospedagem">Hospedagem</option>
+                          <option value="Transporte">Transporte</option>
                           <option value="Combustível">Combustível</option>
-                          <option value="Pedágio">Pedágio</option>
+                          <option value="Pedágios">Pedágios</option>
+                          <option value="Estacionamento">Estacionamento</option>
+                          <option value="Passagens">Passagens</option>
+                          <option value="Despesas operacionais">Despesas operacionais</option>
+                          <option value="Outras despesas">Outras despesas</option>
                           <option value="Outros">Outros</option>
                         </select>
                       </div>

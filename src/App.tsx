@@ -3,7 +3,7 @@ import React, { Suspense, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
 import { useUI } from './context/UIContext';
 import { useData } from './context/DataContext';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 
 import PasswordResetView from './components/PasswordResetView';
 import Layout from './components/Layout';
@@ -55,6 +55,11 @@ const FogPublicCalendarView = lazyRetry(() => import('./components/fog/pages/Fog
 const EmRevisaoModuleView = lazyRetry(() => import('./components/emRevisao/EmRevisaoModuleView').then(m => ({ default: m.EmRevisaoModuleView })), 'EmRevisaoModuleView');
 const DespesasViagemModuleView = lazyRetry(() => import('./components/despesasViagem/DespesasViagemModuleView').then(m => ({ default: m.DespesasViagemModuleView })), 'DespesasViagemModuleView');
 const RdvModuleView = lazyRetry(() => import('./components/rdv/RdvModuleView'), 'RdvModuleView');
+
+const DespesasViagemRelatorioWrapper: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  return <DespesasViagemModuleView initialRdvId={id} />;
+};
 
 const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode }> = ({ requiredView, children }) => {
   const { user } = useAuth();
@@ -379,7 +384,15 @@ const App: React.FC = () => {
         <Route path="/despesas-viagem" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView /></ProtectedRoute>} />
         <Route path="/despesas_viagem" element={<Navigate to="/despesas-viagem" replace />} />
         <Route path="/despesas" element={<Navigate to="/despesas-viagem" replace />} />
-        <Route path="/viagens" element={<Navigate to="/despesas-viagem" replace />} />
+        <Route path="/conferencia" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="approvals" /></ProtectedRoute>} />
+        <Route path="/relatorio/:id" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemRelatorioWrapper /></ProtectedRoute>} />
+        <Route path="/reembolsos" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="reembolsos" /></ProtectedRoute>} />
+        <Route path="/viagens" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="rdvs" /></ProtectedRoute>} />
+        <Route path="/aprovacoes" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="approvals" /></ProtectedRoute>} />
+        <Route path="/cadastros" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="admin" /></ProtectedRoute>} />
+        <Route path="/acessos" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="admin" /></ProtectedRoute>} />
+        <Route path="/spec" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="settings" /></ProtectedRoute>} />
+        <Route path="/cartoes" element={<ProtectedRoute requiredView="despesas_viagem"><DespesasViagemModuleView initialTab="cartoes" /></ProtectedRoute>} />
         <Route path="/rdv" element={<ProtectedRoute requiredView="rdv"><RdvModuleView /></ProtectedRoute>} />
         <Route path="/operacoes-manutencao/rdv" element={<Navigate to="/rdv" replace />} />
         <Route path="/em_revisao" element={<ProtectedRoute requiredView="em_revisao"><EmRevisaoModuleView /></ProtectedRoute>} />

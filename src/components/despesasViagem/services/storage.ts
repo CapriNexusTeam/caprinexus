@@ -21,7 +21,20 @@ const STORAGE_KEYS = {
 
 export type UserRole = 'Viajante' | 'Financeiro' | 'Administrador' | 'Colaborador' | 'Auditor Financeiro' | 'Gestor Aprovador';
 export type UserStatus = 'Ativo' | 'Inativo';
-export type RdvTab = 'dashboard' | 'rdvs' | 'expenses' | 'approvals' | 'completed' | 'admin' | 'settings';
+export type RdvTab =
+  | 'dashboard'
+  | 'rdvs'
+  | 'expenses'
+  | 'approvals'
+  | 'conferencia'
+  | 'reembolsos'
+  | 'cartoes'
+  | 'aprovacoes'
+  | 'completed'
+  | 'admin'
+  | 'cadastros'
+  | 'acessos'
+  | 'settings';
 export type RdvProfile = 'Administrador' | 'Financeiro' | 'Viajante';
 
 export interface ActiveUser {
@@ -818,15 +831,15 @@ export const StorageService = {
     const profile = this.getEffectiveProfile(user);
 
     if (profile === 'Administrador') {
-      return ['dashboard', 'rdvs', 'expenses', 'approvals', 'completed', 'admin', 'settings'];
+      return ['dashboard', 'rdvs', 'expenses', 'approvals', 'reembolsos', 'cartoes', 'completed', 'admin', 'settings'];
     }
 
     if (profile === 'Financeiro') {
-      return ['expenses', 'approvals'];
+      return ['approvals', 'reembolsos', 'cartoes', 'expenses', 'rdvs', 'completed', 'settings'];
     }
 
     // Viajante
-    return ['dashboard', 'rdvs', 'expenses'];
+    return ['dashboard', 'rdvs', 'expenses', 'reembolsos'];
   },
 
   /**
@@ -1111,8 +1124,42 @@ export const StorageService = {
   }
 };
 
+export function isCorporateCardVisa5945(method?: string): boolean {
+  if (!method) return false;
+  const m = method.toLowerCase();
+  return m.includes('5945');
+}
+
+export function isCorporateCardAmex69(method?: string): boolean {
+  if (!method) return false;
+  const m = method.toLowerCase();
+  return m.includes('amex') || m.includes('69');
+}
+
+export function isCorporateCardVisa5947(method?: string): boolean {
+  if (!method) return false;
+  const m = method.toLowerCase();
+  return m.includes('5947');
+}
+
+export function isInvoicedCnpj(method?: string): boolean {
+  if (!method) return false;
+  const m = method.toLowerCase();
+  return m.includes('faturad');
+}
+
+export function isOwnResource(method?: string): boolean {
+  if (!method) return true;
+  if (isCorporateCardVisa5945(method) || isCorporateCardAmex69(method) || isCorporateCardVisa5947(method) || isInvoicedCnpj(method)) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * Calculates total expenses, mileage and financial balance for an RDV
+ * Regra estrita da Controladoria: Somente despesas pagas com Recurso Próprio (+ km) são reembolsáveis.
+ * Cartões corporativos (VISA 5945, AMEX 69, VISA 5947) e faturamento CNPJ nunca geram reembolso ao colaborador.
  */
 export function calculateRDVFinancials(rdv: RDVReport, allExpenses: Expense[], allMileage: MileageRecord[]): RDVReport {
   const rdvExpenses = allExpenses.filter(e => e.rdvId === rdv.id);
@@ -1120,17 +1167,61 @@ export function calculateRDVFinancials(rdv: RDVReport, allExpenses: Expense[], a
 
   const totalExpenses = rdvExpenses.reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
   const totalMileage = rdvMileage.reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
-  const totalSpent = totalExpenses + totalMileage;
+
+  let totalVisa5945 = 0;
+  let totalAmex69 = 0;
+  let totalVisa5947 = 0;
+  let totalFaturadoCnpj = 0;
+  let totalRecursoProprio = 0;
+
+  for (const exp of rdvExpenses) {
+    const amt = exp.totalAmount || 0;
+    const pm = exp.paymentMethod || '';
+    if (isCorporateCardVisa5945(pm)) {
+      totalVisa5945 += amt;
+    } else if (isCorporateCardAmex69(pm)) {
+      totalAmex69 += amt;
+    } else if (isCorporateCardVisa5947(pm)) {
+      totalVisa5947 += amt;
+    } else if (isInvoicedCnpj(pm)) {
+      totalFaturadoCnpj += amt;
+    } else {
+      totalRecursoProprio += amt;
+    }
+  }
+
+  // Apenas despesas com Recurso Próprio (+ quilometragem pessoal) geram reembolso ao colaborador
+  const totalReimbursable = totalRecursoProprio + totalMileage;
   const advance = rdv.advanceAmount || 0;
-  // If totalSpent > advance: positive (company must reimburse employee)
-  // If totalSpent < advance: negative (employee must refund excess to company)
-  const netBalance = totalSpent - advance;
+  const finalBalance = totalReimbursable - advance;
+  const refundDue = finalBalance < 0 ? Math.abs(finalBalance) : 0;
+  const additionalReimbursementDue = finalBalance > 0 ? finalBalance : 0;
 
   return {
     ...rdv,
-    totalExpenses,
-    totalMileage,
-    netBalance
+    totalExpenses: Number(totalExpenses.toFixed(2)),
+    totalMileage: Number(totalMileage.toFixed(2)),
+    netBalance: Number(finalBalance.toFixed(2)),
+    corporateCardTotals: {
+      visa5945: Number(totalVisa5945.toFixed(2)),
+      amex69: Number(totalAmex69.toFixed(2)),
+      visa5947: Number(totalVisa5947.toFixed(2)),
+      faturadoCnpj: Number(totalFaturadoCnpj.toFixed(2)),
+      recursoProprio: Number(totalRecursoProprio.toFixed(2))
+    },
+    financialBreakdown: {
+      totalExpenses: Number(totalExpenses.toFixed(2)),
+      totalVisa5945: Number(totalVisa5945.toFixed(2)),
+      totalAmex69: Number(totalAmex69.toFixed(2)),
+      totalVisa5947: Number(totalVisa5947.toFixed(2)),
+      totalFaturadoCnpj: Number(totalFaturadoCnpj.toFixed(2)),
+      totalRecursoProprio: Number(totalRecursoProprio.toFixed(2)),
+      totalReimbursable: Number(totalReimbursable.toFixed(2)),
+      advanceAmount: Number(advance.toFixed(2)),
+      finalBalance: Number(finalBalance.toFixed(2)),
+      refundDue: Number(refundDue.toFixed(2)),
+      additionalReimbursementDue: Number(additionalReimbursementDue.toFixed(2))
+    }
   };
 }
 

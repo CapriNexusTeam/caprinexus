@@ -668,12 +668,15 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 onChange={e => setCategory(e.target.value as ExpenseCategory)}
                 className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
               >
-                <option value="Alimentação">Alimentação</option>
+                <option value="Passagens">Passagens</option>
                 <option value="Hospedagem">Hospedagem</option>
+                <option value="Alimentação">Alimentação</option>
                 <option value="Transporte">Transporte</option>
                 <option value="Combustível">Combustível</option>
-                <option value="Pedágio">Pedágio</option>
+                <option value="Pedágios">Pedágios</option>
                 <option value="Estacionamento">Estacionamento</option>
+                <option value="Despesas operacionais">Despesas operacionais</option>
+                <option value="Outras despesas">Outras despesas</option>
                 <option value="Outros">Outros</option>
               </select>
             </div>
@@ -698,9 +701,15 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
                 className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
               >
+                <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
+                <option value="VISA final 5945">VISA final 5945</option>
+                <option value="AMEX final 69">AMEX final 69</option>
+                <option value="VISA final 5947">VISA final 5947</option>
+                <option value="Faturado CNPJ">Faturado CNPJ</option>
                 <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
                 <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
                 <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
+                <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
                 {paymentMethod === 'Cartão Corporativo' && (
                   <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
                 )}

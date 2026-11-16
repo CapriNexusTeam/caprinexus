@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { CurrencyService, SUPPORTED_CURRENCIES } from '../src/components/despesasViagem/services/currencyService.ts';
 import { getExpenseDisplayValues, formatCurrencyAmount } from '../src/components/despesasViagem/services/expenseFormatter.ts';
