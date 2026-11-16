@@ -1027,13 +1027,23 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [enviandoFotosEficacia, setEnviandoFotosEficacia] = useState(false);
   const [progressoFotoEficacia, setProgressoFotoEficacia] = useState('');
 
+  // Evidências Fotográficas Adicionais na Abertura (Pós-abertura / Edição)
+  const [fotosAberturaArquivos, setFotosAberturaArquivos] = useState<Array<{ file: File; previewUrl: string; descricao: string }>>([]);
+  const [enviandoFotosAbertura, setEnviandoFotosAbertura] = useState(false);
+  const [progressoFotoAbertura, setProgressoFotoAbertura] = useState('');
+  const [pasteFeedbackAberturaMsg, setPasteFeedbackAberturaMsg] = useState<string | null>(null);
+  const [isDraggingOverAbertura, setIsDraggingOverAbertura] = useState(false);
+  const fileInputAberturaRef = useRef<HTMLInputElement>(null);
+  const cameraInputAberturaRef = useRef<HTMLInputElement>(null);
+  const dropZoneAberturaRef = useRef<HTMLDivElement>(null);
+
   // Modal para ampliação de fotos de evidência
   const [fotoZoom, setFotoZoom] = useState<NcAc2EvidenciaItem | null>(null);
 
   // Manipulação de fotos locais antes do envio
   const handleAdicionarFotosLocais = (
     e: React.ChangeEvent<HTMLInputElement>,
-    destino: 'acao' | 'eficacia'
+    destino: 'abertura' | 'acao' | 'eficacia'
   ) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -1043,7 +1053,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       previewUrl: URL.createObjectURL(file),
       descricao: ''
     }));
-    if (destino === 'acao') {
+    if (destino === 'abertura') {
+      setFotosAberturaArquivos(prev => [...prev, ...novos].slice(0, 5));
+    } else if (destino === 'acao') {
       setFotosAcaoArquivos(prev => [...prev, ...novos].slice(0, 5));
     } else {
       setFotosEficaciaArquivos(prev => [...prev, ...novos].slice(0, 5));
@@ -1053,7 +1065,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   const handleAdicionarArquivosFotosLocais = (
     files: File[],
-    destino: 'acao' | 'eficacia'
+    destino: 'abertura' | 'acao' | 'eficacia'
   ) => {
     if (!files || files.length === 0) return;
     const lista = files.filter(f => f.type.startsWith('image/')).slice(0, 5);
@@ -1062,7 +1074,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       previewUrl: URL.createObjectURL(file),
       descricao: ''
     }));
-    if (destino === 'acao') {
+    if (destino === 'abertura') {
+      setFotosAberturaArquivos(prev => [...prev, ...novos].slice(0, 5));
+    } else if (destino === 'acao') {
       setFotosAcaoArquivos(prev => [...prev, ...novos].slice(0, 5));
     } else {
       setFotosEficaciaArquivos(prev => [...prev, ...novos].slice(0, 5));
@@ -1071,7 +1085,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   const handleColarFotosTratamento = (
     e: React.ClipboardEvent<HTMLDivElement>,
-    destino: 'acao' | 'eficacia'
+    destino: 'abertura' | 'acao' | 'eficacia'
   ) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1079,6 +1093,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     const files = Array.from(e.clipboardData.files || []).filter(f => f.type.startsWith('image/'));
     if (files.length > 0) {
       handleAdicionarArquivosFotosLocais(files, destino);
+      if (destino === 'abertura') {
+        setPasteFeedbackAberturaMsg(files.length === 1 ? 'Foto colada com sucesso!' : `${files.length} fotos coladas com sucesso!`);
+        setTimeout(() => setPasteFeedbackAberturaMsg(null), 3500);
+      }
       return;
     }
     const items = Array.from(e.clipboardData.items || []);
@@ -1095,19 +1113,63 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
     if (imageFiles.length > 0) {
       handleAdicionarArquivosFotosLocais(imageFiles, destino);
+      if (destino === 'abertura') {
+        setPasteFeedbackAberturaMsg(imageFiles.length === 1 ? 'Foto colada com sucesso!' : `${imageFiles.length} fotos coladas com sucesso!`);
+        setTimeout(() => setPasteFeedbackAberturaMsg(null), 3500);
+      }
     }
   };
 
-  const handleRemoverFotoLocal = (index: number, destino: 'acao' | 'eficacia') => {
-    if (destino === 'acao') {
+  const handleColarFotosAberturaClick = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.read) {
+        const items = await navigator.clipboard.read();
+        const imageFiles: File[] = [];
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const imageType = item.types.find(t => t.startsWith('image/'));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            const ext = imageType.includes('png') ? 'png' : imageType.includes('webp') ? 'webp' : 'jpg';
+            const f = new File([blob], `evidencia_abertura_${Date.now()}_${i + 1}.${ext}`, { type: imageType });
+            imageFiles.push(f);
+          }
+        }
+        if (imageFiles.length > 0) {
+          handleAdicionarArquivosFotosLocais(imageFiles, 'abertura');
+          setPasteFeedbackAberturaMsg(imageFiles.length === 1 ? 'Foto colada com sucesso!' : `${imageFiles.length} fotos coladas com sucesso!`);
+          setTimeout(() => setPasteFeedbackAberturaMsg(null), 3500);
+          return;
+        }
+      }
+      dropZoneAberturaRef.current?.focus();
+      setPasteFeedbackAberturaMsg('Clique na área pontilhada e pressione Ctrl + V para colar a imagem copiada.');
+      setTimeout(() => setPasteFeedbackAberturaMsg(null), 4000);
+    } catch (_) {
+      dropZoneAberturaRef.current?.focus();
+      setPasteFeedbackAberturaMsg('Clique na área pontilhada e pressione Ctrl + V para colar a imagem copiada.');
+      setTimeout(() => setPasteFeedbackAberturaMsg(null), 4000);
+    }
+  };
+
+  const handleRemoverFotoLocal = (index: number, destino: 'abertura' | 'acao' | 'eficacia') => {
+    if (destino === 'abertura') {
+      const removida = fotosAberturaArquivos[index];
+      if (removida) {
+        try { URL.revokeObjectURL(removida.previewUrl); } catch (_) {}
+      }
+      setFotosAberturaArquivos(prev => prev.filter((_, i) => i !== index));
+    } else if (destino === 'acao') {
       setFotosAcaoArquivos(prev => prev.filter((_, i) => i !== index));
     } else {
       setFotosEficaciaArquivos(prev => prev.filter((_, i) => i !== index));
     }
   };
 
-  const handleAtualizarDescricaoFotoLocal = (index: number, desc: string, destino: 'acao' | 'eficacia') => {
-    if (destino === 'acao') {
+  const handleAtualizarDescricaoFotoLocal = (index: number, desc: string, destino: 'abertura' | 'acao' | 'eficacia') => {
+    if (destino === 'abertura') {
+      setFotosAberturaArquivos(prev => prev.map((f, i) => i === index ? { ...f, descricao: desc } : f));
+    } else if (destino === 'acao') {
       setFotosAcaoArquivos(prev => prev.map((f, i) => i === index ? { ...f, descricao: desc } : f));
     } else {
       setFotosEficaciaArquivos(prev => prev.map((f, i) => i === index ? { ...f, descricao: desc } : f));
@@ -1378,9 +1440,44 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // ---------------------------------------------------------------------------
   // SALVAR ETAPA 1 (OCORRÊNCIA E CONTENÇÃO)
   // ---------------------------------------------------------------------------
-  const handleSalvarContencao = (acaoImediata?: string, novoNivel?: NcAc2Nivel) => {
+  const handleSalvarContencao = async (acaoImediata?: string, novoNivel?: NcAc2Nivel) => {
+    if (statusAtual === 'ENCERRADA') {
+      showMsg('Bloqueio SGQ: Não é permitido alterar ocorrência encerrada.', 'erro');
+      return;
+    }
+
+    let novasEvidencias: NcAc2EvidenciaItem[] = [];
+    if (fotosAberturaArquivos.length > 0) {
+      try {
+        setEnviandoFotosAbertura(true);
+        for (let i = 0; i < fotosAberturaArquivos.length; i++) {
+          const item = fotosAberturaArquivos[i];
+          setProgressoFotoAbertura(`Enviando foto ${i + 1} de ${fotosAberturaArquivos.length}...`);
+          const ev = await uploadNcAc2FotoEvidencia(
+            record.id,
+            item.file,
+            currentUserName,
+            item.descricao || 'Evidência fotográfica complementar da ocorrência',
+            undefined,
+            'abertura'
+          );
+          novasEvidencias.push(ev);
+        }
+      } catch (err: any) {
+        setEnviandoFotosAbertura(false);
+        setProgressoFotoAbertura('');
+        showMsg(`Falha no upload das fotos: ${err?.message || 'Erro de rede'}. Tente novamente.`, 'erro');
+        return;
+      } finally {
+        setEnviandoFotosAbertura(false);
+        setProgressoFotoAbertura('');
+      }
+    }
+
     const contencaoFinal = acaoImediata !== undefined ? acaoImediata : etapa1Contencao;
     const novaEmpresa = etapa1OrigemEmpresa.trim() || undefined;
+    const evidenciasAtualizadas = [...(record.evidencias || []), ...novasEvidencias];
+
     const updated: NcAc2Record = {
       ...record,
       titulo: etapa1Titulo.trim() || record.titulo,
@@ -1399,9 +1496,17 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       setorDestino: setorDestinoTemp.trim() || record.setorDestino,
       gravidade: gravidadeTemp || record.gravidade,
       nivel: novoNivel || record.nivel || nivelAtual,
+      evidencias: evidenciasAtualizadas.length > 0 ? evidenciasAtualizadas : undefined,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
+
+    if (novasEvidencias.length > 0) {
+      fotosAberturaArquivos.forEach(f => {
+        try { URL.revokeObjectURL(f.previewUrl); } catch (_) {}
+      });
+      setFotosAberturaArquivos([]);
+    }
 
     const camposAlterados: string[] = [];
     if (updated.titulo !== record.titulo) camposAlterados.push('Título');
@@ -1415,6 +1520,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     if (updated.setorDestino !== record.setorDestino) camposAlterados.push('Setor Destino');
     if (updated.gravidade !== record.gravidade) camposAlterados.push('Gravidade');
     if (updated.acaoImediataContencao !== record.acaoImediataContencao) camposAlterados.push('Contenção');
+    if (novasEvidencias.length > 0) camposAlterados.push(`${novasEvidencias.length} foto(s) de evidência anexada(s)`);
 
     const descrHist = camposAlterados.length > 0
       ? `Dados da Etapa 1 atualizados: ${camposAlterados.join(', ')}.`
@@ -1433,7 +1539,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       currentUserName,
       record.id
     );
-    showMsg('Dados da ocorrência e contenção salvos com sucesso.');
+    showMsg(novasEvidencias.length > 0 ? 'Dados da ocorrência e novas fotos anexadas com sucesso.' : 'Dados da ocorrência e contenção salvos com sucesso.');
   };
 
   // ---------------------------------------------------------------------------
@@ -3354,6 +3460,191 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       )}
                     </div>
                   )}
+
+                  {/* Seção de Adição de Novas Fotos / Evidências na Abertura (Pós-abertura) */}
+                  {statusAtual !== 'ENCERRADA' && (
+                    <div className="pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                          <span>Adicionar Novas Fotos e Evidências da Ocorrência</span>
+                          {fotosAberturaArquivos.length > 0 && (
+                            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                              ({fotosAberturaArquivos.length}/5 selecionadas)
+                            </span>
+                          )}
+                        </label>
+                      </div>
+
+                      {/* Inputs de arquivo ocultos */}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/jpg"
+                        multiple
+                        ref={fileInputAberturaRef}
+                        onChange={(e) => handleAdicionarFotosLocais(e, 'abertura')}
+                        className="hidden"
+                      />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        ref={cameraInputAberturaRef}
+                        onChange={(e) => handleAdicionarFotosLocais(e, 'abertura')}
+                        className="hidden"
+                      />
+
+                      {/* Três botões principais em grid responsivo */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => cameraInputAberturaRef.current?.click()}
+                          disabled={fotosAberturaArquivos.length >= 5 || enviandoFotosAbertura}
+                          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer disabled:opacity-50 active:scale-98"
+                        >
+                          <Camera size={15} />
+                          <span>TIRAR FOTO (CÂMERA)</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => fileInputAberturaRef.current?.click()}
+                          disabled={fotosAberturaArquivos.length >= 5 || enviandoFotosAbertura}
+                          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer disabled:opacity-50 active:scale-98"
+                        >
+                          <ImageIcon size={15} className="text-emerald-600" />
+                          <span>ADICIONAR DA GALERIA</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleColarFotosAberturaClick}
+                          disabled={fotosAberturaArquivos.length >= 5 || enviandoFotosAbertura}
+                          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer disabled:opacity-50 active:scale-98 shadow-sm"
+                          title="Colar imagem copiada da área de transferência (Ctrl+V)"
+                        >
+                          <ClipboardPaste size={15} className="text-emerald-600 dark:text-emerald-400" />
+                          <span>COLAR IMAGEM (CTRL+V)</span>
+                        </button>
+                      </div>
+
+                      {/* Área Interativa para Colar (Ctrl+V ou Botão Direito) e Arrastar */}
+                      <div
+                        ref={dropZoneAberturaRef}
+                        contentEditable={fotosAberturaArquivos.length < 5 && !enviandoFotosAbertura}
+                        suppressContentEditableWarning
+                        onPaste={(e) => handleColarFotosTratamento(e, 'abertura')}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsDraggingOverAbertura(false);
+                          if (e.dataTransfer?.files) {
+                            handleAdicionarArquivosFotosLocais(Array.from(e.dataTransfer.files), 'abertura');
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (fotosAberturaArquivos.length < 5) {
+                            setIsDraggingOverAbertura(true);
+                          }
+                        }}
+                        onDragLeave={() => setIsDraggingOverAbertura(false)}
+                        onClick={() => dropZoneAberturaRef.current?.focus()}
+                        tabIndex={0}
+                        className={`relative p-3 rounded-xl border-2 border-dashed transition-all cursor-pointer outline-none select-none ${isDraggingOverAbertura
+                          ? 'border-emerald-500 bg-emerald-500/10 scale-[1.01]'
+                          : 'border-slate-300 dark:border-slate-700 hover:border-emerald-500/70 bg-white/70 dark:bg-slate-900/60'
+                        } ${fotosAberturaArquivos.length >= 5 ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        title="Clique aqui e pressione Ctrl + V ou clique com botão direito e escolha Colar para adicionar imagem copiada"
+                      >
+                        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-center sm:text-left pointer-events-none">
+                          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                            <ClipboardPaste size={18} />
+                          </div>
+                          <div>
+                            <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center sm:justify-start gap-1.5 flex-wrap">
+                              <span>Cole qualquer imagem copiada aqui</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono">
+                                Ctrl + V
+                              </span>
+                              <span className="text-slate-400 dark:text-slate-500 font-normal">ou</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                Botão direito → Colar
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                              Copie capturas de tela (Print Screen), WhatsApp ou navegadores e cole diretamente nesta área.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Feedback temporário de colagem */}
+                      {pasteFeedbackAberturaMsg && (
+                        <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
+                          <Sparkles size={14} className="shrink-0 text-emerald-600" />
+                          <span>{pasteFeedbackAberturaMsg}</span>
+                        </div>
+                      )}
+
+                      {/* Prévia das Novas Fotos Selecionadas */}
+                      {fotosAberturaArquivos.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
+                            <span>Novas fotos prontas para anexar ({fotosAberturaArquivos.length}):</span>
+                          </div>
+                          {fotosAberturaArquivos.map((foto, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center gap-3 p-2 rounded-xl bg-emerald-50/40 dark:bg-slate-800/80 border border-emerald-200 dark:border-emerald-800/50"
+                            >
+                              <img
+                                src={foto.previewUrl}
+                                alt={`Prévia nova ${idx + 1}`}
+                                className="w-14 h-14 object-cover rounded-lg border border-emerald-200 dark:border-slate-700 shrink-0"
+                              />
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="font-bold text-slate-700 dark:text-slate-200 truncate" title={foto.file.name}>
+                                    {foto.file.name}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 font-mono shrink-0 ml-2">
+                                    {(foto.file.size / 1024).toFixed(0)} KB
+                                  </span>
+                                </div>
+                                <input
+                                  type="text"
+                                  placeholder="Descrição opcional desta foto..."
+                                  value={foto.descricao}
+                                  onChange={(e) => handleAtualizarDescricaoFotoLocal(idx, e.target.value, 'abertura')}
+                                  disabled={enviandoFotosAbertura}
+                                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-1 focus:ring-emerald-500 outline-none text-slate-900 dark:text-white"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoverFotoLocal(idx, 'abertura')}
+                                disabled={enviandoFotosAbertura}
+                                title="Remover esta foto antes de salvar"
+                                className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Banner de Envio */}
+                      {enviandoFotosAbertura && (
+                        <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 text-emerald-600 animate-spin shrink-0" />
+                          <span className="font-semibold">{progressoFotoAbertura || 'Enviando fotos complementares...'}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -3372,31 +3663,39 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={statusAtual === 'ENCERRADA' || !podeEditarAbertura}
+                  disabled={statusAtual === 'ENCERRADA' || (!podeEditarAbertura && fotosAberturaArquivos.length === 0) || enviandoFotosAbertura}
                   onClick={() => {
-                    if (!podeEditarAbertura) {
+                    if (!podeEditarAbertura && fotosAberturaArquivos.length === 0) {
                       showMsg('Edição permitida somente ao emitente ou administrador.', 'erro');
                       return;
                     }
                     handleSalvarContencao();
                   }}
-                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center space-x-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Save className="w-4 h-4 text-emerald-600" />
-                  <span>Salvar progresso</span>
+                  {enviandoFotosAbertura ? (
+                    <Loader2 className="w-4 h-4 text-emerald-600 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4 text-emerald-600" />
+                  )}
+                  <span>{enviandoFotosAbertura ? 'Enviando fotos...' : 'Salvar progresso'}</span>
                 </button>
                 <button
                   type="button"
-                  disabled={statusAtual === 'ENCERRADA'}
-                  onClick={() => {
-                    handleSalvarContencao();
+                  disabled={statusAtual === 'ENCERRADA' || enviandoFotosAbertura}
+                  onClick={async () => {
+                    await handleSalvarContencao();
                     limparRascunhoAberturaSeDestaNc();
                     setEtapaVisualizacao(2);
                   }}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 cursor-pointer"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>Salvar Contenção e Avançar</span>
+                  {enviandoFotosAbertura ? (
+                    <Loader2 className="w-4 h-4 text-white animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>{enviandoFotosAbertura ? 'Enviando fotos...' : 'Salvar Contenção e Avançar'}</span>
                 </button>
               </div>
             </div>
