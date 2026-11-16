@@ -28,7 +28,7 @@ function getTessdataOptions() {
     const origin = window.location.origin;
     return {
       workerPath: `${origin}/tessdata/worker.min.js`,
-      corePath: `${origin}/tessdata/tesseract-core-simd-lstm.wasm.js`,
+      corePath: `${origin}/tessdata`,
       langPath: `${origin}/tessdata`,
       gzip: false
     };
@@ -407,9 +407,9 @@ export async function recognizeReceiptWithOcr(
   let bestScore = scoreFiscalExtraction(parsedFields, ocrResult.text);
   let bestRotation = 0;
 
-  // Só aceita saída imediata da Tentativa 1 se o valor total foi identificado E a confiança for sólida
+  // Aceita saída imediata da Tentativa 1 se o valor total foi identificado com dados fiscais consistentes
   const hasValidAmount = Boolean(parsedFields.totalAmount && parsedFields.totalAmount > 0);
-  if (hasValidAmount && ocrResult.confidence >= 0.60 && hasKeyFiscalData(parsedFields, ocrResult.text)) {
+  if (hasValidAmount && (hasKeyFiscalData(parsedFields, ocrResult.text) || ocrResult.confidence >= 0.60)) {
     recordReceiptTechnicalLog({
       level: 'INFO',
       stage: 'OCR_EXTRACTION',

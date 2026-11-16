@@ -789,11 +789,9 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
     : undefined;
   const hasCompleteDigitalFiscal = Boolean(
     digitalParsed &&
-    (digitalParsed.cnpj || digitalParsed.taxId) &&
     digitalParsed.totalAmount &&
     digitalParsed.totalAmount > 0 &&
-    digitalParsed.establishment &&
-    digitalParsed.date
+    (digitalParsed.establishment || digitalParsed.cnpj || digitalParsed.taxId || digitalParsed.date || digitalParsed.receiptNumber)
   );
 
   if (hasCompleteDigitalFiscal && digitalParsed) {
@@ -830,7 +828,7 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
       });
       clearTimeout(serverlessTimeout);
 
-      if (apiResp.ok) {
+      if (apiResp.ok && (apiResp.headers.get('content-type') || '').includes('application/json')) {
         const apiData = await apiResp.json();
         if (apiData.success && apiData.data) {
           const d = apiData.data;
@@ -950,7 +948,7 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
               extractedText: ocrResult.text
             })
           });
-          if (aiTextResp.ok) {
+          if (aiTextResp.ok && (aiTextResp.headers.get('content-type') || '').includes('application/json')) {
             const aiTextJson = await aiTextResp.json();
             if (aiTextJson.success && aiTextJson.data) {
               const d = aiTextJson.data;
@@ -1294,7 +1292,7 @@ export function buildStandardizedOcrPayload(result: ExtractedReceiptData) {
  * Local receipt extraction engine.
  * Extracts text from PDF layers, SVG receipts, or OCR text strings without inventing any missing fields.
  */
-function performLocalReceiptExtraction(params: {
+export function performLocalReceiptExtraction(params: {
   imageBase64: string;
   mimeType: string;
   fileName?: string;
