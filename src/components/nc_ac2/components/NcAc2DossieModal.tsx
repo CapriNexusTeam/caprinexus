@@ -33,6 +33,7 @@ import {
   getExigenciasCriticidade,
   obterIdentificacaoAnalisePorques,
   carregarNcAc2FotoFullData,
+  obterNcAc2ThumbSrc,
   isCausaRaizConfirmada,
   formatNcAc2DisplayId
 } from '../../../services/ncAc2Data';
@@ -382,7 +383,7 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                       {fotos.map((foto, idx) => {
-                        const displayUrl = foto.thumbnailUrl || foto.dataUrl || foto.urlOuDescricao || '';
+                        const displayUrl = obterNcAc2ThumbSrc(foto);
                         return (
                           <div
                             key={foto.id || idx}

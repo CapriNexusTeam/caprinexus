@@ -88,6 +88,9 @@ import {
   calcularProximaEntrega,
   uploadNcAc2FotoEvidencia,
   isCausaRaizConfirmada,
+  obterNcAc2ThumbSrc,
+  carregarNcAc2FotoCompleta,
+  carregarNcAc2FotoFullData,
   loadStoredNcAc2Reunioes,
   saveNcAc2Reuniao,
   loadStoredNcAc2Origens,
@@ -130,6 +133,55 @@ interface NcAc2TratamentoViewProps {
   disposicoes?: NcAc2DisposicaoItem[];
   tiposFalha?: NcAc2TipoFalhaItem[];
 }
+
+const NcAc2FotoZoomImage: React.FC<{ foto: NcAc2EvidenciaItem; recordId?: string }> = ({ foto, recordId }) => {
+  const [src, setSrc] = useState<string>(() => obterNcAc2ThumbSrc(foto));
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const initialThumb = obterNcAc2ThumbSrc(foto);
+    if (initialThumb) setSrc(initialThumb);
+
+    carregarNcAc2FotoCompleta(foto, recordId)
+      .then(res => {
+        if (!active) return;
+        if (res.dataUrl) {
+          setSrc(res.dataUrl);
+        } else if (initialThumb) {
+          setSrc(initialThumb);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [foto, recordId]);
+
+  return (
+    <>
+      {src ? (
+        <img
+          src={src}
+          alt={foto.nomeArquivo || 'Evidência Fotográfica'}
+          className="max-h-[70vh] w-auto max-w-full object-contain"
+        />
+      ) : (
+        <div className="text-slate-400 text-xs flex flex-col items-center gap-2 p-6">
+          <Camera className="w-8 h-8 opacity-50" />
+          <span>Imagem indisponível ou em carregamento</span>
+        </div>
+      )}
+      {loading && !src && (
+        <div className="absolute inset-0 flex items-center justify-center bg-slate-950/40">
+          <Loader2 className="w-6 h-6 text-white animate-spin" />
+        </div>
+      )}
+    </>
+  );
+};
 
 export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   record,
@@ -870,7 +922,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [proximaEntregaTemp, setProximaEntregaTemp] = useState(record.proximaEntrega || '');
   const [motivoTransferenciaTemp, setMotivoTransferenciaTemp] = useState(record.motivoTransferenciaRascunho || '');
 
-  // Sincronização ao trocar de ocorrência
+  // Sincronização ao trocar de ocorrência (somente quando muda o id do registro)
   useEffect(() => {
     setEtapa1Titulo(record.titulo || '');
     setEtapa1Descricao(record.descricaoDesvio || '');
@@ -891,7 +943,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setPrazoEtapaTemp(record.prazoEtapaAtual || record.prazoInicial || '');
     setProximaEntregaTemp(record.proximaEntrega || '');
     setMotivoTransferenciaTemp(record.motivoTransferenciaRascunho || '');
-  }, [record.id, record.atualizadoEm]);
+  }, [record.id]);
 
   // Estados locais para Dispensa Formal de Eficácia (Etapa 5)
   const [dispensaEficaciaAtiva, setDispensaEficaciaAtiva] = useState(record.dispensaEficacia || false);
@@ -1062,7 +1114,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
   };
 
-  // Autosave de rascunhos em background com debounce de 1200ms
+  // Autosave de rascunhos em background com debounce suave de 2000ms
   const triggerAutosave = useCallback(() => {
     if (statusAtual === 'ENCERRADA') return;
     if (autosaveTimeoutRef.current) clearTimeout(autosaveTimeoutRef.current);
@@ -1073,8 +1125,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         const novaEmpresa = etapa1OrigemEmpresa.trim() || undefined;
         const draft: NcAc2Record = {
           ...record,
-          titulo: etapa1Titulo.trim() || record.titulo,
-          descricaoDesvio: etapa1Descricao.trim() || record.descricaoDesvio,
+          titulo: etapa1Titulo.trim() !== '' ? etapa1Titulo.trim() : record.titulo,
+          descricaoDesvio: etapa1Descricao.trim() !== '' ? etapa1Descricao.trim() : record.descricaoDesvio,
           origem: etapa1Origem || record.origem,
           origemEmpresa: novaEmpresa,
           empresaOrigem: novaEmpresa,
@@ -1083,7 +1135,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           onde: etapa1Local.trim() || record.onde,
           lote: etapa1Lote.trim() || undefined,
           quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
-          acaoImediataContencao: etapa1Contencao || record.acaoImediataContencao,
+          acaoImediataContencao: etapa1Contencao.trim() !== '' ? etapa1Contencao.trim() : record.acaoImediataContencao,
           setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
           departamento: setorEmitenteTemp.trim() || record.departamento,
           setorDestino: setorDestinoTemp.trim() || record.setorDestino,
@@ -1119,7 +1171,65 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       } finally {
         setIsAutosaving(false);
       }
-    }, 1200);
+    }, 2000);
+  }, [
+    statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
+    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorEmitenteTemp, setorDestinoTemp,
+    gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
+    causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
+    hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
+  ]);
+
+  // Salva rascunho de texto imediatamente ao sair do foco do campo (onBlur), sem conflitar com digitação ativa
+  const handleCommitDraft = useCallback(() => {
+    if (statusAtual === 'ENCERRADA') return;
+    if (autosaveTimeoutRef.current) clearTimeout(autosaveTimeoutRef.current);
+    try {
+      const novaEmpresa = etapa1OrigemEmpresa.trim() || undefined;
+      const draft: NcAc2Record = {
+        ...record,
+        titulo: etapa1Titulo.trim() !== '' ? etapa1Titulo.trim() : record.titulo,
+        descricaoDesvio: etapa1Descricao.trim() !== '' ? etapa1Descricao.trim() : record.descricaoDesvio,
+        origem: etapa1Origem || record.origem,
+        origemEmpresa: novaEmpresa,
+        empresaOrigem: novaEmpresa,
+        localEspecifico: etapa1Local.trim() || undefined,
+        localOcorrido: etapa1Local.trim() || undefined,
+        onde: etapa1Local.trim() || record.onde,
+        lote: etapa1Lote.trim() || undefined,
+        quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
+        acaoImediataContencao: etapa1Contencao.trim() !== '' ? etapa1Contencao.trim() : record.acaoImediataContencao,
+        setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
+        departamento: setorEmitenteTemp.trim() || record.departamento,
+        setorDestino: setorDestinoTemp.trim() || record.setorDestino,
+        gravidade: gravidadeTemp || record.gravidade,
+        responsavelTratamento: responsavelConducaoTemp.trim() || record.responsavelTratamento,
+        responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
+        prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
+        proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
+        cincoPorques: {
+          ...cincoPorques,
+          causaInvestigada: causaInvestigadaTemp,
+          categoriaInvestigada: categoriaInvestigadaTemp,
+          p1, r1: r1.trim(),
+          p2, r2: r2.trim(),
+          p3, r3: r3.trim(),
+          p4, r4: r4.trim(),
+          p5, r5: r5.trim(),
+          hipoteseRascunho: hipoteseCausaTemp.trim(),
+          metodoEscolhido: profundidadePorques
+        },
+        eficacia: record.eficacia ? {
+          ...record.eficacia,
+          parecer: eficaciaParecer.trim(),
+          evidencias: eficaciaEvidencia.trim(),
+          problemaVoltouOcorrer: problemaVoltou === 'Sim'
+        } : undefined,
+        atualizadoEm: new Date().toISOString()
+      };
+      onSaveRecord(draft, false);
+      setLastAutosavedAt(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+    } catch (_) { }
   }, [
     statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
     etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorEmitenteTemp, setorDestinoTemp,
@@ -2998,10 +3108,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <input
                   type="text"
                   value={etapa1Titulo}
-                  onChange={(e) => {
-                    setEtapa1Titulo(e.target.value);
-                    triggerAutosave();
-                  }}
+                  onChange={(e) => setEtapa1Titulo(e.target.value)}
+                  onBlur={handleCommitDraft}
                   placeholder="Título descritivo da ocorrência..."
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                 />
@@ -3036,10 +3144,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     <input
                       type="text"
                       value={etapa1OrigemEmpresa}
-                      onChange={(e) => {
-                        setEtapa1OrigemEmpresa(e.target.value);
-                        triggerAutosave();
-                      }}
+                      onChange={(e) => setEtapa1OrigemEmpresa(e.target.value)}
+                      onBlur={handleCommitDraft}
                       placeholder="Nome da Empresa / Parceiro / Cliente..."
                       className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 outline-none"
                     />
@@ -3062,10 +3168,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <textarea
                   rows={4}
                   value={etapa1Descricao}
-                  onChange={(e) => {
-                    setEtapa1Descricao(e.target.value);
-                    triggerAutosave();
-                  }}
+                  onChange={(e) => setEtapa1Descricao(e.target.value)}
+                  onBlur={handleCommitDraft}
                   placeholder="Descreva detalhadamente o desvio observado..."
                   className="w-full p-3.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-medium leading-relaxed focus:ring-2 focus:ring-emerald-500 outline-none"
                 />
@@ -3114,20 +3218,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <input
                     type="text"
                     value={etapa1Lote}
-                    onChange={(e) => {
-                      setEtapa1Lote(e.target.value);
-                      triggerAutosave();
-                    }}
+                    onChange={(e) => setEtapa1Lote(e.target.value)}
+                    onBlur={handleCommitDraft}
                     placeholder="Lote (Ex: 4328930143)"
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                   />
                   <input
                     type="text"
                     value={etapa1Quantidade}
-                    onChange={(e) => {
-                      setEtapa1Quantidade(e.target.value);
-                      triggerAutosave();
-                    }}
+                    onChange={(e) => setEtapa1Quantidade(e.target.value)}
+                    onBlur={handleCommitDraft}
                     placeholder="Qtd (Ex: 50 sacas)"
                     className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none"
                   />
@@ -3157,16 +3257,108 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             </h4>
             <textarea
               value={etapa1Contencao}
-              onChange={(e) => {
-                setEtapa1Contencao(e.target.value);
-                triggerAutosave();
-              }}
+              onChange={(e) => setEtapa1Contencao(e.target.value)}
+              onBlur={handleCommitDraft}
               id="contencao_input"
               rows={3}
               placeholder="O que foi feito imediatamente para conter o problema e proteger o cliente / lote / processo?"
               className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
             />
-            <div className="flex flex-wrap items-center justify-between gap-3">
+
+            {/* Evidências Fotográficas da Ocorrência (Etapa de Abertura) */}
+            {(() => {
+              const fotosAbertura = (record.evidencias || []).filter(
+                e => !e.etapa || e.etapa === 'abertura' || (!e.acaoId && e.etapa !== 'validacao_eficacia' && e.etapa !== 'analise_causa')
+              );
+              return (
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h5 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                      <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      Evidências Fotográficas da Abertura ({fotosAbertura.length})
+                    </h5>
+                    {fotosAbertura.length > 0 && (
+                      <span className="text-[10px] text-slate-400 italic">Clique na miniatura para ampliar</span>
+                    )}
+                  </div>
+
+                  {fotosAbertura.length > 0 ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                      {fotosAbertura.map((foto, idx) => {
+                        const thumb = obterNcAc2ThumbSrc(foto);
+                        return (
+                          <div
+                            key={foto.id || idx}
+                            onClick={() => setFotoZoom(foto)}
+                            className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-emerald-500 transition-all shadow-xs hover:shadow-md flex flex-col"
+                            title={foto.descricao || foto.nomeArquivo || 'Foto da evidência'}
+                          >
+                            <div className="h-28 sm:h-32 w-full overflow-hidden bg-slate-950 flex items-center justify-center relative">
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={foto.descricao || foto.nomeArquivo || 'Evidência'}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div className="flex flex-col items-center justify-center text-slate-500 text-[10px] p-2 text-center">
+                                  <Camera className="w-6 h-6 mb-1 opacity-60" />
+                                  <span>Imagem na nuvem</span>
+                                </div>
+                              )}
+                              <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                <Eye className="w-4 h-4 drop-shadow" />
+                              </div>
+                            </div>
+                            <div className="p-2 space-y-0.5 text-xs">
+                              <p className="font-semibold text-slate-800 dark:text-slate-200 text-[11px] truncate" title={foto.nomeArquivo}>
+                                {foto.nomeArquivo || `Evidência ${idx + 1}`}
+                              </p>
+                              {foto.descricao && (
+                                <p className="text-slate-500 dark:text-slate-400 text-[10px] line-clamp-1" title={foto.descricao}>
+                                  {foto.descricao}
+                                </p>
+                              )}
+                              <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono pt-1 border-t border-slate-100 dark:border-slate-800">
+                                <span className="truncate max-w-[80px]">{foto.autor || record.emitente || 'Colaborador'}</span>
+                                <span>{foto.dataHora ? formatLocalDateBr(foto.dataHora) : ''}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 flex items-center gap-2">
+                      <Camera className="w-4 h-4 text-slate-400" />
+                      <span>Nenhuma foto anexada durante a abertura desta ocorrência.</span>
+                    </div>
+                  )}
+
+                  {record.evidenciasAnexo && (
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-xs">
+                      <Link2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">Link complementar:</span>
+                      {isValidEvidenceUrl(record.evidenciasAnexo) ? (
+                        <a
+                          href={formatEvidenceUrl(record.evidenciasAnexo)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-emerald-600 dark:text-emerald-400 hover:underline truncate"
+                        >
+                          {record.evidenciasAnexo}
+                        </a>
+                      ) : (
+                        <span className="text-slate-500 truncate">{record.evidenciasAnexo}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>Aberto por:</span>
@@ -4228,7 +4420,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                 title={ev.descricao || ev.nomeArquivo}
                               >
                                 <img
-                                  src={ev.miniaturaBase64 || ev.url}
+                                  src={obterNcAc2ThumbSrc(ev)}
                                   alt={ev.nomeArquivo}
                                   className="w-12 h-12 object-cover"
                                 />
@@ -4672,7 +4864,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                             title={ev.descricao || ev.nomeArquivo}
                           >
                             <img
-                              src={ev.miniaturaBase64 || ev.url}
+                              src={obterNcAc2ThumbSrc(ev)}
                               alt={ev.nomeArquivo}
                               className="w-14 h-14 object-cover"
                             />
@@ -4699,6 +4891,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <textarea
                 value={eficaciaParecer}
                 onChange={(e) => setEficaciaParecer(e.target.value)}
+                onBlur={handleCommitDraft}
                 rows={4}
                 placeholder="Descreva as constatações técnicas, medições ou evidências que fundamentam a eficácia das ações..."
                 className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm"
@@ -5363,34 +5556,31 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           onClick={() => setFotoZoom(null)}
         >
           <div
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-3xl w-full p-4 sm:p-5 space-y-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                {fotoZoom.nomeArquivo || 'Evidência'}
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
+                {fotoZoom.nomeArquivo || 'Evidência Fotográfica'}
               </span>
               <button
+                type="button"
                 onClick={() => setFotoZoom(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer"
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer transition hover:bg-slate-100 dark:hover:bg-slate-800"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="max-h-[65vh] flex items-center justify-center overflow-hidden rounded-xl bg-slate-950">
-              <img
-                src={fotoZoom.url || fotoZoom.miniaturaBase64}
-                alt={fotoZoom.nomeArquivo}
-                className="max-h-[65vh] w-auto max-w-full object-contain"
-              />
+            <div className="max-h-[70vh] flex items-center justify-center overflow-hidden rounded-xl bg-slate-950 relative min-h-[220px]">
+              <NcAc2FotoZoomImage foto={fotoZoom} recordId={record.id} />
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+            <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1.5 pt-1">
               {fotoZoom.descricao && (
                 <p className="font-semibold text-slate-800 dark:text-slate-200">{fotoZoom.descricao}</p>
               )}
-              <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
-                <span>Registrado por: <strong>{fotoZoom.autor || '-'}</strong></span>
-                <span>Data: {formatLocalDateBr(fotoZoom.dataUpload)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1.5 border-t border-slate-100 dark:border-slate-800 font-mono">
+                <span>Registrado por: <strong className="text-slate-700 dark:text-slate-300">{fotoZoom.autor || record.emitente || '-'}</strong></span>
+                <span>Data: <strong className="text-slate-700 dark:text-slate-300">{fotoZoom.dataHora ? formatLocalDateBr(fotoZoom.dataHora) : (fotoZoom as any).dataUpload ? formatLocalDateBr((fotoZoom as any).dataUpload) : '-'}</strong></span>
               </div>
             </div>
           </div>

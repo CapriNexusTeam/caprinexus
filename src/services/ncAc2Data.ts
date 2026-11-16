@@ -145,9 +145,18 @@ export function saveStoredNcAc2Records(records: NcAc2Record[]): void {
       return {
         ...r,
         evidencias: r.evidencias.map(ev => {
-          if (!ev || !(ev as any).dataUrl) return ev;
-          const { dataUrl, ...rest } = ev as any;
-          return rest as NcAc2EvidenciaItem;
+          if (!ev) return ev;
+          const raw = ev as any;
+          let thumb = raw.thumbnailUrl;
+          if (!thumb && raw.dataUrl && typeof raw.dataUrl === 'string' && raw.dataUrl.startsWith('data:image')) {
+            thumb = raw.dataUrl;
+          }
+          if (!raw.dataUrl) return ev;
+          const { dataUrl, ...rest } = raw;
+          return {
+            ...rest,
+            thumbnailUrl: thumb || rest.thumbnailUrl
+          } as NcAc2EvidenciaItem;
         })
       };
     });
@@ -3220,6 +3229,33 @@ export async function carregarNcAc2FotoCompleta(
 export async function carregarNcAc2FotoFullData(evidencia: NcAc2EvidenciaItem): Promise<string> {
   const resultado = await carregarNcAc2FotoCompleta(evidencia);
   return resultado.dataUrl || evidencia.thumbnailUrl || evidencia.urlOuDescricao || '';
+}
+
+/**
+ * Retorna de forma síncrona e resiliente uma URL segura para exibição em miniatura ou galeria:
+ * prioriza thumbnailUrl, depois dataUrl base64, depois HTTP/HTTPS válida.
+ * Evita passar strings de protocolo interno como "firestore:..." diretamente ao src de <img>.
+ */
+export function obterNcAc2ThumbSrc(ev?: Partial<NcAc2EvidenciaItem> | any): string {
+  if (!ev) return '';
+  if (ev.thumbnailUrl && typeof ev.thumbnailUrl === 'string' && ev.thumbnailUrl.startsWith('data:image')) {
+    return ev.thumbnailUrl;
+  }
+  if (ev.dataUrl && typeof ev.dataUrl === 'string' && ev.dataUrl.startsWith('data:image')) {
+    return ev.dataUrl;
+  }
+  if (ev.urlOuDescricao && typeof ev.urlOuDescricao === 'string') {
+    if (ev.urlOuDescricao.startsWith('http://') || ev.urlOuDescricao.startsWith('https://') || ev.urlOuDescricao.startsWith('data:image')) {
+      return ev.urlOuDescricao;
+    }
+  }
+  if (ev.miniaturaBase64 && typeof ev.miniaturaBase64 === 'string') {
+    return ev.miniaturaBase64;
+  }
+  if (ev.url && typeof ev.url === 'string' && (ev.url.startsWith('http') || ev.url.startsWith('data:'))) {
+    return ev.url;
+  }
+  return '';
 }
 
 

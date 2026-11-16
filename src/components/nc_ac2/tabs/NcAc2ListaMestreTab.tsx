@@ -215,6 +215,83 @@ const STATUS_PIPELINE: NcAc2Status[] = [
   'ENCERRADA'
 ];
 
+const renderLotesEQuantidadeOrigem = (loteRaw?: string, qtdRaw?: string | number) => {
+  if (!loteRaw && !qtdRaw) return null;
+
+  const lotesArr = (loteRaw || '')
+    .split(/[,;\n\r]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  const qtdTexto = qtdRaw !== undefined && qtdRaw !== null && String(qtdRaw).trim() !== ''
+    ? String(qtdRaw).trim()
+    : null;
+
+  if (lotesArr.length === 0 && qtdTexto) {
+    return (
+      <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 font-mono text-[9px] font-semibold max-w-full truncate" title={`Quantidade: ${qtdTexto}`}>
+        <span>Qtd: {qtdTexto}</span>
+      </div>
+    );
+  }
+
+  if (lotesArr.length === 1) {
+    return (
+      <div className="flex flex-col items-center gap-0.5 max-w-full">
+        <span
+          className="inline-block px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60 font-mono text-[9px] font-medium max-w-[150px] truncate"
+          title={`Lote: ${lotesArr[0]}`}
+        >
+          Lote: {lotesArr[0]}
+        </span>
+        {qtdTexto && (
+          <span
+            className="text-[9px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 truncate max-w-[150px]"
+            title={`Quantidade: ${qtdTexto}`}
+          >
+            ({qtdTexto})
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  const primeirosLotes = lotesArr.slice(0, 2);
+  const restantes = lotesArr.length - 2;
+
+  return (
+    <div className="flex flex-col items-center gap-1 max-w-full">
+      <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
+        {primeirosLotes.map((loteItem, i) => (
+          <span
+            key={i}
+            className="inline-block px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60 font-mono text-[9px] font-medium max-w-[120px] truncate"
+            title={`Lote: ${loteItem}`}
+          >
+            {loteItem}
+          </span>
+        ))}
+        {restantes > 0 && (
+          <span
+            className="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 font-mono text-[9px] font-bold cursor-help"
+            title={`Todos os lotes (${lotesArr.length}):\n${lotesArr.join('\n')}`}
+          >
+            +{restantes}
+          </span>
+        )}
+      </div>
+      {qtdTexto && (
+        <span
+          className="text-[9px] font-mono font-semibold text-emerald-600 dark:text-emerald-400 truncate max-w-[150px]"
+          title={`Quantidade total: ${qtdTexto} | Lotes: ${lotesArr.join(', ')}`}
+        >
+          Total: {qtdTexto}
+        </span>
+      )}
+    </div>
+  );
+};
+
 export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   records,
   activeRecordId,
@@ -1603,27 +1680,23 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                         {/* 5. Origem */}
                         <td
-                          className="py-3 px-2.5 text-center"
+                          className="py-3 px-2.5 text-center overflow-hidden"
                           style={{ width: `${colWidths.origem}px`, minWidth: `${colWidths.origem}px`, maxWidth: `${colWidths.origem}px` }}
                         >
                           {(() => {
                             const ob = getOrigemBadge(rec.origem);
                             const emp = rec.empresaOrigem || rec.origemEmpresa;
                             return (
-                              <div className="space-y-0.5">
+                              <div className="flex flex-col items-center justify-center gap-1 max-w-full">
                                 <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${ob.bgColor} ${ob.textColor} ${ob.borderColor}`} title={ob.desc}>
                                   {ob.label}
                                 </span>
                                 {emp && (
-                                  <div className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[140px] mx-auto" title={emp}>
+                                  <div className="text-[10px] text-slate-700 dark:text-slate-200 font-semibold truncate max-w-[140px] mx-auto" title={emp}>
                                     {emp}
                                   </div>
                                 )}
-                                {(rec.lote || rec.quantidade) && (
-                                  <div className="text-[9px] text-slate-400 font-mono whitespace-nowrap">
-                                    {rec.lote ? `Lote: ${rec.lote}` : ''} {rec.quantidade ? `(${rec.quantidade})` : ''}
-                                  </div>
-                                )}
+                                {renderLotesEQuantidadeOrigem(rec.lote, rec.quantidade)}
                               </div>
                             );
                           })()}
@@ -1893,9 +1966,15 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                     <div className="grid grid-cols-2 gap-2 text-slate-500 text-[11px] pt-1">
                       <span>Emitente: <strong className="text-slate-700 dark:text-slate-300">{rec.setorEmitente || '-'}</strong></span>
                       <span>Destino: <strong className="text-slate-700 dark:text-slate-300">{rec.setorDestino || rec.departamento || '-'}{rec.localEspecifico ? ` (${rec.localEspecifico})` : ''}</strong></span>
-                      <span>Origem: <strong className="text-slate-700 dark:text-slate-300">{rec.origem || 'Interno'}</strong></span>
+                      <span>Origem: <strong className="text-slate-700 dark:text-slate-300">{rec.origem || 'Interno'}{rec.empresaOrigem || rec.origemEmpresa ? ` (${rec.empresaOrigem || rec.origemEmpresa})` : ''}</strong></span>
                       <span>Gravidade: <strong className="text-slate-700 dark:text-slate-300">{rec.gravidade}</strong></span>
                     </div>
+
+                    {(rec.lote || rec.quantidade) && (
+                      <div className="pt-1.5 flex items-center gap-1.5 flex-wrap">
+                        {renderLotesEQuantidadeOrigem(rec.lote, rec.quantidade)}
+                      </div>
+                    )}
 
                     {/* Barra inferior: Links diretos de Ação Rápida + Ações */}
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -2385,22 +2464,22 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                               const emp = rec.empresaOrigem || rec.origemEmpresa;
                               const causa = isCausaRaizConfirmada(rec) ? (rec.causaRaizFinal || rec.cincoPorques?.causaRaizFinal || rec.ishikawa?.causaRaizConclusiva) : '';
                               return (
-                                <div className="space-y-1">
+                                <div className="space-y-1.5">
                                   <div className="flex items-center gap-1 flex-wrap">
-                                    <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${ob.bgColor} ${ob.textColor} ${ob.borderColor}`}>
+                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${ob.bgColor} ${ob.textColor} ${ob.borderColor}`}>
                                       {ob.label}
                                     </span>
                                     {emp && (
-                                      <span className="text-[9px] text-slate-500 dark:text-slate-400 font-semibold truncate max-w-[110px]" title={emp}>
+                                      <span className="text-[9px] text-slate-600 dark:text-slate-300 font-semibold truncate max-w-[120px]" title={emp}>
                                         {emp}
                                       </span>
                                     )}
-                                    {rec.lote && (
-                                      <span className="text-[9px] text-slate-400 font-mono">
-                                        Lote: {rec.lote}
-                                      </span>
-                                    )}
                                   </div>
+                                  {(rec.lote || rec.quantidade) && (
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      {renderLotesEQuantidadeOrigem(rec.lote, rec.quantidade)}
+                                    </div>
+                                  )}
                                   {causa && (
                                     <div className="text-[9px] text-purple-700 dark:text-purple-300 font-semibold flex items-center gap-1 truncate" title={causa}>
                                       <Sparkles className="w-2.5 h-2.5 text-purple-500 shrink-0" />
