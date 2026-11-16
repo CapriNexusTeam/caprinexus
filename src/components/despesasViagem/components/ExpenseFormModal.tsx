@@ -33,11 +33,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   const [establishment, setEstablishment] = useState('');
   const [cnpj, setCnpj] = useState('');
   const [taxId, setTaxId] = useState('');
-  const [currency, setCurrency] = useState('BRL');
+  const [currency, setCurrency] = useState('');
   const [originalAmount, setOriginalAmount] = useState('');
   const [exchangeRate, setExchangeRate] = useState('1.0000');
   const [exchangeRateDate, setExchangeRateDate] = useState(new Date().toISOString().split('T')[0]);
-  const [issuingCountry, setIssuingCountry] = useState('Brasil');
+  const [issuingCountry, setIssuingCountry] = useState('');
   const [receiptNumber, setReceiptNumber] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [time, setTime] = useState('12:00');
@@ -70,12 +70,16 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     if (extracted.fiscalKey) setFiscalKey(extracted.fiscalKey);
     if (extracted.items && extracted.items.length > 0) setItems(extracted.items);
 
-    const docCurrency = (extracted.currency || 'BRL').toUpperCase();
+    const docCurrency = (extracted.currency || '').toUpperCase().trim();
     setCurrency(docCurrency);
-    const meta = CurrencyService.getCurrencyMeta(docCurrency);
-    setIssuingCountry(extracted.issuingCountry || meta.defaultCountry);
+    if (docCurrency) {
+      const meta = CurrencyService.getCurrencyMeta(docCurrency);
+      setIssuingCountry(extracted.issuingCountry || meta.defaultCountry);
+    } else {
+      setIssuingCountry(extracted.issuingCountry || '');
+    }
 
-    const isForeign = docCurrency !== 'BRL';
+    const isForeign = Boolean(docCurrency && docCurrency !== 'BRL');
     const rawNominal = (extracted.originalAmount && extracted.originalAmount > 0)
       ? extracted.originalAmount
       : (extracted.totalAmount && extracted.totalAmount > 0)
@@ -86,7 +90,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             ? extracted.parsedFields.totalAmount
             : 0;
 
-    const rate = extracted.exchangeRate || CurrencyService.getExchangeRate(docCurrency).rate;
+    const rate = docCurrency ? (extracted.exchangeRate || CurrencyService.getExchangeRate(docCurrency).rate) : 1.0;
     setExchangeRate(rate.toFixed(4));
     if (extracted.exchangeRateDate) setExchangeRateDate(extracted.exchangeRateDate);
 
@@ -109,8 +113,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setTaxAmount(docCurrency === 'JPY' ? Math.round(tax).toString() : tax.toFixed(2));
     }
 
-    const displayAmountStr = formatCurrencyAmount(rawNominal, docCurrency);
-    setScanNotice(`Nota "${fileName}" interpretada com sucesso (${docCurrency}): ${extracted.establishment || 'Documento'} — ${displayAmountStr}`);
+    const displayAmountStr = docCurrency ? formatCurrencyAmount(rawNominal, docCurrency) : rawNominal.toFixed(2);
+    setScanNotice(`Nota "${fileName}" interpretada com sucesso${docCurrency ? ` (${docCurrency})` : ''}: ${extracted.establishment || 'Documento'} — ${displayAmountStr}`);
     toast({
       type: 'success',
       title: 'Leitura concluída',
@@ -126,12 +130,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     setScanNotice(null);
     try {
       const selectedRdv = availableRdvs.find(r => r.id === (rdvId || targetRdvId));
-      const isJapanDestination = Boolean(selectedRdv && (
-        /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
-        /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
-      ));
-      const hintCountry = isJapanDestination ? 'Japão' : (selectedRdv?.destination || undefined);
-      const hintCurrency = isJapanDestination ? 'JPY' : undefined;
+      const hintCountry = selectedRdv?.destination || undefined;
+      const hintCurrency = currency || undefined;
 
       const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
       if (isPdf) {
@@ -267,11 +267,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setEstablishment('');
       setCnpj('');
       setTaxId('');
-      setCurrency('BRL');
+      setCurrency('');
       setOriginalAmount('');
       setExchangeRate('1.0000');
       setExchangeRateDate(new Date().toISOString().split('T')[0]);
-      setIssuingCountry('Brasil');
+      setIssuingCountry('');
       setReceiptNumber('');
       setDate(new Date().toISOString().split('T')[0]);
       setTime('12:00');
@@ -299,6 +299,15 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
         type: 'warning',
         title: 'Campo obrigatório',
         description: 'Informe o nome ou razão social do estabelecimento.'
+      });
+      return;
+    }
+
+    if (!currency || !currency.trim()) {
+      toast({
+        type: 'warning',
+        title: 'Moeda obrigatória',
+        description: 'Por favor, selecione a moeda da despesa antes de salvar.'
       });
       return;
     }
@@ -500,23 +509,33 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 <select
                   value={currency}
                   onChange={e => handleCurrencySelect(e.target.value)}
-                  className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-bold"
+                  className={`w-full text-xs sm:text-sm px-3 py-2 rounded-xl border focus:outline-none focus:ring-2 bg-white dark:bg-slate-900 font-bold ${
+                    !currency
+                      ? 'border-amber-400 dark:border-amber-500 text-amber-700 dark:text-amber-300 focus:ring-amber-500/20 focus:border-amber-500'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:ring-rose-500/20 focus:border-rose-500'
+                  }`}
                 >
+                  <option value="" disabled>Selecione a moeda...</option>
                   {CurrencyService.getSupportedCurrencies().map(c => (
                     <option key={c.code} value={c.code}>
                       {c.standardFlag} {c.code} ({c.symbol}) — {c.name}
                     </option>
                   ))}
                 </select>
+                {!currency && (
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
+                    ⚠️ Selecione a moeda
+                  </p>
+                )}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  {currency === 'BRL' ? 'Valor da Despesa (R$) *' : `Valor Original (${CurrencyService.getCurrencyMeta(currency).symbol}) *`}
+                  {!currency ? 'Valor da Despesa *' : currency === 'BRL' ? 'Valor da Despesa (R$) *' : `Valor Original (${CurrencyService.getCurrencyMeta(currency).symbol}) *`}
                 </label>
                 <div className="relative">
                   <span className="text-xs font-bold text-slate-500 dark:text-slate-400 absolute left-3 top-2.5">
-                    {CurrencyService.getCurrencyMeta(currency).symbol}
+                    {currency ? CurrencyService.getCurrencyMeta(currency).symbol : '—'}
                   </span>
                   <input
                     type="text"
@@ -657,41 +676,40 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           )}
 
           {/* Modal Flutuante de Seleção Manual de Área (OCR Assistido) */}
-          {isCropModalOpen && receiptImageUrl && (() => {
-            const selectedRdv = availableRdvs.find(r => r.id === (rdvId || targetRdvId));
-            const isJapan = Boolean(selectedRdv && (
-              /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
-              /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
-            ));
-            return (
-              <div className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fade-in">
-                <div className="w-full max-w-4xl h-[85vh] max-h-[720px] flex flex-col shadow-2xl">
-                  <DocumentCropSelector
-                    imageSrc={receiptImageUrl}
-                    hintCurrency={isJapan ? 'JPY' : currency}
-                    hintCountry={isJapan ? 'Japão' : issuingCountry}
-                    onConfirmAmount={(amount, formatted, cropCur) => {
-                      setIsCropModalOpen(false);
-                      const cur = cropCur || (isJapan ? 'JPY' : currency) || 'BRL';
+          {isCropModalOpen && receiptImageUrl && (
+            <div className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fade-in">
+              <div className="w-full max-w-4xl h-[85vh] max-h-[720px] flex flex-col shadow-2xl">
+                <DocumentCropSelector
+                  imageSrc={receiptImageUrl}
+                  hintCurrency={currency || undefined}
+                  hintCountry={issuingCountry || undefined}
+                  onConfirmAmount={(amount, formatted, cropCur) => {
+                    setIsCropModalOpen(false);
+                    const cur = cropCur || currency || '';
+                    if (cur) {
                       setCurrency(cur);
                       const meta = CurrencyService.getCurrencyMeta(cur);
                       setIssuingCountry(meta.defaultCountry);
+                    }
 
-                      let activeRate = parseFloat(exchangeRate) || 1;
-                      if (cur !== 'BRL' && (cur !== currency || activeRate === 1)) {
-                        const rateInfo = CurrencyService.getExchangeRate(cur);
-                        activeRate = rateInfo.rate;
-                        setExchangeRate(rateInfo.rate.toFixed(4));
-                        setExchangeRateDate(rateInfo.date);
-                      }
+                    let activeRate = parseFloat(exchangeRate) || 1;
+                    if (cur && cur !== 'BRL' && (cur !== currency || activeRate === 1)) {
+                      const rateInfo = CurrencyService.getExchangeRate(cur);
+                      activeRate = rateInfo.rate;
+                      setExchangeRate(rateInfo.rate.toFixed(4));
+                      setExchangeRateDate(rateInfo.date);
+                    }
 
-                      if (cur === 'BRL') {
-                        setTotalAmount(amount.toFixed(2));
-                        setOriginalAmount(amount.toFixed(2));
-                      } else {
-                        setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
-                        setTotalAmount((amount * activeRate).toFixed(2));
-                      }
+                    if (cur === 'BRL') {
+                      setTotalAmount(amount.toFixed(2));
+                      setOriginalAmount(amount.toFixed(2));
+                    } else if (cur) {
+                      setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
+                      setTotalAmount((amount * activeRate).toFixed(2));
+                    } else {
+                      setOriginalAmount(amount.toFixed(2));
+                      setTotalAmount(amount.toFixed(2));
+                    }
                       toast({
                         type: 'success',
                         title: 'Valor Confirmado',
@@ -702,8 +720,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                   />
                 </div>
               </div>
-            );
-          })()}
+          )}
 
           <div className="flex items-center pt-1">
             <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700 dark:text-slate-200">

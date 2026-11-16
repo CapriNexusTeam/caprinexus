@@ -63,17 +63,15 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   const [customAmount, setCustomAmount] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedCurrency, setSelectedCurrency] = useState<string>(
-    hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL')
+    hintCurrency || ''
   );
 
   // Sincroniza moeda inicial se props mudarem
   useEffect(() => {
     if (hintCurrency) {
       setSelectedCurrency(hintCurrency);
-    } else if (hintCountry === 'Japão') {
-      setSelectedCurrency('JPY');
     }
-  }, [hintCurrency, hintCountry]);
+  }, [hintCurrency]);
 
   // Rolagem rápida para facilitar a seleção em notas longas/verticais
   const scrollToBottom = () => {
@@ -336,7 +334,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
 
       setOcrResult(res);
 
-      const activeCurrency = res.detectedCurrency || selectedCurrency || hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
+      const activeCurrency = res.detectedCurrency || selectedCurrency || hintCurrency || '';
       setSelectedCurrency(activeCurrency);
 
       let valStr = '';
@@ -358,7 +356,7 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
   };
 
   const handleConfirm = () => {
-    const activeCurrency = selectedCurrency || ocrResult?.detectedCurrency || hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
+    const activeCurrency = selectedCurrency || ocrResult?.detectedCurrency || hintCurrency || '';
     let finalAmount = ocrResult?.identifiedAmount;
 
     if (customAmount.trim()) {
@@ -627,8 +625,8 @@ export const DocumentCropSelector: React.FC<DocumentCropSelectorProps> = ({
         )}
 
         {ocrResult ? (() => {
-          const activeCur = selectedCurrency || ocrResult.detectedCurrency || hintCurrency || (hintCountry === 'Japão' ? 'JPY' : 'BRL');
-          const curSymbol = CurrencyService.getCurrencyMeta(activeCur).symbol;
+          const activeCur = selectedCurrency || ocrResult.detectedCurrency || hintCurrency || '';
+          const curSymbol = activeCur ? CurrencyService.getCurrencyMeta(activeCur).symbol : '';
           const isJpActive = activeCur === 'JPY';
 
           return (

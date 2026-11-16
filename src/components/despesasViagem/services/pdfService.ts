@@ -406,62 +406,72 @@ export function extractFiscalFieldsFromText(text: string): PDFProcessResult['par
     result.detectedLanguage = 'pt';
   }
 
-  // Detect Currency & Country of Origin
-  let currency = 'BRL';
-  let issuingCountry = 'Brasil';
+  // Detect Currency & Country of Origin (sem padrões forçados: se não souber, não escolhe)
+  let currency = '';
+  let issuingCountry = '';
 
-  if (/R\$|CNPJ|SEFAZ|DANFE|\bBRL\b/i.test(text) && !/(?:USD|EUR|GBP|JPY|CHF|CAD|MXN|ARS|CNY)/i.test(text)) {
+  // 1. Evidências brasileiras claras (R$, BRL, CNPJ, DANFE, NFC-e, SAT)
+  if (/(?:R\$|\bBRL\b)/i.test(text) || (/(?:CNPJ|SEFAZ|DANFE|\bNFC\-e\b|\bSAT\b)/i.test(text) && !/(?:USD|EUR|GBP|JPY|CHF|CAD|MXN|ARS|CNY)/i.test(text))) {
     currency = 'BRL';
     issuingCountry = 'Brasil';
-  } else if (result.detectedLanguage === 'zh' || /(?:\bCNY\b|\bRMB\b|元|人民币)/i.test(text)) {
-    currency = 'CNY';
-    issuingCountry = 'China';
-  } else if (result.detectedLanguage === 'ja' || /(?:\bJPY\b|円|日本円)/i.test(text)) {
-    currency = 'JPY';
-    issuingCountry = 'Japão';
-  } else if (/(?:\bCHF\b|\bFr\.|\bSFr\.)/i.test(text) || /(?:SCHWEIZ|SUISSE|SVIZZERA|SWITZERLAND)/i.test(text)) {
-    currency = 'CHF';
-    issuingCountry = 'Suíça';
-  } else if (/(?:\bGBP\b|£)/i.test(text) || /(?:UNITED\s*KINGDOM|LONDON|VAT\s*REG\s*NO)/i.test(text)) {
-    currency = 'GBP';
-    issuingCountry = 'Reino Unido';
-  } else if (/(?:\bMXN\b|\bMEX\$)/i.test(text) || /(?:M[ÉE]XICO|RFC[\s\:]+[A-Z0-9]{12,13})/i.test(text)) {
-    currency = 'MXN';
-    issuingCountry = 'México';
-  } else if (/(?:\bARS\b|\bARS\$)/i.test(text) || /(?:ARGENTINA|BUENOS\s*AIRES|CUIT[\s\:]+\d{2}\-\d{8})/i.test(text)) {
-    currency = 'ARS';
-    issuingCountry = 'Argentina';
-  } else if (/(?:\bCAD\b|\bCA\$\b)/i.test(text) || /(?:CANADA|TORONTO|VANCOUVER|MONTREAL)/i.test(text)) {
-    currency = 'CAD';
-    issuingCountry = 'Canadá';
-  } else if (/[¥￥]/i.test(text)) {
-    currency = result.detectedLanguage === 'zh' ? 'CNY' : 'JPY';
-    issuingCountry = result.detectedLanguage === 'zh' ? 'China' : 'Japão';
+  // 2. Dólar americano inequívoco (US$, USD)
+  } else if (/(?:\bUS\$|\bUSD\b)/i.test(text)) {
+    currency = 'USD';
+    issuingCountry = 'Estados Unidos';
+  // 3. Euro inequívoco (€, EUR)
   } else if (/(?:\bEUR\b|€)/i.test(text)) {
     currency = 'EUR';
-    if (result.detectedLanguage === 'de' || /DEUTSCHLAND|GERMANY|GMBH/i.test(text)) issuingCountry = 'Alemanha';
-    else if (result.detectedLanguage === 'fr' || /FRANCE|PARIS|SARL|SAS/i.test(text)) issuingCountry = 'França';
-    else if (result.detectedLanguage === 'it' || /ITALIA|ITALY|SRL/i.test(text)) issuingCountry = 'Itália';
-    else if (result.detectedLanguage === 'es' || /ESPA[ÑN]A|SPAIN|MADRID|BARCELONA/i.test(text)) issuingCountry = 'Espanha';
-    else if (result.detectedLanguage === 'nl' || /NEDERLAND|NETHERLANDS|AMSTERDAM/i.test(text)) issuingCountry = 'Holanda';
+    if (/DEUTSCHLAND|GERMANY|GMBH/i.test(text)) issuingCountry = 'Alemanha';
+    else if (/FRANCE|PARIS|SARL|SAS/i.test(text)) issuingCountry = 'França';
+    else if (/ITALIA|ITALY|SRL/i.test(text)) issuingCountry = 'Itália';
+    else if (/ESPA[ÑN]A|SPAIN|MADRID|BARCELONA/i.test(text)) issuingCountry = 'Espanha';
+    else if (/NEDERLAND|NETHERLANDS|AMSTERDAM/i.test(text)) issuingCountry = 'Holanda';
     else issuingCountry = 'União Europeia';
-  } else if (/(?:\bUS\$|\bUSD\b|\$\s*\d)/i.test(text) && !/R\$/i.test(text)) {
-    currency = 'USD';
-    issuingCountry = 'Estados Unidos';
-  } else if (/R\$/i.test(text) || /CNPJ/i.test(text) || /SEFAZ/i.test(text) || /DANFE/i.test(text) || /\bBRL\b/i.test(text)) {
-    currency = 'BRL';
-    issuingCountry = 'Brasil';
-  } else if (result.detectedLanguage === 'de' || result.detectedLanguage === 'fr' || result.detectedLanguage === 'it' || result.detectedLanguage === 'nl') {
-    currency = 'EUR';
-    issuingCountry = result.detectedLanguage === 'de' ? 'Alemanha' : result.detectedLanguage === 'fr' ? 'França' : result.detectedLanguage === 'it' ? 'Itália' : 'Holanda';
-  } else if (result.detectedLanguage === 'en') {
-    currency = 'USD';
-    issuingCountry = 'Estados Unidos';
+  // 4. Iene japonês inequívoco (JPY, 円, 日本円)
+  } else if (/(?:\bJPY\b|円|日本円)/i.test(text)) {
+    currency = 'JPY';
+    issuingCountry = 'Japão';
+  // 5. Iene com símbolo ¥/￥ somente quando acompanhado de contexto inequívoco
+  } else if (/[¥￥]/.test(text)) {
+    if (/(?:合計|小計|お会計|現計|お買上|消費税|内税|税込|JAPAN|TOKYO|OSAKA|KYOTO|T\d{13})/i.test(text)) {
+      currency = 'JPY';
+      issuingCountry = 'Japão';
+    } else if (/(?:人民币|元|发票|税号|CHINA|BEIJING|SHANGHAI)/i.test(text)) {
+      currency = 'CNY';
+      issuingCountry = 'China';
+    } else {
+      // Símbolo ambíguo sem evidência suficiente -> NÃO ESCOLHER
+      currency = '';
+      issuingCountry = '';
+    }
+  // 6. Outras moedas explícitas
+  } else if (/(?:\bGBP\b|£)/i.test(text) && /(?:UNITED\s*KINGDOM|LONDON|VAT\s*REG|ENGLAND|UK)/i.test(text)) {
+    currency = 'GBP';
+    issuingCountry = 'Reino Unido';
+  } else if (/(?:\bCHF\b|\bSFr\.)/i.test(text) || /(?:SCHWEIZ|SUISSE|SVIZZERA|SWITZERLAND)/i.test(text)) {
+    currency = 'CHF';
+    issuingCountry = 'Suíça';
+  } else if (/(?:\bCAD\b|\bCA\$\b)/i.test(text)) {
+    currency = 'CAD';
+    issuingCountry = 'Canadá';
+  } else if (/(?:\bMXN\b|\bMEX\$)/i.test(text)) {
+    currency = 'MXN';
+    issuingCountry = 'México';
+  } else if (/(?:\bARS\b|\bARS\$)/i.test(text)) {
+    currency = 'ARS';
+    issuingCountry = 'Argentina';
+  } else if (/(?:\bCNY\b|\bRMB\b|元|人民币)/i.test(text)) {
+    currency = 'CNY';
+    issuingCountry = 'China';
+  } else {
+    // SEM IDENTIFICAÇÃO CONFIÁVEL: NUNCA PREENCHER ARBITRARIAMENTE
+    currency = '';
+    issuingCountry = '';
   }
 
   result.currency = currency;
   result.issuingCountry = issuingCountry;
-  result.currencySymbol = CurrencyService.getCurrencyMeta(currency).symbol;
+  result.currencySymbol = currency ? CurrencyService.getCurrencyMeta(currency).symbol : '';
 
   // 1. Tax ID (CNPJ, CPF, US EIN, European VAT, Japanese T-Registration Number, Spanish CIF/NIF, Mexican RFC)
   // 1.0 Japanese Qualified Invoice System Registration Number (starts with T + 13 digits)

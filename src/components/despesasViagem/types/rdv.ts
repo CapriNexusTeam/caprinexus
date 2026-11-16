@@ -46,6 +46,7 @@ export interface FieldConfidence {
   shippingAmount?: number;
   items?: number;
   fiscalKey?: number;
+  currency?: number;
 }
 
 export interface ReceiptTechnicalLog {

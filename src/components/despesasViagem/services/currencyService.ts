@@ -191,7 +191,19 @@ export const CurrencyService = {
    * Obtém os metadados de uma moeda por código ISO
    */
   getCurrencyMeta(currencyCode?: string): CurrencyMetadata {
-    const code = (currencyCode || 'BRL').toUpperCase().trim();
+    if (!currencyCode || !currencyCode.trim()) {
+      return {
+        code: '',
+        name: 'Selecione a moeda',
+        symbol: '',
+        defaultCountry: '',
+        decimalSeparator: ',',
+        thousandsSeparator: '.',
+        hasDecimals: true,
+        standardFlag: '🌐'
+      };
+    }
+    const code = currencyCode.toUpperCase().trim();
     return (
       SUPPORTED_CURRENCIES[code] || {
         code,
@@ -209,9 +221,9 @@ export const CurrencyService = {
   /**
    * Obtém a taxa de câmbio de uma moeda estrangeira para BRL (R$)
    */
-  getExchangeRate(currencyCode: string): { rate: number; date: string; source: ExchangeCalculation['source'] } {
-    const code = (currencyCode || 'BRL').toUpperCase().trim();
-    if (code === 'BRL') {
+  getExchangeRate(currencyCode?: string): { rate: number; date: string; source: ExchangeCalculation['source'] } {
+    const code = (currencyCode || '').toUpperCase().trim();
+    if (!code || code === 'BRL') {
       return { rate: 1.0, date: new Date().toISOString().split('T')[0], source: 'OFFLINE_REFERENCE' };
     }
 

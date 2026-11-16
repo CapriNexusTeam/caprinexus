@@ -80,7 +80,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [establishment, setEstablishment] = useState<string>('');
   const [cnpj, setCnpj] = useState<string>('');
   const [taxId, setTaxId] = useState<string>('');
-  const [currency, setCurrency] = useState<string>('BRL');
+  const [currency, setCurrency] = useState<string>('');
   const [originalAmount, setOriginalAmount] = useState<string>('');
   const [exchangeRate, setExchangeRate] = useState<string>('1.0000');
   const [exchangeRateDate, setExchangeRateDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -88,10 +88,6 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [detectedLanguage, setDetectedLanguage] = useState<string>('pt');
 
   const selectedRdv = availableRdvs.find(r => r.id === rdvId);
-  const isJapanDestination = Boolean(selectedRdv && (
-    /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka/i.test(selectedRdv.destination || '') ||
-    /Jap[ãa]o|Japan|SCAJ/i.test(selectedRdv.title || '')
-  ));
 
   // Consulta cotação cambial em tempo real ao montar o modal
   useEffect(() => {
@@ -100,6 +96,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
   const handleCurrencyChange = (newCur: string) => {
     setCurrency(newCur);
+    if (!newCur) return;
+
     const meta = CurrencyService.getCurrencyMeta(newCur);
     setIssuingCountry(meta.defaultCountry);
     const rateInfo = CurrencyService.getExchangeRate(newCur);
@@ -176,26 +174,33 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
   const handleCropAmountConfirmed = (amount: number, formatted: string, cropCurrency: string) => {
     setIsCropSelectionMode(false);
-    const cur = cropCurrency || currency || 'BRL';
+    const cur = cropCurrency || currency || '';
     setCurrency(cur);
-    const meta = CurrencyService.getCurrencyMeta(cur);
-    setIssuingCountry(meta.defaultCountry);
 
-    let activeRate = parseFloat(exchangeRate) || 1;
-    if (cur !== 'BRL' && (cur !== currency || activeRate === 1)) {
-      const rateInfo = CurrencyService.getExchangeRate(cur);
-      activeRate = rateInfo.rate;
-      setExchangeRate(rateInfo.rate.toFixed(4));
-      setExchangeRateDate(rateInfo.date);
-    }
+    if (cur) {
+      const meta = CurrencyService.getCurrencyMeta(cur);
+      setIssuingCountry(meta.defaultCountry);
 
-    if (cur === 'BRL') {
-      setTotalAmount(amount.toFixed(2));
-      setOriginalAmount(amount.toFixed(2));
+      let activeRate = parseFloat(exchangeRate) || 1;
+      if (cur !== 'BRL' && (cur !== currency || activeRate === 1)) {
+        const rateInfo = CurrencyService.getExchangeRate(cur);
+        activeRate = rateInfo.rate;
+        setExchangeRate(rateInfo.rate.toFixed(4));
+        setExchangeRateDate(rateInfo.date);
+      }
+
+      if (cur === 'BRL') {
+        setTotalAmount(amount.toFixed(2));
+        setOriginalAmount(amount.toFixed(2));
+      } else {
+        setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
+        setTotalAmount((amount * activeRate).toFixed(2));
+      }
     } else {
-      setOriginalAmount(cur === 'JPY' ? Math.round(amount).toString() : amount.toFixed(2));
-      setTotalAmount((amount * activeRate).toFixed(2));
+      setOriginalAmount(amount.toFixed(2));
+      setTotalAmount(amount.toFixed(2));
     }
+
     setMobileReviewTab('dados');
     toast({
       type: 'success',
@@ -212,19 +217,6 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setRdvId(availableRdvs[0].id);
     }
   }, [targetRdvId, availableRdvs]);
-
-  // Sincroniza moeda e país automaticamente se o RDV vinculado for no Japão ou internacional
-  useEffect(() => {
-    const sel = availableRdvs.find(r => r.id === rdvId);
-    if (sel) {
-      const isJapan = /Jap[ãa]o|Japan|T[oó]quio|Tokyo|Kyoto|Osaka|SCAJ/i.test((sel.destination || '') + ' ' + (sel.title || ''));
-      if (isJapan && currency === 'BRL') {
-        setCurrency('JPY');
-        setIssuingCountry('Japão');
-        setDetectedLanguage('ja');
-      }
-    }
-  }, [rdvId, availableRdvs, currency]);
 
   // Cleanup camera stream when closing
   useEffect(() => {
@@ -277,7 +269,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setEstablishment('');
     setCnpj('');
     setTaxId('');
-    setCurrency('BRL');
+    setCurrency('');
     setDetectedLanguage('pt');
     setReceiptNumber('');
     setSeries('');
@@ -455,8 +447,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setZoomLevel(1);
 
     try {
-      const hintCountry = isJapanDestination ? 'Japão' : (selectedRdv?.destination || undefined);
-      const hintCurrency = isJapanDestination ? 'JPY' : undefined;
+      const hintCountry = selectedRdv?.destination || undefined;
+      const hintCurrency = currency || undefined;
 
       const result: ExtractedReceiptData = await analyzeReceiptImage({
         imageBase64: imgData,
@@ -475,8 +467,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       setEstablishment(result.establishment || '');
       setCnpj(result.cnpj || result.taxId || '');
       setTaxId(result.taxId || result.cnpj || '');
-      const isForeign = (result.currency || 'BRL') !== 'BRL';
-      const effRate = result.exchangeRate || CurrencyService.getExchangeRate(result.currency || 'BRL').rate;
+      const isForeign = Boolean(result.currency && result.currency !== 'BRL');
+      const effRate = result.exchangeRate || CurrencyService.getExchangeRate(result.currency || '').rate;
       const rawOrig = (result.originalAmount && result.originalAmount > 0)
         ? result.originalAmount
         : (result.totalAmount && result.totalAmount > 0 ? result.totalAmount : undefined);
@@ -496,6 +488,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
             }
           }).catch(() => {});
         }
+      } else {
+        setCurrency('');
       }
       if (rawOrig && rawOrig > 0) {
         setOriginalAmount(result.currency === 'JPY' ? Math.round(rawOrig).toString() : rawOrig.toFixed(2));
@@ -614,6 +608,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
   const handleSaveExpense = (closeAfterSave = true) => {
     const numAmount = parseFloat(totalAmount.replace(',', '.')) || 0;
+    if (!currency) {
+      toast({ type: 'warning', title: 'Moeda obrigatória', description: 'Por favor, selecione a moeda da despesa antes de salvar.' });
+      return;
+    }
+
     const isForeign = currency !== 'BRL';
     const parsedOriginalAmount = parseFloat(originalAmount.replace(',', '.')) || (isForeign ? (parseFloat(totalAmount.replace(',', '.')) || 0) : numAmount);
     const currentExchangeRate = parseFloat(exchangeRate.replace(',', '.')) || (isForeign ? CurrencyService.getExchangeRate(currency).rate : 1);
@@ -1320,14 +1319,28 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                     {/* Moeda e Valor */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="min-w-0">
-                        <label className="block text-xs font-semibold text-slate-300 mb-1">
-                          Moeda da Nota
-                        </label>
+                        <div className="flex items-center justify-between mb-1 gap-2">
+                          <label className="block text-xs font-semibold text-slate-300">
+                            Moeda da Nota *
+                          </label>
+                          {!currency && (
+                            <span className="text-[10px] text-amber-400 font-bold bg-amber-950/40 px-1.5 py-0.5 rounded border border-amber-800/60">
+                              Obrigatório selecionar
+                            </span>
+                          )}
+                        </div>
                         <select
                           value={currency}
                           onChange={e => handleCurrencyChange(e.target.value)}
-                          className="w-full min-w-0 text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100 font-bold"
+                          className={`w-full min-w-0 text-sm px-3 py-2.5 rounded-xl border focus:outline-none focus:ring-2 font-bold ${
+                            !currency
+                              ? 'border-amber-500/80 bg-amber-950/20 text-amber-300 focus:ring-amber-500'
+                              : 'border-slate-800 focus:ring-[#a32247] bg-slate-800 text-slate-100'
+                          }`}
                         >
+                          <option value="" disabled className="bg-slate-900 text-amber-400 font-semibold">
+                            ⚠️ Selecione a moeda...
+                          </option>
                           {CurrencyService.getSupportedCurrencies().map(c => (
                             <option key={c.code} value={c.code} className="bg-slate-900 text-slate-200">
                               {c.standardFlag} {c.code} ({c.symbol}) — {c.name}
@@ -1336,7 +1349,49 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         </select>
                       </div>
 
-                      {currency === 'BRL' ? (
+                      {!currency ? (
+                        <div className="min-w-0">
+                          <div className="flex items-center justify-between mb-1 gap-2">
+                            <div className="flex items-center gap-2 truncate">
+                              <label className="text-xs font-semibold text-slate-300 truncate">
+                                Valor da Nota *
+                              </label>
+                              {selectedImage && (
+                                <button
+                                  type="button"
+                                  onClick={() => setIsCropSelectionMode(true)}
+                                  title="Selecionar área do valor na nota com marca-texto"
+                                  className="text-[10px] text-rose-400 hover:text-rose-300 flex items-center gap-1 font-semibold hover:underline cursor-pointer"
+                                >
+                                  <Crop className="w-2.5 h-2.5" />
+                                  <span>Ler da nota</span>
+                                </button>
+                              )}
+                            </div>
+                            {confidence.amount ? (
+                              <span className="text-[10px] text-emerald-400 font-medium shrink-0">
+                                {Math.round(confidence.amount * 100)}%
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="relative">
+                            <span className="text-xs font-bold text-slate-500 absolute left-3 top-3">
+                              —
+                            </span>
+                            <input
+                              type="text"
+                              required
+                              value={originalAmount || totalAmount}
+                              onChange={e => {
+                                setTotalAmount(e.target.value);
+                                setOriginalAmount(e.target.value);
+                              }}
+                              placeholder="0,00"
+                              className="w-full min-w-0 text-sm font-bold pl-11 pr-3 py-2.5 rounded-xl border border-slate-800 bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] text-slate-100"
+                            />
+                          </div>
+                        </div>
+                      ) : currency === 'BRL' ? (
                         <div className="min-w-0">
                           <div className="flex items-center justify-between mb-1 gap-2">
                             <div className="flex items-center gap-2 truncate">
@@ -1772,8 +1827,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
               <div className="w-full max-w-4xl h-[90vh] max-h-[820px] flex flex-col shadow-2xl">
                 <DocumentCropSelector
                   imageSrc={selectedImage}
-                  hintCurrency={isJapanDestination ? 'JPY' : currency}
-                  hintCountry={isJapanDestination ? 'Japão' : issuingCountry}
+                  hintCurrency={currency || undefined}
+                  hintCountry={issuingCountry || undefined}
                   onConfirmAmount={handleCropAmountConfirmed}
                   onCancel={() => setIsCropSelectionMode(false)}
                 />

@@ -298,8 +298,31 @@ export function validateExtractedReceipt(
   const unidentifiedFields: ReceiptValidationSummary['unidentifiedFields'] = [];
   const fieldsRequiringReview: ReceiptValidationSummary['fieldsRequiringReview'] = [];
 
-  const cur = data.currency || 'BRL';
-  const curSymbol = cur === 'USD' ? 'US$' : cur === 'EUR' ? '€' : cur === 'GBP' ? '£' : cur === 'JPY' ? '¥' : 'R$';
+  const cur = data.currency || '';
+  const curSymbol = cur ? (CurrencyService.getCurrencyMeta(cur).symbol || cur) : '';
+
+  // 0. Validação e registro da Moeda
+  if (!data.currency || data.currency.trim().length === 0) {
+    unidentifiedFields.push({
+      key: 'currency',
+      label: 'Moeda da Nota',
+      reason: 'Moeda não identificada com evidência suficiente no documento. Selecione manualmente a moeda.'
+    });
+    fieldsRequiringReview.push({
+      key: 'currency',
+      label: 'Moeda da Nota',
+      currentValue: 'Não identificada',
+      reason: 'A nota não apresenta símbolo ou código monetário inequívoco. Selecione a moeda no formulário antes de salvar.',
+      severity: 'warning'
+    });
+  } else {
+    identifiedFields.push({
+      key: 'currency',
+      label: 'Moeda',
+      value: data.currency,
+      confidence: data.confidence?.currency ?? 0.95
+    });
+  }
 
   // 1. Razão Social / Estabelecimento
   if (data.establishment && data.establishment.trim().length > 0) {
@@ -843,8 +866,8 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
             ? d.original_amount.value
             : (d.originalAmount ?? d.totalAmount ?? d.total ?? d.original_amount);
           const invNumValue = d.invoice_number || d.receiptNumber || '';
-          const ctryValue = d.country || d.issuingCountry || (d.currency === 'JPY' ? 'Japão' : '');
-          const langValue = d.language || d.detectedLanguage || (d.currency === 'JPY' ? 'ja' : '');
+          const ctryValue = d.country || d.issuingCountry || '';
+          const langValue = d.language || d.detectedLanguage || '';
 
           const normalized = normalizeExtractedData(
             {
@@ -859,7 +882,7 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
               totalAmount: origAmtValue ?? d.totalAmount ?? d.total,
               subtotal: d.subtotal,
               originalAmount: origAmtValue,
-              currency: d.currency || 'BRL',
+              currency: d.currency || '',
               issuingCountry: ctryValue,
               detectedLanguage: langValue,
               category: d.category,
@@ -1113,10 +1136,10 @@ function normalizeExtractedData(
   const taxAmount = typeof rawTaxes === 'number'
     ? rawTaxes
     : (parseFloat(String(rawTaxes || '').replace(',', '.')) || undefined);
-  const currency = data.currency || parsedPdfFields?.currency || 'BRL';
+  const currency = (data.currency || parsedPdfFields?.currency || '').trim();
   const currencyMeta = CurrencyService.getCurrencyMeta(currency);
-  const currencySymbol = data.currencySymbol || parsedPdfFields?.currencySymbol || currencyMeta.symbol;
-  const issuingCountry = data.issuingCountry || parsedPdfFields?.issuingCountry || currencyMeta.defaultCountry;
+  const currencySymbol = currency ? (data.currencySymbol || parsedPdfFields?.currencySymbol || currencyMeta.symbol) : '';
+  const issuingCountry = data.issuingCountry || parsedPdfFields?.issuingCountry || (currency ? currencyMeta.defaultCountry : '');
   const detectedLanguage = data.detectedLanguage || parsedPdfFields?.detectedLanguage || 'pt';
 
   // Extrai valor com validação estrita sem inventar zeros e suportando formatos com vírgula, milhar e símbolos
@@ -1141,9 +1164,9 @@ function normalizeExtractedData(
   const amountIdentified = Boolean(parsedAmount || parsedOrig);
   const amount = parsedAmount ?? parsedOrig ?? 0;
   const originalAmount = parsedOrig ?? (parsedAmount ? parsedAmount : undefined);
-  const exchangeRate = data.exchangeRate ?? parsedPdfFields?.exchangeRate ?? CurrencyService.getExchangeRate(currency).rate;
+  const exchangeRate = currency ? (data.exchangeRate ?? parsedPdfFields?.exchangeRate ?? CurrencyService.getExchangeRate(currency).rate) : 1.0;
   const exchangeRateDate = data.exchangeRateDate || parsedPdfFields?.exchangeRateDate || new Date().toISOString().split('T')[0];
-  const isForeignCurrency = currency !== 'BRL';
+  const isForeignCurrency = Boolean(currency && currency !== 'BRL');
   const convertedAmountBrl = data.convertedAmountBrl ?? parsedPdfFields?.convertedAmountBrl ?? (
     isForeignCurrency && originalAmount
       ? CurrencyService.convertAmount(originalAmount, currency).convertedAmountBrl
@@ -1261,7 +1284,7 @@ export function buildStandardizedOcrPayload(result: ExtractedReceiptData) {
     success: result.validationSummary?.overallStatus !== 'FALHA',
     country: countryCodeMap[result.issuingCountry || 'Brasil'] || result.issuingCountry || 'BR',
     language: result.detectedLanguage || 'pt',
-    currency: result.currency || 'BRL',
+    currency: result.currency || '',
     supplier: result.establishment,
     tax_id: result.taxId || result.cnpj || '',
     invoice_number: result.receiptNumber || '',

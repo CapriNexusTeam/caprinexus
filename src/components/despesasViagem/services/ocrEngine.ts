@@ -403,7 +403,6 @@ export async function recognizeReceiptWithOcr(
   });
   let ocrResult = await runWorker(primaryWorker, currentImg);
   let parsedFields = extractFiscalFieldsFromText(ocrResult.text);
-  if (isExpectedJapanese && !parsedFields.currency) parsedFields.currency = 'JPY';
   let bestScore = scoreFiscalExtraction(parsedFields, ocrResult.text);
   let bestRotation = 0;
 
@@ -446,7 +445,6 @@ export async function recognizeReceiptWithOcr(
     });
     const rotResult = await runWorker(primaryWorker, rotatedImg);
     const rotParsed = extractFiscalFieldsFromText(rotResult.text);
-    if (isExpectedJapanese && !rotParsed.currency) rotParsed.currency = 'JPY';
     const rotScore = scoreFiscalExtraction(rotParsed, rotResult.text);
 
     const previousHadAmount = Boolean(parsedFields.totalAmount && parsedFields.totalAmount > 0);
@@ -739,7 +737,7 @@ export async function recognizeFocusedCropWithOcr(
     hintCountry?: string;
   } = {}
 ): Promise<FocusedCropOcrResult> {
-  const preferredCurrency = options.hintCurrency || (options.hintCountry === 'Japão' ? 'JPY' : 'BRL');
+  const preferredCurrency = options.hintCurrency || '';
   const latinWorker = await getOcrWorker();
 
   let bestText = '';
@@ -823,8 +821,8 @@ export async function recognizeFocusedCropWithOcr(
     }
   } catch (_) {}
 
-  // 4. Se o país for Japão e a seleção pode conter Kanji (ex: 合計 ¥4,200), consulta o worker japonês com PSM 6
-  const isJapan = options.hintCountry === 'Japão' || preferredCurrency === 'JPY';
+  // 4. Se a seleção contiver pistas de caracteres orientais ou moeda JPY, consulta o worker japonês com PSM 6
+  const isJapan = preferredCurrency === 'JPY' || /[¥￥円合計小計]/.test(bestText);
   if (isJapan) {
     try {
       const jpWorker = await getJapaneseOcrWorker();

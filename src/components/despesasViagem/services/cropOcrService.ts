@@ -167,7 +167,7 @@ export async function processCropRegionOcr(
     minDimension: 450
   });
 
-  const preferredCurrency = contextOptions.hintCurrency || (contextOptions.hintCountry === 'Japão' ? 'JPY' : 'BRL');
+  const preferredCurrency = contextOptions.hintCurrency || '';
 
   const focusedResult = await recognizeFocusedCropWithOcr(croppedDataUrl, {
     hintCurrency: preferredCurrency,
@@ -181,15 +181,16 @@ export async function processCropRegionOcr(
   const candidatesResult = extractAllMonetaryCandidates(rawText, preferredCurrency);
 
   // Determinação rigorosa da Moeda:
-  // Se o contexto informou hintCurrency (ex: JPY, USD, EUR) ou hintCountry ('Japão'),
-  // preservamos essa moeda, a menos que o recorte contenha explicitamente o símbolo de outra moeda (ex: R$, $, €).
+  // Só define moeda se houver evidência inequívoca no próprio documento.
+  // Não usa localização/país do RDV como critério automático e não define moeda padrão.
   const hasExplicitBrl = /R\$|\bBRL\b|CNPJ|SEFAZ|DANFE/i.test(rawText);
-  const hasExplicitJpy = /[¥￥円]|\bJPY\b|合計|内税|小計|クレジット|領収/i.test(rawText) || /^[¥￥\\Y\/]\s*\d/.test(rawText);
-  const hasExplicitUsd = /\bUS\$|\bUSD\b|\$\s*\d/i.test(rawText) && !hasExplicitBrl;
+  const hasExplicitJpy = (/[¥￥]\s*\d/i.test(rawText) && (/\bJPY\b|[円合計内税小計クレジット領収]/i.test(rawText))) ||
+    /\bJPY\b|[円合計内税小計クレジット領収]/i.test(rawText);
+  const hasExplicitUsd = /\bUS\$|\bUSD\b/i.test(rawText) && !hasExplicitBrl;
   const hasExplicitEur = /€|\bEUR\b/i.test(rawText);
 
-  let finalCurrency = preferredCurrency;
-  if (hasExplicitJpy || preferredCurrency === 'JPY' || contextOptions.hintCountry === 'Japão') {
+  let finalCurrency = '';
+  if (hasExplicitJpy) {
     finalCurrency = 'JPY';
   } else if (hasExplicitBrl) {
     finalCurrency = 'BRL';
@@ -197,8 +198,10 @@ export async function processCropRegionOcr(
     finalCurrency = 'USD';
   } else if (hasExplicitEur) {
     finalCurrency = 'EUR';
-  } else if (candidatesResult.detectedCurrency && candidatesResult.detectedCurrency !== 'BRL') {
+  } else if (candidatesResult.detectedCurrency) {
     finalCurrency = candidatesResult.detectedCurrency;
+  } else if (preferredCurrency) {
+    finalCurrency = preferredCurrency;
   }
 
   // 1. Se o motor focado identificou diretamente o valor com whitelist
@@ -222,7 +225,7 @@ export async function processCropRegionOcr(
   // Em notas fiscais japonesas, a haste vertical do '¥' é frequentemente lida como '1' (ex: ¥4.200 -> 14.209 ou 14.200)
   // e o último dígito em matriz térmica pode ter uma falha que parece '9' em vez de '0'.
   const suggestedAlternatives: number[] = [];
-  const isJp = finalCurrency === 'JPY' || preferredCurrency === 'JPY' || contextOptions.hintCountry === 'Japão' || hasExplicitJpy;
+  const isJp = finalCurrency === 'JPY' || hasExplicitJpy;
 
   if (identifiedAmount !== undefined && identifiedAmount > 0) {
     const rawValStr = Math.round(identifiedAmount).toString();
