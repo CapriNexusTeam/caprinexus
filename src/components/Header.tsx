@@ -3,7 +3,6 @@ import { Menu, Bell, Moon, Sun, Palette, Settings, Key, LogOut, ChevronDown, Use
 import { UserRole, View } from '../types';
 import { TalosBrainLogo } from './TalosBrainLogo';
 import RoleAvatar from './RoleAvatar';
-import { getDefaultViewForUser } from '../rbac';
 
 interface HeaderProps {
     isWelcome: boolean;
@@ -88,13 +87,12 @@ const Header: React.FC<HeaderProps> = ({
                     onClick={(e) => {
                         e.preventDefault();
                         if (setView) {
-                            const defaultV = getDefaultViewForUser(userRole);
-                            setView(defaultV);
+                            setView('welcome');
                         }
                     }}
                     className="flex items-center gap-2.5 text-left outline-none rounded-lg p-1 -m-1 cursor-pointer transition-opacity hover:opacity-85 group"
-                    title="Ir para o Módulo Principal (CAPRI NEXUS)"
-                    aria-label="CAPRI NEXUS - Ir para o Módulo Principal"
+                    title="Ir para a Tela Inicial (CAPRI NEXUS)"
+                    aria-label="CAPRI NEXUS - Ir para a Tela Inicial"
                 >
                     <TalosBrainLogo className="h-8 w-8 shrink-0 transition-transform duration-200 group-hover:scale-105" />
                     <span className="talos-brand-gradient text-xl font-black tracking-wider uppercase whitespace-nowrap leading-none">
