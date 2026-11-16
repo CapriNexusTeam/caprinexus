@@ -78,9 +78,11 @@ Extraia os seguintes campos com fidelidade absoluta (NUNCA invente dados ausente
 - totalAmount: Valor numérico TOTAL FINAL DA NOTA/COMPRA (PRIORIDADE MÁXIMA). Exemplo: se houver "VALOR TOTAL: R$ 1.587,90" ou "TOTAL DA NOTA: 1587,90", preencha 1587.90. Não deixe zerado se houver total identificável.
 - subtotal: Valor numérico do subtotal antes de impostos/descontos se disponível
 - originalAmount: Valor numérico na moeda original do documento (igual a totalAmount na moeda do país)
-- currency: Código ISO da moeda ('BRL', 'USD', 'EUR', 'JPY', etc.) SOMENTE quando comprovado com evidência inequívoca no documento (ex: R$, US$, €, ¥ acompanhado de contexto japonês, JPY, USD, EUR, BRL). Se o símbolo for ambíguo (como $ isolado) ou se não houver identificador monetário claro, retorne string vazia "". NUNCA atribua moeda por suposição ou padrão.
+- receiptCurrency: Código ISO da moeda impressa na nota fiscal ('BRL', 'USD', 'EUR', 'JPY', 'GBP', 'AED', 'CNY', 'QAR', 'KES', 'PEN')
+- receiptAmount: Valor numérico total impresso no comprovante fiscal
+- currency: Código ISO da moeda ('BRL', 'USD', 'EUR', 'JPY', 'GBP', 'AED', 'CNY', 'QAR', 'KES', 'PEN', etc.) SOMENTE quando comprovado com evidência inequívoca no documento (ex: R$, US$, €, ¥ acompanhado de contexto japonês, JPY, USD, EUR, BRL). Se o símbolo for ambíguo (como $ isolado) ou se não houver identificador monetário claro, retorne string vazia "". NUNCA atribua moeda por suposição ou padrão.
 - category: Exatamente uma entre: 'Alimentação', 'Hospedagem', 'Transporte', 'Combustível', 'Pedágio', 'Estacionamento' ou 'Outros'
-- paymentMethod: 'Cartão Corporativo', 'Cartão Pessoal', 'PIX', 'Dinheiro', 'Faturado pela Empresa' ou 'Outro'
+- paymentMethod: 'Cartão Corporativo — VISA final 5945', 'Cartão Corporativo — AMEX final 69', 'Cartão Pessoal', 'PIX', 'Dinheiro', 'Faturado pela Empresa' ou 'Outro'
 - fiscalKey: Chave de acesso de 44 dígitos (NFC-e / NF-e) se presente
 - taxesAmount: Valor numérico de tributos/impostos (ICMS, ISS, Sales Tax, IVA, 消費税) se especificado
 - items: Lista de itens discriminados: [ { description, quantity, unitPrice, totalPrice } ]
@@ -263,6 +265,8 @@ export function formatStandardizedPayload(raw: any) {
   const rawCandidate = raw.originalAmount ?? raw.original_amount?.value ?? raw.totalAmount ?? raw.total ?? raw.total_amount ?? raw.valorTotal;
   const origAmt = parseSafeMonetary(rawCandidate);
   const cur = raw.currency ? String(raw.currency).trim().toUpperCase() : '';
+  const recCur = raw.receiptCurrency ? String(raw.receiptCurrency).trim().toUpperCase() : cur;
+  const recAmt = raw.receiptAmount ? parseSafeMonetary(raw.receiptAmount) : origAmt;
   const ctry = raw.countryCode || raw.country_code || (cur === 'JPY' ? 'JP' : cur === 'USD' ? 'US' : cur === 'EUR' ? 'ES' : cur === 'BRL' ? 'BR' : '');
   const lang = raw.language || (cur === 'JPY' ? 'ja' : cur === 'USD' ? 'en' : cur === 'EUR' ? 'es' : cur === 'BRL' ? 'pt' : '');
   const invNum = String(raw.receiptNumber || raw.invoice_number || raw.invoiceNumber || '').trim();
@@ -271,6 +275,8 @@ export function formatStandardizedPayload(raw: any) {
     ...raw,
     totalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(raw.totalAmount),
     originalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(raw.totalAmount),
+    receiptCurrency: recCur,
+    receiptAmount: recAmt,
     success: true,
     supplier: {
       value: est,

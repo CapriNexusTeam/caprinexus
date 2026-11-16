@@ -198,13 +198,16 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   const handleCurrencySelect = (newCur: string) => {
     setCurrency(newCur);
+    if (!receiptCurrency) {
+      setReceiptCurrency(newCur);
+    }
     const meta = CurrencyService.getCurrencyMeta(newCur);
-    setIssuingCountry(meta.defaultCountry);
+    if (meta.defaultCountry) setIssuingCountry(meta.defaultCountry);
     const rateInfo = CurrencyService.getExchangeRate(newCur);
     setExchangeRate(rateInfo.rate.toFixed(4));
     setExchangeRateDate(rateInfo.date);
 
-    const parsedOrig = parseFloat(originalAmount.replace(',', '.')) || parseFloat(totalAmount.replace(',', '.')) || 0;
+    const parsedOrig = parseFloat(originalAmount.replace(',', '.')) || 0;
     if (newCur === 'BRL') {
       setTotalAmount(parsedOrig ? parsedOrig.toFixed(2) : '');
       setOriginalAmount(parsedOrig ? parsedOrig.toFixed(2) : '');
@@ -216,11 +219,32 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     }
   };
 
+  const handleReceiptCurrencySelect = (newRecCur: string) => {
+    setReceiptCurrency(newRecCur);
+    if (!currency) {
+      handleCurrencySelect(newRecCur);
+    }
+  };
+
+  const handleReceiptAmountChange = (val: string) => {
+    setReceiptAmount(val);
+    if (!originalAmount || originalAmount === receiptAmount) {
+      handleOriginalAmountChange(val);
+    }
+  };
+
   const handleOriginalAmountChange = (val: string) => {
     setOriginalAmount(val);
+    if (!receiptAmount) {
+      setReceiptAmount(val);
+    }
+    if (!val || !val.trim()) {
+      setTotalAmount('');
+      return;
+    }
     const parsed = parseFloat(val.replace(',', '.')) || 0;
     const rate = parseFloat(exchangeRate.replace(',', '.')) || 1;
-    if (currency !== 'BRL') {
+    if (currency && currency !== 'BRL') {
       const converted = Number((parsed * rate).toFixed(2));
       setTotalAmount(converted ? converted.toFixed(2) : '');
     } else {
@@ -513,80 +537,105 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             </div>
           </div>
 
-          {/* Moeda e Valor da Nota Fiscal */}
+          {/* Moeda e Valor da Nota Fiscal e da Operação */}
           <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Moeda da Nota *
-                </label>
-                <select
-                  value={currency}
-                  onChange={e => handleCurrencySelect(e.target.value)}
-                  className={`w-full text-xs sm:text-sm px-3 py-2 rounded-xl border focus:outline-none focus:ring-2 bg-white dark:bg-slate-900 font-bold ${
-                    !currency
-                      ? 'border-amber-400 dark:border-amber-500 text-amber-700 dark:text-amber-300 focus:ring-amber-500/20 focus:border-amber-500'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:ring-rose-500/20 focus:border-rose-500'
-                  }`}
-                >
-                  <option value="" disabled>Selecione a moeda...</option>
-                  {CurrencyService.getSupportedCurrencies().map(c => (
-                    <option key={c.code} value={c.code}>
-                      {c.standardFlag} {c.code} ({c.symbol}) — {c.name}
-                    </option>
-                  ))}
-                </select>
-                {!currency && (
-                  <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
-                    ⚠️ Selecione a moeda
-                  </p>
-                )}
-              </div>
+            <div className="flex items-center justify-between pb-1 border-b border-slate-200/60 dark:border-slate-800/60">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Valores e Conversão Cambial
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                Diferenciação entre comprovante fiscal e valor da operação
+              </span>
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  {!currency ? 'Valor da Despesa *' : currency === 'BRL' ? 'Valor da Despesa (R$) *' : `Valor Original (${CurrencyService.getCurrencyMeta(currency).symbol}) *`}
-                </label>
-                <div className="relative">
-                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400 absolute left-3 top-2.5">
-                    {currency ? CurrencyService.getCurrencyMeta(currency).symbol : '—'}
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    value={originalAmount || totalAmount}
-                    onChange={e => handleOriginalAmountChange(e.target.value)}
-                    placeholder={currency === 'JPY' ? 'Ex: 4200' : '0,00'}
-                    className="w-full text-xs sm:text-sm font-bold pl-10 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-rose-600 dark:text-rose-400"
-                  />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Moeda e Valor na Nota Fiscal */}
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block">
+                  1. Nota Fiscal / Comprovante
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Moeda na Nota
+                    </label>
+                    <select
+                      value={receiptCurrency || currency}
+                      onChange={e => handleReceiptCurrencySelect(e.target.value)}
+                      className="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                    >
+                      <option value="">Selecione...</option>
+                      {CurrencyService.getSupportedCurrencies().map(c => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} ({c.symbol})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Valor na Nota
+                    </label>
+                    <input
+                      type="text"
+                      value={receiptAmount}
+                      onChange={e => handleReceiptAmountChange(e.target.value)}
+                      placeholder="0,00"
+                      className="w-full text-xs font-mono font-bold px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Categoria da Despesa *
-                </label>
-                <select
-                  value={category}
-                  onChange={e => setCategory(e.target.value as ExpenseCategory)}
-                  className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Alimentação">Alimentação</option>
-                  <option value="Hospedagem">Hospedagem</option>
-                  <option value="Transporte">Transporte / Aplicativo / Táxi</option>
-                  <option value="Combustível">Combustível</option>
-                  <option value="Pedágio">Pedágio</option>
-                  <option value="Estacionamento">Estacionamento</option>
-                  <option value="Outros">Outros</option>
-                </select>
+              {/* Moeda e Valor da Operação */}
+              <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 block">
+                  2. Valor da Operação / Cobrado *
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Moeda Operação *
+                    </label>
+                    <select
+                      value={currency}
+                      onChange={e => handleCurrencySelect(e.target.value)}
+                      className={`w-full text-xs px-2.5 py-2 rounded-lg border font-mono font-bold ${
+                        !currency
+                          ? 'border-amber-400 dark:border-amber-500 text-amber-700 dark:text-amber-300 bg-amber-50/50'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      <option value="" disabled>Selecione...</option>
+                      {CurrencyService.getSupportedCurrencies().map(c => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} ({c.symbol})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Valor Operação *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={originalAmount}
+                      onChange={e => handleOriginalAmountChange(e.target.value)}
+                      placeholder={currency === 'JPY' ? 'Ex: 4200' : '0,00'}
+                      className="w-full text-xs font-mono font-bold px-2.5 py-2 rounded-lg border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
             {/* Painel Informativo de Câmbio para Moeda Estrangeira */}
-            {currency !== 'BRL' && (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {Boolean(currency && currency !== 'BRL') && (
+              <div className="p-2.5 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs items-center">
                 <div className="flex items-center gap-2">
-                  <span className="text-slate-500 dark:text-slate-400">Taxa Câmbio (1 {currency} = R$):</span>
+                  <span className="text-slate-600 dark:text-slate-400 font-medium">Taxa Câmbio (1 {currency} = R$):</span>
                   <input
                     type="text"
                     value={exchangeRate}
@@ -600,8 +649,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                   />
                 </div>
                 <div className="flex items-center sm:justify-end gap-1.5 text-slate-700 dark:text-slate-300 font-medium">
-                  <span>Conversão Estimada em Reais:</span>
-                  <strong className="text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+                  <span>Total Convertido em Reais:</span>
+                  <strong className="text-emerald-600 dark:text-emerald-400 font-mono font-bold text-sm">
                     R$ {parseFloat(totalAmount || '0').toFixed(2)}
                   </strong>
                 </div>
@@ -609,7 +658,25 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Categoria *
+              </label>
+              <select
+                value={category}
+                onChange={e => setCategory(e.target.value as ExpenseCategory)}
+                className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
+              >
+                <option value="Alimentação">Alimentação</option>
+                <option value="Hospedagem">Hospedagem</option>
+                <option value="Transporte">Transporte</option>
+                <option value="Combustível">Combustível</option>
+                <option value="Pedágio">Pedágio</option>
+                <option value="Estacionamento">Estacionamento</option>
+                <option value="Outros">Outros</option>
+              </select>
+            </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Data da Emissão *
