@@ -168,7 +168,19 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     'Operador Pátio'
   );
 
-  const [activeTab, setActiveTab] = useState<'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs'>('patio');
+  const [activeTab, setActiveTab] = useState<'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs'>(() => {
+    try {
+      const searchParamsObj = new URLSearchParams(window.location.search);
+      const tabParam = searchParamsObj.get('tab');
+      if (tabParam === 'checklists') return 'checklists';
+      if (tabParam === 'documentacao') return 'documentacao';
+      if (tabParam === 'regras') return 'regras';
+      if (tabParam === 'sugestoes') return 'sugestoes';
+      if (tabParam === 'logs') return 'logs';
+    } catch (_) {}
+    if (isPortariaRole) return 'checklists';
+    return 'patio';
+  });
 
   // 1. Sincronização em tempo real das Sugestões
   const {
@@ -364,23 +376,30 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     return allowedChecklists[0] || 'portaria';
   });
 
+  const handledSearchParamsRef = React.useRef<string>('');
+
   // Sincroniza quando a rota ou a aba for solicitada externamente
   useEffect(() => {
+    const searchString = searchParams.toString();
     const tabParam = searchParams.get('tab');
     const acessoParam = searchParams.get('acesso') || sessionStorage.getItem('capri_target_checklist_acesso');
 
-    if (tabParam === 'checklists') {
-      setActiveTab('checklists');
-    }
+    if (handledSearchParamsRef.current !== searchString || acessoParam) {
+      handledSearchParamsRef.current = searchString;
 
-    if (acessoParam) {
-      sessionStorage.removeItem('capri_target_checklist_acesso');
-      const clean = acessoParam.toLowerCase().replace('patio_checklist_', '').trim();
-      const valid: PerfilAcessoChecklist = clean === 'operacao' ? 'armazem' : clean as any;
-      if (['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'].includes(valid)) {
-        if (allowedChecklists.length === 0 || allowedChecklists.includes(valid)) {
-          setAcessoChecklist(valid);
-          setActiveTab('checklists');
+      if (tabParam === 'checklists') {
+        setActiveTab('checklists');
+      }
+
+      if (acessoParam) {
+        sessionStorage.removeItem('capri_target_checklist_acesso');
+        const clean = acessoParam.toLowerCase().replace('patio_checklist_', '').trim();
+        const valid: PerfilAcessoChecklist = clean === 'operacao' ? 'armazem' : clean as any;
+        if (['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'].includes(valid)) {
+          if (allowedChecklists.length === 0 || allowedChecklists.includes(valid)) {
+            setAcessoChecklist(valid);
+            setActiveTab('checklists');
+          }
         }
       }
     }

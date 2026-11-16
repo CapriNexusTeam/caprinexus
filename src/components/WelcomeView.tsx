@@ -3,14 +3,25 @@ import {
   ExternalLink, 
   ShieldCheck 
 } from 'lucide-react';
-import { UserRole, View } from '../types';
+import { UserRole, View, AppUser } from '../types';
+import { hasPermission } from '../rbac';
 
 interface WelcomeViewProps {
   userRole?: UserRole;
+  user?: AppUser;
   setView?: (view: View) => void;
 }
 
-export const WelcomeView: React.FC<WelcomeViewProps> = ({ userRole, setView }) => {
+export const WelcomeView: React.FC<WelcomeViewProps> = ({ userRole, user, setView }) => {
+  const isPortaria = 
+    userRole === 'portaria' ||
+    user?.role === 'portaria' ||
+    Boolean(user?.username?.toLowerCase().includes('portaria')) ||
+    Boolean(user?.email?.toLowerCase().includes('portaria')) ||
+    Boolean(user?.cargo?.toLowerCase().includes('portaria')) ||
+    Boolean(user?.displayName?.toLowerCase().includes('portaria')) ||
+    Boolean(user?.name?.toLowerCase().includes('portaria')) ||
+    hasPermission(user || userRole, 'patio_checklist_portaria');
   return (
     <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden animate-fade-in px-4 py-8 sm:py-12">
       {/* Background Imagery with Dark Atmosphere */}
@@ -95,7 +106,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({ userRole, setView }) =
           </div>
 
           {/* Acesso Operacional Direto para Portaria */}
-          {userRole === 'portaria' && setView && (
+          {isPortaria && setView && (
             <div className="pt-2 flex justify-center max-w-sm mx-auto">
               <button
                 type="button"

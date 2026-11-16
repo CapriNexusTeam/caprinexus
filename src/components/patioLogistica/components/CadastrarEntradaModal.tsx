@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Truck, X, Sparkles, ChevronRight } from 'lucide-react';
 import { VeiculoPatio, TipoOperacaoPatio, CadastroMotoristaHistorico, isOperacaoContainer } from '../types';
 
@@ -9,6 +9,8 @@ interface CadastrarEntradaModalProps {
   onConfirmar: (veiculo: VeiculoPatio, motorista: CadastroMotoristaHistorico) => void;
   placaInicial?: string;
 }
+
+const STORAGE_MODAL_DRAFT_KEY = 'capri_nova_entrada_modal_draft_v1';
 
 export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
   isOpen,
@@ -33,6 +35,8 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
   const [autoCompleteAtivo, setAutoCompleteAtivo] = useState(false);
   const [passo, setPasso] = useState<1 | 2>(1);
 
+  const isOpenPrevRef = useRef(false);
+
   const handleTipoProdutoCargaChange = (novoTipo: 'Café' | 'Sacaria' | 'Outros') => {
     setFormTipoProdutoCarga(novoTipo);
     if (novoTipo !== 'Outros') {
@@ -40,8 +44,38 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
     }
   };
 
+  // Inicialização estável: executa APENAS quando o modal abre (transição de false para true)
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !isOpenPrevRef.current) {
+      isOpenPrevRef.current = true;
+
+      // 1. Tenta restaurar rascunho temporário caso o usuário já estivesse preenchendo
+      try {
+        const rawDraft = sessionStorage.getItem(STORAGE_MODAL_DRAFT_KEY);
+        if (rawDraft) {
+          const draft = JSON.parse(rawDraft);
+          if (draft && Date.now() - (draft.timestamp || 0) < 60 * 60 * 1000) {
+            if (draft.passo) setPasso(draft.passo);
+            if (draft.formOperacao) setFormOperacao(draft.formOperacao);
+            if (draft.formPlaca) setFormPlaca(draft.formPlaca);
+            if (draft.formCavalo) setFormCavalo(draft.formCavalo);
+            if (draft.formCarreta) setFormCarreta(draft.formCarreta);
+            if (draft.formMotorista) setFormMotorista(draft.formMotorista);
+            if (draft.formCpf) setFormCpf(draft.formCpf);
+            if (draft.formWhatsapp) setFormWhatsapp(draft.formWhatsapp);
+            if (draft.formTransportadora) setFormTransportadora(draft.formTransportadora);
+            if (draft.formOrigem) setFormOrigem(draft.formOrigem);
+            if (draft.formDestino) setFormDestino(draft.formDestino);
+            if (draft.formTipoProdutoCarga) setFormTipoProdutoCarga(draft.formTipoProdutoCarga);
+            if (draft.formDescricaoCarga) setFormDescricaoCarga(draft.formDescricaoCarga);
+            if (draft.formObservacoes) setFormObservacoes(draft.formObservacoes);
+            if (draft.autoCompleteAtivo !== undefined) setAutoCompleteAtivo(draft.autoCompleteAtivo);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Sem rascunho: inicializa limpo com placa inicial (se informada)
       setPasso(1);
       const placaLimpa = (placaInicial || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       setFormPlaca(placaLimpa);
@@ -55,8 +89,61 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
           setAutoCompleteAtivo(true);
         }
       }
+    } else if (!isOpen) {
+      isOpenPrevRef.current = false;
     }
-  }, [isOpen, placaInicial, motoristasHistorico]);
+  }, [isOpen]);
+
+  // Persistência contínua de rascunho enquanto o modal estiver aberto
+  useEffect(() => {
+    if (isOpen) {
+      try {
+        const draft = {
+          passo,
+          formOperacao,
+          formPlaca,
+          formCavalo,
+          formCarreta,
+          formMotorista,
+          formCpf,
+          formWhatsapp,
+          formTransportadora,
+          formOrigem,
+          formDestino,
+          formTipoProdutoCarga,
+          formDescricaoCarga,
+          formObservacoes,
+          autoCompleteAtivo,
+          timestamp: Date.now()
+        };
+        sessionStorage.setItem(STORAGE_MODAL_DRAFT_KEY, JSON.stringify(draft));
+      } catch (_) {}
+    }
+  }, [
+    isOpen,
+    passo,
+    formOperacao,
+    formPlaca,
+    formCavalo,
+    formCarreta,
+    formMotorista,
+    formCpf,
+    formWhatsapp,
+    formTransportadora,
+    formOrigem,
+    formDestino,
+    formTipoProdutoCarga,
+    formDescricaoCarga,
+    formObservacoes,
+    autoCompleteAtivo
+  ]);
+
+  const handleExplicitClose = () => {
+    try {
+      sessionStorage.removeItem(STORAGE_MODAL_DRAFT_KEY);
+    } catch (_) {}
+    onClose();
+  };
 
   if (!isOpen) return null;
 
@@ -155,7 +242,10 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
 
     onConfirmar(novoVeiculo, motoristaInfo);
 
-    // Limpa formulário e fecha
+    // Limpa rascunho temporário, formulário e fecha
+    try {
+      sessionStorage.removeItem(STORAGE_MODAL_DRAFT_KEY);
+    } catch (_) {}
     setFormPlaca('');
     setFormCavalo('');
     setFormCarreta('');
@@ -173,8 +263,18 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-2xl w-full shadow-2xl max-h-[90vh] overflow-y-auto">
+    <div 
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          e.stopPropagation();
+        }
+      }}
+    >
+      <div 
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-2xl w-full shadow-2xl max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-600 flex items-center justify-center">
@@ -189,7 +289,7 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleExplicitClose}
             className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer p-1 rounded-lg"
           >
             <X size={20} />

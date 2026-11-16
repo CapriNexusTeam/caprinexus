@@ -715,7 +715,20 @@ const Sidebar: React.FC<SidebarProps> = ({
       return item?.group || null;
     }, [view, itensEmRevisao]);
 
-    const isPortariaUser = userOrRole === 'portaria' || (typeof userOrRole === 'object' && (userOrRole?.role === 'portaria' || userOrRole?.username?.toLowerCase().includes('portaria')));
+    const isPortariaUser = 
+      userRole === 'portaria' ||
+      userOrRole === 'portaria' ||
+      (typeof userOrRole === 'object' && (
+        userOrRole?.role === 'portaria' ||
+        Boolean(userOrRole?.username?.toLowerCase().includes('portaria')) ||
+        Boolean(userOrRole?.email?.toLowerCase().includes('portaria')) ||
+        Boolean(userOrRole?.cargo?.toLowerCase().includes('portaria')) ||
+        Boolean(userOrRole?.displayName?.toLowerCase().includes('portaria')) ||
+        Boolean(userOrRole?.name?.toLowerCase().includes('portaria'))
+      )) ||
+      (typeof username === 'string' && username.toLowerCase().includes('portaria')) ||
+      (typeof userEmail === 'string' && userEmail.toLowerCase().includes('portaria')) ||
+      hasPermission(userOrRole, 'patio_checklist_portaria');
 
     // Estado controlado das categorias: na tela inicial ('welcome'), todas iniciam fechadas; apenas a categoria ativa permanece aberta
     const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -903,15 +916,17 @@ const Sidebar: React.FC<SidebarProps> = ({
     const shouldDisplayMenuItem = React.useCallback(
       (item: MenuItemConfig) => {
         if (itensEmRevisao.some(rev => rev.viewKey === item.view)) return false;
-        if (isPortariaUser) {
-          if (item.view === 'patio_logistica') return false;
-          if (item.view === 'patio_checklist_portaria') return true;
-        } else {
-          if (item.view === 'patio_checklist_portaria') return false;
+        if (item.view === 'patio_checklist_portaria') {
+          return isPortariaUser || hasPermission(userOrRole, 'patio_checklist_portaria');
+        }
+        if (item.view === 'patio_logistica') {
+          if (isPortariaUser && !hasPermission(userOrRole, 'controle_lotes') && !hasPermission(userOrRole, 'calculadora_paletizacao')) {
+            return false;
+          }
         }
         return showRestrictedItems || !isRestrictedMenuItem(item);
       },
-      [showRestrictedItems, isRestrictedMenuItem, itensEmRevisao, isPortariaUser]
+      [showRestrictedItems, isRestrictedMenuItem, itensEmRevisao, isPortariaUser, userOrRole]
     );
 
     const handleRestrictedNavigation = React.useCallback((item: MenuItemConfig) => {

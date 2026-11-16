@@ -327,7 +327,7 @@ const App: React.FC = () => {
     return (
       <Routes>
         <Route path="/" element={<Navigate to="/welcome" replace />} />
-        <Route path="/welcome" element={<WelcomeView userRole={user.role} setView={setView} />} />
+        <Route path="/welcome" element={<WelcomeView userRole={user.role} user={user} setView={setView} />} />
         <Route path="/dashboard" element={<Navigate to="/welcome" replace />} />
         <Route path="/auditing" element={<ProtectedRoute requiredView="auditing"><AuditingView logs={auditLogs} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} loadMore={() => loadMore('auditLogs')} hasMore={hasMore('auditLogs')} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/backup" element={<ProtectedRoute requiredView="backup"><BackupView addNotification={addNotification} /></ProtectedRoute>} />
