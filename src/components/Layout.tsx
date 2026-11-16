@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Menu } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
-import { ROLE_DISPLAY_NAMES, hasPermission } from '../rbac';
+import { ROLE_DISPLAY_NAMES, hasPermission, getDefaultViewForUser } from '../rbac';
 
 import { Button, Spinner, Card } from './ui';
 import { useUI } from '../context/UIContext';
@@ -169,8 +169,8 @@ const Layout: React.FC<LayoutProps> = ({ children, username, ...props }) => {
                     <RetroWindowWrapper
                         view={props.view}
                         label={currentModuleLabel}
-                        onClose={() => handleNavigation('welcome')}
-                        onMinimize={() => handleNavigation('welcome')}
+                        onClose={() => handleNavigation(getDefaultViewForUser(props.user || props.userRole))}
+                        onMinimize={() => handleNavigation(getDefaultViewForUser(props.user || props.userRole))}
                         canGoBack={props.canGoBack}
                         goBack={props.goBack}
                         username={username || displayName}

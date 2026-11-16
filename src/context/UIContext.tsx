@@ -353,7 +353,7 @@ export const UIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     if (!isAuthLoading && !user && !isPublic) {
       try {
-        navigate('/welcome');
+        navigate('/');
       } catch {}
     }
   }, [user, isAuthLoading, navigate, location.pathname]);

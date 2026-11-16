@@ -555,6 +555,102 @@ export const getVisibleModules = (userOrRole: UserRole | AppUser | null | undefi
 };
 
 /**
+ * Retorna a rota inicial padrão e direta para o usuário conforme seu papel ou permissões ativas.
+ * Elimina telas intermediárias de boas-vindas, direcionando diretamente à interface operacional.
+ */
+export function getDefaultRouteForUser(userOrRole: AppUser | UserRole | null | undefined): string {
+  if (!userOrRole) return '/user_management';
+
+  const role = typeof userOrRole === 'object' && userOrRole ? userOrRole.role : (userOrRole as UserRole);
+  const username = typeof userOrRole === 'object' && userOrRole ? (userOrRole.username || userOrRole.email || '') : '';
+  if (role === 'admin') {
+    return '/user_management';
+  }
+
+  const isPortaria = 
+    role === 'portaria' || 
+    Boolean(username.toLowerCase().includes('portaria')) || 
+    hasPermission(userOrRole, 'patio_checklist_portaria');
+
+  if (isPortaria) {
+    return '/patio_checklist_portaria';
+  }
+  if (role === 'balanca') {
+    return '/patio_logistica';
+  }
+  if (role === 'armazem') {
+    return '/logistica_armazem';
+  }
+  if (role === 'qualidade') {
+    return '/patio_logistica';
+  }
+  if (role === 'logistica') {
+    return '/patio_logistica';
+  }
+  if (role === 'manutencao') {
+    return '/ordens_servico';
+  }
+  if (role === 'control') {
+    return '/boletim_producao';
+  }
+
+  // Lista canônica de módulos operacionais válidos para encontrar a primeira área liberada
+  const priorityModules: (AppModule | View)[] = [
+    'user_management',
+    'boletim_producao',
+    'patio_logistica',
+    'patio_checklist_portaria',
+    'logistica_armazem',
+    'ordens_servico',
+    'nc_ac2',
+    'almoxarifado',
+    'consumo_glp',
+    'fog',
+    'cadastro_colaboradores',
+    'inventario_patrimonial',
+    'movimentacao_carga',
+    'cafe_terceiros',
+    'absenteismo',
+    'controle_lotes',
+    'calculadora_paletizacao',
+    'nuvem_ideias',
+    'controle_goteiras',
+    'avaliacao_desempenho',
+    'classificacao_registro',
+    'classificacao_fila',
+    'classificacao_necessidade_compra',
+    'produtividade_operacional',
+    'despesas_viagem',
+    'rdv',
+    'auditing',
+    'backup',
+    'reports',
+    'projects'
+  ];
+
+  for (const mod of priorityModules) {
+    if (hasPermission(userOrRole, mod)) {
+      return `/${mod}`;
+    }
+  }
+
+  const visible = getVisibleModules(userOrRole).filter(m => m.id !== 'welcome' && m.id !== 'notifications' && m.id !== 'dashboard');
+  if (visible.length > 0) {
+    return `/${visible[0].id}`;
+  }
+
+  return '/user_management';
+}
+
+/**
+ * Retorna a chave do identificador da view (sem barra "/") correspondente à rota padrão do usuário.
+ */
+export function getDefaultViewForUser(userOrRole: AppUser | UserRole | null | undefined): View {
+  const route = getDefaultRouteForUser(userOrRole);
+  return route.replace('/', '') as View;
+}
+
+/**
  * Validação exclusiva do usuário ADM Master / Master Admin (Wilianjcr).
  * Apenas o Administrador Master possui autorização para ações de controle irrestrito,
  * como alternar e definir o status de sugestões (Pendente ↔ Aplicado) em todo o sistema.

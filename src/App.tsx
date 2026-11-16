@@ -12,7 +12,7 @@ import LoginView from './components/LoginView';
 import { Spinner, NotificationContainer, Button } from './components/ui';
 import EditTicketModal from './components/EditTicketModal';
 import ErrorBoundary from './components/ErrorBoundary';
-import { hasPermission, ROLE_DISPLAY_NAMES, requestModuleAccess } from './rbac';
+import { hasPermission, ROLE_DISPLAY_NAMES, requestModuleAccess, getDefaultRouteForUser, getDefaultViewForUser } from './rbac';
 import { ShieldAlert, UserPlus, CheckCircle2 } from 'lucide-react';
 import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
 import { lazyRetry } from './utils/lazyRetry';
@@ -118,7 +118,7 @@ const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode
 
           <button
             type="button"
-            onClick={() => setView('welcome')}
+            onClick={() => setView(getDefaultViewForUser(user))}
             className="px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
           >
             Voltar ao Início
@@ -323,12 +323,13 @@ const App: React.FC = () => {
 
   const renderView = () => {
     if (!user) return null;
+    const defaultRoute = getDefaultRouteForUser(user);
 
     return (
       <Routes>
-        <Route path="/" element={<Navigate to="/welcome" replace />} />
-        <Route path="/welcome" element={<WelcomeView userRole={user.role} user={user} setView={setView} />} />
-        <Route path="/dashboard" element={<Navigate to="/welcome" replace />} />
+        <Route path="/" element={<Navigate to={defaultRoute} replace />} />
+        <Route path="/welcome" element={<Navigate to={defaultRoute} replace />} />
+        <Route path="/dashboard" element={<Navigate to={defaultRoute} replace />} />
         <Route path="/auditing" element={<ProtectedRoute requiredView="auditing"><AuditingView logs={auditLogs} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} userRole={user.role} logAction={logAction} loadMore={() => loadMore('auditLogs')} hasMore={hasMore('auditLogs')} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/backup" element={<ProtectedRoute requiredView="backup"><BackupView addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/user_management" element={<ProtectedRoute requiredView="user_management"><UserManagementView users={users} isLoading={dataLoading} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} loadMore={() => loadMore('users')} hasMore={hasMore('users')} /></ProtectedRoute>} />
@@ -395,8 +396,8 @@ const App: React.FC = () => {
         <Route path="/v/:token" element={<FogPublicCalendarView />} />
         <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
         <Route path="/fog-externo" element={<Navigate to="/calendario-pragas" replace />} />
-        <Route path="/notifications" element={<Navigate to="/welcome" replace />} />
-        <Route path="/notificacoes" element={<Navigate to="/welcome" replace />} />
+        <Route path="/notifications" element={<Navigate to={defaultRoute} replace />} />
+        <Route path="/notificacoes" element={<Navigate to={defaultRoute} replace />} />
         <Route path="/armazem" element={<Navigate to="/boletim_producao" replace />} />
         <Route path="/producao" element={<Navigate to="/boletim_producao" replace />} />
         <Route path="/termonebulizacao" element={<Navigate to="/fog" replace />} />
@@ -430,8 +431,8 @@ const App: React.FC = () => {
         <Route path="/inventory_list" element={<Navigate to="/inventario_patrimonial" replace />} />
         <Route path="/maintenance_plans" element={<Navigate to="/ordens_servico" replace />} />
 
-        {/* Rota Fallback Segura: Redireciona para /dashboard se autorizado, ou para /welcome */}
-        <Route path="*" element={<Navigate to="/welcome" replace />} />
+        {/* Rota Fallback Segura: Redireciona para o módulo principal do usuário */}
+        <Route path="*" element={<Navigate to={defaultRoute} replace />} />
       </Routes>
     );
   };
