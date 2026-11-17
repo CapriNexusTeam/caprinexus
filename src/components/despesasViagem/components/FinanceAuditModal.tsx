@@ -1326,15 +1326,17 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Conversão Cambial e Valores: Alinhamento Horizontal Perfeito dos 6 Inputs/Selects */}
-                        <div className="p-3 bg-white dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                        {/* Conversão Cambial e Valores: 2 Linhas de 3 Colunas com Espaçamento Amplo e Sem Sobreposição */}
+                        <div className="p-3.5 bg-white dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                           <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                             <DollarSign className="w-3.5 h-3.5 text-rose-500" />
                             Conversão Cambial e Valores
                           </span>
-                          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end">
+
+                          {/* Linha 1: Moeda na Nota | Valor na Nota | Moeda Operação */}
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
                                 Moeda na Nota
                               </label>
                               <select
@@ -1348,7 +1350,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               </select>
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
                                 Valor na Nota
                               </label>
                               <input
@@ -1360,7 +1362,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
                                 Moeda Operação
                               </label>
                               <select
@@ -1373,8 +1375,12 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                                 ))}
                               </select>
                             </div>
+                          </div>
+
+                          {/* Linha 2: Valor Operação | Taxa Câmbio | Total BRL (R$) * */}
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-end">
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
                                 Valor Operação
                               </label>
                               <input
@@ -1386,7 +1392,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
                                 Taxa Câmbio
                               </label>
                               <input
@@ -1398,7 +1404,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold text-rose-600 dark:text-rose-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
+                              <label className="block text-[11px] font-bold text-rose-600 dark:text-rose-400 mb-1 leading-tight">
                                 Total BRL (R$) *
                               </label>
                               <input
