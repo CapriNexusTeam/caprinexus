@@ -1284,9 +1284,10 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       </div>
 
                       <form onSubmit={handleSaveFinanceAdjustment} className="space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        {/* Linha 1: Estabelecimento, CNPJ e Data */}
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                          <div className="sm:col-span-6">
+                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                               Estabelecimento
                             </label>
                             <input
@@ -1294,11 +1295,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               required
                               value={editEstablishment}
                               onChange={e => setEditEstablishment(e.target.value)}
-                              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                             />
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                               CNPJ / Tax ID
                             </label>
                             <input
@@ -1308,11 +1309,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                                 setEditTaxId(e.target.value);
                                 setEditCnpj(e.target.value);
                               }}
-                              className="w-full text-xs font-mono px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              className="w-full h-10 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                             />
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                               Data da Despesa
                             </label>
                             <input
@@ -1320,34 +1321,34 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               required
                               value={editDate}
                               onChange={e => setEditDate(e.target.value)}
-                              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                             />
                           </div>
                         </div>
 
-                        {/* Conversão Cambial e Valores */}
-                        <div className="p-2.5 bg-white dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                        {/* Conversão Cambial e Valores: Alinhamento Horizontal Perfeito dos 6 Inputs/Selects */}
+                        <div className="p-3 bg-white dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
                           <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                             <DollarSign className="w-3.5 h-3.5 text-rose-500" />
                             Conversão Cambial e Valores
                           </span>
-                          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end">
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
                                 Moeda na Nota
                               </label>
                               <select
                                 value={editReceiptCurrency}
                                 onChange={e => setEditReceiptCurrency(e.target.value)}
-                                className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                                className="w-full h-10 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
                               >
                                 {CurrencyService.getSupportedCurrencies().map(c => (
-                                  <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>
+                                  <option key={c.code} value={c.code}>{c.code}</option>
                                 ))}
                               </select>
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
                                 Valor na Nota
                               </label>
                               <input
@@ -1355,25 +1356,25 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                                 value={editReceiptAmount}
                                 onChange={e => setEditReceiptAmount(e.target.value)}
                                 placeholder="0,00"
-                                className="w-full text-xs font-mono px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                                className="w-full h-10 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
                                 Moeda Operação
                               </label>
                               <select
                                 value={editCurrency}
                                 onChange={e => handleCurrencyChange(e.target.value)}
-                                className="w-full text-xs px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold"
+                                className="w-full h-10 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
                               >
                                 {CurrencyService.getSupportedCurrencies().map(c => (
-                                  <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>
+                                  <option key={c.code} value={c.code}>{c.code}</option>
                                 ))}
                               </select>
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
                                 Valor Operação
                               </label>
                               <input
@@ -1381,11 +1382,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                                 value={editOriginalAmount}
                                 onChange={e => handleOriginalAmountChange(e.target.value)}
                                 placeholder="0,00"
-                                className="w-full text-xs font-mono font-semibold px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                                className="w-full h-10 text-xs font-mono font-semibold px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                              <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
                                 Taxa Câmbio
                               </label>
                               <input
@@ -1393,11 +1394,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                                 value={editExchangeRate}
                                 onChange={e => handleExchangeRateChange(e.target.value)}
                                 placeholder="1.0000"
-                                className="w-full text-xs font-mono px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                                className="w-full h-10 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold text-rose-600 dark:text-rose-400 mb-1">
+                              <label className="block text-[10px] font-bold text-rose-600 dark:text-rose-400 mb-1.5 h-7 flex items-end leading-tight whitespace-nowrap">
                                 Total BRL (R$) *
                               </label>
                               <input
@@ -1406,22 +1407,22 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                                 value={editTotalAmount}
                                 onChange={e => setEditTotalAmount(e.target.value)}
                                 placeholder="0,00"
-                                className="w-full text-xs font-bold font-mono px-2 py-1.5 rounded-lg border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400"
+                                className="w-full h-10 text-xs font-bold font-mono px-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
                               />
                             </div>
                           </div>
                         </div>
 
-                        {/* Forma de Pagamento e Categoria */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        {/* Forma de Pagamento (col-span-5), Categoria (col-span-4) e Nº Documento / NF (col-span-3) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                          <div className="sm:col-span-5">
+                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                               Forma de Pagamento
                             </label>
                             <select
                               value={editPaymentMethod}
                               onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
-                              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
                             >
                               <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
                               <option value="VISA final 5945">VISA final 5945</option>
@@ -1440,14 +1441,14 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               <option value="Faturado pela Empresa">Faturado pela Empresa</option>
                             </select>
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          <div className="sm:col-span-4">
+                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                               Categoria
                             </label>
                             <select
                               value={editCategory}
                               onChange={e => setEditCategory(e.target.value as ExpenseCategory)}
-                              className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
                             >
                               <option value="Alimentação">Alimentação</option>
                               <option value="Hospedagem">Hospedagem</option>
@@ -1461,8 +1462,8 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               <option value="Outros">Outros</option>
                             </select>
                           </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                               Nº Documento / NF
                             </label>
                             <input
@@ -1470,13 +1471,13 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                               value={editReceiptNumber}
                               onChange={e => setEditReceiptNumber(e.target.value)}
                               placeholder="Ex: 0048291"
-                              className="w-full text-xs font-mono px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              className="w-full h-10 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                             Justificativa do Ajuste (Registrada em Auditoria) *
                           </label>
                           <input
@@ -1485,7 +1486,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                             value={editFinanceNotes}
                             onChange={e => setEditFinanceNotes(e.target.value)}
                             placeholder="Ex: Valor total ajustado conforme demonstrado na nota fiscal digitalizada."
-                            className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                            className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                           />
                         </div>
 
