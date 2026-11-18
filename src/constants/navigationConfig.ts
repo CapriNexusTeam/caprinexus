@@ -293,7 +293,7 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   {
     id: 'patio_checklist_portaria',
     aliases: ['portaria', 'patio_portaria', 'checklist_portaria', 'patio-checklist-portaria'],
-    label: 'Portaria',
+    label: 'Checklist da Portaria',
     group: 'checklists_acesso',
     groupLabel: 'Checklists de Acesso',
     route: '/patio_logistica?tab=checklists&cargo=portaria',
@@ -304,45 +304,45 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
   {
     id: 'patio_checklist_logistica',
     aliases: ['logistica', 'patio_logistica_chk', 'checklist_logistica', 'patio-checklist-logistica'],
-    label: 'Logística',
+    label: 'Checklist da Logística',
     group: 'checklists_acesso',
     groupLabel: 'Checklists de Acesso',
     route: '/patio_logistica?tab=checklists&cargo=logistica',
     order: 2,
-    iconName: 'Truck',
+    iconName: 'ShieldCheck',
     permissionNode: true
   },
   {
     id: 'patio_checklist_qualidade',
     aliases: ['qualidade', 'patio_qualidade', 'checklist_qualidade', 'patio-checklist-qualidade'],
-    label: 'Qualidade',
+    label: 'Checklist da Qualidade',
     group: 'checklists_acesso',
     groupLabel: 'Checklists de Acesso',
     route: '/patio_logistica?tab=checklists&cargo=qualidade',
     order: 3,
-    iconName: 'ClipboardCheck',
+    iconName: 'ShieldCheck',
     permissionNode: true
   },
   {
     id: 'patio_checklist_armazem',
     aliases: ['armazem', 'patio_armazem', 'checklist_armazem', 'patio-checklist-armazem'],
-    label: 'Armazém',
+    label: 'Checklist do Armazém',
     group: 'checklists_acesso',
     groupLabel: 'Checklists de Acesso',
     route: '/patio_logistica?tab=checklists&cargo=armazem',
     order: 4,
-    iconName: 'Package',
+    iconName: 'ShieldCheck',
     permissionNode: true
   },
   {
     id: 'patio_checklist_balanca',
     aliases: ['balanca', 'patio_balanca', 'checklist_balanca', 'patio-checklist-balanca'],
-    label: 'Balança',
+    label: 'Checklist da Balança',
     group: 'checklists_acesso',
     groupLabel: 'Checklists de Acesso',
     route: '/patio_logistica?tab=checklists&cargo=balanca',
     order: 5,
-    iconName: 'Scale',
+    iconName: 'ShieldCheck',
     permissionNode: true
   },
 

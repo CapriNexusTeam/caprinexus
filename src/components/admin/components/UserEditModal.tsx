@@ -74,7 +74,7 @@ export const CHECKLIST_DEFINITIONS: ChecklistDefinition[] = [
   {
     id: 'patio_checklist_portaria',
     sectorRole: 'portaria',
-    label: 'Checklist Portaria',
+    label: 'Checklist da Portaria',
     sectorName: 'Portaria e Acesso',
     description: 'Inspeção de entrada/saída, integridade externa, lacres e documentação básica do motorista',
     icon: Truck,
@@ -86,7 +86,7 @@ export const CHECKLIST_DEFINITIONS: ChecklistDefinition[] = [
   {
     id: 'patio_checklist_balanca',
     sectorRole: 'balanca',
-    label: 'Checklist Balança',
+    label: 'Checklist da Balança',
     sectorName: 'Balança e Pesagem',
     description: 'Pesagem inicial/final, conformidade das bicas, conferência de tara e liberação de pesagem',
     icon: Scale,
@@ -98,7 +98,7 @@ export const CHECKLIST_DEFINITIONS: ChecklistDefinition[] = [
   {
     id: 'patio_checklist_armazem',
     sectorRole: 'armazem',
-    label: 'Checklist Armazém',
+    label: 'Checklist do Armazém',
     sectorName: 'Armazém e Docas',
     description: 'Inspeção interna do caminhão/contêiner, forração, pragas, doca e carregamento',
     icon: Warehouse,
@@ -110,7 +110,7 @@ export const CHECKLIST_DEFINITIONS: ChecklistDefinition[] = [
   {
     id: 'patio_checklist_qualidade',
     sectorRole: 'qualidade',
-    label: 'Checklist Qualidade',
+    label: 'Checklist da Qualidade',
     sectorName: 'Qualidade e Qualilab',
     description: 'Classificação preliminar, amostragem de café, umidade e conformidade sensorial',
     icon: FlaskConical,
@@ -122,7 +122,7 @@ export const CHECKLIST_DEFINITIONS: ChecklistDefinition[] = [
   {
     id: 'patio_checklist_logistica',
     sectorRole: 'logistica',
-    label: 'Checklist Logística',
+    label: 'Checklist da Logística',
     sectorName: 'Logística e Expedição',
     description: 'Conferência final de liberação do embarcador, lacres finais, romaneio e faturamento',
     icon: FileSpreadsheet,

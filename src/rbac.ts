@@ -146,35 +146,35 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'patio_checklist_portaria',
-    label: 'Checklist Portaria',
+    label: 'Checklist da Portaria',
     category: 'Operações Balança',
     description: 'Inspeção de entrada, integridade externa, lacres e documentação básica do motorista',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_balanca',
-    label: 'Checklist Balança',
+    label: 'Checklist da Balança',
     category: 'Operações Balança',
     description: 'Pesagem inicial/final, conformidade das bicas e liberação de pesagem',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_armazem',
-    label: 'Checklist Armazém',
+    label: 'Checklist do Armazém',
     category: 'Operações Balança',
     description: 'Inspeção interna do caminhão/contêiner, forração, pragas e doca de carregamento',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_qualidade',
-    label: 'Checklist Qualidade',
+    label: 'Checklist da Qualidade',
     category: 'Operações Balança',
     description: 'Classificação preliminar, amostragem de café e validação do padrão sensorial',
     defaultActions: ['view', 'create', 'edit']
   },
   {
     id: 'patio_checklist_logistica',
-    label: 'Checklist Logística',
+    label: 'Checklist da Logística',
     category: 'Operações Balança',
     description: 'Conferência final de liberação do embarcador, lacres finais e faturamento',
     defaultActions: ['view', 'create', 'edit']
@@ -1384,11 +1384,6 @@ const EMBEDDED_CHILD_MODULE_IDS = new Set([
   'almoxarifado_administrativo',
   'patio_gestao',
   'patio_documentacao',
-  'patio_checklist_portaria',
-  'patio_checklist_balanca',
-  'patio_checklist_armazem',
-  'patio_checklist_qualidade',
-  'patio_checklist_logistica',
   'classificacao_rebeneficio'
 ]);
 

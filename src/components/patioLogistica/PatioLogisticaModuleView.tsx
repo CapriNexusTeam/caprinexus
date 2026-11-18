@@ -108,13 +108,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       if ((perms['patio_checklist_qualidade'] && perms['patio_checklist_qualidade'].length > 0) || allowed.includes('patio_checklist_qualidade')) list.push('qualidade');
       if ((perms['patio_checklist_logistica'] && perms['patio_checklist_logistica'].length > 0) || allowed.includes('patio_checklist_logistica')) list.push('logistica');
 
-      if (list.length > 0) return list;
-
-      // Se possui perfil customizado mas nenhum checklist foi atribuído, herda apenas o de sua respectiva função
-      if (userRole && roleChecklistMap[userRole]) {
-        return [roleChecklistMap[userRole]!];
-      }
-      return [];
+      return list;
     }
 
     // 2. Regra estrita por papel padrão: cada setor acessa única e exclusivamente seu respectivo checklist
@@ -396,7 +390,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         const clean = acessoParam.toLowerCase().replace('patio_checklist_', '').trim();
         const valid: PerfilAcessoChecklist = clean === 'operacao' ? 'armazem' : clean as any;
         if (['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'].includes(valid)) {
-          if (allowedChecklists.length === 0 || allowedChecklists.includes(valid)) {
+          if (isAdmin || allowedChecklists.includes(valid)) {
             setAcessoChecklist(valid);
             setActiveTab('checklists');
           }
@@ -907,7 +901,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
             onSelecionarAcesso={setAcessoChecklist}
             onSalvarChecklist={handleSalvarChecklist}
             veiculoPreSelecionado={veiculoPreSelecionado}
-            allowedAcessos={allowedChecklists.length > 0 ? allowedChecklists : ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica']}
+            allowedAcessos={allowedChecklists}
             onAdicionarVeiculo={handleAdicionarVeiculo}
             motoristasHistorico={motoristas}
             onRegistrarMotorista={handleRegistrarMotorista}

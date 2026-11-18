@@ -549,7 +549,10 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
                                 />
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-2">
-                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                                    {item.id.startsWith('patio_checklist_') && (
+                                      <ShieldCheck size={16} className="text-amber-500 shrink-0" />
+                                    )}
+                                    <span className={`text-xs font-bold text-slate-800 dark:text-slate-100 ${item.id.startsWith('patio_checklist_') ? 'uppercase tracking-wide' : ''}`}>
                                       {item.label}
                                     </span>
                                     <span className="text-[10px] font-mono text-slate-400">

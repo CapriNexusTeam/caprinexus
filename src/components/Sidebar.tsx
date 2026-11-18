@@ -420,6 +420,10 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
   { view: 'calculadora_paletizacao', label: 'Calculadora de Paletização', icon: <Box size={18} />, group: 'operacoes_balanca' },
   { view: 'patio_logistica', label: 'Pátio e Logística', icon: <Truck size={18} />, group: 'operacoes_balanca' },
   { view: 'patio_checklist_portaria', label: 'Checklist da Portaria', icon: <ShieldCheck size={18} />, group: 'operacoes_balanca' },
+  { view: 'patio_checklist_logistica', label: 'Checklist da Logística', icon: <ShieldCheck size={18} />, group: 'operacoes_balanca' },
+  { view: 'patio_checklist_qualidade', label: 'Checklist da Qualidade', icon: <ShieldCheck size={18} />, group: 'operacoes_balanca' },
+  { view: 'patio_checklist_armazem', label: 'Checklist do Armazém', icon: <ShieldCheck size={18} />, group: 'operacoes_balanca' },
+  { view: 'patio_checklist_balanca', label: 'Checklist da Balança', icon: <ShieldCheck size={18} />, group: 'operacoes_balanca' },
 
   // Manutenção e Qualidade (ordem homologada)
   { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={18} />, group: 'manutencao' },
@@ -918,6 +922,14 @@ const Sidebar: React.FC<SidebarProps> = ({
         if (itensEmRevisao.some(rev => rev.viewKey === item.view)) return false;
         if (item.view === 'patio_checklist_portaria') {
           return isPortariaUser || hasPermission(userOrRole, 'patio_checklist_portaria');
+        }
+        if (
+          item.view === 'patio_checklist_logistica' ||
+          item.view === 'patio_checklist_qualidade' ||
+          item.view === 'patio_checklist_armazem' ||
+          item.view === 'patio_checklist_balanca'
+        ) {
+          return hasPermission(userOrRole, item.view);
         }
         if (item.view === 'patio_logistica') {
           if (isPortariaUser && !hasPermission(userOrRole, 'controle_lotes') && !hasPermission(userOrRole, 'calculadora_paletizacao')) {

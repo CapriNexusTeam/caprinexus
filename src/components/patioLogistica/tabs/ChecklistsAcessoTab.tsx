@@ -754,7 +754,17 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       />
 
       {/* Seletor de Acessos Operacionais Separados (apenas se houver mais de um acesso disponível) */}
-      {(!apenasAcesso && (!allowedAcessos || allowedAcessos.length > 1)) && (
+      {allowedAcessos && allowedAcessos.length === 0 ? (
+        <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <ShieldCheck size={40} className="mx-auto text-amber-500 opacity-90" />
+          <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">Acesso Restrito aos Checklists do Pátio</h3>
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            Você não possui permissão para acessar os checklists dos setores do Pátio. Entre em contato com o administrador caso necessite de acesso.
+          </p>
+        </div>
+      ) : (
+        <>
+          {(!apenasAcesso && (!allowedAcessos || allowedAcessos.length > 1)) && (
         <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
           {ACESSOS_LISTA.filter(a => {
             if (allowedAcessos && allowedAcessos.length > 0) return allowedAcessos.includes(a.id);
@@ -1621,6 +1631,8 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         isOpen={modalManualAberto}
         onClose={() => setModalManualAberto(false)}
       />
+        </>
+      )}
     </div>
   );
 };
