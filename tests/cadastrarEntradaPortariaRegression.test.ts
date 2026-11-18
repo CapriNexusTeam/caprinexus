@@ -90,3 +90,23 @@ test('3. Estrutura do Veículo gerado para entrada da Portaria', () => {
   assert.strictEqual(mockEntrada.status, 'Portaria');
   assert.strictEqual(isOperacaoContainer(mockEntrada.operacao), false);
 });
+
+test('4. PatioGestaoTab usa CadastrarEntradaModal e não contém formulário legado em 2 passos', () => {
+  const tabPath = path.resolve(process.cwd(), 'src/components/patioLogistica/tabs/PatioGestaoTab.tsx');
+  const content = fs.readFileSync(tabPath, 'utf-8');
+
+  assert.ok(
+    content.includes('<CadastrarEntradaModal'),
+    'PatioGestaoTab deve utilizar o componente unificado CadastrarEntradaModal'
+  );
+  assert.strictEqual(
+    content.includes('passoCadastro'),
+    false,
+    'PatioGestaoTab não deve mais conter o estado legado passoCadastro'
+  );
+  assert.strictEqual(
+    content.includes('Passo 2 de 2: Dados do Veículo e Motorista'),
+    false,
+    'PatioGestaoTab não deve conter textos legados de Passo 2 de 2'
+  );
+});
