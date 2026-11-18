@@ -1285,9 +1285,9 @@ const Sidebar: React.FC<SidebarProps> = ({
           </AccordionGroup>
 
           <AccordionGroup 
-            title={isPortariaUser ? 'Portaria e Pátio' : 'Operações Balança'} 
-            accentColor={isPortariaUser ? 'teal' : 'sky'}
-            icon={isPortariaUser ? <ShieldCheck size={15} /> : <Scale size={15} />}
+            title="Operações Balança" 
+            accentColor="sky"
+            icon={<Scale size={15} />}
             isOpen={isGroupOpen('operacoes_balanca')}
             onToggle={() => toggleGroup('operacoes_balanca')}
             hasActiveChild={MENU_ITEMS_CONFIG.some(i => i.group === 'operacoes_balanca' && i.view === view)}
