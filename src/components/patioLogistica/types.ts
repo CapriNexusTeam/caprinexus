@@ -1,4 +1,5 @@
 export type TipoOperacaoPatio = 
+  | 'A Definir'
   | 'Recebimento Próprio'
   | 'Recebimento Terceiros'
   | 'Expedição Mercado Interno'
