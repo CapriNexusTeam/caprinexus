@@ -11,6 +11,7 @@ import { gerarRelatorioLimpezaLinhaPDF } from '../src/components/logisticaArmaze
 import {
   ChecklistLimpezaLinha,
   ETAPAS_LIMPEZA_CONFIG,
+  getEtapasLimpezaConfigPorLinha,
   FotoAnexo,
   LINHAS_ARMAZEM_PRESET,
   getRegistroEtapa
@@ -280,13 +281,14 @@ describe('Checklist Limpeza da Linha — Controle de Tempo, Reorganização e Fl
         responsavel: `Operador ${linha}`
       });
 
-      for (let e = 1; e <= 7; e++) {
-        const res = ChecklistLimpezaService.atualizarEtapa(chk.id, e, {
+      const etapasLinha = getEtapasLimpezaConfigPorLinha(linha).filter(et => et.tipo !== 'check_aprovacao');
+      for (const et of etapasLinha) {
+        const res = ChecklistLimpezaService.atualizarEtapa(chk.id, et.numero, {
           concluida: true,
           responsavel: `Operador ${linha}`,
-          foto: e >= 2 && e <= 6 ? makeFoto(`linha-${linha}-et${e}`) : undefined
+          foto: et.fotoObrigatoria ? makeFoto(`linha-${linha}-et${et.numero}`) : undefined
         });
-        assert.strictEqual(res.success, true);
+        assert.strictEqual(res.success, true, `Linha ${linha} etapa ${et.numero} falhou: ${res.error}`);
       }
 
       // Não finaliza antes da Etapa 8

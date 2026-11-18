@@ -9,6 +9,7 @@ const SafeJsPDF =
 import {
   ChecklistLimpezaLinha,
   ETAPAS_LIMPEZA_CONFIG,
+  getEtapasLimpezaConfigPorLinha,
   getFotosEtapa
 } from './types';
 import {
@@ -368,7 +369,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
   doc.text('ETAPAS DO CHECKLIST E REGISTROS FOTOGRÁFICOS', margin, currentY);
   currentY += 5;
 
-  for (const etapaDef of ETAPAS_LIMPEZA_CONFIG) {
+  for (const etapaDef of getEtapasLimpezaConfigPorLinha(checklist.linha)) {
     const reg = checklist.etapas[etapaDef.numero];
     const isConcluida = Boolean(reg?.concluida);
     const fotos = getFotosEtapa(reg, checklist.id, etapaDef.numero);

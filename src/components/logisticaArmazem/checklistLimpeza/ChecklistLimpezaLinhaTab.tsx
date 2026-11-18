@@ -4,6 +4,7 @@ import {
   ChecklistLimpezaLinha,
   ChecklistLimpezaStatus,
   ETAPAS_LIMPEZA_CONFIG,
+  getEtapasLimpezaConfigPorLinha,
   FotoAnexo,
   LINHAS_ARMAZEM_PRESET,
   LinhaOperacaoArmazem,
@@ -200,6 +201,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     return checklists.find(c => c.id === selectedChecklistId) || null;
   }, [checklists, selectedChecklistId]);
 
+  const etapasConfig = useMemo(() => {
+    return getEtapasLimpezaConfigPorLinha(checklistAtivo?.linha);
+  }, [checklistAtivo?.linha]);
+
+  const totalEtapas = etapasConfig.length;
+
   // Isolamento rigoroso ao alternar ou criar checklists: limpa qualquer estado transiente de fotos/inputs anteriores
   useEffect(() => {
     setFotoVisualizando(null);
@@ -216,15 +223,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   useEffect(() => {
     if (checklistAtivo) {
       const mapaObs: Record<number, string> = {};
-      for (let i = 1; i <= 8; i++) {
-        const regI = getRegistroEtapa(checklistAtivo.etapas, i);
-        mapaObs[i] = regI?.observacoes || '';
-      }
+      etapasConfig.forEach(cfg => {
+        const regI = getRegistroEtapa(checklistAtivo.etapas, cfg.numero);
+        mapaObs[cfg.numero] = regI?.observacoes || '';
+      });
       setObservacoesEtapas(mapaObs);
     } else {
       setObservacoesEtapas({});
     }
-  }, [checklistAtivo?.id, checklistAtivo?.atualizadoEm]);
+  }, [checklistAtivo?.id, checklistAtivo?.atualizadoEm, etapasConfig]);
 
   const temposChecklistAtivo = useMemo(() => {
     if (!checklistAtivo) return null;
@@ -313,7 +320,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
-    const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === numero);
+    const etapaDef = etapasConfig.find(e => e.numero === numero);
     const novoEstado = !concluidaAtual;
     const obsDigitada = observacoesEtapas[numero] ?? '';
 
@@ -336,10 +343,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
     carregarDados();
     if (novoEstado) {
-      if (numero === 7) {
-        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado.`);
+      const hasAprovacao = etapasConfig.some(c => c.tipo === 'check_aprovacao');
+      const isPenultimaOuUltima = hasAprovacao ? numero === totalEtapas - 1 : numero === totalEtapas;
+      if (isPenultimaOuUltima) {
+        setSucessoOperacao(`Etapa ${numero} concluída! Linha pronta para conferência e aprovação final.`);
         setTimeout(() => {
-          handleAvancarProximaEtapa(7);
+          handleAvancarProximaEtapa(numero);
         }, 300);
       } else {
         setSucessoOperacao(`Etapa ${numero} (${etapaDef?.titulo}) concluída com sucesso! Próxima etapa liberada.`);
@@ -358,7 +367,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     const checklistIdAlvo = checklistAtivo.id;
     setErroOperacao(null);
 
-    const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === numero);
+    const etapaDef = etapasConfig.find(e => e.numero === numero);
     const obsDigitada = observacoesEtapas[numero] ?? '';
     const regAtual = getRegistroEtapa(checklistAtivo.etapas, numero);
     const fotos = getFotosEtapa(regAtual, checklistIdAlvo, numero);
@@ -391,11 +400,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       }
 
       carregarDados();
-      if (numero === 7) {
-        setSucessoOperacao(`Etapa 7 concluída! Etapa 8 liberada e notificação enviada automaticamente para o encarregado.`);
+      const hasAprovacao = etapasConfig.some(c => c.tipo === 'check_aprovacao');
+      const isPenultimaOuUltima = hasAprovacao ? numero === totalEtapas - 1 : numero === totalEtapas;
+      if (isPenultimaOuUltima) {
+        setSucessoOperacao(`Etapa ${numero} concluída! Linha pronta para conferência e aprovação final.`);
         setTimeout(() => {
           if (selectedChecklistIdRef.current === checklistIdAlvo) {
-            handleAvancarProximaEtapa(7);
+            handleAvancarProximaEtapa(numero);
           }
         }, 300);
       } else {
@@ -416,7 +427,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!checklistAtivo) return;
     setErroOperacao(null);
 
-    const etapaDef = ETAPAS_LIMPEZA_CONFIG.find(e => e.numero === numero);
+    const etapaDef = etapasConfig.find(e => e.numero === numero);
     const obsDigitada = observacoesEtapas[numero] ?? '';
 
     const res = ChecklistLimpezaService.atualizarEtapa(checklistAtivo.id, numero, {
@@ -726,11 +737,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       }
 
       carregarDados();
-      if (numero === 7) {
-        setSucessoOperacao('Etapa 7 concluída! Etapa 8 liberada para aprovação final e liberação da linha.');
+      const hasAprovacao = etapasConfig.some(c => c.tipo === 'check_aprovacao');
+      const isPenultimaOuUltima = hasAprovacao ? numero === totalEtapas - 1 : numero === totalEtapas;
+      if (isPenultimaOuUltima) {
+        setSucessoOperacao(`Etapa ${numero} concluída! Linha pronta para conferência e aprovação final.`);
         setTimeout(() => {
           if (selectedChecklistIdRef.current === checklistIdAlvo) {
-            handleAvancarProximaEtapa(7);
+            handleAvancarProximaEtapa(numero);
           }
         }, 300);
       } else {
@@ -1102,7 +1115,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     <span>Progresso da Limpeza:</span>
                   </span>
                   <span className="font-mono text-teal-700 dark:text-teal-400 text-xs sm:text-sm">
-                    {progresso?.concluidas} de 8 concluídas ({progresso?.porcentagem}%)
+                    {progresso?.concluidas} de {progresso?.total || totalEtapas} concluídas ({progresso?.porcentagem}%)
                   </span>
                 </div>
 
@@ -1119,9 +1132,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                 </div>
               </div>
 
-              {/* Stepper Visual Centralizado (8 passos) */}
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 pt-1">
-                {ETAPAS_LIMPEZA_CONFIG.map(et => {
+              {/* Stepper Visual Centralizado */}
+              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-1.5 pt-1">
+                {etapasConfig.map(et => {
                   const reg = checklistAtivo.etapas[et.numero];
                   const isConcluida = Boolean(reg?.concluida);
                   const isLiberada = reg?.statusEtapa === 'EM_ANDAMENTO' || (!isConcluida && checklistAtivo.etapaAtualLiberada === et.numero);
@@ -1171,19 +1184,19 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               )}
             </div>
 
-            {/* 3. LISTAGEM CENTRALIZADA DAS 8 ETAPAS BLOQUEANTES */}
+            {/* 3. LISTAGEM CENTRALIZADA DAS ETAPAS BLOQUEANTES */}
             <div className="space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-1">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                   <Layers size={15} className="shrink-0" />
-                  <span>Etapas Operacionais em Sequência (1 a 8)</span>
+                  <span>Etapas Operacionais em Sequência (1 a {totalEtapas})</span>
                 </h4>
                 <span className="text-[11px] text-slate-400">
                   Cada etapa só é liberada após a conclusão da anterior
                 </span>
               </div>
 
-              {ETAPAS_LIMPEZA_CONFIG.map(etapaDef => {
+              {etapasConfig.map(etapaDef => {
                 const reg = getRegistroEtapa(checklistAtivo.etapas, etapaDef.numero);
                 const isConcluida = Boolean(reg?.concluida);
                 const isReprovada = reg?.statusEtapa === 'REPROVADA';
@@ -1238,7 +1251,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
                             <div className="space-y-1.5 flex-1 min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                <h5 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 break-words leading-snug">
+                                <h5 className={`text-sm sm:text-base leading-snug break-words ${etapaDef.destaque
+                                    ? 'font-black text-slate-950 dark:text-white underline decoration-teal-500 underline-offset-2'
+                                    : 'font-bold text-slate-900 dark:text-slate-100'
+                                  }`}>
                                   {`${etapaDef.numero}. ${etapaDef.titulo}`}
                                 </h5>
 
@@ -1291,7 +1307,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                   </span>
                                 )}
 
-                                {etapaDef.numero === 8 && (
+                                {etapaDef.destaque && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
+                                    Obrigatório
+                                  </span>
+                                )}
+
+                                {etapaDef.tipo === 'check_aprovacao' && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-700">
                                     Aprovação Final
                                   </span>
@@ -1401,10 +1423,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               </div>
                             )}
 
-                            {/* ETAPA 8: APROVAÇÃO FINAL E LIBERAÇÃO OFICIAL DA LINHA */}
-                            {etapaDef.numero === 8 && (
+                            {/* APROVAÇÃO FINAL E LIBERAÇÃO OFICIAL DA LINHA */}
+                            {(etapaDef.tipo === 'check_aprovacao' || (etapaDef.numero === totalEtapas && isConcluida)) && (
                               <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
-                                {isConcluida ? (
+                                {isConcluida && checklistAtivo.status === 'APROVADO' ? (
                                   <div className="p-3.5 sm:p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
                                       <span className="text-xs font-black uppercase text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
@@ -1422,7 +1444,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 ) : isBloqueada ? (
                                   <div className="p-3 sm:p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-500 flex items-center gap-2">
                                     <Lock size={15} className="shrink-0 text-slate-400" />
-                                    <span>Conclua as etapas 1 a 7 para liberar a aprovação final e encerramento oficial da limpeza.</span>
+                                    <span>Conclua as etapas anteriores para liberar a aprovação final e encerramento oficial da limpeza.</span>
                                   </div>
                                 ) : (
                                   <div className="p-3.5 sm:p-4 rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/40 dark:bg-emerald-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1435,7 +1457,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                           Pronta para Aprovação Final e Liberação
                                         </h4>
                                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
-                                          Ao aprovar a Etapa 8, o checklist é finalizado automaticamente, os tempos são contabilizados e o relatório PDF fica completo.
+                                          Ao aprovar, o checklist é finalizado automaticamente, os tempos são contabilizados e o relatório PDF fica completo.
                                         </p>
                                       </div>
                                     </div>
@@ -1662,8 +1684,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* BANNER OFICIAL APÓS ETAPA 8: LINHA APROVADA E LIBERADA */}
-                    {etapaDef.numero === 8 && (checklistAtivo.status === 'APROVADO' || checklistAtivo.linhaAptaParaRecebimento) && (
+                    {/* BANNER OFICIAL: LINHA APROVADA E LIBERADA */}
+                    {(etapaDef.tipo === 'check_aprovacao' || etapaDef.numero === totalEtapas) && (checklistAtivo.status === 'APROVADO' || checklistAtivo.linhaAptaParaRecebimento) && (
                       <div className="p-3.5 sm:p-5 rounded-2xl border-2 border-emerald-500 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-emerald-500/15 dark:from-emerald-950/50 dark:via-teal-950/40 dark:to-emerald-950/50 text-emerald-950 dark:text-emerald-100 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 animate-in fade-in my-3">
                         <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
                           <div className="p-2.5 sm:p-3 rounded-2xl bg-emerald-600 text-white shadow-md shrink-0">
@@ -1698,7 +1720,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight leading-snug">
-                      Conferência Técnica e Aprovação Final — Etapa 8
+                      Conferência Técnica e Aprovação Final — {checklistAtivo.linha}
                     </h4>
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
                       Etapa final obrigatória para aprovação oficial da limpeza, liberação da linha e registro do tempo total.
@@ -1844,7 +1866,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                       onChange={e => setEtapaReprovarSelecionada(Number(e.target.value))}
                       className="w-full max-w-full min-w-0 sm:max-w-xs text-xs font-bold h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 outline-none disabled:opacity-50"
                     >
-                      {ETAPAS_LIMPEZA_CONFIG.filter(et => et.numero < 8).map(et => (
+                      {etapasConfig.filter(et => et.tipo !== 'check_aprovacao').map(et => (
                         <option key={et.numero} value={et.numero}>{`Etapa ${et.numero} — ${et.titulo}`}</option>
                       ))}
                     </select>
@@ -1925,7 +1947,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                     Relatório Oficial em PDF
                   </h4>
                   <p className="text-xs text-slate-300 leading-snug">
-                    Gere o documento oficial com todas as informações, situação das 8 etapas, parecer de aprovação e todas as fotos anexadas em alta qualidade.
+                    Gere o documento oficial com todas as informações, situação das etapas cumpridas, parecer de aprovação e todas as fotos anexadas em alta qualidade.
                   </p>
                 </div>
               </div>
@@ -2072,7 +2094,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           <div className="space-y-1 pt-1">
                             <div className="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-400">
                               <span>Progresso:</span>
-                              <span className="font-mono">{prog?.concluidas}/8 etapas</span>
+                              <span className="font-mono">{prog?.concluidas}/{prog?.total || 8} etapas</span>
                             </div>
                             <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
                               <div
@@ -2111,7 +2133,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           >
                             <span className="truncate">
                               {chkAtivoLinha.status === 'AGUARDANDO_APROVACAO'
-                                ? 'Aprovar Etapa 8'
+                                ? 'Aprovar Limpeza'
                                 : 'Continuar Limpeza'}
                             </span>
                             <ChevronRight size={16} className="shrink-0" />
@@ -2194,7 +2216,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           <div className="flex flex-wrap items-baseline justify-between gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-400">
                             <span>Progresso das Etapas:</span>
                             <span className="font-mono text-teal-700 dark:text-teal-300 font-bold">
-                              {prog.concluidas} de 8 concluídas ({prog.porcentagem}%)
+                              {prog.concluidas} de {prog.total} concluídas ({prog.porcentagem}%)
                             </span>
                           </div>
                           <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
@@ -2214,7 +2236,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           >
                             <span className="truncate">
                               {chk.status === 'AGUARDANDO_APROVACAO'
-                                ? 'Aprovar Etapa 8'
+                                ? 'Aprovar Limpeza'
                                 : 'Continuar Limpeza'}
                             </span>
                             <ChevronRight size={16} className="shrink-0" />
@@ -2568,7 +2590,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           />
                         </div>
                         <span className="text-[10px] font-mono font-bold text-slate-400 shrink-0">
-                          {prog.concluidas}/8 etapas
+                          {prog.concluidas}/{prog.total} etapas
                         </span>
                       </div>
                     </div>
@@ -2934,6 +2956,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
       {/* MODAL: DETALHES COMPLETOS DO CHECKLIST SALVO / FINALIZADO */}
       {checklistModalDetalhes && (() => {
         const temposDet = ChecklistLimpezaService.calcularTemposChecklist(checklistModalDetalhes);
+        const etapasModal = getEtapasLimpezaConfigPorLinha(checklistModalDetalhes.linha);
         const tempoTotalDet =
           temposDet.tempoTotalMs !== undefined
             ? formatarDuracaoLimpeza(temposDet.tempoTotalMs, 'total')
@@ -3022,12 +3045,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   </div>
                 )}
 
-                {/* Lista das 8 Etapas com Tempo Individual */}
+                {/* Lista das Etapas com Tempo Individual */}
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300">
-                    Conferência das 8 Etapas e Tempos
+                    Conferência das {etapasModal.length} Etapas e Tempos
                   </h4>
-                  {ETAPAS_LIMPEZA_CONFIG.map(et => {
+                  {etapasModal.map(et => {
                     const reg = getRegistroEtapa(checklistModalDetalhes.etapas, et.numero);
                     const fotos = getFotosEtapa(reg, checklistModalDetalhes.id, et.numero);
                     const tempoEt = temposDet.etapas.find(t => t.numero === et.numero);

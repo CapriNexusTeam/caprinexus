@@ -16,6 +16,7 @@ export interface EtapaLimpezaDef {
   tipo: EtapaLimpezaTipo;
   fotoObrigatoria: boolean;
   orientacaoFoto?: string;
+  destaque?: boolean;
 }
 
 export interface FotoAnexo {
@@ -245,7 +246,7 @@ export interface ChecklistLimpezaLinha {
   atualizadoEm: string; // ISO string
 }
 
-export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
+export const ETAPAS_RECEBIMENTO_CONFIG: EtapaLimpezaDef[] = [
   {
     numero: 1,
     titulo: 'Verificação inicial da limpeza da linha',
@@ -309,6 +310,179 @@ export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = [
   }
 ];
 
+export const ETAPAS_REBENEFICIO_CONFIG: EtapaLimpezaDef[] = [
+  {
+    numero: 1,
+    titulo: 'Limpar os pés dos elevadores',
+    descricao: 'Executar a limpeza detalhada dos pés dos elevadores de canecas da linha de rebenefício, eliminando resíduos e poeira.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 2,
+    titulo: 'Limpar as moegas',
+    descricao: 'Realizar a limpeza e aspiração das moegas da linha de rebenefício para desobstrução completa.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 3,
+    titulo: 'Limpar os peneirões (Simples)',
+    descricao: 'Executar a limpeza simples dos peneirões para remoção de impurezas e resíduos superficiais.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 4,
+    titulo: 'Limpar os peneirões (Completa)**',
+    descricao: 'Executar a limpeza completa e minuciosa dos peneirões da linha de rebenefício.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 5,
+    titulo: 'Limpar o catador de pedras',
+    descricao: 'Inspecionar e limpar o catador de pedras, removendo pedras, impurezas pesadas e resíduos.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 6,
+    titulo: 'Limpar as tulhas e balões',
+    descricao: 'Efetuar a limpeza e desobstrução das tulhas e dos balões de armazenamento intermediário.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 7,
+    titulo: 'Limpar as mesas dessimétricas',
+    descricao: 'Realizar a higienização e limpeza técnica das mesas dessimétricas da linha de rebenefício.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 8,
+    titulo: 'Limpar a máquina selecionadora de grãos',
+    descricao: 'Inspecionar e higienizar a máquina selecionadora de grãos para assegurar a pureza da classificação.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 9,
+    titulo: 'Limpar imãs das máquinas e da balança embegadeira',
+    descricao: 'Limpar e descontaminar os ímãs de retenção das máquinas e da balança embegadeira.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 10,
+    titulo: 'Teste Simples de Imã ***',
+    descricao: 'Executar o teste simples de eficiência, aderência e atração magnética dos ímãs de segurança.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 11,
+    titulo: 'Verificar a limpeza do BAG de ensaque',
+    descricao: 'Conferir minuciosamente as condições de limpeza e integridade do BAG de ensaque antes do enchimento.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 12,
+    titulo: 'Registro fotográfico',
+    descricao: 'Registro fotográfico obrigatório com envio de evidência fotográfica comprovando a limpeza concluída da linha de rebenefício.',
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto comprovando a conclusão e conformidade da limpeza da linha de rebenefício',
+    destaque: true
+  }
+];
+
+export const ETAPAS_EXPEDICAO_CONFIG: EtapaLimpezaDef[] = [
+  {
+    numero: 1,
+    titulo: 'Limpar os pés dos elevadores',
+    descricao: 'Executar a limpeza detalhada dos pés dos elevadores de canecas da expedição, retirando resíduos.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 2,
+    titulo: 'Limpar as moegas',
+    descricao: 'Realizar a limpeza e aspiração das moegas da área de expedição.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 3,
+    titulo: 'Limpar as tulhas e balões',
+    descricao: 'Efetuar a limpeza e desobstrução das tulhas e balões de expedição.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 4,
+    titulo: 'Limpar imãs do maquinário e da balança embegadeira',
+    descricao: 'Limpar e descontaminar os ímãs do maquinário e da balança embegadeira de expedição.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 5,
+    titulo: '**Teste Imã',
+    descricao: 'Realizar o teste de eficiência magnética e verificação dos ímãs de retenção.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 6,
+    titulo: 'Limpar o estufador (quando aplicável)',
+    descricao: 'Realizar a limpeza e higienização do estufador na linha de expedição quando aplicável.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 7,
+    titulo: 'Limpar a Dala transportadora (quando aplicável)',
+    descricao: 'Efetuar a limpeza e verificação da Dala transportadora quando aplicável ao carregamento.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 8,
+    titulo: 'Varrer o chão',
+    descricao: 'Varrer completamente o piso de toda a área de expedição e pátio de movimentação.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 9,
+    titulo: 'Organizar os utensílios, baldes, bacias, sacos de amostra, vassouras, etc.',
+    descricao: 'Organizar e guardar utensílios, baldes, bacias, sacos de amostra, vassouras e demais ferramentas de trabalho.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 10,
+    titulo: 'Verificar a limpeza do BAG de ensaque (se aplicável)',
+    descricao: 'Inspecionar a limpeza e condições do BAG de ensaque na expedição quando aplicável à operação.',
+    tipo: 'check',
+    fotoObrigatoria: false
+  },
+  {
+    numero: 11,
+    titulo: 'Registro fotográfico',
+    descricao: 'Registro fotográfico obrigatório com envio de evidência fotográfica comprovando a limpeza concluída da expedição.',
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto comprovando a conclusão e conformidade da limpeza da área de expedição',
+    destaque: true
+  }
+];
+
+export const ETAPAS_LIMPEZA_CONFIG: EtapaLimpezaDef[] = ETAPAS_RECEBIMENTO_CONFIG;
+
 export const LINHAS_ARMAZEM_PRESET = [
   'Recebimento',
   'Rebenefício',
@@ -328,4 +502,17 @@ export function normalizarLinhaOperacao(linha?: string): LinhaOperacaoArmazem {
   if (l.includes('expedi')) return 'Expedição';
   if (l.includes('rebenef') || l.includes('geral') || l.includes('descascador') || l.includes('catador') || l.includes('balan') || l.includes('peneira')) return 'Rebenefício';
   return 'Rebenefício';
+}
+
+/**
+ * Retorna as etapas específicas correspondentes a cada linha do armazém:
+ * - Recebimento: 8 etapas com aprovação final
+ * - Rebenefício: 12 etapas com registro fotográfico obrigatório e em destaque no item 12
+ * - Expedição: 11 etapas com registro fotográfico obrigatório e em destaque no item 11
+ */
+export function getEtapasLimpezaConfigPorLinha(linha?: string): EtapaLimpezaDef[] {
+  const norm = normalizarLinhaOperacao(linha);
+  if (norm === 'Recebimento') return ETAPAS_RECEBIMENTO_CONFIG;
+  if (norm === 'Expedição') return ETAPAS_EXPEDICAO_CONFIG;
+  return ETAPAS_REBENEFICIO_CONFIG;
 }
