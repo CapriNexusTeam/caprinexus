@@ -881,7 +881,7 @@ export const getUsersSubscription = (callback: (users: AppUser[]) => void, limit
         const mirrorUsers: (AppUser & { sourceDocId?: string })[] = [];
 
         rawUsers.forEach((u: any) => {
-            if (u.sourceDocId) {
+            if (u.sourceDocId && u.sourceDocId !== u.id) {
                 mirrorUsers.push(u);
             } else {
                 primaryUsers.push(u);

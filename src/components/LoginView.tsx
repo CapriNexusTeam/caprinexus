@@ -126,6 +126,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
         err?.code === 'auth/timeout'
       ) {
         setLocalError('O servidor demorou para responder. Verifique sua conexão e tente novamente.');
+      } else if (
+        msg.includes('inativo') ||
+        msg.includes('pendente') ||
+        msg.includes('aguardando liberação') ||
+        msg.includes('bloqueado')
+      ) {
+        setLocalError('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
       } else {
         setLocalError(msg || 'Erro ao efetuar login.');
       }

@@ -775,6 +775,7 @@ export async function resetUserPasswordToDefault(
 
   const updates = {
     password: DEFAULT_TEMPORARY_PASSWORD,
+    senha: DEFAULT_TEMPORARY_PASSWORD,
     forcePasswordChange: true,
     updatedAt: new Date().toISOString()
   };
