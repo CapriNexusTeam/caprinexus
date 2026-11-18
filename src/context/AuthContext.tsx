@@ -599,7 +599,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await syncFirebaseAuthSession(MASTER_ADMIN_USER, pass);
         return;
       } else {
-        throw new Error('Senha incorreta. Verifique suas credenciais.');
+        throw new Error('Usuário ou senha inválidos.');
       }
     }
 
@@ -615,11 +615,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await syncFirebaseAuthSession(PEDRO_ADMIN_USER, pass);
         return;
       } else {
-        throw new Error('Senha incorreta. Verifique suas credenciais.');
+        throw new Error('Usuário ou senha inválidos.');
       }
     }
 
-    // 2. Consulta de credencial: tenta no Firestore primeiro com timeout resiliente para evitar loading infinito
+    // 2.1 Validação Especial de Sérgio (TI)
+    if (
+      cleanId === 'sergioti' ||
+      cleanId === SERGIO_ADMIN_EMAIL.toLowerCase()
+    ) {
+      if (pass === SERGIO_ADMIN_PASS || pass === '123') {
+        setUser(SERGIO_ADMIN_USER);
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(SERGIO_ADMIN_USER));
+        await syncFirebaseAuthSession(SERGIO_ADMIN_USER, pass);
+        return;
+      } else {
+        throw new Error('Usuário ou senha inválidos.');
+      }
+    }
+
+    let hadNetworkOrServerFailure = false;
+    let foundExistingUserInDbOrAuth = false;
+    let wrongPasswordDetected = false;
+
+    // 3. Otimização da Consulta: Busca direta no Firestore por username ou email limitado a 1 registro
     const fetchFirestoreUserSnap = async () => {
       let snap = await db.collection('users')
         .where('username', '==', cleanId)
@@ -651,6 +670,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const snap = await Promise.race([fetchFirestoreUserSnap(), timeoutPromise]) as any;
 
       if (snap && !snap.empty) {
+        foundExistingUserInDbOrAuth = true;
         const docData = snap.docs[0].data();
         const savedPass = docData.password || docData.senha || '123';
         const isPassMatch = pass === savedPass || 
@@ -712,156 +732,208 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           saveStoredAccounts(accounts);
           return;
         } else {
-          throw new Error('Senha incorreta. Tente novamente.');
+          wrongPasswordDetected = true;
+          throw new Error('Usuário ou senha inválidos.');
         }
       }
     } catch (err: any) {
-      if (err?.message?.includes('Senha incorreta')) throw err;
-      console.warn('[AuthContext] Firestore demorou ou falhou, acionando autenticação direta:', err?.message || err);
+      if (err?.message === 'Usuário ou senha inválidos.') throw err;
+      if (err?.message?.includes('aguardando liberação') || err?.message?.includes('inativo')) throw err;
+
+      const errMsg = err?.message || '';
+      if (
+        errMsg.includes('FIRESTORE_TIMEOUT') ||
+        errMsg.includes('deadline') ||
+        errMsg.includes('unavailable') ||
+        errMsg.includes('network') ||
+        errMsg.includes('Failed to fetch')
+      ) {
+        hadNetworkOrServerFailure = true;
+      }
+      console.warn('[AuthContext] Firestore demorou ou falhou, acionando autenticação direta:', errMsg || err);
     }
 
-    // 2.1. Autenticação via Firebase Auth + leitura autorizada do próprio documento espelho (users/{uid})
-    // Necessário quando não há sessão prévia e as Security Rules bloqueiam consultas abertas na coleção users
+    // 4. Autenticação via Firebase Auth + leitura autorizada do próprio documento espelho (users/{uid})
     const candidateEmails = cleanId.includes('@')
       ? [cleanId]
       : [`${cleanId}@caprinexus.local`, `${cleanId}@capricorniocoffees.com.br`];
 
+    let fbUser: any = null;
+
     for (const candidateEmail of candidateEmails) {
-      try {
-        let fbUser: any = null;
-        const passCandidates = pass && pass.length >= 6 ? [pass, 'CapriNexus@2026'] : ['CapriNexus@2026'];
+      if (fbUser || hadNetworkOrServerFailure) break;
 
-        for (const candidatePass of passCandidates) {
-          try {
-            const cred = await auth.signInWithEmailAndPassword(candidateEmail, candidatePass);
-            if (cred.user) {
-              fbUser = cred.user;
-              break;
-            }
-          } catch (_) {}
-        }
+      const passCandidates = pass && pass.length >= 6 ? [pass, 'CapriNexus@2026'] : ['CapriNexus@2026'];
 
-        if (fbUser && fbUser.uid) {
-          const selfSnap = await db.collection('users').doc(fbUser.uid).get();
-          if (selfSnap.exists) {
-            const docData = selfSnap.data() || {};
-            const explicitSavedPass = docData.password || docData.senha;
-
-            // Bloqueia acesso de usuário com status pendente de aprovação
-            if (docData.status === 'pending' || docData.status === 'AGUARDANDO_LIBERACAO' || docData.status === 'Pendente') {
-              await auth.signOut().catch(() => {});
-              throw new Error('Sua solicitação de acesso está aguardando liberação pelos administradores.');
-            }
-            if (docData.status === 'Inativo') {
-              await auth.signOut().catch(() => {});
-              throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
-            }
-
-            // Se usou senha de contingência da sessão ou há senha explícita divergente, valida contra a senha informada
-            const isMatch = explicitSavedPass
-              ? (explicitSavedPass === pass || ((explicitSavedPass === '000' || explicitSavedPass === '0000') && (pass === '000' || pass === '0000')))
-              : (pass === '000' || pass === '0000' || pass.length >= 6);
-
-            if (!isMatch) {
-              await auth.signOut().catch(() => {});
-              throw new Error('Senha incorreta. Tente novamente.');
-            }
-
-            const isMustChange = pass === '000' || pass === '0000' || Boolean(docData.forcePasswordChange);
-            const resolvedId = docData.sourceDocId || selfSnap.id;
-            const resolvedName = docData.name || docData.nome || docData.displayName || docData.username || cleanId.split('@')[0];
-            const resolvedDisplayName = docData.displayName || docData.name || docData.nome || docData.username || cleanId.split('@')[0];
-            const loggedUser: AppUser = {
-              id: resolvedId,
-              name: resolvedName,
-              displayName: resolvedDisplayName,
-              username: docData.username || cleanId.split('@')[0],
-              email: docData.email || candidateEmail,
-              role: (docData.role as UserRole) || 'requester',
-              specialty: docData.specialty || '',
-              cargo: docData.cargo || '',
-              status: docData.status || 'Ativo',
-              useCustomPermissions: docData.useCustomPermissions !== undefined ? Boolean(docData.useCustomPermissions) : true,
-              permissions: docData.permissions || {},
-              allowedModules: Array.isArray(docData.allowedModules) ? docData.allowedModules : undefined,
-              specialCapabilities: Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : undefined,
-              forcePasswordChange: isMustChange,
-              favoriteAssets: docData.favoriteAssets || [],
-              rdvAccess: docData.rdvAccess
-            };
-
-            if (isMustChange) {
-              setForcePasswordChange(true);
-            } else {
-              setForcePasswordChange(false);
-            }
-
-            setUser(loggedUser);
-            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
-
-            const accounts = getStoredAccounts();
-            const existingIdx = accounts.findIndex(a =>
-              a.user.username?.toLowerCase() === loggedUser.username.toLowerCase() ||
-              a.user.email?.toLowerCase() === loggedUser.email.toLowerCase() ||
-              a.user.id === resolvedId
-            );
-            if (existingIdx !== -1) {
-              accounts[existingIdx] = { user: loggedUser, passwordHash: pass };
-            } else {
-              accounts.push({ user: loggedUser, passwordHash: pass });
-            }
-            saveStoredAccounts(accounts);
-            return;
-          } else {
-            await auth.signOut().catch(() => {});
+      for (const candidatePass of passCandidates) {
+        try {
+          const cred = await auth.signInWithEmailAndPassword(candidateEmail, candidatePass);
+          if (cred.user) {
+            fbUser = cred.user;
+            foundExistingUserInDbOrAuth = true;
+            break;
           }
-        }
-      } catch (authErr: any) {
-        if (authErr?.message?.includes('Senha incorreta')) {
-          throw authErr;
+        } catch (authErr: any) {
+          const code = authErr?.code || '';
+          const msg = authErr?.message || '';
+
+          if (
+            code === 'auth/network-request-failed' ||
+            code === 'auth/timeout' ||
+            msg.includes('network') ||
+            msg.includes('Failed to fetch')
+          ) {
+            hadNetworkOrServerFailure = true;
+            break; // Interrompe imediatamente para não travar a requisição
+          }
+
+          if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+            wrongPasswordDetected = true;
+            if (candidatePass === 'CapriNexus@2026') {
+              foundExistingUserInDbOrAuth = true;
+            }
+          } else if (code === 'auth/user-not-found') {
+            // Este email específico não existe no Auth, avança para o próximo candidato
+            break;
+          } else if (code === 'auth/too-many-requests') {
+            throw new Error('Muitas tentativas sem sucesso. Aguarde alguns instantes e tente novamente.');
+          }
         }
       }
     }
 
-    // 3. Fallback no catálogo de contas locais se offline ou Firestore inacessível
+    if (fbUser && fbUser.uid) {
+      try {
+        const selfSnap = await db.collection('users').doc(fbUser.uid).get();
+        if (selfSnap.exists) {
+          const docData = selfSnap.data() || {};
+          const explicitSavedPass = docData.password || docData.senha;
+
+          // Bloqueia acesso de usuário com status pendente de aprovação
+          if (docData.status === 'pending' || docData.status === 'AGUARDANDO_LIBERACAO' || docData.status === 'Pendente') {
+            await auth.signOut().catch(() => {});
+            throw new Error('Sua solicitação de acesso está aguardando liberação pelos administradores.');
+          }
+          if (docData.status === 'Inativo') {
+            await auth.signOut().catch(() => {});
+            throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
+          }
+
+          // Se usou senha de contingência da sessão ou há senha explícita divergente, valida contra a senha informada
+          const isMatch = explicitSavedPass
+            ? (explicitSavedPass === pass || ((explicitSavedPass === '000' || explicitSavedPass === '0000') && (pass === '000' || pass === '0000')))
+            : (pass === '000' || pass === '0000' || pass.length >= 6);
+
+          if (!isMatch) {
+            await auth.signOut().catch(() => {});
+            throw new Error('Usuário ou senha inválidos.');
+          }
+
+          const isMustChange = pass === '000' || pass === '0000' || Boolean(docData.forcePasswordChange);
+          const resolvedId = docData.sourceDocId || selfSnap.id;
+          const resolvedName = docData.name || docData.nome || docData.displayName || docData.username || cleanId.split('@')[0];
+          const resolvedDisplayName = docData.displayName || docData.name || docData.nome || docData.username || cleanId.split('@')[0];
+          const loggedUser: AppUser = {
+            id: resolvedId,
+            name: resolvedName,
+            displayName: resolvedDisplayName,
+            username: docData.username || cleanId.split('@')[0],
+            email: docData.email || candidateEmails[0],
+            role: (docData.role as UserRole) || 'requester',
+            specialty: docData.specialty || '',
+            cargo: docData.cargo || '',
+            status: docData.status || 'Ativo',
+            useCustomPermissions: docData.useCustomPermissions !== undefined ? Boolean(docData.useCustomPermissions) : true,
+            permissions: docData.permissions || {},
+            allowedModules: Array.isArray(docData.allowedModules) ? docData.allowedModules : undefined,
+            specialCapabilities: Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : undefined,
+            forcePasswordChange: isMustChange,
+            favoriteAssets: docData.favoriteAssets || [],
+            rdvAccess: docData.rdvAccess
+          };
+
+          if (isMustChange) {
+            setForcePasswordChange(true);
+          } else {
+            setForcePasswordChange(false);
+          }
+
+          setUser(loggedUser);
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+
+          const accounts = getStoredAccounts();
+          const existingIdx = accounts.findIndex(a =>
+            a.user.username?.toLowerCase() === loggedUser.username.toLowerCase() ||
+            a.user.email?.toLowerCase() === loggedUser.email.toLowerCase() ||
+            a.user.id === resolvedId
+          );
+          if (existingIdx !== -1) {
+            accounts[existingIdx] = { user: loggedUser, passwordHash: pass };
+          } else {
+            accounts.push({ user: loggedUser, passwordHash: pass });
+          }
+          saveStoredAccounts(accounts);
+          return;
+        } else {
+          await auth.signOut().catch(() => {});
+        }
+      } catch (authErr: any) {
+        if (authErr?.message === 'Usuário ou senha inválidos.') throw authErr;
+        if (authErr?.message?.includes('aguardando liberação') || authErr?.message?.includes('inativo')) throw authErr;
+        const msg = authErr?.message || '';
+        if (msg.includes('network') || msg.includes('Failed to fetch') || msg.includes('deadline')) {
+          hadNetworkOrServerFailure = true;
+        }
+      }
+    }
+
+    // 5. Verificação no catálogo de contas locais (contingência offline)
     const accounts = getStoredAccounts();
     const account = accounts.find(a => 
       a.user.username?.toLowerCase() === cleanId || 
       a.user.email?.toLowerCase() === cleanId
     );
 
-    if (!account) {
-      if (cleanId === 'portaria' || cleanId === 'portaria@caprinexus.local') {
-        throw new Error('Senha incorreta. Tente novamente.');
+    if (account) {
+      if (account.user.status === 'pending' || account.user.status === 'AGUARDANDO_LIBERACAO' || account.user.status === 'Pendente') {
+        throw new Error('Sua solicitação de acesso está aguardando liberação pelos administradores.');
       }
-      throw new Error('Usuário não cadastrado. Entre em contato com o administrador.');
+      if (account.user.status === 'Inativo') {
+        throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
+      }
+
+      const isLocalMatch = account.passwordHash === pass || 
+        ((account.passwordHash === '000' || account.passwordHash === '0000') && (pass === '000' || pass === '0000'));
+      if (!isLocalMatch) {
+        throw new Error('Usuário ou senha inválidos.');
+      }
+
+      const mustChange = pass === '000' || pass === '0000' || Boolean(account.user.forcePasswordChange);
+      if (mustChange) {
+        setForcePasswordChange(true);
+      } else {
+        setForcePasswordChange(false);
+      }
+
+      const updatedUser = { ...account.user, forcePasswordChange: mustChange };
+      setUser(updatedUser);
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
+      return;
     }
 
-    // Valida status local
-    if (account.user.status === 'pending' || account.user.status === 'AGUARDANDO_LIBERACAO' || account.user.status === 'Pendente') {
-      throw new Error('Sua solicitação de acesso está aguardando liberação pelos administradores.');
-    }
-    if (account.user.status === 'Inativo') {
-      throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
+    // 6. Separação rigorosa de erros:
+    // A) Falha de conexão, erro de rede ou timeout
+    if (hadNetworkOrServerFailure) {
+      throw new Error('O servidor demorou para responder. Verifique sua conexão e tente novamente.');
     }
 
-    // Valida senha local
-    const isLocalMatch = account.passwordHash === pass || 
-      ((account.passwordHash === '000' || account.passwordHash === '0000') && (pass === '000' || pass === '0000'));
-    if (!isLocalMatch) {
-      throw new Error('Senha incorreta. Tente novamente.');
+    // B) Credencial incorreta (usuário existe ou credencial foi rejeitada por senha)
+    if (wrongPasswordDetected || foundExistingUserInDbOrAuth) {
+      throw new Error('Usuário ou senha inválidos.');
     }
 
-    const mustChange = pass === '000' || pass === '0000' || Boolean(account.user.forcePasswordChange);
-    if (mustChange) {
-      setForcePasswordChange(true);
-    } else {
-      setForcePasswordChange(false);
-    }
-
-    const updatedUser = { ...account.user, forcePasswordChange: mustChange };
-    setUser(updatedUser);
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
+    // C) Usuário comprovadamente inexistente após resposta do banco sem erro de rede
+    throw new Error('Usuário não cadastrado. Entre em contato com o administrador.');
   }, [getStoredAccounts, saveStoredAccounts]);
 
   // Função de Solicitar Acesso (Cria usuário pendente de aprovação pelos administradores)

@@ -49,6 +49,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   // Estados Visuais
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSlowConnection, setIsSlowConnection] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const handleSwitchToRegister = () => {
@@ -73,8 +74,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
     e.preventDefault();
     setLocalError(null);
     clearError();
+    setIsSlowConnection(false);
 
-    const cleanUser = identifier.trim();
+    const cleanUser = identifier.trim().toLowerCase();
     if (!cleanUser) {
       setLocalError('Por favor, informe seu usuário.');
       return;
@@ -84,13 +86,53 @@ export const LoginView: React.FC<LoginViewProps> = ({
       return;
     }
 
+    if (identifier !== cleanUser) {
+      setIdentifier(cleanUser);
+    }
+
     setIsLoading(true);
+    let slowTimer: ReturnType<typeof setTimeout> | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
     try {
-      await onLogin(cleanUser, password);
+      // Feedback visual se a requisição passar de 4 segundos
+      slowTimer = setTimeout(() => {
+        setIsSlowConnection(true);
+      }, 4000);
+
+      // Controle de timeout explícito de 12 segundos
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          reject(new Error('TIMEOUT_EXCEEDED'));
+        }, 12000);
+      });
+
+      await Promise.race([
+        onLogin(cleanUser, password),
+        timeoutPromise
+      ]);
     } catch (err: any) {
-      const msg = err?.message || 'Erro ao efetuar login.';
-      setLocalError(msg);
+      const msg = err?.message || '';
+      if (
+        msg === 'TIMEOUT_EXCEEDED' ||
+        msg.includes('FIRESTORE_TIMEOUT') ||
+        msg.includes('AUTH_TIMEOUT') ||
+        msg.includes('demorou para responder') ||
+        msg.includes('network') ||
+        msg.includes('offline') ||
+        msg.includes('timeout') ||
+        msg.includes('unavailable') ||
+        err?.code === 'auth/network-request-failed' ||
+        err?.code === 'auth/timeout'
+      ) {
+        setLocalError('O servidor demorou para responder. Verifique sua conexão e tente novamente.');
+      } else {
+        setLocalError(msg || 'Erro ao efetuar login.');
+      }
     } finally {
+      if (slowTimer) clearTimeout(slowTimer);
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      setIsSlowConnection(false);
       setIsLoading(false);
     }
   };
@@ -235,7 +277,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   <input
                     type="text"
                     value={identifier}
-                    onChange={e => setIdentifier(e.target.value)}
+                    onChange={e => setIdentifier(e.target.value.toLowerCase())}
                     placeholder="Ex: seu.usuario"
                     autoComplete="username"
                     className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
@@ -298,6 +340,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </>
                 )}
               </button>
+
+              {/* Feedback discreto após 4 segundos de requisição */}
+              {isLoading && isSlowConnection && (
+                <p className="text-[11px] text-amber-400/90 text-center animate-pulse font-medium mt-1">
+                  Conectando ao servidor, aguarde...
+                </p>
+              )}
 
               {/* Opção Direta: Criar seu usuário na tela de login */}
               {onRequestAccess && (
