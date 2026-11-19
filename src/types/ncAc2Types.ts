@@ -154,6 +154,7 @@ export interface NcAc2Plano5W2HItem {
 // 4. EVIDÊNCIAS VINCULADAS POR ETAPA
 export type NcAc2EtapaEvidencia = 
   | 'abertura' 
+  | 'investigacao'
   | 'analise_causa' 
   | 'plano_5w2h' 
   | 'execucao' 
@@ -179,6 +180,8 @@ export interface NcAc2EvidenciaItem {
   url?: string;
   miniaturaBase64?: string;
   dataUpload?: string;
+  tipoEvidencia?: 'interna' | 'externa';
+  formato?: 'imagem' | 'pdf';
 }
 
 // 5. APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO
@@ -306,6 +309,10 @@ export interface NcAc2Record {
   eficacia: NcAc2EficaciaData;
   aprovacao?: NcAc2AprovacaoData;
   evidencias?: NcAc2EvidenciaItem[];
+  evidenciasInternas?: NcAc2EvidenciaItem[];
+  evidenciasExternas?: NcAc2EvidenciaItem[];
+  evidencias_internas?: NcAc2EvidenciaItem[];
+  evidencias_externas?: NcAc2EvidenciaItem[];
 
   // Status Oficial e Retrocompatibilidade
   status?: NcAc2Status;

@@ -3104,6 +3104,235 @@ export async function uploadNcAc2FotoEvidencia(
 }
 
 /**
+ * Realiza upload de arquivos de evidência (Imagens JPG/PNG/WEBP ou Documentos PDF)
+ * com suporte a classificação entre evidências internas e externas.
+ */
+export async function uploadNcAc2ArquivoEvidencia(
+  recordId: string,
+  file: File,
+  autor: string,
+  tipoEvidencia: 'interna' | 'externa' = 'interna',
+  descricao?: string,
+  onProgress?: UploadFotoProgressCallback,
+  etapa: NcAc2EtapaEvidencia = 'investigacao'
+): Promise<NcAc2EvidenciaItem> {
+  await ensureFirebaseAuthSessionReady().catch(() => { });
+
+  const evidenciaId = `evid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  const formato: 'imagem' | 'pdf' = isPdf ? 'pdf' : 'imagem';
+
+  let downloadUrl = '';
+  let storagePath = '';
+  let dataUrl = '';
+  let thumbnailUrl: string | undefined = undefined;
+  let tamanhoBytes = file.size;
+
+  if (isPdf) {
+    if (file.size > 15 * 1024 * 1024) {
+      throw new Error(`O arquivo PDF excede o tamanho máximo permitido de 15 MB.`);
+    }
+
+    if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 50 });
+    // Leitura em Base64
+    dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error(`Falha ao ler o arquivo PDF "${file.name}".`));
+      reader.readAsDataURL(file);
+    });
+    if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 100 });
+
+    // Tentativa Firebase Storage
+    if (storage && typeof storage.ref === 'function') {
+      try {
+        if (onProgress) onProgress({ etapa: 'enviando', porcentagem: 40 });
+        const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        storagePath = `nc_ac2_evidencias/${recordId}/${evidenciaId}_${cleanName}`;
+        const storageRef = storage.ref(storagePath);
+
+        const uploadTask = storageRef.put(file, {
+          contentType: 'application/pdf',
+          customMetadata: {
+            recordId,
+            autor,
+            etapa,
+            tipoEvidencia,
+            nomeOriginal: file.name,
+            criadoEm: new Date().toISOString()
+          }
+        });
+
+        await withTimeout(
+          new Promise<void>((resolve, reject) => {
+            uploadTask.on('state_changed', null, reject, () => resolve());
+          }),
+          8000,
+          'TIMEOUT_STORAGE_PDF'
+        );
+
+        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 4000, 'TIMEOUT_STORAGE_URL_PDF');
+        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+      } catch (err) {
+        console.warn('[NCAC 2] Storage indisponível para PDF. Acionando fallback Firestore:', err);
+        downloadUrl = '';
+        storagePath = '';
+      }
+    }
+
+    // Fallback Firestore
+    if (!downloadUrl) {
+      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 60 });
+      try {
+        const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
+        await withTimeout(
+          setDoc(docRef, {
+            id: evidenciaId,
+            recordId,
+            etapa,
+            nomeArquivo: file.name,
+            tipoArquivo: 'application/pdf',
+            tamanhoBytes: file.size,
+            descricao: descricao || '',
+            dataUrl,
+            tipoEvidencia,
+            formato: 'pdf',
+            criadoEm: new Date().toISOString(),
+            criadoPor: autor
+          }),
+          8000,
+          `Tempo limite ao salvar PDF "${file.name}".`
+        );
+        downloadUrl = dataUrl;
+        storagePath = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
+        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+      } catch (fsErr: any) {
+        console.error('[NCAC 2] Falha ao persistir PDF na nuvem:', fsErr);
+        throw new Error(`Não foi possível enviar o documento "${file.name}": ${fsErr?.message || 'Falha de conexão'}.`);
+      }
+    }
+  } else {
+    // Arquivo de Imagem (JPG, PNG, WEBP)
+    if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 20 });
+    const otimizado = await otimizarFotoCliente(file);
+    if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 100 });
+
+    tamanhoBytes = otimizado.tamanhoBytes;
+    thumbnailUrl = otimizado.thumbnailUrl;
+    dataUrl = otimizado.dataUrl;
+
+    if (storage && typeof storage.ref === 'function') {
+      try {
+        if (onProgress) onProgress({ etapa: 'enviando', porcentagem: 30 });
+        storagePath = `nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`;
+        const storageRef = storage.ref(storagePath);
+
+        const uploadTask = storageRef.put(otimizado.blob, {
+          contentType: 'image/jpeg',
+          customMetadata: {
+            recordId,
+            autor,
+            etapa,
+            tipoEvidencia,
+            nomeOriginal: file.name,
+            criadoEm: new Date().toISOString()
+          }
+        });
+
+        await withTimeout(
+          new Promise<void>((resolve, reject) => {
+            uploadTask.on('state_changed', null, reject, () => resolve());
+          }),
+          6000,
+          'TIMEOUT_STORAGE_IMG'
+        );
+
+        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 4000, 'TIMEOUT_STORAGE_URL_IMG');
+        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+      } catch (storageErr) {
+        console.warn('[NCAC 2] Storage indisponível para imagem. Acionando fallback Firestore:', storageErr);
+        downloadUrl = '';
+        storagePath = '';
+      }
+    }
+
+    if (!downloadUrl) {
+      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 50 });
+      try {
+        const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
+        await withTimeout(
+          setDoc(docRef, {
+            id: evidenciaId,
+            recordId,
+            etapa,
+            nomeArquivo: file.name,
+            tipoArquivo: 'image/jpeg',
+            tamanhoBytes: otimizado.tamanhoBytes,
+            descricao: descricao || '',
+            dataUrl: otimizado.dataUrl,
+            thumbnailUrl: otimizado.thumbnailUrl,
+            tipoEvidencia,
+            formato: 'imagem',
+            criadoEm: new Date().toISOString(),
+            criadoPor: autor
+          }),
+          8000,
+          `Tempo limite ao salvar imagem "${file.name}".`
+        );
+        downloadUrl = otimizado.dataUrl;
+        storagePath = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
+        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+      } catch (fsErr: any) {
+        console.error('[NCAC 2] Falha ao persistir imagem na nuvem:', fsErr);
+        throw new Error(`Não foi possível enviar a foto "${file.name}": ${fsErr?.message || 'Falha de conexão'}.`);
+      }
+    }
+  }
+
+  const finalidade = tipoEvidencia === 'interna'
+    ? 'Evidência Interna (cumprimento e protocolos)'
+    : 'Evidência Externa (justificativa e contraprova)';
+
+  return {
+    id: evidenciaId,
+    etapa,
+    autor,
+    dataHora: new Date().toISOString(),
+    finalidade,
+    urlOuDescricao: downloadUrl || dataUrl,
+    url: downloadUrl || dataUrl,
+    nomeArquivo: file.name,
+    tipoArquivo: isPdf ? 'application/pdf' : 'image/jpeg',
+    tamanhoBytes,
+    descricao: descricao?.trim() || undefined,
+    thumbnailUrl,
+    dataUrl,
+    storagePath,
+    tipoEvidencia,
+    formato
+  };
+}
+
+/**
+ * Remove arquivo de evidência da nuvem (Storage ou Firestore).
+ */
+export async function deleteNcAc2ArquivoEvidencia(recordId: string, evidencia: NcAc2EvidenciaItem): Promise<void> {
+  try {
+    if (storage && typeof storage.ref === 'function') {
+      if (evidencia.storagePath && !evidencia.storagePath.startsWith('firestore:')) {
+        await withTimeout(storage.ref(evidencia.storagePath).delete(), 3000, 'Timeout Storage').catch(() => { });
+      } else {
+        await withTimeout(storage.ref(`nc_ac2_evidencias/${recordId}/${evidencia.id}.jpg`).delete(), 3000, 'Timeout Storage').catch(() => { });
+      }
+    }
+    const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidencia.id}`);
+    await withTimeout(deleteDoc(docRef), 3000, 'Timeout Firestore').catch(() => { });
+  } catch (err) {
+    console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
+  }
+}
+
+/**
  * Remove uma foto de evidência armazenada na nuvem (Storage ou Firestore).
  */
 export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: string): Promise<void> {
@@ -3134,8 +3363,8 @@ export async function carregarNcAc2FotoCompleta(
   evidencia: NcAc2EvidenciaItem,
   recordId?: string
 ): Promise<CarregarFotoCompletaResultado> {
-  // 1. Imagem em alta resolução já disponível em memória
-  if (evidencia.dataUrl && evidencia.dataUrl.startsWith('data:image')) {
+  // 1. Imagem ou PDF em alta resolução já disponível em memória
+  if (evidencia.dataUrl && (evidencia.dataUrl.startsWith('data:image') || evidencia.dataUrl.startsWith('data:application/pdf'))) {
     return { dataUrl: evidencia.dataUrl, isFull: true };
   }
 
@@ -3158,7 +3387,7 @@ export async function carregarNcAc2FotoCompleta(
             reader.onerror = reject;
             reader.readAsDataURL(blob);
           });
-          if (base64 && base64.startsWith('data:image')) {
+          if (base64 && (base64.startsWith('data:image') || base64.startsWith('data:application/pdf'))) {
             return { dataUrl: base64, isFull: true };
           }
         }
@@ -3187,7 +3416,7 @@ export async function carregarNcAc2FotoCompleta(
           const snap = await withTimeout(getDoc(docRef), 5000, 'Timeout Firestore');
           if (snap && snap.exists()) {
             const data = snap.data();
-            if (data?.dataUrl && typeof data.dataUrl === 'string' && data.dataUrl.startsWith('data:image')) {
+            if (data?.dataUrl && typeof data.dataUrl === 'string' && (data.dataUrl.startsWith('data:image') || data.dataUrl.startsWith('data:application/pdf'))) {
               return { dataUrl: data.dataUrl, isFull: true };
             }
           }

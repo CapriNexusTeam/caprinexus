@@ -765,6 +765,218 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   currentY += 2;
 
   // =========================================================================
+  // SEÇÃO: EVIDÊNCIAS DA INVESTIGAÇÃO (PROVA E CONTRAPROVA)
+  // =========================================================================
+  const evidInternas = (
+    record.evidenciasInternas ||
+    record.evidencias_internas ||
+    (record.evidencias || []).filter(e => e.tipoEvidencia === 'interna' && (e.etapa === 'investigacao' || e.etapa === 'analise_causa'))
+  );
+  const evidExternas = (
+    record.evidenciasExternas ||
+    record.evidencias_externas ||
+    (record.evidencias || []).filter(e => e.tipoEvidencia === 'externa' && (e.etapa === 'investigacao' || e.etapa === 'analise_causa'))
+  );
+
+  const temEvidenciasInvestigacao = evidInternas.length > 0 || evidExternas.length > 0;
+
+  if (temEvidenciasInvestigacao) {
+    checkPageBreak(25);
+
+    const evidSectionHeader: RowInput[] = [
+      [
+        {
+          content: `Evidências da Investigação — Prova e Contraprova (${evidInternas.length + evidExternas.length} anexo${(evidInternas.length + evidExternas.length) === 1 ? '' : 's'}):`,
+          styles: { fontStyle: 'bold', fillColor: [241, 245, 249], textColor: [15, 23, 42], fontSize: 8.5 }
+        }
+      ]
+    ];
+
+    renderAutoTable({
+      startY: currentY,
+      theme: 'grid',
+      body: evidSectionHeader,
+      styles: { fontSize: 8, cellPadding: 2, lineColor: [226, 232, 240] },
+      rowPageBreak: 'avoid'
+    });
+
+    const renderCardEvidenciaInvestigacao = async (
+      evid: any,
+      subtipo: 'Evidência Interna' | 'Evidência Externa',
+      index: number
+    ) => {
+      const isPdf = evid.formato === 'pdf' || evid.tipoArquivo?.includes('pdf') || evid.nomeArquivo?.toLowerCase().endsWith('.pdf');
+      const boxX = margin;
+      const boxW = contentWidth;
+      const boxH = isPdf ? 26 : 44;
+
+      checkPageBreak(boxH + 2);
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(boxX, currentY, boxW, boxH, 2, 2, 'FD');
+
+      if (isPdf) {
+        const badgeX = boxX + 3.5;
+        const badgeY = currentY + 3.5;
+        const badgeW = 26;
+        const badgeH = boxH - 7;
+
+        doc.setFillColor(254, 242, 242);
+        doc.setDrawColor(254, 202, 202);
+        doc.rect(badgeX, badgeY, badgeW, badgeH, 'FD');
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(220, 38, 38);
+        doc.text('PDF', badgeX + (badgeW / 2), badgeY + (badgeH / 2) + 3, { align: 'center' });
+
+        const textX = badgeX + badgeW + 5;
+        let textY = currentY + 6;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`${subtipo} #${index + 1}: ${evid.nomeArquivo || 'Documento PDF'}`, textX, textY);
+
+        textY += 4.5;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(71, 85, 105);
+        const dtInfo = formatDateTimeBr(evid.dataHora);
+        const tamanhoStr = evid.tamanhoBytes ? ` • ${(evid.tamanhoBytes / 1024).toFixed(0)} KB` : '';
+        doc.text(`Registrado por: ${evid.autor || '-'} em ${dtInfo.text}${tamanhoStr}`, textX, textY);
+
+        textY += 4.5;
+        const targetUrl = evid.url || evid.urlOuDescricao || evid.dataUrl || '';
+        if (targetUrl && (targetUrl.startsWith('http') || targetUrl.startsWith('data:'))) {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7.5);
+          doc.setTextColor(2, 132, 199);
+          try {
+            (doc as any).textWithLink('[Clique aqui para abrir o documento PDF anexo]', textX, textY, { url: targetUrl });
+          } catch (_) {
+            doc.text(`Link do PDF: ${targetUrl.slice(0, 70)}...`, textX, textY);
+          }
+        } else {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.5);
+          doc.setTextColor(100, 116, 139);
+          doc.text(`Referência: ${evid.storagePath || evid.urlOuDescricao || 'Documento PDF arquivado no sistema'}`, textX, textY);
+        }
+      } else {
+        const containerX = boxX + 3.5;
+        const containerY = currentY + 3.5;
+        const containerW = 58;
+        const containerH = boxH - 7;
+
+        doc.setFillColor(241, 245, 249);
+        doc.setDrawColor(203, 213, 225);
+        doc.rect(containerX, containerY, containerW, containerH, 'FD');
+
+        const loaded = await carregarNcAc2FotoCompleta(evid, record.id || record.numRegistro);
+        if (loaded && loaded.dataUrl && loaded.dataUrl.startsWith('data:image')) {
+          try {
+            let origW = 4;
+            let origH = 3;
+            let format: 'JPEG' | 'PNG' = loaded.dataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+            try {
+              const props = (doc as any).getImageProperties(loaded.dataUrl);
+              if (props && props.width > 0 && props.height > 0) {
+                origW = props.width;
+                origH = props.height;
+                if (props.fileType === 'PNG' || props.fileType === 'JPEG') {
+                  format = props.fileType;
+                }
+              }
+            } catch (_) { }
+
+            const aspect = origW / origH;
+            const containerAspect = containerW / containerH;
+            let renderW = containerW;
+            let renderH = containerH;
+            if (aspect > containerAspect) {
+              renderW = containerW;
+              renderH = containerW / aspect;
+            } else {
+              renderH = containerH;
+              renderW = containerH * aspect;
+            }
+            const offsetX = (containerW - renderW) / 2;
+            const offsetY = (containerH - renderH) / 2;
+
+            doc.addImage(loaded.dataUrl, format, containerX + offsetX, containerY + offsetY, renderW, renderH, undefined, 'FAST');
+          } catch (_) {
+            doc.setFontSize(7);
+            doc.setTextColor(100, 116, 139);
+            doc.text('[Erro ao renderizar imagem]', containerX + 11, containerY + (containerH / 2));
+          }
+        } else {
+          doc.setFontSize(7);
+          doc.setTextColor(100, 116, 139);
+          doc.text('[Imagem indisponível]', containerX + 13, containerY + (containerH / 2));
+        }
+
+        const textX = containerX + containerW + 4;
+        let textY = currentY + 7;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`${subtipo} #${index + 1}: ${evid.nomeArquivo || 'Evidência Fotográfica'}`, textX, textY);
+
+        textY += 4.5;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(71, 85, 105);
+        const dtInfo = formatDateTimeBr(evid.dataHora);
+        doc.text(`Registrada por: ${evid.autor || '-'} em ${dtInfo.text}`, textX, textY);
+
+        if (evid.descricao && evid.descricao.trim()) {
+          textY += 4.5;
+          doc.setFont('helvetica', 'italic');
+          doc.setFontSize(7);
+          doc.setTextColor(100, 116, 139);
+          const descLines = doc.splitTextToSize(`Descrição: ${evid.descricao.trim()}`, boxW - 75);
+          doc.text(descLines.slice(0, 2), textX, textY);
+        }
+      }
+
+      currentY += boxH + 2.5;
+    };
+
+    // Renderizar Evidências Internas
+    if (evidInternas.length > 0) {
+      checkPageBreak(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(5, 150, 105);
+      doc.text(`A. EVIDÊNCIAS INTERNAS (${evidInternas.length} arquivo${evidInternas.length === 1 ? '' : 's'} — cumprimento e protocolos):`, margin + 1, currentY + 3);
+      currentY += 5;
+
+      for (let i = 0; i < evidInternas.length; i++) {
+        await renderCardEvidenciaInvestigacao(evidInternas[i], 'Evidência Interna', i);
+      }
+    }
+
+    // Renderizar Evidências Externas
+    if (evidExternas.length > 0) {
+      checkPageBreak(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(2, 132, 199);
+      doc.text(`B. EVIDÊNCIAS EXTERNAS (${evidExternas.length} arquivo${evidExternas.length === 1 ? '' : 's'} — contraprovas e justificativas de terceiros):`, margin + 1, currentY + 3);
+      currentY += 5;
+
+      for (let i = 0; i < evidExternas.length; i++) {
+        await renderCardEvidenciaInvestigacao(evidExternas[i], 'Evidência Externa', i);
+      }
+    }
+  }
+
+  currentY += 2;
+
+  // =========================================================================
   // SEÇÃO 4: PLANO DE AÇÃO 5W2H
   // =========================================================================
   drawSectionHeader(isOM ? 'Plano de Ação de Melhoria (5W2H)' : 'Plano de Ação Corretiva (5W2H)', '4', 26);

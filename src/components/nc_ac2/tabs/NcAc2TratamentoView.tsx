@@ -63,6 +63,7 @@ import {
   UserCheck,
   History,
   Send,
+  Info,
   Lock,
   FileSignature,
   Camera,
@@ -73,6 +74,9 @@ import {
   Edit3,
   Pencil,
   Search,
+  Upload,
+  Download,
+  Paperclip,
   Settings
 } from 'lucide-react';
 import {
@@ -87,6 +91,8 @@ import {
   getExigenciasCriticidade,
   calcularProximaEntrega,
   uploadNcAc2FotoEvidencia,
+  uploadNcAc2ArquivoEvidencia,
+  deleteNcAc2ArquivoEvidencia,
   isCausaRaizConfirmada,
   obterNcAc2ThumbSrc,
   carregarNcAc2FotoCompleta,
@@ -235,21 +241,23 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     (currentUser?.email && record.emitente && record.emitente.toLowerCase().includes(currentUser.email.toLowerCase()))
   );
   const isResponsavelTratamento = Boolean(
-    (record.responsavelTratamento && record.responsavelTratamento.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
-    (record.responsavelEtapaAtual && record.responsavelEtapaAtual.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
-    (record.responsavelInicial && record.responsavelInicial.trim().toLowerCase() === currentUserName.trim().toLowerCase())
+    (record.responsavelTratamento && currentUserName && record.responsavelTratamento.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
+    (record.assigned_user_name && currentUserName && record.assigned_user_name.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
+    (record.assigned_user_id && (currentUser as any)?.id && String(record.assigned_user_id) === String((currentUser as any)?.id)) ||
+    (record.responsavelEtapaAtual && currentUserName && record.responsavelEtapaAtual.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
+    (record.responsavelInicial && currentUserName && record.responsavelInicial.trim().toLowerCase() === currentUserName.trim().toLowerCase())
   );
-
 
   // Status atual
   const statusAtual: NcAc2Status = record.status || 'ABERTA';
-  const isEncerrada = statusAtual === 'ENCERRADA';
+  const isEncerrada = statusAtual === 'ENCERRADA' || record.workflowStage === 'encerrada' || record.statusGeral === 'Concluído';
 
-  // Apenas Admin ou quem abriu pode editar dados iniciais da ocorrência/abertura (se não estiver encerrada)
-  const podeEditarAbertura = statusAtual !== 'ENCERRADA' && (isAdmin || isEmitente);
-  // Qualquer usuário operacional/SGQ pode conduzir e registrar etapas de tratamento em ocorrência aberta
-  // Toda edição é registrada nominalmente no histórico de alterações (quem editar assume a responsabilidade daquela etapa)
-  const podeEditarTratamento = statusAtual !== 'ENCERRADA';
+  // 1. Dados iniciais (Abertura): Apenas o criador/emitente da NC (ou admin) pode editar enquanto não encerrada.
+  const podeEditarAbertura = !isEncerrada && (isAdmin || isEmitente);
+
+  // 2. Dados de tratamento (Etapas subsequentes 2 a 6): Apenas o responsável pelo tratamento (ou admin) pode editar.
+  const semResponsavelAtribuido = !record.responsavelTratamento && !record.assigned_user_id && !record.assigned_user_name && !record.responsavelInicial;
+  const podeEditarTratamento = !isEncerrada && (isAdmin || isResponsavelTratamento || semResponsavelAtribuido);
 
   // Compartilhamento direto via Deep Link (?ncId=...)
   const [linkCopiado, setLinkCopiado] = useState(false);
@@ -789,23 +797,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     };
   }, [record.id]);
 
-  // Item solicitado (NCE Melhorias): Liberação progressiva para preenchimento
-  // O usuário pode navegar livremente para visualizar qualquer etapa futura,
-  // mas o preenchimento fica restrito à sequência operacional até liberação da anterior.
-  const isEtapaLiberadaParaPreenchimento = (num: number): boolean => {
-    if (statusAtual !== 'ENCERRADA' && isAdmin) return true;
-    if (num === 1) return true;
-    if (num <= determinacaoEtapa.etapa) return true;
-    if (num === 2) return Boolean(etapasCalculadas.e1);
-    if (num === 3) return Boolean(etapasCalculadas.e2);
-    if (num === 4) return Boolean(etapasCalculadas.e3);
-    if (num === 5) return Boolean(etapasCalculadas.e4);
-    if (num === 6) return Boolean(etapasCalculadas.e5);
-    return false;
-  };
-
-  // Retrocompatibilidade
-  const isEtapaDesbloqueada = isEtapaLiberadaParaPreenchimento;
+  // Navegação livre entre todas as etapas (1 a 6) para visualização e consulta por todos os usuários
+  const isEtapaDesbloqueada = (_num: number): boolean => true;
+  const isEtapaLiberadaParaPreenchimento = (_num: number): boolean => true;
 
   const [isRetificacaoModalOpen, setIsRetificacaoModalOpen] = useState(false);
 
@@ -1039,6 +1033,116 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Modal para ampliação de fotos de evidência
   const [fotoZoom, setFotoZoom] = useState<NcAc2EvidenciaItem | null>(null);
+
+  // Evidências da Investigação (Prova e Contraprova)
+  const [uploadingEvidenciasInternas, setUploadingEvidenciasInternas] = useState(false);
+  const [uploadingEvidenciasExternas, setUploadingEvidenciasExternas] = useState(false);
+  const [progressoEvidencias, setProgressoEvidencias] = useState('');
+
+  const listaEvidenciasInternas = useMemo(() => {
+    return (
+      record.evidenciasInternas ||
+      record.evidencias_internas ||
+      (record.evidencias || []).filter(e => e.tipoEvidencia === 'interna' && (e.etapa === 'investigacao' || e.etapa === 'analise_causa'))
+    );
+  }, [record.evidenciasInternas, record.evidencias_internas, record.evidencias]);
+
+  const listaEvidenciasExternas = useMemo(() => {
+    return (
+      record.evidenciasExternas ||
+      record.evidencias_externas ||
+      (record.evidencias || []).filter(e => e.tipoEvidencia === 'externa' && (e.etapa === 'investigacao' || e.etapa === 'analise_causa'))
+    );
+  }, [record.evidenciasExternas, record.evidencias_externas, record.evidencias]);
+
+  const handleUploadEvidencias = async (files: FileList | null, tipo: 'interna' | 'externa') => {
+    if (!files || files.length === 0) return;
+    if (!podeEditarTratamento || isEncerrada) {
+      showMsg('Você não tem permissão para anexar evidências nesta etapa.', 'erro');
+      return;
+    }
+    if (tipo === 'interna') setUploadingEvidenciasInternas(true);
+    else setUploadingEvidenciasExternas(true);
+
+    const novosAnexos: NcAc2EvidenciaItem[] = [];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        setProgressoEvidencias(`Enviando ${file.name} (${i + 1} de ${files.length})...`);
+        const item = await uploadNcAc2ArquivoEvidencia(
+          record.id,
+          file,
+          currentUserName,
+          tipo,
+          tipo === 'interna' ? 'Evidência interna de cumprimento e protocolos' : 'Evidência externa de contraprova/justificativa',
+          undefined,
+          'investigacao'
+        );
+        novosAnexos.push(item);
+      }
+
+      const atuaisInternas = record.evidenciasInternas || record.evidencias_internas || (record.evidencias || []).filter(e => e.tipoEvidencia === 'interna');
+      const atuaisExternas = record.evidenciasExternas || record.evidencias_externas || (record.evidencias || []).filter(e => e.tipoEvidencia === 'externa');
+
+      const novasInternas = tipo === 'interna' ? [...atuaisInternas, ...novosAnexos] : atuaisInternas;
+      const novasExternas = tipo === 'externa' ? [...atuaisExternas, ...novosAnexos] : atuaisExternas;
+      const todosEvidencias = [...(record.evidencias || []), ...novosAnexos];
+
+      const updatedRecord: NcAc2Record = {
+        ...record,
+        evidenciasInternas: novasInternas,
+        evidencias_internas: novasInternas,
+        evidenciasExternas: novasExternas,
+        evidencias_externas: novasExternas,
+        evidencias: todosEvidencias,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+
+      onSaveRecord(updatedRecord, false);
+      showMsg(`${novosAnexos.length} evidência(s) anexada(s) com sucesso.`, 'ok');
+    } catch (err: any) {
+      console.error('[Evidências Upload]', err);
+      showMsg(`Falha no envio de evidências: ${err?.message || 'Erro de rede'}.`, 'erro');
+    } finally {
+      setUploadingEvidenciasInternas(false);
+      setUploadingEvidenciasExternas(false);
+      setProgressoEvidencias('');
+    }
+  };
+
+  const handleRemoverEvidencia = async (item: NcAc2EvidenciaItem, tipo: 'interna' | 'externa') => {
+    if (!podeEditarTratamento || isEncerrada) {
+      showMsg('Você não tem permissão para remover evidências.', 'erro');
+      return;
+    }
+    if (!window.confirm(`Deseja realmente remover o anexo "${item.nomeArquivo || 'Evidência'}"?`)) {
+      return;
+    }
+
+    try {
+      await deleteNcAc2ArquivoEvidencia(record.id, item);
+      const atuaisInternas = (record.evidenciasInternas || record.evidencias_internas || []).filter(e => e.id !== item.id);
+      const atuaisExternas = (record.evidenciasExternas || record.evidencias_externas || []).filter(e => e.id !== item.id);
+      const todosEvidencias = (record.evidencias || []).filter(e => e.id !== item.id);
+
+      const updatedRecord: NcAc2Record = {
+        ...record,
+        evidenciasInternas: atuaisInternas,
+        evidencias_internas: atuaisInternas,
+        evidenciasExternas: atuaisExternas,
+        evidencias_externas: atuaisExternas,
+        evidencias: todosEvidencias,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+
+      onSaveRecord(updatedRecord, false);
+      showMsg('Anexo de evidência removido com sucesso.', 'ok');
+    } catch (err: any) {
+      showMsg(`Falha ao remover evidência: ${err?.message || 'Erro de rede'}.`, 'erro');
+    }
+  };
 
   // Manipulação de fotos locais antes do envio
   const handleAdicionarFotosLocais = (
@@ -3119,7 +3223,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               statusEtapa: etapasCalculadas.e6 ? 'concluida' : 'pendente'
             }
           ].map((et) => {
-            const isDesbloqueada = isEtapaDesbloqueada(et.num);
             const isEmVisualizacao = etapaVisualizacao === et.num;
             const isOperacionalAtual = determinacaoEtapa.etapa === et.num;
             return (
@@ -3127,17 +3230,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 key={et.num}
                 type="button"
                 onClick={() => setEtapaVisualizacao(et.num)}
-                title={!isDesbloqueada ? 'Etapa bloqueada. Conclua a etapa anterior para desbloquear.' : et.tooltip}
-                className={`h-[58px] p-2 rounded-xl text-left flex flex-col justify-between border select-none overflow-hidden ${
-                  !isDesbloqueada
-                    ? 'bg-slate-100/50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-600 opacity-60 cursor-not-allowed border-slate-300 dark:border-slate-800'
-                    : isEmVisualizacao
-                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm cursor-pointer'
+                title={et.tooltip}
+                className={`h-[58px] p-2 rounded-xl text-left flex flex-col justify-between border select-none overflow-hidden transition-all cursor-pointer ${
+                  isEmVisualizacao
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm ring-2 ring-emerald-400/50'
                     : et.statusEtapa === 'concluida'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
                     : isOperacionalAtual
-                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 cursor-pointer hover:bg-amber-100 dark:hover:bg-amber-900/60'
-                    : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                    : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -3146,12 +3247,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </div>
                 <div className="flex items-center justify-between text-[10px] min-w-0 font-medium">
                   <span className="truncate flex items-center gap-1">
-                    {!isDesbloqueada ? (
-                      <>
-                        <Lock size={10} className="shrink-0" />
-                        <span>Bloqueada</span>
-                      </>
-                    ) : et.statusEtapa === 'concluida' ? (
+                    {et.statusEtapa === 'concluida' ? (
                       <>
                         <Check className="w-3 h-3 text-emerald-500 dark:text-emerald-400 shrink-0" />
                         <span>Concluída</span>
@@ -3163,8 +3259,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       </>
                     ) : (
                       <>
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
-                        <span>Aguardando</span>
+                        <Eye className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span>Disponível</span>
                       </>
                     )}
                   </span>
@@ -3202,6 +3298,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <span>Prazo de Tratamento: <strong className="text-emerald-700 dark:text-emerald-400">48 horas úteis</strong></span>
             </div>
           </div>
+
+          {/* Feedback Visual de Edição / Bloqueio na Abertura */}
+          {isEncerrada ? (
+            <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>NC encerrada: alterações bloqueadas. Todos os registros estão em modo somente leitura.</span>
+            </div>
+          ) : !podeEditarAbertura ? (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 font-medium">
+              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Modo visualização: apenas o criador/responsável pela abertura pode editar os dados iniciais.</span>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             {/* Título da Ocorrência */}
@@ -3729,12 +3838,18 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <span>Atribuir a Mim</span>
             </button>
           </div>
-          {!isEtapaLiberadaParaPreenchimento(2) && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
-              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+          {/* Feedback Visual de Edição / Bloqueio no Tratamento */}
+          {isEncerrada ? (
+            <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>NC encerrada: alterações bloqueadas. Todos os registros estão em modo somente leitura.</span>
             </div>
-          )}
+          ) : !podeEditarTratamento ? (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 font-medium">
+              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Modo visualização: apenas o responsável pelo tratamento pode editar esta etapa.</span>
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             {/* Distinção Clara: SLA do Processo vs Prazo da Etapa */}
@@ -3925,26 +4040,33 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </p>
             </div>
           </div>
-          {!isEtapaLiberadaParaPreenchimento(3) && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
-              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+          {/* Feedback Visual de Edição / Bloqueio na Investigação */}
+          {isEncerrada ? (
+            <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>NC encerrada: alterações bloqueadas. Todos os registros estão em modo somente leitura.</span>
             </div>
-          )}
+          ) : !podeEditarTratamento ? (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 font-medium">
+              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Modo visualização: apenas o responsável pelo tratamento pode editar esta etapa.</span>
+            </div>
+          ) : null}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs text-slate-500">
               Selecione um bloco abaixo para expandir e investigar. Apenas um bloco permanece aberto por vez.
             </span>
-            <button
-              type="button"
-              disabled={statusAtual === 'ENCERRADA'}
-              onClick={handleSalvarProgressoInvestigacao}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors flex items-center space-x-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
-              title="Salvar rascunho da investigação sem avançar etapas"
-            >
-              <Save className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Salvar Progresso</span>
-            </button>
+            {podeEditarTratamento && !isEncerrada && (
+              <button
+                type="button"
+                onClick={handleSalvarProgressoInvestigacao}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors flex items-center space-x-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
+                title="Salvar rascunho da investigação sem avançar etapas"
+              >
+                <Save className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Salvar Progresso</span>
+              </button>
+            )}
           </div>
 
           {/* CAUSA RAIZ CENTRALIZADA ATUAL */}
@@ -4540,6 +4662,361 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               </div>
             )}
           </div>
+
+          {/* =========================================================================
+              SEÇÃO DEDICADA: EVIDÊNCIAS (PROVA E CONTRAPROVA)
+             ========================================================================= */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-5 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                    Evidências (Prova e Contraprova)
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Anexe documentos e registros comprobatórios da ocorrência e contraprovas enviadas por terceiros (Imagens JPG, PNG, WEBP e Documentos PDF).
+                  </p>
+                </div>
+              </div>
+              {progressoEvidencias && (
+                <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-semibold animate-pulse">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{progressoEvidencias}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* CAMPO 1: EVIDÊNCIAS INTERNAS */}
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h5 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      1. Evidências Internas
+                    </h5>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Anexos que comprovam a ocorrência ou o cumprimento interno dos protocolos
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 shrink-0">
+                    {listaEvidenciasInternas.length} anexo{listaEvidenciasInternas.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {/* Botão de Upload Interno */}
+                {podeEditarTratamento && !isEncerrada && (
+                  <label className={`w-full p-3 rounded-xl border-2 border-dashed border-emerald-300 dark:border-emerald-800/80 hover:border-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/20 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/40 transition flex items-center justify-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer ${uploadingEvidenciasInternas ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
+                      className="hidden"
+                      onChange={(e) => handleUploadEvidencias(e.target.files, 'interna')}
+                      disabled={uploadingEvidenciasInternas}
+                    />
+                    {uploadingEvidenciasInternas ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                        <span>Enviando evidências internas...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4 text-emerald-600" />
+                        <span>+ Anexar Evidências Internas (Imagens ou PDF)</span>
+                      </>
+                    )}
+                  </label>
+                )}
+
+                {/* Lista de Evidências Internas */}
+                {listaEvidenciasInternas.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-400 italic bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
+                    Nenhuma evidência interna anexada até o momento.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                    {listaEvidenciasInternas.map((item, idx) => {
+                      const isPdf = item.formato === 'pdf' || item.tipoArquivo?.includes('pdf') || item.nomeArquivo?.toLowerCase().endsWith('.pdf');
+                      const targetUrl = item.url || item.urlOuDescricao || item.dataUrl || '';
+
+                      const handleOpenPdf = (e: React.MouseEvent) => {
+                        e.preventDefault();
+                        if (!targetUrl) return;
+                        if (targetUrl.startsWith('data:application/pdf')) {
+                          try {
+                            const byteCharacters = atob(targetUrl.split(',')[1]);
+                            const byteNumbers = new Array(byteCharacters.length);
+                            for (let i = 0; i < byteCharacters.length; i++) {
+                              byteNumbers[i] = byteCharacters.charCodeAt(i);
+                            }
+                            const byteArray = new Uint8Array(byteNumbers);
+                            const blob = new Blob([byteArray], { type: 'application/pdf' });
+                            const blobUrl = URL.createObjectURL(blob);
+                            window.open(blobUrl, '_blank');
+                          } catch (_) {
+                            window.open(targetUrl, '_blank');
+                          }
+                        } else {
+                          window.open(targetUrl, '_blank');
+                        }
+                      };
+
+                      return (
+                        <div
+                          key={item.id || idx}
+                          className="flex items-center gap-3 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition"
+                        >
+                          {isPdf ? (
+                            <div
+                              onClick={handleOpenPdf}
+                              className="w-12 h-12 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 flex flex-col items-center justify-center text-red-600 dark:text-red-400 shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                              title="Clique para visualizar o documento PDF"
+                            >
+                              <FileText size={20} />
+                              <span className="text-[8px] font-black uppercase tracking-wider">PDF</span>
+                            </div>
+                          ) : (
+                            <div
+                              onClick={() => setFotoZoom(item)}
+                              className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer hover:scale-105 transition-transform bg-slate-100 dark:bg-slate-800"
+                              title="Clique para ampliar a foto"
+                            >
+                              <img
+                                src={item.thumbnailUrl || item.dataUrl || item.urlOuDescricao}
+                                alt={item.nomeArquivo || 'Evidência'}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                onClick={isPdf ? handleOpenPdf : () => setFotoZoom(item)}
+                                className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer"
+                                title={item.nomeArquivo}
+                              >
+                                {item.nomeArquivo || (isPdf ? 'Documento.pdf' : 'Imagem de evidência')}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5">
+                              <span>{item.autor || record.emitente || 'Usuário'}</span>
+                              {item.dataHora && (
+                                <span>• {formatLocalDateBr(item.dataHora)}</span>
+                              )}
+                              {item.tamanhoBytes && (
+                                <span>• {(item.tamanhoBytes / 1024).toFixed(0)} KB</span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isPdf ? (
+                              <button
+                                type="button"
+                                onClick={handleOpenPdf}
+                                className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
+                                title="Abrir / Baixar PDF"
+                              >
+                                <ExternalLink size={15} />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setFotoZoom(item)}
+                                className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
+                                title="Visualizar em tamanho real"
+                              >
+                                <Eye size={15} />
+                              </button>
+                            )}
+
+                            {podeEditarTratamento && !isEncerrada && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoverEvidencia(item, 'interna')}
+                                className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                                title="Remover anexo"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* CAMPO 2: EVIDÊNCIAS EXTERNAS */}
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h5 className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-sky-500"></span>
+                      2. Evidências Externas
+                    </h5>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Anexos de justificativa, prova ou contraprova enviados por terceiros/externos
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/80 text-sky-800 dark:text-sky-300 shrink-0">
+                    {listaEvidenciasExternas.length} anexo{listaEvidenciasExternas.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {/* Botão de Upload Externo */}
+                {podeEditarTratamento && !isEncerrada && (
+                  <label className={`w-full p-3 rounded-xl border-2 border-dashed border-sky-300 dark:border-sky-800/80 hover:border-sky-500 bg-sky-50/30 dark:bg-sky-950/20 hover:bg-sky-50/60 dark:hover:bg-sky-950/40 transition flex items-center justify-center gap-2 text-xs font-bold text-sky-700 dark:text-sky-300 cursor-pointer ${uploadingEvidenciasExternas ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
+                      className="hidden"
+                      onChange={(e) => handleUploadEvidencias(e.target.files, 'externa')}
+                      disabled={uploadingEvidenciasExternas}
+                    />
+                    {uploadingEvidenciasExternas ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
+                        <span>Enviando evidências externas...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4 text-sky-600" />
+                        <span>+ Anexar Evidências Externas (Imagens ou PDF)</span>
+                      </>
+                    )}
+                  </label>
+                )}
+
+                {/* Lista de Evidências Externas */}
+                {listaEvidenciasExternas.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-400 italic bg-white dark:bg-slate-900/40 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
+                    Nenhuma evidência externa anexada até o momento.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                    {listaEvidenciasExternas.map((item, idx) => {
+                      const isPdf = item.formato === 'pdf' || item.tipoArquivo?.includes('pdf') || item.nomeArquivo?.toLowerCase().endsWith('.pdf');
+                      const targetUrl = item.url || item.urlOuDescricao || item.dataUrl || '';
+
+                      const handleOpenPdf = (e: React.MouseEvent) => {
+                        e.preventDefault();
+                        if (!targetUrl) return;
+                        if (targetUrl.startsWith('data:application/pdf')) {
+                          try {
+                            const byteCharacters = atob(targetUrl.split(',')[1]);
+                            const byteNumbers = new Array(byteCharacters.length);
+                            for (let i = 0; i < byteCharacters.length; i++) {
+                              byteNumbers[i] = byteCharacters.charCodeAt(i);
+                            }
+                            const byteArray = new Uint8Array(byteNumbers);
+                            const blob = new Blob([byteArray], { type: 'application/pdf' });
+                            const blobUrl = URL.createObjectURL(blob);
+                            window.open(blobUrl, '_blank');
+                          } catch (_) {
+                            window.open(targetUrl, '_blank');
+                          }
+                        } else {
+                          window.open(targetUrl, '_blank');
+                        }
+                      };
+
+                      return (
+                        <div
+                          key={item.id || idx}
+                          className="flex items-center gap-3 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition"
+                        >
+                          {isPdf ? (
+                            <div
+                              onClick={handleOpenPdf}
+                              className="w-12 h-12 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 flex flex-col items-center justify-center text-red-600 dark:text-red-400 shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                              title="Clique para visualizar o documento PDF"
+                            >
+                              <FileText size={20} />
+                              <span className="text-[8px] font-black uppercase tracking-wider">PDF</span>
+                            </div>
+                          ) : (
+                            <div
+                              onClick={() => setFotoZoom(item)}
+                              className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer hover:scale-105 transition-transform bg-slate-100 dark:bg-slate-800"
+                              title="Clique para ampliar a foto"
+                            >
+                              <img
+                                src={item.thumbnailUrl || item.dataUrl || item.urlOuDescricao}
+                                alt={item.nomeArquivo || 'Evidência'}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                onClick={isPdf ? handleOpenPdf : () => setFotoZoom(item)}
+                                className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                title={item.nomeArquivo}
+                              >
+                                {item.nomeArquivo || (isPdf ? 'Documento.pdf' : 'Imagem de evidência')}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 flex items-center gap-2 mt-0.5">
+                              <span>{item.autor || record.emitente || 'Usuário'}</span>
+                              {item.dataHora && (
+                                <span>• {formatLocalDateBr(item.dataHora)}</span>
+                              )}
+                              {item.tamanhoBytes && (
+                                <span>• {(item.tamanhoBytes / 1024).toFixed(0)} KB</span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {isPdf ? (
+                              <button
+                                type="button"
+                                onClick={handleOpenPdf}
+                                className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
+                                title="Abrir / Baixar PDF"
+                              >
+                                <ExternalLink size={15} />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setFotoZoom(item)}
+                                className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
+                                title="Visualizar em tamanho real"
+                              >
+                                <Eye size={15} />
+                              </button>
+                            )}
+
+                            {podeEditarTratamento && !isEncerrada && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoverEvidencia(item, 'externa')}
+                                className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+                                title="Remover anexo"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -4558,22 +5035,29 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 O que será feito para que o problema nunca mais volte a ocorrer?
               </p>
             </div>
-            <button
-              type="button"
-              disabled={statusAtual === 'ENCERRADA'}
-              onClick={handleAbrirNovaAcao}
-              className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
-            >
-              <Target className="w-4 h-4" />
-              <span>CRIAR AÇÃO</span>
-            </button>
+            {podeEditarTratamento && !isEncerrada && (
+              <button
+                type="button"
+                onClick={handleAbrirNovaAcao}
+                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center space-x-1.5 self-start sm:self-auto cursor-pointer"
+              >
+                <Target className="w-4 h-4" />
+                <span>CRIAR AÇÃO</span>
+              </button>
+            )}
           </div>
-          {!isEtapaLiberadaParaPreenchimento(4) && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
-              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+          {/* Feedback Visual de Edição / Bloqueio no Plano de Ação */}
+          {isEncerrada ? (
+            <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>NC encerrada: alterações bloqueadas. Todos os registros estão em modo somente leitura.</span>
             </div>
-          )}
+          ) : !podeEditarTratamento ? (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 font-medium">
+              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Modo visualização: apenas o responsável pelo tratamento pode editar esta etapa.</span>
+            </div>
+          ) : null}
 
           {/* Causa raiz em foco */}
           {causaRaizDefinida ? (
@@ -4925,12 +5409,18 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               Funcionou? As ações tomadas realmente eliminaram a causa e impediram o reaparecimento do problema?
             </p>
           </div>
-          {!isEtapaLiberadaParaPreenchimento(5) && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
-              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+          {/* Feedback Visual de Edição / Bloqueio na Eficácia */}
+          {isEncerrada ? (
+            <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>NC encerrada: alterações bloqueadas. Todos os registros estão em modo somente leitura.</span>
             </div>
-          )}
+          ) : !podeEditarTratamento ? (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 font-medium">
+              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Modo visualização: apenas o responsável pelo tratamento pode editar esta etapa.</span>
+            </div>
+          ) : null}
 
           <div className="space-y-6 w-full">
             {/* Bloco 1 e 2: Grid Responsivo (2 colunas no Desktop / 1 no Mobile) */}
@@ -5287,12 +5777,18 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 : 'Podemos concluir a NC? Revise o resumo de todo o tratamento realizado e oficialize o encerramento.'}
             </p>
           </div>
-          {!isEtapaLiberadaParaPreenchimento(6) && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-amber-800 dark:text-amber-200 text-xs sm:text-sm">
-              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>Esta etapa ainda não está liberada para preenchimento. Conclua as etapas anteriores para liberar o preenchimento desta etapa.</span>
+          {/* Feedback Visual de Edição / Bloqueio no Encerramento */}
+          {isEncerrada ? (
+            <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 font-medium">
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>NC encerrada: alterações bloqueadas. Todos os registros estão em modo somente leitura.</span>
             </div>
-          )}
+          ) : !podeEditarTratamento ? (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 font-medium">
+              <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Modo visualização: apenas o responsável pelo tratamento pode editar esta etapa.</span>
+            </div>
+          ) : null}
 
           {/* RESUMO CONSOLIDADO (6 ÁREAS OFICIAIS DE GOVERNANÇA) */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs sm:text-sm">
