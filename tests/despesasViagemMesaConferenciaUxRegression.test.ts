@@ -172,3 +172,44 @@ test('4. Explicação de Impacto de Formas de Pagamento (Reembolsável vs. Corpo
   assert.equal(corp.reimbursable, false);
   assert.ok(corp.note.includes('apenas prestação de contas, não gera reembolso'));
 });
+
+test('5. Layout e Estrutura 50/50 da Mesa de Conferência no FinanceAuditModal', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const modalPath = path.resolve(process.cwd(), 'src/components/despesasViagem/components/FinanceAuditModal.tsx');
+  const content = fs.readFileSync(modalPath, 'utf-8');
+
+  // Modal dimensions
+  assert.ok(content.includes('w-[95vw] max-w-[1440px] h-[92vh]'), 'Modal deve ter dimensões w-[95vw] max-w-[1440px] h-[92vh]');
+
+  // Coluna 1 (50%): Comprovante
+  assert.ok(content.includes('Passo 1: Olhe a Nota Fiscal / Comprovante'), 'Coluna esquerda deve ter Passo 1');
+  assert.ok(content.includes('Confira os dados da nota abaixo com o formulário ao lado.'), 'Instrução do Passo 1 deve estar presente');
+
+  // Coluna 2 (50%): Passos 2, 3 e 4
+  assert.ok(content.includes('Passo 2: Confira Valores e Moeda'), 'Coluna direita deve conter Passo 2');
+  assert.ok(content.includes('Moeda da Nota'), 'Passo 2 deve conter campo Moeda da Nota');
+  assert.ok(content.includes('Valor na Nota'), 'Passo 2 deve conter campo Valor na Nota');
+  assert.ok(content.includes('Taxa Câmbio'), 'Passo 2 deve conter campo Taxa Câmbio');
+  assert.ok(content.includes('Total BRL (R$)'), 'Passo 2 deve conter Total BRL (R$)');
+
+  assert.ok(content.includes('Passo 3: Confira Pagamento e Categoria'), 'Coluna direita deve conter Passo 3');
+  assert.ok(content.includes('Forma de Pagamento'), 'Passo 3 deve conter Forma de Pagamento');
+  assert.ok(content.includes('Categoria'), 'Passo 3 deve conter Categoria');
+  assert.ok(content.includes('Nº Documento / NF'), 'Passo 3 deve conter Nº Documento / NF');
+
+  assert.ok(content.includes('Passo 4: Decisão sobre esta Nota'), 'Coluna direita deve conter Passo 4');
+  assert.ok(content.includes('✓ Aprovar Item'), 'Passo 4 deve conter botão ✓ Aprovar Item');
+  assert.ok(content.includes('✕ Reprovar Item'), 'Passo 4 deve conter botão ✕ Reprovar Item');
+
+  // Rodapé compacto em 2 faixas
+  assert.ok(content.includes('Fotos/PDFs legíveis e valores conferidos'), 'Checklist deve conter item 1');
+  assert.ok(content.includes('Sem itens proibidos ou bebidas alcoólicas'), 'Checklist deve conter item 2');
+  assert.ok(content.includes('Formas de pagamento (Reembolsável vs. Corporativo) corretas'), 'Checklist deve conter item 3');
+
+  assert.ok(content.includes('Total Aprovado:'), 'Rodapé deve conter Total Aprovado');
+  assert.ok(content.includes('Total Reprovado:'), 'Rodapé deve conter Total Reprovado');
+  assert.ok(content.includes('A Reembolsar:') && content.includes('A Devolver:'), 'Rodapé deve conter Saldo a Reembolsar/Devolver');
+  assert.ok(content.includes('Devolver RDV'), 'Rodapé deve conter botão Devolver RDV');
+  assert.ok(content.includes('Finalizar e Homologar RDV'), 'Rodapé deve conter botão Finalizar e Homologar RDV');
+});

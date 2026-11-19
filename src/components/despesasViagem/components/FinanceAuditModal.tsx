@@ -545,7 +545,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-xs overflow-hidden animate-in fade-in">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-6xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-[95vw] max-w-[1440px] h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100">
 
         {/* --- Top Header: Padrão CapriNexus com Identidade Visual Homologada --- */}
         <div className="px-4 sm:px-6 py-3.5 bg-slate-50 dark:bg-slate-850/90 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
@@ -973,733 +973,64 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
               </div>
             </div>
           ) : (
-            /* Mode 3: CONFERÊNCIA LADO A LADO MODERNA (2 Colunas Alinhadas) */
+            /* Mode 3: CONFERÊNCIA LADO A LADO AMPLA E EQUILIBRADA (50% Comprovante | 50% Dados e Passos) */
             <div className="space-y-4">
               {/* Mobile Tab Switcher */}
               <div className="lg:hidden flex items-center p-1 bg-slate-200 dark:bg-slate-800/80 rounded-xl border border-slate-300 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setMobileConferenceTab('lancamento')}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${mobileConferenceTab === 'lancamento'
+                  onClick={() => setMobileConferenceTab('documento')}
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    mobileConferenceTab === 'documento'
                       ? 'bg-rose-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                  }`}
                 >
-                  1. Dados da Despesa
+                  1. Comprovante (Nota)
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMobileConferenceTab('documento')}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all ${mobileConferenceTab === 'documento'
+                  onClick={() => setMobileConferenceTab('lancamento')}
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    mobileConferenceTab === 'lancamento'
                       ? 'bg-rose-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                  }`}
                 >
-                  2. Comprovante e IA
+                  2. Dados e Decisão
                 </button>
               </div>
 
-              {/* Grid Principal de 2 Colunas: Dados da Despesa vs. Comprovante e Leitura da IA */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              {/* Grid Principal de 2 Colunas: 50% Comprovante na Esquerda | 50% Conferência na Direita */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-                {/* --- COLUNA ESQUERDA: Dados da Despesa --- */}
+                {/* =========================================================================
+                    COLUNA DA ESQUERDA (50%): APENAS O COMPROVANTE (PASSO 1)
+                   ========================================================================= */}
                 <div
-                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
-                    mobileConferenceTab === 'documento' ? 'hidden lg:block' : 'block'
-                  }`}
+                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3.5 flex flex-col ${
+                    mobileConferenceTab === 'lancamento' ? 'hidden lg:flex' : 'flex'
+                  } lg:col-span-6`}
                 >
-                  {/* Cabeçalho da Coluna */}
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-rose-500" />
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                        Dados da Despesa
-                      </h3>
-                    </div>
-                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                      Item #{currentIndex + 1} de {currentList.length}
-                    </span>
-                  </div>
-
-                  {/* Alertas Automáticos de Divergência e Auditoria (se houver) */}
-                  {isOutOfTripPeriod && (
-                    <div className="p-2.5 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 rounded-xl flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                      <div>
-                        <strong className="block font-bold">Data fora do período da viagem</strong>
-                        <span className="text-[11px]">Informada: {selectedExpense?.date} (Viagem: {rdv.departureDate} a {rdv.returnDate})</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {possibleDuplicateExpense && (
-                    <div className="p-2.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/80 rounded-xl flex items-start gap-2 text-xs text-rose-900 dark:text-rose-200">
-                      <AlertOctagon className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                      <div>
-                        <strong className="block font-bold">Possível lançamento duplicado</strong>
-                        <span className="text-[11px]">Mesmo valor (R$ {possibleDuplicateExpense.totalAmount.toFixed(2)}) e data em {possibleDuplicateExpense.establishment}.</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* =========================================================================
-                      PASSO 2: CONFIRA VALORES E MOEDA
-                     ========================================================================= */}
-                  <div className="p-4 bg-slate-50/80 dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+                  {/* Cabeçalho Passo 1 */}
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
+                    <div>
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-rose-600 text-white flex items-center justify-center font-black text-xs shadow-2xs">
-                          2
+                        <span className="w-5 h-5 rounded-md bg-sky-600 text-white flex items-center justify-center font-black text-xs shadow-2xs">
+                          1
                         </span>
-                        <div>
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                            Passo 2: Confira Valores e Moeda
-                          </h4>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                            Verifique se o valor e a moeda conferem com o comprovante
-                          </span>
-                        </div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                          Passo 1: Olhe a Nota Fiscal / Comprovante
+                        </h3>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setIsManualEditOpen(!isManualEditOpen)}
-                        className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:underline flex items-center gap-1.5 cursor-pointer py-1 px-2.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>{isManualEditOpen ? 'Fechar Ajuste' : 'Ajustar Valores Manualmente'}</span>
-                      </button>
-                    </div>
-
-                    {/* Destaque Principal do Valor Declarado */}
-                    {(() => {
-                      const display = getExpenseDisplayValues(selectedExpense || {});
-                      return (
-                        <div className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-                          <div>
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
-                                Moeda e Valor Declarado na Nota
-                              </span>
-                              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 font-mono">
-                                {selectedExpense?.currency || 'BRL'}
-                              </span>
-                            </div>
-                            <div className="flex items-baseline gap-2">
-                              <span className="text-2xl font-black text-slate-900 dark:text-white font-mono">
-                                {display.primary}
-                              </span>
-                              {display.secondary && (
-                                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 font-mono">
-                                  ({display.secondary})
-                                </span>
-                              )}
-                            </div>
-                            {selectedExpense?.currency && selectedExpense.currency !== 'BRL' && (
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono block mt-1">
-                                Câmbio Aplicado: R$ {(selectedExpense?.exchangeRate || 1).toFixed(4)}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Helper Texts Educativos do Passo 2 */}
-                          <div className="sm:max-w-[300px] text-[11px] space-y-1.5 bg-slate-50 dark:bg-slate-850/80 p-2.5 rounded-lg border border-slate-200/60 dark:border-slate-800/60">
-                            <p className="text-slate-600 dark:text-slate-300 flex items-start gap-1.5">
-                              <HelpCircle className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
-                              <span><strong>Moeda e Valor na Nota:</strong> Digite exatamente o valor e a moeda que estão escritos no papel da nota.</span>
-                            </p>
-                            <p className="text-slate-600 dark:text-slate-300 flex items-start gap-1.5 pt-1 border-t border-slate-200/50 dark:border-slate-800/50">
-                              <HelpCircle className="w-3.5 h-3.5 text-sky-500 shrink-0 mt-0.5" />
-                              <span><strong>Taxa de Câmbio:</strong> Se a nota for em Reais (BRL), deixe 1,00. Se for moeda estrangeira, confira a cotação aplicada.</span>
-                            </p>
-                            <p className="text-slate-600 dark:text-slate-300 flex items-start gap-1.5 pt-1 border-t border-slate-200/50 dark:border-slate-800/50">
-                              <HelpCircle className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                              <span><strong>Total BRL (R$):</strong> Este é o valor final em Reais que será considerado no reembolso/prestação.</span>
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* =========================================================================
-                      PASSO 3: CONFIRA COMO FOI PAGO E A CATEGORIA
-                     ========================================================================= */}
-                  <div className="p-4 bg-slate-50/80 dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-                      <span className="w-6 h-6 rounded-lg bg-rose-600 text-white flex items-center justify-center font-black text-xs shadow-2xs">
-                        3
-                      </span>
-                      <div>
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                          Passo 3: Confira como foi pago e a Categoria
-                        </h4>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                          Identifique se o item é reembolsável e se o gasto bate com a categoria
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Forma de Pagamento + Explicação do Impacto */}
-                      <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
-                          <CreditCard className="w-3 h-3 text-slate-400" /> Forma de Pagamento
-                        </span>
-                        <p className="text-xs font-bold text-slate-900 dark:text-white">
-                          {selectedExpense?.paymentMethod || 'Recurso Próprio'}
-                        </p>
-                        {/* Explicação simples do impacto */}
-                        <div className={`p-2 rounded-lg text-[11px] leading-snug font-medium border ${
-                          (selectedExpense?.paymentMethod === 'Recurso Próprio' || selectedExpense?.paymentMethod === 'Cartão Pessoal' || selectedExpense?.paymentMethod === 'PIX' || selectedExpense?.paymentMethod === 'Dinheiro')
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                        }`}>
-                          {(selectedExpense?.paymentMethod === 'Recurso Próprio' || selectedExpense?.paymentMethod === 'Cartão Pessoal' || selectedExpense?.paymentMethod === 'PIX' || selectedExpense?.paymentMethod === 'Dinheiro')
-                            ? '✓ Cartão Pessoal = gera reembolso ao funcionário.'
-                            : 'ℹ Cartão Corporativo / Adiantamento = apenas prestação de contas, não gera reembolso.'}
-                        </div>
-                      </div>
-
-                      {/* Categoria e Nº Documento */}
-                      <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
-                            <DollarSign className="w-3 h-3 text-slate-400" /> Categoria
-                          </span>
-                          <span className="text-xs font-bold text-slate-900 dark:text-white">
-                            {selectedExpense?.category || 'Geral'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
-                            <FileText className="w-3 h-3 text-slate-400" /> Nº Documento / NF
-                          </span>
-                          <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">
-                            {selectedExpense?.receiptNumber || 'Não informado'}
-                          </span>
-                        </div>
-
-                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800 leading-tight">
-                          Confirme se o gasto bate com a categoria (ex: Alimentação, Combustível) e se o número da nota está preenchido.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Detalhes complementares: Estabelecimento, Data, CNPJ e Participante */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
-                      <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/70">
-                        <span className="text-[10px] text-slate-400 block">Estabelecimento</span>
-                        <strong className="text-slate-800 dark:text-slate-200 truncate block" title={selectedExpense?.establishment}>
-                          {selectedExpense?.establishment || 'Não informado'}
-                        </strong>
-                      </div>
-                      <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/70">
-                        <span className="text-[10px] text-slate-400 block">Data da Nota</span>
-                        <strong className="text-slate-800 dark:text-slate-200 block">
-                          {selectedExpense?.date || 'Não informada'}
-                        </strong>
-                      </div>
-                      <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/70">
-                        <span className="text-[10px] text-slate-400 block">CNPJ / Tax ID</span>
-                        <span className="font-mono text-slate-700 dark:text-slate-300 block truncate">
-                          {selectedExpense?.cnpj || 'Sem CNPJ'}
-                        </span>
-                      </div>
-                      <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/70">
-                        <span className="text-[10px] text-slate-400 block">Participante</span>
-                        <span className="text-slate-700 dark:text-slate-300 block truncate" title={selectedExpense?.userName || selectedExpense?.userEmail || rdv.employeeName}>
-                          {selectedExpense?.userName || selectedExpense?.userEmail || rdv.employeeName}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Justificativa / Observações do Viajante (se houver) */}
-                    {(selectedExpense?.notes || selectedExpense?.items?.[0]?.description) && (
-                      <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 mb-1">
-                          <MessageSquare className="w-3 h-3 text-slate-400" /> Observações do Viajante
-                        </span>
-                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                          {selectedExpense?.notes || selectedExpense?.items?.[0]?.description}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* =========================================================================
-                      PASSO 4: DECISÃO SOBRE ESTE COMPROVANTE (APROVAR OU REPROVAR ITEM)
-                     ========================================================================= */}
-                  <div className="p-4 bg-slate-50/80 dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-rose-600 text-white flex items-center justify-center font-black text-xs shadow-2xs">
-                          4
-                        </span>
-                        <div>
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                            Passo 4: Decisão sobre este Comprovante
-                          </h4>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                            Aprove o comprovante ou solicite ajuste ao viajante
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Status Atual da Nota */}
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${
-                          selectedExpense?.verificationStatus === 'Conferido'
-                            ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700'
-                            : selectedExpense?.verificationStatus === 'Com divergência'
-                            ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700'
-                            : selectedExpense?.verificationStatus === 'Documento ausente'
-                            ? 'bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border-red-200 dark:border-red-700'
-                            : selectedExpense?.verificationStatus === 'Documento ilegível'
-                            ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {selectedExpense?.verificationStatus === 'Conferido' && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        )}
-                        {selectedExpense?.verificationStatus === 'Com divergência' && (
-                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                        )}
-                        {selectedExpense?.verificationStatus === 'Documento ilegível' && (
-                          <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                        )}
-                        {selectedExpense?.verificationStatus === 'Documento ausente' && (
-                          <EyeOff className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-                        )}
-                        {!selectedExpense?.verificationStatus && (
-                          <Clock className="w-3.5 h-3.5 text-slate-500" />
-                        )}
-                        <span>{selectedExpense?.verificationStatus || 'Pendente'}</span>
-                      </span>
-                    </div>
-
-                    {/* Botões Grandes, Claros e Autoexplicativos */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                      {/* Botão Verde: Aprovar Item */}
-                      <button
-                        type="button"
-                        onClick={() => handleSetVerificationStatus('Conferido')}
-                        className={`w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer ${
-                          selectedExpense?.verificationStatus === 'Conferido'
-                            ? 'bg-emerald-700 hover:bg-emerald-600 text-white ring-2 ring-emerald-400 ring-offset-2'
-                            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-5 h-5 shrink-0" />
-                        <span>✓ Tudo certo com esta nota (Aprovar item)</span>
-                      </button>
-
-                      {/* Botão Vermelho: Reprovar / Pedir Ajuste */}
-                      <button
-                        type="button"
-                        onClick={() => setIsDivergenceDrawerOpen(true)}
-                        className={`w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer ${
-                          selectedExpense?.verificationStatus === 'Com divergência' || selectedExpense?.isFlaggedForCorrection
-                            ? 'bg-rose-700 hover:bg-rose-600 text-white ring-2 ring-rose-400 ring-offset-2'
-                            : 'bg-rose-600 hover:bg-rose-500 text-white'
-                        }`}
-                      >
-                        <XCircle className="w-5 h-5 shrink-0" />
-                        <span>✕ Tem erro nesta nota (Reprovar / Pedir ajuste)</span>
-                      </button>
-                    </div>
-
-                    {/* Campo Obrigatório Aberto Automaticamente ao Clicar no Botão Vermelho */}
-                    {isDivergenceDrawerOpen && (
-                      <div className="p-4 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 space-y-3 animate-in fade-in">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-bold text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
-                            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                            O que está errado nesta nota? Explique para o viajante corrigir *
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => setIsDivergenceDrawerOpen(false)}
-                            className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        {/* Botões de Seleção Rápida */}
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setVerificationNoteInput(prev => prev ? prev : 'Valor da nota fiscal diverge do valor lançado no sistema.')}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
-                          >
-                            Valor divergente
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setVerificationNoteInput(prev => prev ? prev : 'Foto do comprovante está ilegível ou cortada. Favor enviar foto nítida.')}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
-                          >
-                            Foto ilegível
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setVerificationNoteInput(prev => prev ? prev : 'Comprovante fiscal ausente. Favor anexar a nota fiscal correspondente.')}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
-                          >
-                            Sem comprovante
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setVerificationNoteInput(prev => prev ? prev : 'Despesa não permitida pela política de viagens da empresa (ex: bebida alcoólica).')}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
-                          >
-                            Item não permitido
-                          </button>
-                        </div>
-
-                        <textarea
-                          rows={3}
-                          required
-                          value={verificationNoteInput}
-                          onChange={e => setVerificationNoteInput(e.target.value)}
-                          placeholder="Ex: O valor total impresso na nota fiscal é de R$ 78,50, mas foi lançado R$ 98,50 no sistema. Por favor corrija o valor para podermos aprovar."
-                          className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                        />
-
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setIsDivergenceDrawerOpen(false)}
-                            className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            type="button"
-                            disabled={!verificationNoteInput.trim()}
-                            onClick={() => {
-                              if (!verificationNoteInput.trim()) return;
-                              handleSetVerificationStatus('Com divergência', verificationNoteInput.trim());
-                              setIsDivergenceDrawerOpen(false);
-                            }}
-                            className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors shadow-2xs"
-                          >
-                            Confirmar Reprovação / Apontamento
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Seção Expansível de Ajuste Manual da Controladoria */}
-                  {isManualEditOpen && (
-                    <div className="p-3.5 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 animate-in fade-in shadow-xs">
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                          <Edit3 className="w-3.5 h-3.5 text-rose-500" />
-                          Ajuste Direto de Valores e Dados da Nota (Controladoria)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsManualEditOpen(false)}
-                          className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <form onSubmit={handleSaveFinanceAdjustment} className="space-y-3">
-                        {/* Linha 1: Estabelecimento, CNPJ e Data */}
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                          <div className="sm:col-span-6">
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                              Estabelecimento
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              value={editEstablishment}
-                              onChange={e => setEditEstablishment(e.target.value)}
-                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                            />
-                          </div>
-                          <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                              CNPJ / Tax ID
-                            </label>
-                            <input
-                              type="text"
-                              value={editTaxId || editCnpj}
-                              onChange={e => {
-                                setEditTaxId(e.target.value);
-                                setEditCnpj(e.target.value);
-                              }}
-                              className="w-full h-10 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                            />
-                          </div>
-                          <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                              Data da Despesa
-                            </label>
-                            <input
-                              type="date"
-                              required
-                              value={editDate}
-                              onChange={e => setEditDate(e.target.value)}
-                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                            />
-                          </div>
-                        </div>
-
-                        {/* Conversão Cambial e Valores: 2 Linhas de 3 Colunas com Espaçamento Amplo e Sem Sobreposição */}
-                        <div className="p-3.5 bg-white dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-                          <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <DollarSign className="w-3.5 h-3.5 text-rose-500" />
-                            Conversão Cambial e Valores
-                          </span>
-
-                          {/* Linha 1: Moeda na Nota | Valor na Nota | Moeda Operação */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-start">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Moeda na Nota
-                              </label>
-                              <select
-                                value={editReceiptCurrency}
-                                onChange={e => setEditReceiptCurrency(e.target.value)}
-                                className="w-full h-10 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                              >
-                                {CurrencyService.getSupportedCurrencies().map(c => (
-                                  <option key={c.code} value={c.code}>{c.code}</option>
-                                ))}
-                              </select>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
-                                Moeda escrita no papel da nota
-                              </span>
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Valor na Nota
-                              </label>
-                              <input
-                                type="text"
-                                value={editReceiptAmount}
-                                onChange={e => setEditReceiptAmount(e.target.value)}
-                                placeholder="0,00"
-                                className="w-full h-10 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
-                                Digite exatamente o valor e a moeda que estão escritos no papel da nota.
-                              </span>
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Moeda Operação
-                              </label>
-                              <select
-                                value={editCurrency}
-                                onChange={e => handleCurrencyChange(e.target.value)}
-                                className="w-full h-10 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                              >
-                                {CurrencyService.getSupportedCurrencies().map(c => (
-                                  <option key={c.code} value={c.code}>{c.code}</option>
-                                ))}
-                              </select>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
-                                Moeda base de cobrança
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Linha 2: Valor Operação | Taxa Câmbio | Total BRL (R$) * */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-start">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Valor Operação
-                              </label>
-                              <input
-                                type="text"
-                                value={editOriginalAmount}
-                                onChange={e => handleOriginalAmountChange(e.target.value)}
-                                placeholder="0,00"
-                                className="w-full h-10 text-xs font-mono font-semibold px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Taxa Câmbio
-                              </label>
-                              <input
-                                type="text"
-                                value={editExchangeRate}
-                                onChange={e => handleExchangeRateChange(e.target.value)}
-                                placeholder="1.0000"
-                                className="w-full h-10 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
-                                Se a nota for em Reais (BRL), deixe 1,00. Se for moeda estrangeira, confira a cotação aplicada.
-                              </span>
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-bold text-rose-600 dark:text-rose-400 mb-1 leading-tight">
-                                Total BRL (R$) *
-                              </label>
-                              <input
-                                type="text"
-                                required
-                                value={editTotalAmount}
-                                onChange={e => setEditTotalAmount(e.target.value)}
-                                placeholder="0,00"
-                                className="w-full h-10 text-xs font-bold font-mono px-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                              <span className="text-[10px] text-rose-600 dark:text-rose-400 block mt-1 leading-tight font-medium">
-                                Este é o valor final em Reais que será considerado no reembolso/prestação.
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Forma de Pagamento (col-span-5), Categoria (col-span-4) e Nº Documento / NF (col-span-3) */}
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-                          <div className="sm:col-span-5">
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                              Forma de Pagamento
-                            </label>
-                            <select
-                              value={editPaymentMethod}
-                              onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
-                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                            >
-                              <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
-                              <option value="VISA final 5945">VISA final 5945</option>
-                              <option value="AMEX final 69">AMEX final 69</option>
-                              <option value="VISA final 5947">VISA final 5947</option>
-                              <option value="Faturado CNPJ">Faturado CNPJ</option>
-                              <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
-                              <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
-                              <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
-                              <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
-                              {editPaymentMethod === 'Cartão Corporativo' && (
-                                <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
-                              )}
-                              <option value="PIX">PIX</option>
-                              <option value="Dinheiro">Dinheiro</option>
-                              <option value="Faturado pela Empresa">Faturado pela Empresa</option>
-                            </select>
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
-                              Cartão Pessoal = gera reembolso ao funcionário | Cartão Corporativo / Adiantamento = apenas prestação de contas, não gera reembolso.
-                            </span>
-                          </div>
-                          <div className="sm:col-span-4">
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                              Categoria
-                            </label>
-                            <select
-                              value={editCategory}
-                              onChange={e => setEditCategory(e.target.value as ExpenseCategory)}
-                              className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                            >
-                              <option value="Alimentação">Alimentação</option>
-                              <option value="Hospedagem">Hospedagem</option>
-                              <option value="Transporte">Transporte</option>
-                              <option value="Combustível">Combustível</option>
-                              <option value="Pedágios">Pedágios</option>
-                              <option value="Estacionamento">Estacionamento</option>
-                              <option value="Passagens">Passagens</option>
-                              <option value="Despesas operacionais">Despesas operacionais</option>
-                              <option value="Outras despesas">Outras despesas</option>
-                              <option value="Outros">Outros</option>
-                            </select>
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
-                              Confirme se o gasto bate com a categoria (ex: Alimentação, Combustível) e se o número da nota está preenchido.
-                            </span>
-                          </div>
-                          <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                              Nº Documento / NF
-                            </label>
-                            <input
-                              type="text"
-                              value={editReceiptNumber}
-                              onChange={e => setEditReceiptNumber(e.target.value)}
-                              placeholder="Ex: 0048291"
-                              className="w-full h-10 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                            Justificativa do Ajuste (Registrada em Auditoria) *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={editFinanceNotes}
-                            onChange={e => setEditFinanceNotes(e.target.value)}
-                            placeholder="Ex: Valor total ajustado conforme demonstrado na nota fiscal digitalizada."
-                            className="w-full h-10 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                          />
-                        </div>
-
-                        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                          <button
-                            type="button"
-                            onClick={() => setIsManualEditOpen(false)}
-                            className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            type="submit"
-                            className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-                          >
-                            <Save className="w-3.5 h-3.5" /> Salvar Ajuste
-                          </button>
-                        </div>
-                      </form>
-                    </div>
-                  )}
-                </div>
-
-                {/* --- COLUNA DIREITA: Comprovante e Leitura da IA --- */}
-                <div
-                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
-                    mobileConferenceTab === 'lancamento' ? 'hidden lg:block' : 'block'
-                  }`}
-                >
-                  {/* =========================================================================
-                      PASSO 1: OLHE A NOTA FISCAL / COMPROVANTE AO LADO
-                     ========================================================================= */}
-                  <div className="p-3.5 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80 rounded-xl flex items-start gap-3 text-xs text-sky-950 dark:text-sky-100 shadow-2xs">
-                    <div className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0 font-black text-xs shadow-2xs">
-                      1
-                    </div>
-                    <div className="flex-1">
-                      <strong className="block font-bold text-xs text-sky-900 dark:text-sky-200 mb-0.5">
-                        Passo 1: Olhe a Nota Fiscal / Comprovante ao lado
-                      </strong>
-                      <p className="text-[11.5px] text-sky-800 dark:text-sky-300 leading-relaxed font-medium">
-                        Compare os dados digitados abaixo com a foto/PDF da nota ao lado. Se algo estiver diferente da nota, corrija antes de aprovar.
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Confira os dados da nota abaixo com o formulário ao lado.
                       </p>
                     </div>
-                  </div>
 
-                  {/* Cabeçalho com Controles do Documento */}
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-rose-500" />
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                        Comprovante e Leitura da IA
-                      </h3>
-                    </div>
-
-                    {/* Controles de Visualização: Zoom, Rotação e Ampliação */}
+                    {/* Controles de Visualização: Rotação, Zoom e Tela Cheia */}
                     {hasDocument && (
-                      <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                      <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700">
                         <button
                           type="button"
                           onClick={() => setRotationDegrees((rotationDegrees + 90) % 360)}
@@ -1737,8 +1068,8 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     )}
                   </div>
 
-                  {/* Visualizador do Comprovante (Protagonista com Altura Confortável) */}
-                  <div className="relative w-full h-[280px] sm:h-[300px] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center p-2 group">
+                  {/* Visualizador do Comprovante ocupando toda a altura disponível da coluna esquerda */}
+                  <div className="relative w-full h-[460px] sm:h-[500px] lg:h-[540px] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center p-2 group shrink-0">
                     {hasDocument ? (
                       <>
                         <img
@@ -1767,9 +1098,9 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     )}
                   </div>
 
-                  {/* Batimento Visual: Tabela Comparativa Compacta "Declarado vs. Lido pela IA" */}
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50/50 dark:bg-slate-950/40">
-                    <div className="px-3 py-2 bg-slate-100/80 dark:bg-slate-850/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  {/* Batimento Visual da IA (Compacto e organizado) */}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50/50 dark:bg-slate-950/40 text-[11px]">
+                    <div className="px-3 py-1.5 bg-slate-100/80 dark:bg-slate-850/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                       <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-rose-500" />
                         Batimento Visual: Declarado vs. Lido pela IA
@@ -1783,78 +1114,47 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                       const display = getExpenseDisplayValues(selectedExpense || {});
                       return (
                         <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
-                          {/* 1. Estabelecimento */}
-                          <div className="grid grid-cols-12 px-3 py-2 items-center gap-2">
+                          {/* Estabelecimento */}
+                          <div className="grid grid-cols-12 px-3 py-1.5 items-center gap-2">
                             <span className="col-span-3 text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">
                               Estabelecimento
                             </span>
-                            <div className="col-span-4 font-semibold text-slate-800 dark:text-slate-200 truncate" title={selectedExpense?.establishment}>
+                            <div className="col-span-5 font-semibold text-slate-800 dark:text-slate-200 truncate" title={selectedExpense?.establishment}>
                               {selectedExpense?.establishment || 'Não informado'}
                             </div>
-                            <div className="col-span-3 text-slate-600 dark:text-slate-400 truncate" title={selectedExpense?.establishment}>
-                              {selectedExpense?.establishment || 'Não lido'}
-                            </div>
-                            <div className="col-span-2 text-right">
+                            <div className="col-span-4 text-right">
                               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                 ✓ Confere
                               </span>
                             </div>
                           </div>
 
-                          {/* 2. Data */}
-                          <div className="grid grid-cols-12 px-3 py-2 items-center gap-2">
+                          {/* Data */}
+                          <div className="grid grid-cols-12 px-3 py-1.5 items-center gap-2">
                             <span className="col-span-3 text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">
                               Data
                             </span>
-                            <div className="col-span-4 font-semibold text-slate-800 dark:text-slate-200">
+                            <div className="col-span-5 font-semibold text-slate-800 dark:text-slate-200">
                               {selectedExpense?.date || '—'}
                             </div>
-                            <div className="col-span-3 text-slate-600 dark:text-slate-400">
-                              {selectedExpense?.date || '—'}
-                            </div>
-                            <div className="col-span-2 text-right">
+                            <div className="col-span-4 text-right">
                               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                 ✓ Confere
                               </span>
                             </div>
                           </div>
 
-                          {/* 3. Valor Total */}
-                          <div className="grid grid-cols-12 px-3 py-2 items-center gap-2 bg-emerald-50/30 dark:bg-emerald-950/10">
+                          {/* Valor Total */}
+                          <div className="grid grid-cols-12 px-3 py-1.5 items-center gap-2 bg-emerald-50/30 dark:bg-emerald-950/10">
                             <span className="col-span-3 text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-400">
                               Valor Total
                             </span>
-                            <div className="col-span-4 font-black font-mono text-slate-900 dark:text-white">
+                            <div className="col-span-5 font-black font-mono text-slate-900 dark:text-white">
                               {display.primary}
                             </div>
-                            <div className="col-span-3 font-bold font-mono text-emerald-700 dark:text-emerald-300">
-                              {display.receiptDisplay || display.primary}
-                            </div>
-                            <div className="col-span-2 text-right">
+                            <div className="col-span-4 text-right">
                               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800">
                                 ✓ Batido
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* 4. Documento Fiscal / CNPJ */}
-                          <div className="grid grid-cols-12 px-3 py-2 items-center gap-2">
-                            <span className="col-span-3 text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">
-                              Doc. Fiscal
-                            </span>
-                            <div className="col-span-4 font-mono text-[11px] text-slate-700 dark:text-slate-300 truncate">
-                              {selectedExpense?.cnpj || 'Sem CNPJ'}
-                            </div>
-                            <div className="col-span-3 text-[11px] text-slate-600 dark:text-slate-400">
-                              {selectedExpense?.isFiscalDocument ? 'NFC-e / NF-e' : 'Comprovante'}
-                            </div>
-                            <div className="col-span-2 text-right">
-                              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                                selectedExpense?.cnpj
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
-                              }`}>
-                                {selectedExpense?.cnpj ? 'Fiscal' : 'Comum'}
                               </span>
                             </div>
                           </div>
@@ -1863,125 +1163,720 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     })()}
                   </div>
                 </div>
+
+                {/* =========================================================================
+                    COLUNA DA DIREITA (50%): CONFERÊNCIA GUIADA EM ORDEM VERTICAL (PASSOS 2, 3 E 4)
+                   ========================================================================= */}
+                <div
+                  className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 ${
+                    mobileConferenceTab === 'documento' ? 'hidden lg:block' : 'block'
+                  } lg:col-span-6`}
+                >
+                  {/* Cabeçalho da Despesa Ativa */}
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-rose-500" />
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                        Conferência da Despesa
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
+                      Item #{currentIndex + 1} de {currentList.length}
+                    </span>
+                  </div>
+
+                  {/* Alertas Automáticos de Divergência e Auditoria (se houver) */}
+                  {isOutOfTripPeriod && (
+                    <div className="p-2.5 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 rounded-xl flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block font-bold">Data fora do período da viagem</strong>
+                        <span className="text-[11px]">Informada: {selectedExpense?.date} (Viagem: {rdv.departureDate} a {rdv.returnDate})</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {possibleDuplicateExpense && (
+                    <div className="p-2.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/80 rounded-xl flex items-start gap-2 text-xs text-rose-900 dark:text-rose-200">
+                      <AlertOctagon className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block font-bold">Possível lançamento duplicado</strong>
+                        <span className="text-[11px]">Mesmo valor (R$ {possibleDuplicateExpense.totalAmount.toFixed(2)}) e data em {possibleDuplicateExpense.establishment}.</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* -------------------------------------------------------------------------
+                      PASSO 2: CONFIRA VALORES E MOEDA (Grid Limpo, Sem Cartões Grandes Nem Aperto)
+                     ------------------------------------------------------------------------- */}
+                  <div className="p-3.5 bg-slate-50/80 dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-md bg-rose-600 text-white flex items-center justify-center font-black text-xs">
+                          2
+                        </span>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                          Passo 2: Confira Valores e Moeda
+                        </h4>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsManualEditOpen(!isManualEditOpen)}
+                        className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:underline flex items-center gap-1 cursor-pointer py-0.5 px-2 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{isManualEditOpen ? 'Fechar Ajuste' : 'Ajustar Valores Manualmente'}</span>
+                      </button>
+                    </div>
+
+                    {/* Grid limpo dos 4 campos de valores sem cartões apertados */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {/* Moeda da Nota */}
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">
+                          Moeda da Nota
+                        </span>
+                        <span className="text-sm font-black font-mono text-slate-900 dark:text-white block mt-0.5">
+                          {selectedExpense?.receiptCurrency || selectedExpense?.currency || 'BRL'}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
+                          Moeda no papel
+                        </span>
+                      </div>
+
+                      {/* Valor na Nota */}
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">
+                          Valor na Nota
+                        </span>
+                        <span className="text-sm font-black font-mono text-slate-900 dark:text-white block mt-0.5">
+                          {formatCurrencyAmount(
+                            selectedExpense?.receiptAmount || selectedExpense?.originalAmount || selectedExpense?.totalAmount,
+                            selectedExpense?.receiptCurrency || selectedExpense?.currency || 'BRL'
+                          )}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
+                          Escrito na nota
+                        </span>
+                      </div>
+
+                      {/* Taxa de Câmbio */}
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">
+                          Taxa Câmbio
+                        </span>
+                        <span className="text-sm font-black font-mono text-slate-900 dark:text-white block mt-0.5">
+                          {(selectedExpense?.exchangeRate || 1).toFixed(4)}
+                        </span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1 leading-tight">
+                          {selectedExpense?.currency === 'BRL' ? '1,00 para BRL' : 'Câmbio aplicado'}
+                        </span>
+                      </div>
+
+                      {/* Total BRL (R$) */}
+                      <div className="p-2.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60">
+                        <span className="text-[10px] uppercase font-black text-rose-700 dark:text-rose-300 block">
+                          Total BRL (R$)
+                        </span>
+                        <span className="text-base font-black font-mono text-rose-600 dark:text-rose-400 block mt-0.5">
+                          R$ {(selectedExpense?.totalAmount || 0).toFixed(2)}
+                        </span>
+                        <span className="text-[10px] text-rose-600/80 dark:text-rose-400/80 block mt-1 leading-tight font-medium">
+                          Valor a reembolsar
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Formulário de Ajuste Manual (quando aberto) */}
+                    {isManualEditOpen && (
+                      <div className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-rose-200 dark:border-rose-900/60 space-y-3 animate-in fade-in shadow-2xs mt-2">
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <Edit3 className="w-3.5 h-3.5 text-rose-500" />
+                            Ajuste Direto de Valores e Dados da Nota (Controladoria)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsManualEditOpen(false)}
+                            className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <form onSubmit={handleSaveFinanceAdjustment} className="space-y-3">
+                          {/* Linha 1: Estabelecimento, CNPJ e Data */}
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <div className="sm:col-span-6">
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                Estabelecimento
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={editEstablishment}
+                                onChange={e => setEditEstablishment(e.target.value)}
+                                className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                CNPJ / Tax ID
+                              </label>
+                              <input
+                                type="text"
+                                value={editTaxId || editCnpj}
+                                onChange={e => {
+                                  setEditTaxId(e.target.value);
+                                  setEditCnpj(e.target.value);
+                                }}
+                                className="w-full h-9 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                Data da Despesa
+                              </label>
+                              <input
+                                type="date"
+                                required
+                                value={editDate}
+                                onChange={e => setEditDate(e.target.value)}
+                                className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Linha 2: Moeda na Nota | Valor na Nota | Moeda Operação */}
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                                Moeda na Nota
+                              </label>
+                              <select
+                                value={editReceiptCurrency}
+                                onChange={e => setEditReceiptCurrency(e.target.value)}
+                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                              >
+                                {CurrencyService.getSupportedCurrencies().map(c => (
+                                  <option key={c.code} value={c.code}>{c.code}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                                Valor na Nota
+                              </label>
+                              <input
+                                type="text"
+                                value={editReceiptAmount}
+                                onChange={e => setEditReceiptAmount(e.target.value)}
+                                placeholder="0,00"
+                                className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                                Moeda Operação
+                              </label>
+                              <select
+                                value={editCurrency}
+                                onChange={e => handleCurrencyChange(e.target.value)}
+                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                              >
+                                {CurrencyService.getSupportedCurrencies().map(c => (
+                                  <option key={c.code} value={c.code}>{c.code}</option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          {/* Linha 3: Valor Operação | Taxa Câmbio | Total BRL (R$) * */}
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                                Valor Operação
+                              </label>
+                              <input
+                                type="text"
+                                value={editOriginalAmount}
+                                onChange={e => handleOriginalAmountChange(e.target.value)}
+                                placeholder="0,00"
+                                className="w-full h-9 text-xs font-mono font-semibold px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                                Taxa Câmbio
+                              </label>
+                              <input
+                                type="text"
+                                value={editExchangeRate}
+                                onChange={e => handleExchangeRateChange(e.target.value)}
+                                placeholder="1.0000"
+                                className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-rose-600 dark:text-rose-400 mb-1 leading-tight">
+                                Total BRL (R$) *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={editTotalAmount}
+                                onChange={e => setEditTotalAmount(e.target.value)}
+                                placeholder="0,00"
+                                className="w-full h-9 text-xs font-bold font-mono px-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Linha 4: Forma de Pagamento | Categoria | Nº Documento */}
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                            <div className="sm:col-span-5">
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                Forma de Pagamento
+                              </label>
+                              <select
+                                value={editPaymentMethod}
+                                onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
+                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                              >
+                                <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
+                                <option value="VISA final 5945">VISA final 5945</option>
+                                <option value="AMEX final 69">AMEX final 69</option>
+                                <option value="VISA final 5947">VISA final 5947</option>
+                                <option value="Faturado CNPJ">Faturado CNPJ</option>
+                                <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
+                                <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
+                                <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
+                                <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
+                                {editPaymentMethod === 'Cartão Corporativo' && (
+                                  <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
+                                )}
+                                <option value="PIX">PIX</option>
+                                <option value="Dinheiro">Dinheiro</option>
+                                <option value="Faturado pela Empresa">Faturado pela Empresa</option>
+                              </select>
+                            </div>
+                            <div className="sm:col-span-4">
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                Categoria
+                              </label>
+                              <select
+                                value={editCategory}
+                                onChange={e => setEditCategory(e.target.value as ExpenseCategory)}
+                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                              >
+                                <option value="Alimentação">Alimentação</option>
+                                <option value="Hospedagem">Hospedagem</option>
+                                <option value="Transporte">Transporte</option>
+                                <option value="Combustível">Combustível</option>
+                                <option value="Pedágios">Pedágios</option>
+                                <option value="Estacionamento">Estacionamento</option>
+                                <option value="Passagens">Passagens</option>
+                                <option value="Despesas operacionais">Despesas operacionais</option>
+                                <option value="Outras despesas">Outras despesas</option>
+                                <option value="Outros">Outros</option>
+                              </select>
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                                Nº Documento / NF
+                              </label>
+                              <input
+                                type="text"
+                                value={editReceiptNumber}
+                                onChange={e => setEditReceiptNumber(e.target.value)}
+                                placeholder="Ex: 0048291"
+                                className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                              Justificativa do Ajuste (Registrada em Auditoria) *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={editFinanceNotes}
+                              onChange={e => setEditFinanceNotes(e.target.value)}
+                              placeholder="Ex: Valor total ajustado conforme demonstrado na nota fiscal digitalizada."
+                              className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                            />
+                          </div>
+
+                          <div className="flex justify-end gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+                            <button
+                              type="button"
+                              onClick={() => setIsManualEditOpen(false)}
+                              className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-4 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                            >
+                              <Save className="w-3.5 h-3.5" /> Salvar Ajuste
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* -------------------------------------------------------------------------
+                      PASSO 3: CONFIRA PAGAMENTO E CATEGORIA (Largura ampla, sem corte de texto)
+                     ------------------------------------------------------------------------- */}
+                  <div className="p-3.5 bg-slate-50/80 dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div className="flex items-center gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                      <span className="w-5 h-5 rounded-md bg-rose-600 text-white flex items-center justify-center font-black text-xs">
+                        3
+                      </span>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                        Passo 3: Confira Pagamento e Categoria
+                      </h4>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {/* Forma de Pagamento */}
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                          <CreditCard className="w-3 h-3 text-slate-400" /> Forma de Pagamento
+                        </span>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          {selectedExpense?.paymentMethod || 'Recurso Próprio'}
+                        </p>
+                        <span className={`text-[10.5px] block font-medium leading-tight ${
+                          (selectedExpense?.paymentMethod === 'Recurso Próprio' || selectedExpense?.paymentMethod === 'Cartão Pessoal' || selectedExpense?.paymentMethod === 'PIX' || selectedExpense?.paymentMethod === 'Dinheiro')
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}>
+                          {(selectedExpense?.paymentMethod === 'Recurso Próprio' || selectedExpense?.paymentMethod === 'Cartão Pessoal' || selectedExpense?.paymentMethod === 'PIX' || selectedExpense?.paymentMethod === 'Dinheiro')
+                            ? '✓ Gera reembolso ao funcionário'
+                            : 'ℹ Apenas prestação de contas (empresa)'}
+                        </span>
+                      </div>
+
+                      {/* Categoria */}
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                          <DollarSign className="w-3 h-3 text-slate-400" /> Categoria
+                        </span>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          {selectedExpense?.category || 'Geral'}
+                        </p>
+                        <span className="text-[10.5px] text-slate-500 dark:text-slate-400 block leading-tight">
+                          Confira se o tipo de gasto bate
+                        </span>
+                      </div>
+
+                      {/* Nº Documento / NF */}
+                      <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                          <FileText className="w-3 h-3 text-slate-400" /> Nº Documento / NF
+                        </span>
+                        <p className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">
+                          {selectedExpense?.receiptNumber || 'Não informado'}
+                        </p>
+                        <span className="text-[10.5px] text-slate-500 dark:text-slate-400 block leading-tight font-mono">
+                          {selectedExpense?.cnpj ? `CNPJ: ${selectedExpense.cnpj}` : 'Sem CNPJ'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Informações adicionais em linha única: Estabelecimento, Data, Participante */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 mr-1">Estabelecimento:</span>
+                        <strong className="text-slate-800 dark:text-slate-200" title={selectedExpense?.establishment}>
+                          {selectedExpense?.establishment || 'Não informado'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 mr-1">Data da Nota:</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-semibold">{selectedExpense?.date || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 mr-1">Participante:</span>
+                        <span className="text-slate-700 dark:text-slate-300 truncate" title={selectedExpense?.userName || selectedExpense?.userEmail || rdv.employeeName}>
+                          {selectedExpense?.userName || selectedExpense?.userEmail || rdv.employeeName}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Observações do Viajante (se houver) */}
+                    {(selectedExpense?.notes || selectedExpense?.items?.[0]?.description) && (
+                      <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 text-xs">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block mb-0.5">
+                          Observações do Viajante
+                        </span>
+                        <p className="text-slate-700 dark:text-slate-300 text-xs leading-relaxed">
+                          {selectedExpense?.notes || selectedExpense?.items?.[0]?.description}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* -------------------------------------------------------------------------
+                      PASSO 4: DECISÃO SOBRE ESTA NOTA (Lado a Lado: Aprovar vs. Reprovar)
+                     ------------------------------------------------------------------------- */}
+                  <div className="p-3.5 bg-slate-50/80 dark:bg-slate-850/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-md bg-rose-600 text-white flex items-center justify-center font-black text-xs">
+                          4
+                        </span>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                          Passo 4: Decisão sobre esta Nota
+                        </h4>
+                      </div>
+
+                      {/* Status Atual da Nota */}
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                          selectedExpense?.verificationStatus === 'Conferido'
+                            ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700'
+                            : selectedExpense?.verificationStatus === 'Com divergência'
+                            ? 'bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700'
+                            : selectedExpense?.verificationStatus === 'Documento ausente'
+                            ? 'bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border-red-200 dark:border-red-700'
+                            : selectedExpense?.verificationStatus === 'Documento ilegível'
+                            ? 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {selectedExpense?.verificationStatus === 'Conferido' && (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        )}
+                        {selectedExpense?.verificationStatus === 'Com divergência' && (
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        )}
+                        {selectedExpense?.verificationStatus === 'Documento ilegível' && (
+                          <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        )}
+                        {selectedExpense?.verificationStatus === 'Documento ausente' && (
+                          <EyeOff className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+                        )}
+                        {!selectedExpense?.verificationStatus && (
+                          <Clock className="w-3.5 h-3.5 text-slate-500" />
+                        )}
+                        <span>{selectedExpense?.verificationStatus || 'Pendente de Conferência'}</span>
+                      </span>
+                    </div>
+
+                    {/* Dois Botões Lado a Lado: ✓ Aprovar Item e ✕ Reprovar Item */}
+                    <div className="grid grid-cols-2 gap-3 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSetVerificationStatus('Conferido')}
+                        className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer ${
+                          selectedExpense?.verificationStatus === 'Conferido'
+                            ? 'bg-emerald-700 hover:bg-emerald-600 text-white ring-2 ring-emerald-400'
+                            : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>✓ Aprovar Item</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsDivergenceDrawerOpen(!isDivergenceDrawerOpen)}
+                        className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer ${
+                          selectedExpense?.verificationStatus === 'Com divergência' || selectedExpense?.isFlaggedForCorrection
+                            ? 'bg-rose-700 hover:bg-rose-600 text-white ring-2 ring-rose-400'
+                            : 'bg-rose-600 hover:bg-rose-500 text-white'
+                        }`}
+                      >
+                        <XCircle className="w-4 h-4 shrink-0" />
+                        <span>✕ Reprovar Item</span>
+                      </button>
+                    </div>
+
+                    {/* Campo de Motivo (Aberto apenas se clicar em Reprovar) */}
+                    {isDivergenceDrawerOpen && (
+                      <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-900/60 space-y-2.5 animate-in fade-in">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
+                            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                            O que está errado nesta nota? Explique para o viajante corrigir *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setIsDivergenceDrawerOpen(false)}
+                            className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {/* Botões Rápidos */}
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setVerificationNoteInput('Valor da nota fiscal diverge do valor lançado no sistema.')}
+                            className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
+                          >
+                            Valor divergente
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVerificationNoteInput('Foto do comprovante está ilegível ou cortada. Favor enviar foto nítida.')}
+                            className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
+                          >
+                            Foto ilegível
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVerificationNoteInput('Comprovante fiscal ausente. Favor anexar a nota fiscal correspondente.')}
+                            className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
+                          >
+                            Sem comprovante
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVerificationNoteInput('Despesa não permitida pela política de viagens da empresa (ex: bebida alcoólica).')}
+                            className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/50 cursor-pointer"
+                          >
+                            Item proibido
+                          </button>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          required
+                          value={verificationNoteInput}
+                          onChange={e => setVerificationNoteInput(e.target.value)}
+                          placeholder="Ex: O valor total na nota é R$ 78,50, mas foi lançado R$ 98,50. Por favor corrija o valor..."
+                          className="w-full text-xs px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                        />
+
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setIsDivergenceDrawerOpen(false)}
+                            className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!verificationNoteInput.trim()}
+                            onClick={() => {
+                              if (!verificationNoteInput.trim()) return;
+                              handleSetVerificationStatus('Com divergência', verificationNoteInput.trim());
+                              setIsDivergenceDrawerOpen(false);
+                            }}
+                            className="px-3.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                          >
+                            Confirmar Reprovação
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* --- Rodapé Fixo: Checklist Obrigatório, Resumo Financeiro Autoexplicativo e Decisão do RDV --- */}
+        {/* --- Rodapé Fixo Compacto em 2 Faixas Finas --- */}
         {viewMode === 'conferencia' && (
-          <div className="bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 p-4 sm:px-6 space-y-3.5 shrink-0 shadow-lg">
-            {/* 2. CHECKLIST OBRIGATÓRIO ANTES DE FINALIZAR */}
-            <div className="p-3.5 rounded-xl bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                    Checklist Obrigatório Antes de Finalizar a Auditoria
-                  </span>
-                </div>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  isChecklistComplete
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                }`}>
-                  {[checkLegivel, checkPolitica, checkPagamento].filter(Boolean).length} de 3 itens confirmados
-                </span>
+          <div className="bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0">
+            {/* Faixa 1: Checklist Horizontal Enxuto (py-2 px-4) */}
+            <div className="py-2 px-4 sm:px-6 bg-slate-100/70 dark:bg-slate-850/60 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Checklist de Auditoria:</span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
-                <label className={`flex items-start gap-2.5 p-2 rounded-lg border transition-colors cursor-pointer select-none ${
-                  checkLegivel
-                    ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60 text-slate-800 dark:text-slate-200'
-                    : 'bg-slate-50/50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100/60 dark:hover:bg-slate-800/60'
-                }`}>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
                   <input
                     type="checkbox"
                     checked={checkLegivel}
                     onChange={e => setCheckLegivel(e.target.checked)}
-                    className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer shrink-0"
+                    className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer"
                   />
-                  <span className="leading-snug">
-                    Conferi se todas as fotos/PDFs estão legíveis e correspondem aos valores lançados.
-                  </span>
+                  <span className="text-[11px] font-medium">Fotos/PDFs legíveis e valores conferidos</span>
                 </label>
 
-                <label className={`flex items-start gap-2.5 p-2 rounded-lg border transition-colors cursor-pointer select-none ${
-                  checkPolitica
-                    ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60 text-slate-800 dark:text-slate-200'
-                    : 'bg-slate-50/50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100/60 dark:hover:bg-slate-800/60'
-                }`}>
+                <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
                   <input
                     type="checkbox"
                     checked={checkPolitica}
                     onChange={e => setCheckPolitica(e.target.checked)}
-                    className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer shrink-0"
+                    className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer"
                   />
-                  <span className="leading-snug">
-                    Conferi se não há bebidas alcoólicas ou itens não permitidos pela política.
-                  </span>
+                  <span className="text-[11px] font-medium">Sem itens proibidos ou bebidas alcoólicas</span>
                 </label>
 
-                <label className={`flex items-start gap-2.5 p-2 rounded-lg border transition-colors cursor-pointer select-none ${
-                  checkPagamento
-                    ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60 text-slate-800 dark:text-slate-200'
-                    : 'bg-slate-50/50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100/60 dark:hover:bg-slate-800/60'
-                }`}>
+                <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
                   <input
                     type="checkbox"
                     checked={checkPagamento}
                     onChange={e => setCheckPagamento(e.target.checked)}
-                    className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer shrink-0"
+                    className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer"
                   />
-                  <span className="leading-snug">
-                    Conferi se as formas de pagamento (Reembolsável vs. Corporativo) estão corretas.
-                  </span>
+                  <span className="text-[11px] font-medium">Formas de pagamento (Reembolsável vs. Corporativo) corretas</span>
                 </label>
               </div>
+
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                isChecklistComplete
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+              }`}>
+                {[checkLegivel, checkPolitica, checkPagamento].filter(Boolean).length}/3 confirmados
+              </span>
             </div>
 
-            {/* 3. RESUMO FINANCEIRO AUTOEXPLICATIVO E BOTÃO FINAL INTELIGENTE */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
-              <div className="flex flex-wrap items-center gap-3 sm:gap-6 text-xs">
+            {/* Faixa 2: Totais Compactos à Esquerda e Botões Finais à Direita (py-2 px-4) */}
+            <div className="py-2.5 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
+              {/* 3 cards de totais bem compactos (py-1.5 px-3) */}
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
                 {/* Total Aprovado */}
-                <div className="bg-white dark:bg-slate-850 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">
-                    Total Aprovado (Validado)
-                  </span>
-                  <span className="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400">
+                <div className="bg-white dark:bg-slate-800 py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-2 shadow-2xs">
+                  <span className="text-[10px] uppercase font-bold text-slate-400">Total Aprovado:</span>
+                  <span className="text-xs font-black font-mono text-emerald-600 dark:text-emerald-400">
                     R$ {totalAprovado.toFixed(2)}
                   </span>
                 </div>
 
-                {/* Total Reprovado / Glosado */}
-                <div className="bg-white dark:bg-slate-850 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">
-                    Total Reprovado / Glosado (Com erro)
-                  </span>
-                  <span className="text-sm font-black font-mono text-rose-600 dark:text-rose-400">
+                {/* Total Reprovado */}
+                <div className="bg-white dark:bg-slate-800 py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-2 shadow-2xs">
+                  <span className="text-[10px] uppercase font-bold text-slate-400">Total Reprovado:</span>
+                  <span className="text-xs font-black font-mono text-rose-600 dark:text-rose-400">
                     R$ {totalReprovado.toFixed(2)}
                   </span>
                 </div>
 
-                {/* Valor Final a Pagar / Reembolsar */}
-                <div className="bg-white dark:bg-slate-850 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 block">
-                    {(auditFb?.finalBalance || 0) >= 0 ? 'Valor Final a Pagar / Reembolsar ao Viajante' : 'Saldo Final a Devolver pelo Viajante'}
+                {/* Saldo a Reembolsar / Devolver */}
+                <div className="bg-white dark:bg-slate-800 py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-2 shadow-2xs">
+                  <span className="text-[10px] uppercase font-bold text-slate-400">
+                    {(auditFb?.finalBalance || 0) >= 0 ? 'A Reembolsar:' : 'A Devolver:'}
                   </span>
-                  <span className={`text-base font-black font-mono ${(auditFb?.finalBalance || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                  <span className={`text-xs font-black font-mono ${(auditFb?.finalBalance || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                     R$ {Math.abs(auditFb?.finalBalance || 0).toFixed(2)}
                   </span>
                 </div>
               </div>
 
-              {/* Botões Finais de Ação */}
-              <div className="flex items-center gap-2.5 self-end lg:self-center w-full lg:w-auto">
+              {/* Botões de Decisão Alinhados à Direita */}
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setViewMode('devolver')}
-                  className="flex-1 lg:flex-none px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 text-xs font-bold border border-amber-200 dark:border-amber-800/80 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 text-xs font-bold border border-amber-200 dark:border-amber-800/80 transition-colors cursor-pointer flex items-center gap-1.5"
                 >
-                  <Undo2 className="w-4 h-4" />
+                  <Undo2 className="w-3.5 h-3.5" />
                   <span>Devolver RDV</span>
                 </button>
 
@@ -1991,31 +1886,24 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                     if (!isChecklistComplete) {
                       toast({
                         type: 'warning',
-                        title: 'Checklist obrigatório incompleto',
-                        description: 'Marque todas as 3 confirmações do checklist de conferência para liberar a finalização.'
+                        title: 'Checklist incompleto',
+                        description: 'Confirme as 3 caixas do checklist para habilitar a finalização do relatório.'
                       });
                       return;
                     }
                     setShowConfirmApproval(true);
                   }}
-                  className={`flex-1 lg:flex-none px-5 py-2.5 rounded-xl font-bold text-xs shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  className={`px-4 py-1.5 rounded-xl font-bold text-xs shadow-xs flex items-center gap-1.5 transition-all cursor-pointer ${
                     isChecklistComplete
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-500/20'
-                      : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-300 dark:hover:bg-slate-750'
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
                   }`}
                 >
-                  <CheckCircle className="w-4 h-4" />
+                  <CheckCircle className="w-3.5 h-3.5" />
                   <span>Finalizar e Homologar RDV</span>
                 </button>
               </div>
             </div>
-
-            {/* Aviso Discreto se Checklist Incompleto */}
-            {!isChecklistComplete && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-400 text-right">
-                * Marque as 3 caixas de verificação do checklist acima para habilitar a aprovação final deste relatório.
-              </p>
-            )}
           </div>
         )}
       </div>
