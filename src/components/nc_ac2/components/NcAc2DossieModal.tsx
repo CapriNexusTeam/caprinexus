@@ -22,7 +22,9 @@ import {
   ArrowRight,
   Box,
   Download,
-  Loader2
+  Loader2,
+  Paperclip,
+  ExternalLink
 } from 'lucide-react';
 import { NcAc2Record } from '../../../types/ncAc2Types';
 import {
@@ -584,6 +586,120 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                         )}
                       </div>
                     ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Evidências da Investigação (Prova e Contraprova) */}
+          {(() => {
+            const evidInternas = record.evidenciasInternas || record.evidencias_internas || (record.evidencias || []).filter(e => e.tipoEvidencia === 'interna');
+            const evidExternas = record.evidenciasExternas || record.evidencias_externas || (record.evidencias || []).filter(e => e.tipoEvidencia === 'externa');
+            if (evidInternas.length === 0 && evidExternas.length === 0) return null;
+
+            return (
+              <div className="space-y-4">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider inline-flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5 w-full">
+                  <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span className="leading-none">Evidências da Investigação — Prova e Contraprova</span>
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Evidências Internas */}
+                  <div className="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/20 dark:bg-emerald-950/20 space-y-2">
+                    <div className="flex items-center justify-between pb-1.5 border-b border-emerald-200/50 dark:border-emerald-800/40">
+                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        Evidências Internas ({evidInternas.length})
+                      </span>
+                    </div>
+                    {evidInternas.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">Nenhuma evidência interna anexada.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {evidInternas.map((ev, idx) => {
+                          const isPdf = ev.formato === 'pdf' || ev.tipoArquivo?.includes('pdf') || (ev.nomeArquivo && ev.nomeArquivo.toLowerCase().endsWith('.pdf'));
+                          const thumbUrl = obterNcAc2ThumbSrc(ev);
+                          return (
+                            <div key={ev.id || idx} className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isPdf ? (
+                                  <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
+                                    <FileText className="w-4 h-4" />
+                                  </div>
+                                ) : (
+                                  <img src={thumbUrl} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700" />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">{ev.nomeArquivo || `Evidência ${idx + 1}`}</p>
+                                  <p className="text-[10px] text-slate-400">{ev.autor || 'SGQ'} • {formatLocalDateBr(ev.dataHora)}</p>
+                                </div>
+                              </div>
+                              {ev.urlOuDescricao && (
+                                <a
+                                  href={ev.urlOuDescricao}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 shrink-0"
+                                  title="Abrir arquivo"
+                                >
+                                  <ExternalLink className="w-4 h-4" />
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Evidências Externas */}
+                  <div className="p-3.5 rounded-xl border border-sky-200 dark:border-sky-800/60 bg-sky-50/20 dark:bg-sky-950/20 space-y-2">
+                    <div className="flex items-center justify-between pb-1.5 border-b border-sky-200/50 dark:border-sky-800/40">
+                      <span className="text-xs font-bold text-sky-800 dark:text-sky-300 uppercase flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-sky-500"></span>
+                        Evidências Externas ({evidExternas.length})
+                      </span>
+                    </div>
+                    {evidExternas.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">Nenhuma evidência externa anexada.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {evidExternas.map((ev, idx) => {
+                          const isPdf = ev.formato === 'pdf' || ev.tipoArquivo?.includes('pdf') || (ev.nomeArquivo && ev.nomeArquivo.toLowerCase().endsWith('.pdf'));
+                          const thumbUrl = obterNcAc2ThumbSrc(ev);
+                          return (
+                            <div key={ev.id || idx} className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {isPdf ? (
+                                  <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
+                                    <FileText className="w-4 h-4" />
+                                  </div>
+                                ) : (
+                                  <img src={thumbUrl} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700" />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">{ev.nomeArquivo || `Evidência ${idx + 1}`}</p>
+                                  <p className="text-[10px] text-slate-400">{ev.autor || 'Terceiro'} • {formatLocalDateBr(ev.dataHora)}</p>
+                                </div>
+                              </div>
+                              {ev.urlOuDescricao && (
+                                <a
+                                  href={ev.urlOuDescricao}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/60 shrink-0"
+                                  title="Abrir arquivo"
+                                >
+                                  <ExternalLink className="w-4 h-4" />
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
