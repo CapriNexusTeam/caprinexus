@@ -31,15 +31,30 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isLocalDev
   // Registra se já existia um controller ativo no momento da carga inicial
   const hadControllerOnLoad = Boolean(navigator.serviceWorker.controller);
 
-  // Recarrega apenas se for uma atualização de versão sobre um controller pré-existente,
-  // evitando o duplo load na primeira visita ou durante applyUpdateAndActivate().
+  // Recarrega de forma transparente quando o novo Service Worker assumir o controle,
+  // adiando se o usuário estiver digitando em formulário ou com modal aberto.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if ((window as any).__CAPRI_APPLYING_UPDATE__) {
       return;
     }
     if (hadControllerOnLoad && !isRefreshing) {
+      const activeEl = document.activeElement;
+      const isTyping = Boolean(activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && (activeEl as HTMLInputElement).type !== 'button');
+      const hasModal = Boolean(document.querySelector('[role="dialog"], .fixed.inset-0.z-50'));
+
+      if (isTyping || hasModal) {
+        console.log('[TALOS PWA] Novo Service Worker ativo. Atualização enfileirada para próxima navegação para não interromper a edição.');
+        window.addEventListener('talos_navigation_change', () => {
+          if (!isRefreshing) {
+            isRefreshing = true;
+            window.location.reload();
+          }
+        }, { once: true });
+        return;
+      }
+
       isRefreshing = true;
-      console.log('[TALOS PWA] Novo Service Worker assumiu o controle. Recarregando para aplicar atualizações...');
+      console.log('[TALOS PWA] Novo Service Worker assumiu o controle. Recarregando de forma transparente...');
       window.location.reload();
     }
   });
@@ -61,8 +76,8 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isLocalDev
           const newWorker = reg.installing;
           if (newWorker) {
             newWorker.addEventListener('statechange', () => {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                console.log('[TALOS PWA] Nova versão do Service Worker pronta em espera (aguardando confirmação do usuário).');
+              if (newWorker.state === 'installed') {
+                console.log('[TALOS PWA] Nova versão do Service Worker instalada em segundo plano.');
               }
             });
           }

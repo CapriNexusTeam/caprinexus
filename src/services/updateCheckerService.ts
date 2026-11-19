@@ -1,8 +1,8 @@
 // src/services/updateCheckerService.ts
-// Monitoramento ativo, detecção em tempo real e controle manual oficial de atualizações do CAPRI NEXUS.
-// REGRA DO SISTEMA: Separação absoluta entre dados de runtime e atualização de versão do aplicativo.
-// A nova versão JAMAIS deve ser aplicada automaticamente ao abrir navegador, aba, PWA ou recarregar página.
-// O botão ATUALIZAR é o único gatilho para autorizar a nova versão.
+// Monitoramento ativo, detecção em tempo real e atualização 100% SILENCIOSA E AUTOMÁTICA do CAPRI NEXUS.
+// REGRA DO SISTEMA: Atualização transparente sem popups, banners ou botões manuais de confirmação.
+// A nova versão é aplicada automaticamente em background ou na próxima navegação de rota,
+// preservando os dados caso o operador esteja preenchendo formulários na tela.
 
 import { TALOS_BUILD_ID } from '../version';
 
@@ -37,6 +37,8 @@ class UpdateCheckerService {
   private detectedVersionInfo: RemoteVersionInfo | null = null;
   private lastActivityCheck: number = 0;
   private waitingWorker: ServiceWorker | null = null;
+  private pendingUpdate: RemoteVersionInfo | null = null;
+  private isApplying: boolean = false;
 
   constructor() {
     this.init();
@@ -50,7 +52,7 @@ class UpdateCheckerService {
       this.checkForUpdates();
     }, 4000);
 
-    // 2. Verificação periódica a cada 30 segundos (alta frequência para atualização em tempo real)
+    // 2. Verificação periódica a cada 30 segundos
     this.checkIntervalId = setInterval(() => {
       this.checkForUpdates();
     }, 30000);
@@ -74,7 +76,11 @@ class UpdateCheckerService {
     window.addEventListener('pointerdown', handleUserActivity, { passive: true });
     window.addEventListener('keydown', handleUserActivity, { passive: true });
 
-    // 5. Interceptação de vite:preloadError nativo do Vite (novo deploy alterou hashes de chunks)
+    // 5. Interceptação de eventos de navegação para aplicar atualização pendente de forma transparente
+    window.addEventListener('talos_navigation_change', () => this.onNavigationChange());
+    window.addEventListener('popstate', () => this.onNavigationChange());
+
+    // 6. Interceptação de vite:preloadError nativo do Vite (novo deploy alterou hashes de chunks)
     window.addEventListener('vite:preloadError', (event: any) => {
       console.warn('[UpdateChecker] Evento vite:preloadError interceptado:', event);
       if (event && typeof event.preventDefault === 'function') {
@@ -83,7 +89,7 @@ class UpdateCheckerService {
       this.handleChunkLoadFailure('vite:preloadError');
     });
 
-    // 6. Interceptação global de unhandledrejection para capturar dynamic imports que falham por hash desatualizado
+    // 7. Interceptação global de unhandledrejection para capturar dynamic imports que falham por hash desatualizado
     window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
       const reason = event?.reason;
       const msg = String(reason?.message || reason || '');
@@ -102,17 +108,17 @@ class UpdateCheckerService {
       }
     });
 
-    // 7. Integração estrita com ciclo de vida do Service Worker (espera em WAITING)
+    // 8. Integração automática com o ciclo de vida do Service Worker (ativação imediata em background)
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.ready.then((reg) => {
-        // Se já existir um worker esperando (waiting), ele é preservado sem ativação automática
+        // Se houver worker em waiting, envia SKIP_WAITING imediatamente
         if (reg.waiting) {
           this.waitingWorker = reg.waiting;
-          this.triggerUpdate({
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          this.handleUpdateAvailable({
             version: 'Nova Versão PWA',
             buildId: 'SW-WAITING',
-            buildTime: new Date().toISOString(),
-            description: 'Novo pacote do aplicativo pronto. Clique em Atualizar para aplicar.'
+            buildTime: new Date().toISOString()
           });
         }
 
@@ -120,15 +126,13 @@ class UpdateCheckerService {
           const newWorker = reg.installing;
           if (newWorker) {
             newWorker.addEventListener('statechange', () => {
-              // Quando o novo worker terminar a instalação, ele entra em 'installed' / waiting
-              // REGRA FUNDAMENTAL: Não chamar skipWaiting()! Apenas notificar a interface.
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              if (newWorker.state === 'installed') {
                 this.waitingWorker = newWorker;
-                this.triggerUpdate({
+                newWorker.postMessage({ type: 'SKIP_WAITING' });
+                this.handleUpdateAvailable({
                   version: 'Nova Versão PWA',
                   buildId: 'SW-UPDATE',
-                  buildTime: new Date().toISOString(),
-                  description: 'Novo pacote de recursos disponível. Clique em Atualizar para sincronizar.'
+                  buildTime: new Date().toISOString()
                 });
               }
             });
@@ -139,23 +143,75 @@ class UpdateCheckerService {
   }
 
   /**
-   * Tratamento de erros de chunks desatualizados:
-   * REGRA DO SISTEMA: Não recarregar a interface automaticamente.
-   * O sistema exibe o aviso com ação explícita para o operador decidir quando atualizar.
+   * Verifica se o usuário está ativamente preenchendo campos de formulário ou com modal aberto
+   */
+  public isUserInteractingWithForm(): boolean {
+    try {
+      if (typeof document === 'undefined') return false;
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT') &&
+        (activeEl as HTMLInputElement).type !== 'button' &&
+        (activeEl as HTMLInputElement).type !== 'submit'
+      ) {
+        return true;
+      }
+      // Se houver um modal interativo aberto no momento
+      const hasOpenModal = Boolean(
+        document.querySelector('[role="dialog"]') ||
+        document.querySelector('.fixed.inset-0.z-50')
+      );
+      if (hasOpenModal) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /**
+   * Trata detecção de nova versão: aplica de imediato se o operador estiver ocioso,
+   * ou enfileira para a próxima troca de tela caso esteja editando um formulário.
+   */
+  public handleUpdateAvailable(info: RemoteVersionInfo) {
+    this.currentState = 'ATUALIZACAO_DISPONIVEL';
+    this.detectedVersionInfo = info;
+    this.pendingUpdate = info;
+    this.notifyListeners();
+
+    if (!this.isUserInteractingWithForm()) {
+      // Aplicação 100% silenciosa e automática
+      this.applyUpdateSilently();
+    } else {
+      console.log('[UpdateChecker] Nova versão detectada em segundo plano. Aplicação postergada até a próxima navegação para não interromper a edição.');
+    }
+  }
+
+  /**
+   * Chamado quando o usuário troca de rota/tela ou aba no sistema
+   */
+  public onNavigationChange() {
+    if (this.pendingUpdate || this.currentState === 'ATUALIZACAO_DISPONIVEL') {
+      this.applyUpdateSilently();
+    } else {
+      this.checkForUpdates().then((hasUpdate) => {
+        if (hasUpdate && !this.isUserInteractingWithForm()) {
+          this.applyUpdateSilently();
+        }
+      }).catch(() => {});
+    }
+  }
+
+  /**
+   * Tratamento de erros de chunks desatualizados (quando um arquivo JS antigo é removido no servidor)
    */
   public handleChunkLoadFailure(source: string = 'unknown') {
-    console.warn(`[UpdateChecker] Módulo com hash desatualizado detectado (${source}). Notificando operador para atualização explícita.`);
-    this.triggerUpdate({
-      version: 'Nova Versão Publicada',
-      buildId: 'CHUNK-UPDATE',
-      buildTime: new Date().toISOString(),
-      description: 'Uma nova versão do Caprinexus está disponível no servidor. Atualize quando desejar para carregar os novos módulos.'
-    });
+    console.warn(`[UpdateChecker] Módulo com hash desatualizado detectado (${source}). Aplicando atualização automática imediatamente.`);
+    this.applyUpdateSilently(true);
   }
 
   public subscribe(listener: UpdateListener): () => void {
     this.listeners.add(listener);
-    // Notifica imediatamente o ouvinte sobre o estado atual
     try {
       listener(this.getStatusPayload());
     } catch (_) { }
@@ -169,7 +225,7 @@ class UpdateCheckerService {
   }
 
   public get isUpdateAvailable(): boolean {
-    return this.currentState === 'ATUALIZACAO_DISPONIVEL';
+    return this.currentState === 'ATUALIZACAO_DISPONIVEL' || Boolean(this.pendingUpdate);
   }
 
   public get currentVersion(): string {
@@ -206,12 +262,11 @@ class UpdateCheckerService {
   }
 
   public async checkForUpdates(): Promise<boolean> {
-    // Se já estiver aplicando a atualização, não interrompe
-    if (this.currentState === 'APLICANDO_ATUALIZACAO') return true;
+    if (this.isApplying) return true;
 
     let waitingRegWorker: ServiceWorker | null = null;
 
-    // 1. Solicita verificação de novo sw.js e inspeciona workers em espera sem curto-circuitar /version.json
+    // 1. Verifica Service Worker
     if ('serviceWorker' in navigator) {
       try {
         const regs = await navigator.serviceWorker.getRegistrations();
@@ -220,6 +275,7 @@ class UpdateCheckerService {
           if (reg.waiting) {
             waitingRegWorker = reg.waiting;
             this.waitingWorker = reg.waiting;
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
             break;
           }
         }
@@ -241,21 +297,20 @@ class UpdateCheckerService {
 
         if (remoteInfo.buildId && remoteInfo.buildId !== TALOS_BUILD_ID) {
           console.log(`[UpdateChecker] 🚀 Nova versão detectada! Atual: ${TALOS_BUILD_ID} -> Remota: ${remoteInfo.buildId}`);
-          this.triggerUpdate(remoteInfo);
+          this.handleUpdateAvailable(remoteInfo);
           return true;
         }
       }
     } catch (_) {
-      // Ignora erros momentâneos de rede sem quebrar a execução
+      // Ignora falhas pontuais de rede sem exibir erros
     }
 
-    // 3. Fallback caso exista SW em espera mas version.json ainda não diferenciou (ou offline)
+    // 3. Fallback caso exista SW em espera
     if (waitingRegWorker) {
-      this.triggerUpdate({
+      this.handleUpdateAvailable({
         version: 'Nova Versão PWA',
         buildId: 'SW-WAITING',
-        buildTime: new Date().toISOString(),
-        description: 'Nova versão instalada e aguardando confirmação.'
+        buildTime: new Date().toISOString()
       });
       return true;
     }
@@ -263,98 +318,49 @@ class UpdateCheckerService {
     return false;
   }
 
-  public triggerUpdate(info: RemoteVersionInfo) {
-    this.currentState = 'ATUALIZACAO_DISPONIVEL';
-    this.detectedVersionInfo = info;
-    this.notifyListeners();
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('talos_update_available', { detail: info }));
-    }
-  }
-
   /**
-   * Gatilho oficial e exclusivo de ativação da nova versão.
-   * Acionado apenas pelo clique do operador no botão ATUALIZAR.
+   * Aplicação 100% silenciosa e automática da nova versão
    */
-  public async applyUpdateAndActivate(options?: {
-    confirmUnsavedPrompt?: () => Promise<boolean> | boolean;
-  }): Promise<void> {
-    // 1. Verificação de alterações não salvas antes de prosseguir
-    if (options?.confirmUnsavedPrompt) {
-      const proceed = await options.confirmUnsavedPrompt();
-      if (!proceed) {
-        console.log('[UpdateChecker] Atualização adiada pelo operador para preservar dados não salvos.');
-        return;
-      }
+  public async applyUpdateSilently(forceImmediate: boolean = false): Promise<void> {
+    if (this.isApplying) return;
+
+    if (!forceImmediate && this.isUserInteractingWithForm()) {
+      return;
     }
 
+    this.isApplying = true;
     this.currentState = 'APLICANDO_ATUALIZACAO';
     this.notifyListeners();
 
     try {
-      // 2. Autoriza o novo Service Worker a assumir controle (SKIP_WAITING explícito)
-      // Coordena via flag global para evitar reload duplo do listener controllerchange em main.tsx
       if (typeof window !== 'undefined') {
         (window as any).__CAPRI_APPLYING_UPDATE__ = true;
       }
 
+      // Envia SKIP_WAITING a todos os Service Workers registrados
       if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        let hasWaitingOrInstalling = false;
-
-        const waitForController = navigator.serviceWorker.controller
-          ? new Promise<void>((resolve) => {
-            let settled = false;
-            const onControllerChange = () => {
-              if (!settled) {
-                settled = true;
-                navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-                resolve();
-              }
-            };
-            navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-            setTimeout(() => {
-              if (!settled) {
-                settled = true;
-                navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-                resolve();
-              }
-            }, 1200);
-          })
-          : Promise.resolve();
-
-        for (const reg of regs) {
-          if (reg.waiting) {
-            hasWaitingOrInstalling = true;
-            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        try {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (const reg of regs) {
+            if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            if (reg.installing) reg.installing.postMessage({ type: 'SKIP_WAITING' });
           }
-          if (reg.installing) {
-            hasWaitingOrInstalling = true;
-            reg.installing.postMessage({ type: 'SKIP_WAITING' });
-          }
-        }
-
-        if (hasWaitingOrInstalling) {
-          await waitForController;
-        }
+        } catch (_) {}
       }
 
-      // 3. Expurga caches de assets antigos da aplicação
+      // Expurga caches de assets legados
       if ('caches' in window) {
         try {
           const keys = await caches.keys();
           await Promise.all(keys.map((k) => caches.delete(k)));
-        } catch (cacheErr) {
-          console.warn('[UpdateChecker] Aviso ao limpar caches:', cacheErr);
-        }
+        } catch (_) {}
       }
 
       this.currentState = 'ATUALIZACAO_CONCLUIDA';
       this.notifyListeners();
 
-      // 4. Aguarda breve intervalo para finalização da escrita e recarrega de forma controlada com cache-busting
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      // Recarrega silenciosamente com cache-busting
+      await new Promise((resolve) => setTimeout(resolve, 200));
       try {
         const currentUrl = new URL(window.location.href);
         currentUrl.searchParams.set('_v', Date.now().toString());
@@ -363,17 +369,25 @@ class UpdateCheckerService {
         window.location.reload();
       }
     } catch (err) {
-      console.error('[UpdateChecker] Erro ao aplicar atualização:', err);
+      console.error('[UpdateChecker] Erro ao aplicar atualização silenciosa:', err);
+      this.isApplying = false;
       this.currentState = 'ERRO_AO_ATUALIZAR';
       this.notifyListeners();
     }
   }
 
   /**
+   * Método mantido para compatibilidade retroativa
+   */
+  public async applyUpdateAndActivate(): Promise<void> {
+    return this.applyUpdateSilently(true);
+  }
+
+  /**
    * Mantido para compatibilidade retroativa com ErrorBoundary
    */
   public async forceUpdateAndReload(): Promise<void> {
-    return this.applyUpdateAndActivate();
+    return this.applyUpdateSilently(true);
   }
 }
 

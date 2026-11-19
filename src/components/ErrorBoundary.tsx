@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { ErrorInfo, ReactNode } from 'react';
 import { Card, Button } from './ui';
-import { AlertTriangle, RotateCcw, RefreshCw, Sparkles, ShieldCheck, Database } from 'lucide-react';
+import { AlertTriangle, RotateCcw, RefreshCw, Database, ShieldCheck } from 'lucide-react';
 import { updateCheckerService } from '../services/updateCheckerService';
 import { purgeDisposableStorage } from '../services/storageQuotaService';
 
@@ -57,7 +57,8 @@ class ErrorBoundary extends React.Component<Props, State> {
     console.error('[ErrorBoundary] Erro capturado:', error, errorInfo);
 
     if (isChunkLoadError(error)) {
-      console.warn('[ErrorBoundary] Chunk desatualizado detectado. Operador deve confirmar atualização.');
+      console.warn('[ErrorBoundary] Chunk desatualizado detectado. Aplicando atualização automática silenciosa...');
+      this.handleUpdateNow();
     } else if (isStorageQuotaError(error)) {
       console.warn('[ErrorBoundary] Quota de armazenamento excedida. Executando purga de emergência.');
       try {
@@ -92,45 +93,15 @@ class ErrorBoundary extends React.Component<Props, State> {
       const isChunkError = isChunkLoadError(this.state.error);
       const isQuotaError = isStorageQuotaError(this.state.error);
 
-      // Card customizado para Atualização de Versão / Chunks
+      // Atualização automática e silenciosa de Chunks sem botões manuais
       if (isChunkError) {
         return (
           <div className="min-h-[420px] flex items-center justify-center p-6">
-            <div className="relative overflow-hidden rounded-2xl bg-slate-900/95 text-white max-w-lg w-full p-8 border border-sky-500/40 shadow-2xl shadow-sky-950/80 backdrop-blur-xl text-center space-y-6">
-              <div className="w-16 h-16 bg-gradient-to-br from-sky-500 to-blue-600 rounded-2xl flex items-center justify-center text-white mx-auto shadow-lg shadow-sky-500/30 ring-2 ring-sky-300/30">
-                <RefreshCw size={30} className={this.state.isReloading ? "animate-spin" : "animate-[spin_8s_linear_infinite]"} />
-              </div>
-
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/30 mb-2">
-                  <Sparkles size={13} />
-                  Nova Versão do Sistema Disponível
-                </div>
-                <h2 className="text-2xl font-black text-white tracking-tight">
-                  Atualização Publicada no Servidor
-                </h2>
-                <p className="text-sm text-slate-300 leading-relaxed max-w-md mx-auto">
-                  Uma nova versão do Caprinexus foi publicada com melhorias e correções nos módulos.
-                  Seus dados continuam 100% seguros. Clique abaixo para carregar a versão mais recente.
-                </p>
-              </div>
-
-              <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center items-center">
-                <button
-                  type="button"
-                  onClick={this.handleUpdateNow}
-                  disabled={this.state.isReloading}
-                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-500/30 transition-all transform active:scale-95 cursor-pointer disabled:opacity-70"
-                >
-                  <RefreshCw size={16} className={this.state.isReloading ? "animate-spin" : ""} />
-                  {this.state.isReloading ? "Sincronizando Nova Versão..." : "Atualizar Sistema Agora"}
-                </button>
-              </div>
-
-              <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400">
-                <ShieldCheck size={14} className="text-emerald-400" />
-                <span>Atualização automática e segura do Caprinexus</span>
-              </div>
+            <div className="flex flex-col items-center justify-center space-y-3 text-center">
+              <RefreshCw size={24} className="text-emerald-500 animate-spin" />
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Sincronizando atualização do sistema...
+              </p>
             </div>
           </div>
         );
