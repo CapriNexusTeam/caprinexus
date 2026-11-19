@@ -1042,19 +1042,15 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [progressoEvidencias, setProgressoEvidencias] = useState('');
 
   const listaEvidenciasInternas = useMemo(() => {
-    return (
-      record.evidenciasInternas ||
-      record.evidencias_internas ||
-      (record.evidencias || []).filter(e => e.tipoEvidencia === 'interna' && (e.etapa === 'investigacao' || e.etapa === 'analise_causa'))
-    );
+    if (Array.isArray(record.evidenciasInternas) && record.evidenciasInternas.length > 0) return record.evidenciasInternas;
+    if (Array.isArray(record.evidencias_internas) && record.evidencias_internas.length > 0) return record.evidencias_internas;
+    return (record.evidencias || []).filter(e => e.tipoEvidencia === 'interna');
   }, [record.evidenciasInternas, record.evidencias_internas, record.evidencias]);
 
   const listaEvidenciasExternas = useMemo(() => {
-    return (
-      record.evidenciasExternas ||
-      record.evidencias_externas ||
-      (record.evidencias || []).filter(e => e.tipoEvidencia === 'externa' && (e.etapa === 'investigacao' || e.etapa === 'analise_causa'))
-    );
+    if (Array.isArray(record.evidenciasExternas) && record.evidenciasExternas.length > 0) return record.evidenciasExternas;
+    if (Array.isArray(record.evidencias_externas) && record.evidencias_externas.length > 0) return record.evidencias_externas;
+    return (record.evidencias || []).filter(e => e.tipoEvidencia === 'externa');
   }, [record.evidenciasExternas, record.evidencias_externas, record.evidencias]);
 
   const handleUploadEvidencias = async (files: FileList | null, tipo: 'interna' | 'externa') => {
@@ -3281,25 +3277,35 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               label: isOM ? '6. Conclusão' : '6. Encerramento',
               tooltip: isOM ? 'Etapa 6: Conclusão da Oportunidade de Melhoria' : 'Etapa 6: Encerramento Oficial e Parecer Final da Qualidade',
               Icon: CheckCircle2,
-              statusEtapa: etapasCalculadas.e6 ? 'concluida' : 'pendente'
+              statusEtapa: etapasCalculadas.e6 ? 'concluida' : (determinacaoEtapa.etapa === 6 ? 'em_andamento' : 'pendente')
             }
           ].map((et) => {
             const isEmVisualizacao = etapaVisualizacao === et.num;
             const isOperacionalAtual = determinacaoEtapa.etapa === et.num;
+
+            // Determinação de estilo visual coerente (Etapa Concluída = Verde; Etapa Atual = Âmbar; Etapa Pendente/Disponível = Neutro/Slate)
+            let cardClass = '';
+            if (et.statusEtapa === 'concluida') {
+              cardClass = isEmVisualizacao
+                ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm ring-2 ring-emerald-400/60'
+                : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60';
+            } else if (isOperacionalAtual || et.statusEtapa === 'em_andamento') {
+              cardClass = isEmVisualizacao
+                ? 'bg-amber-600 text-white border-amber-500 shadow-sm ring-2 ring-amber-400/60'
+                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/60';
+            } else {
+              cardClass = isEmVisualizacao
+                ? 'bg-slate-700 text-white border-slate-600 shadow-sm ring-2 ring-slate-400/60'
+                : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700';
+            }
+
             return (
               <button
                 key={et.num}
                 type="button"
                 onClick={() => setEtapaVisualizacao(et.num)}
                 title={et.tooltip}
-                className={`h-[58px] p-2 rounded-xl text-left flex flex-col justify-between border select-none overflow-hidden transition-all cursor-pointer ${isEmVisualizacao
-                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm ring-2 ring-emerald-400/50'
-                  : et.statusEtapa === 'concluida'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
-                    : isOperacionalAtual
-                      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-                      : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                  }`}
+                className={`h-[58px] p-2 rounded-xl text-left flex flex-col justify-between border select-none overflow-hidden transition-all cursor-pointer ${cardClass}`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <et.Icon className="w-4 h-4 shrink-0" />
@@ -3309,12 +3315,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <span className="truncate flex items-center gap-1">
                     {et.statusEtapa === 'concluida' ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                        <Check className="w-3 h-3 text-emerald-400 dark:text-emerald-300 shrink-0" />
                         <span>Concluída</span>
                       </>
-                    ) : isOperacionalAtual ? (
+                    ) : (isOperacionalAtual || et.statusEtapa === 'em_andamento') ? (
                       <>
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
                         <span>Atual</span>
                       </>
                     ) : (
@@ -4775,7 +4781,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       multiple
                       accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
                       className="hidden"
-                      onChange={(e) => handleUploadEvidencias(e.target.files, 'interna')}
+                      onChange={(e) => {
+                        const f = e.target.files;
+                        if (f && f.length > 0) handleUploadEvidencias(f, 'interna');
+                        e.target.value = '';
+                      }}
                       disabled={uploadingEvidenciasInternas}
                     />
                     {uploadingEvidenciasInternas ? (
@@ -4823,7 +4833,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                               title="Clique para ampliar a foto"
                             >
                               <img
-                                src={item.thumbnailUrl || item.dataUrl || item.urlOuDescricao}
+                                src={obterNcAc2ThumbSrc(item)}
                                 alt={item.nomeArquivo || 'Evidência'}
                                 className="w-full h-full object-cover"
                               />
@@ -4915,7 +4925,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       multiple
                       accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
                       className="hidden"
-                      onChange={(e) => handleUploadEvidencias(e.target.files, 'externa')}
+                      onChange={(e) => {
+                        const f = e.target.files;
+                        if (f && f.length > 0) handleUploadEvidencias(f, 'externa');
+                        e.target.value = '';
+                      }}
                       disabled={uploadingEvidenciasExternas}
                     />
                     {uploadingEvidenciasExternas ? (
@@ -4963,7 +4977,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                               title="Clique para ampliar a foto"
                             >
                               <img
-                                src={item.thumbnailUrl || item.dataUrl || item.urlOuDescricao}
+                                src={obterNcAc2ThumbSrc(item)}
                                 alt={item.nomeArquivo || 'Evidência'}
                                 className="w-full h-full object-cover"
                               />
