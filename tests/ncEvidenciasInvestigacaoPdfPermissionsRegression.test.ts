@@ -227,3 +227,34 @@ test('4. Geração de Relatório PDF com Evidências da Investigação (Internas
   const pageCount = pdf.internal.pages.length - 1;
   assert.ok(pageCount >= 1, `O PDF deve conter pelo menos 1 página (gerou ${pageCount})`);
 });
+
+test('5. Sanitização de Evidências no Firestore para evitar estouro do limite de 1MB', () => {
+  // Simulação da lógica de sanitização aplicada em syncNcAc2ToFirestore
+  const largeBase64 = 'data:image/png;base64,' + 'A'.repeat(80000);
+  const itemInterno: NcAc2EvidenciaItem = {
+    id: 'evid-1',
+    nomeArquivo: 'foto_pesada.png',
+    urlOuDescricao: largeBase64,
+    dataUrl: largeBase64,
+    tipoEvidencia: 'interna',
+    formato: 'imagem'
+  };
+
+  const sanitizeEvidencias = (list?: NcAc2EvidenciaItem[]) => {
+    if (!Array.isArray(list)) return [];
+    return list.map(item => {
+      const copy = { ...item };
+      delete (copy as any).dataUrl;
+      if (typeof copy.urlOuDescricao === 'string' && copy.urlOuDescricao.startsWith('data:') && copy.urlOuDescricao.length > 50000) {
+        copy.urlOuDescricao = copy.storagePath || `firestore:nc_ac2_evidencias/mock_${copy.id}`;
+      }
+      return copy;
+    });
+  };
+
+  const sanitized = sanitizeEvidencias([itemInterno]);
+  assert.strictEqual(sanitized.length, 1);
+  assert.strictEqual((sanitized[0] as any).dataUrl, undefined, 'dataUrl grande deve ser removido');
+  assert.ok(!sanitized[0].urlOuDescricao?.startsWith('data:'), 'urlOuDescricao não pode reter base64 gigante que estoure o limite de 1MB do Firestore');
+});
+

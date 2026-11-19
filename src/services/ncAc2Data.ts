@@ -411,14 +411,40 @@ export async function syncNcAc2ToFirestore(
     // Sanitização profunda obrigatória: remove undefined sem alterar valores válidos
     const cleanRecord = sanitizeForFirestore(record) as any;
     // Proteção contra estouro do limite de 1 MB por documento no Firestore:
-    // Remove dataUrl (imagem em alta resolução) do registro mestre, preservando apenas
-    // a miniatura leve (thumbnailUrl) e a URL/caminho remoto. Imagens full ficam em nc_ac2_evidencias ou Storage.
-    if (cleanRecord && Array.isArray(cleanRecord.evidencias)) {
-      cleanRecord.evidencias = cleanRecord.evidencias.map((ev: any) => {
+    // Remove dataUrl (imagem ou PDF em alta resolução) do registro mestre, preservando apenas
+    // a miniatura leve (thumbnailUrl) e a URL/caminho remoto. Dados pesados ficam em Storage ou nc_ac2_evidencias.
+    const sanitizeEvidenciasList = (arr: any[]) => {
+      if (!Array.isArray(arr)) return arr;
+      return arr.map((ev: any) => {
         if (!ev) return ev;
         const { dataUrl, ...rest } = ev;
+        // Se a URL ou descrição for um base64 massivo (> 50KB), substitui pelo caminho da contingência
+        if (rest.urlOuDescricao && typeof rest.urlOuDescricao === 'string' && rest.urlOuDescricao.length > 50000 && rest.urlOuDescricao.startsWith('data:')) {
+          rest.urlOuDescricao = rest.storagePath || `firestore:nc_ac2_evidencias/${record.id}_${rest.id}`;
+        }
+        if (rest.url && typeof rest.url === 'string' && rest.url.length > 50000 && rest.url.startsWith('data:')) {
+          rest.url = rest.storagePath || `firestore:nc_ac2_evidencias/${record.id}_${rest.id}`;
+        }
         return rest;
       });
+    };
+
+    if (cleanRecord) {
+      if (Array.isArray(cleanRecord.evidencias)) {
+        cleanRecord.evidencias = sanitizeEvidenciasList(cleanRecord.evidencias);
+      }
+      if (Array.isArray(cleanRecord.evidenciasInternas)) {
+        cleanRecord.evidenciasInternas = sanitizeEvidenciasList(cleanRecord.evidenciasInternas);
+      }
+      if (Array.isArray(cleanRecord.evidencias_internas)) {
+        cleanRecord.evidencias_internas = sanitizeEvidenciasList(cleanRecord.evidencias_internas);
+      }
+      if (Array.isArray(cleanRecord.evidenciasExternas)) {
+        cleanRecord.evidenciasExternas = sanitizeEvidenciasList(cleanRecord.evidenciasExternas);
+      }
+      if (Array.isArray(cleanRecord.evidencias_externas)) {
+        cleanRecord.evidencias_externas = sanitizeEvidenciasList(cleanRecord.evidencias_externas);
+      }
     }
     await setDoc(docRef, cleanRecord, { merge: true });
     removePendingSyncRecordId(record.id);
@@ -3165,13 +3191,23 @@ export async function uploadNcAc2ArquivoEvidencia(
 
         await withTimeout(
           new Promise<void>((resolve, reject) => {
-            uploadTask.on('state_changed', null, reject, () => resolve());
+            uploadTask.on(
+              'state_changed',
+              (snap) => {
+                if (onProgress && snap.totalBytes > 0) {
+                  const pct = 40 + Math.round((snap.bytesTransferred / snap.totalBytes) * 50);
+                  onProgress({ etapa: 'enviando', porcentagem: Math.min(pct, 90) });
+                }
+              },
+              reject,
+              () => resolve()
+            );
           }),
-          8000,
+          30000,
           'TIMEOUT_STORAGE_PDF'
         );
 
-        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 4000, 'TIMEOUT_STORAGE_URL_PDF');
+        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 10000, 'TIMEOUT_STORAGE_URL_PDF');
         if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
       } catch (err) {
         console.warn('[NCAC 2] Storage indisponível para PDF. Acionando fallback Firestore:', err);
@@ -3241,13 +3277,23 @@ export async function uploadNcAc2ArquivoEvidencia(
 
         await withTimeout(
           new Promise<void>((resolve, reject) => {
-            uploadTask.on('state_changed', null, reject, () => resolve());
+            uploadTask.on(
+              'state_changed',
+              (snap) => {
+                if (onProgress && snap.totalBytes > 0) {
+                  const pct = 30 + Math.round((snap.bytesTransferred / snap.totalBytes) * 55);
+                  onProgress({ etapa: 'enviando', porcentagem: Math.min(pct, 90) });
+                }
+              },
+              reject,
+              () => resolve()
+            );
           }),
-          6000,
+          25000,
           'TIMEOUT_STORAGE_IMG'
         );
 
-        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 4000, 'TIMEOUT_STORAGE_URL_IMG');
+        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 10000, 'TIMEOUT_STORAGE_URL_IMG');
         if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
       } catch (storageErr) {
         console.warn('[NCAC 2] Storage indisponível para imagem. Acionando fallback Firestore:', storageErr);
@@ -3299,14 +3345,14 @@ export async function uploadNcAc2ArquivoEvidencia(
     autor,
     dataHora: new Date().toISOString(),
     finalidade,
-    urlOuDescricao: downloadUrl || dataUrl,
-    url: downloadUrl || dataUrl,
+    urlOuDescricao: downloadUrl || (storagePath ? storagePath : dataUrl),
+    url: downloadUrl || (storagePath ? storagePath : dataUrl),
     nomeArquivo: file.name,
     tipoArquivo: isPdf ? 'application/pdf' : 'image/jpeg',
     tamanhoBytes,
     descricao: descricao?.trim() || undefined,
-    thumbnailUrl,
-    dataUrl,
+    thumbnailUrl: thumbnailUrl || (isPdf ? undefined : (downloadUrl && downloadUrl.startsWith('http') ? undefined : dataUrl)),
+    dataUrl: downloadUrl && downloadUrl.startsWith('http') ? undefined : (isPdf ? undefined : dataUrl),
     storagePath,
     tipoEvidencia,
     formato

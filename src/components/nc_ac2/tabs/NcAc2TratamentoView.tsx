@@ -26,7 +26,7 @@ import {
   NcAc2DisposicaoItem,
   NcAc2TipoFalhaItem
 } from '../../../types/ncAc2Types';
-import { isWilianUser } from '../../../context/UIContext';
+import { isWilianUser, useUI } from '../../../context/UIContext';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -93,6 +93,7 @@ import {
   uploadNcAc2FotoEvidencia,
   uploadNcAc2ArquivoEvidencia,
   deleteNcAc2ArquivoEvidencia,
+  syncNcAc2ToFirestore,
   isCausaRaizConfirmada,
   obterNcAc2ThumbSrc,
   carregarNcAc2FotoCompleta,
@@ -158,7 +159,7 @@ const NcAc2FotoZoomImage: React.FC<{ foto: NcAc2EvidenciaItem; recordId?: string
           setSrc(initialThumb);
         }
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -207,6 +208,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const currentUserName = (currentUser as any)?.displayName || currentUser?.name || (currentUser as any)?.username || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
   const isOM = record.tipo === 'OM';
+  const { addNotification } = useUI();
 
   // Atualizador dinâmico do relógio de SLA (a cada 60s enquanto a tela estiver aberta)
   const [slaTick, setSlaTick] = useState(0);
@@ -450,7 +452,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       if (saved && ['6m', 'porques', 'fmea'].includes(saved)) {
         return saved as '6m' | 'porques' | 'fmea';
       }
-    } catch (_) {}
+    } catch (_) { }
     return null;
   });
 
@@ -463,7 +465,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         sessionStorage.removeItem(`capri_ncac2_accordion_${record.id}`);
         localStorage.removeItem(`capri_ncac2_accordion_${record.id}`);
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [record.id, activeInvestigacaoAccordion]);
   const is6mOpen = activeInvestigacaoAccordion === '6m';
   const isPorquesOpen = activeInvestigacaoAccordion === 'porques';
@@ -706,8 +708,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // Aba / Etapa aberta para visualização/edição interna (posicionada na etapa operacional salva ou ativa do registro)
   const [etapaVisualizacao, setEtapaVisualizacao] = useState<number>(() => {
     try {
-      const savedEtapa = 
-        sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`) || 
+      const savedEtapa =
+        sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`) ||
         localStorage.getItem(`capri_ncac2_etapa_${record.id}`) ||
         sessionStorage.getItem('capri_ncac2_tratamento_etapa') ||
         localStorage.getItem('capri_ncac2_tratamento_etapa');
@@ -715,7 +717,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         const num = parseInt(savedEtapa, 10);
         if (num >= 1 && num <= 6) return num;
       }
-    } catch (_) {}
+    } catch (_) { }
     return determinacaoEtapa.etapa;
   });
 
@@ -725,12 +727,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       localStorage.setItem(`capri_ncac2_etapa_${record.id}`, String(etapaVisualizacao));
       sessionStorage.setItem('capri_ncac2_tratamento_etapa', String(etapaVisualizacao));
       localStorage.setItem('capri_ncac2_tratamento_etapa', String(etapaVisualizacao));
-    } catch (_) {}
+    } catch (_) { }
   }, [record.id, etapaVisualizacao]);
 
   useEffect(() => {
     try {
-      const savedEtapa = 
+      const savedEtapa =
         sessionStorage.getItem(`capri_ncac2_etapa_${record.id}`) ||
         localStorage.getItem(`capri_ncac2_etapa_${record.id}`);
       if (savedEtapa) {
@@ -740,7 +742,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           return;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
     setEtapaVisualizacao(determinacaoEtapa.etapa);
   }, [record.id]);
 
@@ -757,13 +759,13 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             sessionStorage.setItem(`capri_ncac2_scroll_${record.id}`, String(currentY));
             localStorage.setItem(`capri_ncac2_scroll_${record.id}`, String(currentY));
           }
-        } catch (_) {}
+        } catch (_) { }
       }, 100);
     };
 
     const restoreScroll = () => {
       try {
-        const savedScroll = 
+        const savedScroll =
           sessionStorage.getItem(`capri_ncac2_scroll_${record.id}`) ||
           localStorage.getItem(`capri_ncac2_scroll_${record.id}`);
         if (savedScroll) {
@@ -776,7 +778,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             window.scrollTo({ top, behavior: 'instant' });
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     };
 
     const animTimer = setTimeout(restoreScroll, 60);
@@ -1099,11 +1101,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         atualizadoPor: currentUserName
       };
 
-      onSaveRecord(updatedRecord, false);
+      await onSaveRecord(updatedRecord, false);
+      try {
+        await syncNcAc2ToFirestore(updatedRecord, undefined, true);
+      } catch (syncErr) {
+        console.warn('[NCAC 2] Aviso na sincronização de evidências:', syncErr);
+      }
+      addNotification?.('Evidência anexada com sucesso!', 'success', 'Investigação SGQ');
       showMsg(`${novosAnexos.length} evidência(s) anexada(s) com sucesso.`, 'ok');
     } catch (err: any) {
       console.error('[Evidências Upload]', err);
-      showMsg(`Falha no envio de evidências: ${err?.message || 'Erro de rede'}.`, 'erro');
+      const msgErro = err?.message || 'Falha ao processar arquivo';
+      addNotification?.(`Erro ao anexar evidência: ${msgErro}`, 'error', 'Investigação SGQ');
+      showMsg(`Falha no envio de evidências: ${msgErro}.`, 'erro');
     } finally {
       setUploadingEvidenciasInternas(false);
       setUploadingEvidenciasExternas(false);
@@ -1137,10 +1147,54 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         atualizadoPor: currentUserName
       };
 
-      onSaveRecord(updatedRecord, false);
+      await onSaveRecord(updatedRecord, false);
+      try {
+        await syncNcAc2ToFirestore(updatedRecord, undefined, true);
+      } catch (syncErr) {
+        console.warn('[NCAC 2] Aviso na sincronização pós-exclusão:', syncErr);
+      }
+      addNotification?.('Anexo de evidência removido com sucesso.', 'info', 'Investigação SGQ');
       showMsg('Anexo de evidência removido com sucesso.', 'ok');
     } catch (err: any) {
-      showMsg(`Falha ao remover evidência: ${err?.message || 'Erro de rede'}.`, 'erro');
+      const msg = err?.message || 'Erro de rede';
+      addNotification?.(`Falha ao remover evidência: ${msg}`, 'error', 'Investigação SGQ');
+      showMsg(`Falha ao remover evidência: ${msg}.`, 'erro');
+    }
+  };
+
+  const handleOpenArquivo = async (item: NcAc2EvidenciaItem, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    let targetUrl = item.url || item.urlOuDescricao || item.dataUrl || '';
+    if (!targetUrl && item.storagePath) targetUrl = item.storagePath;
+
+    if (targetUrl.startsWith('firestore:') || (!targetUrl.startsWith('http') && !targetUrl.startsWith('data:'))) {
+      try {
+        const full = await carregarNcAc2FotoCompleta(item, record.id || record.numRegistro);
+        if (full?.dataUrl) targetUrl = full.dataUrl;
+      } catch (_) {}
+    }
+
+    if (targetUrl.startsWith('data:application/pdf')) {
+      try {
+        const byteCharacters = atob(targetUrl.split(',')[1]);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: 'application/pdf' });
+        const blobUrl = URL.createObjectURL(blob);
+        window.open(blobUrl, '_blank');
+        return;
+      } catch (_) {
+        window.open(targetUrl, '_blank');
+        return;
+      }
+    }
+
+    if (targetUrl) {
+      window.open(targetUrl, '_blank');
     }
   };
 
@@ -1260,7 +1314,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     if (destino === 'abertura') {
       const removida = fotosAberturaArquivos[index];
       if (removida) {
-        try { URL.revokeObjectURL(removida.previewUrl); } catch (_) {}
+        try { URL.revokeObjectURL(removida.previewUrl); } catch (_) { }
       }
       setFotosAberturaArquivos(prev => prev.filter((_, i) => i !== index));
     } else if (destino === 'acao') {
@@ -1427,7 +1481,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     showMsg('Progresso da atribuição salvo com sucesso (Rascunho preservado).');
   };
 
-  const handleSalvarProgressoInvestigacao = () => {
+  const handleSalvarProgressoInvestigacao = async () => {
     if (statusAtual === 'ENCERRADA') {
       showMsg('Bloqueio SGQ: Não é permitido alterar ocorrência encerrada.', 'erro');
       return;
@@ -1470,12 +1524,28 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       ishikawa: updatedIshikawa,
       causaRaizFinal: causaJaConfirmada || undefined,
       fmea: record.fmea,
+      evidenciasInternas: listaEvidenciasInternas,
+      evidencias_internas: listaEvidenciasInternas,
+      evidenciasExternas: listaEvidenciasExternas,
+      evidencias_externas: listaEvidenciasExternas,
       atualizadoEm: new Date().toISOString(),
       atualizadoPor: currentUserName
     };
 
-    onSaveRecord(updated);
-    showMsg('Progresso da investigação salvo com sucesso (Rascunho preservado sem avançar etapas).');
+    try {
+      await onSaveRecord(updated, false);
+      try {
+        await syncNcAc2ToFirestore(updated, undefined, true);
+      } catch (syncErr) {
+        console.warn('[NCAC 2] Aviso na sincronização do progresso:', syncErr);
+      }
+      addNotification?.('Progresso da investigação salvo com sucesso!', 'success', 'Investigação SGQ');
+      showMsg('Progresso da investigação salvo com sucesso!', 'ok');
+    } catch (err: any) {
+      const msg = err?.message || 'Falha de comunicação';
+      addNotification?.(`Erro ao salvar progresso: ${msg}`, 'error', 'Investigação SGQ');
+      showMsg(`Erro ao salvar progresso: ${msg}`, 'erro');
+    }
   };
 
   const handleSalvarProgressoEficacia = () => {
@@ -1514,7 +1584,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   const showMsg = (texto: string, tipo: 'ok' | 'erro' = 'ok') => {
     setFeedbackMsg({ tipo, texto });
-    setTimeout(() => setFeedbackMsg(null), 4000);
+    if (addNotification) {
+      addNotification(texto, tipo === 'ok' ? 'success' : 'error', 'Investigação SGQ');
+    }
+    setTimeout(() => setFeedbackMsg(null), 4500);
   };
 
   // ---------------------------------------------------------------------------
@@ -1538,7 +1611,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           }
         }
       });
-    } catch (_) {}
+    } catch (_) { }
   }, [record.id]);
 
   // ---------------------------------------------------------------------------
@@ -1607,7 +1680,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     if (novasEvidencias.length > 0) {
       fotosAberturaArquivos.forEach(f => {
-        try { URL.revokeObjectURL(f.previewUrl); } catch (_) {}
+        try { URL.revokeObjectURL(f.previewUrl); } catch (_) { }
       });
       setFotosAberturaArquivos([]);
     }
@@ -2632,7 +2705,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           };
           onSaveRecord(updated, false);
         }
-      } catch (_) {}
+      } catch (_) { }
     }
     onBack();
   };
@@ -2664,19 +2737,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   return (
     <div className="space-y-6 pb-12 animate-fade-in">
-      {/* MENSAGEM FLUTUANTE DE FEEDBACK */}
+      {/* MENSAGEM FLUTUANTE DE FEEDBACK (FIXED TOAST VISÍVEL EM TODAS AS ETAPAS) */}
       {feedbackMsg && (
         <div
-          className={`p-4 rounded-xl shadow-lg border flex items-center justify-between transition-all ${feedbackMsg.tipo === 'ok'
-              ? 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/80 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200'
+          className={`fixed bottom-6 right-6 z-50 max-w-md p-4 rounded-xl shadow-2xl border flex items-center justify-between gap-3 transition-all animate-bounce-short ${feedbackMsg.tipo === 'ok'
+              ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100'
+              : 'bg-rose-50 dark:bg-rose-950 border-rose-400 dark:border-rose-700 text-rose-900 dark:text-rose-100'
             }`}
         >
           <div className="flex items-center space-x-3">
-            {feedbackMsg.tipo === 'ok' ? <CheckCircle2 className="w-5 h-5 text-emerald-600" /> : <AlertTriangle className="w-5 h-5 text-rose-600" />}
+            {feedbackMsg.tipo === 'ok' ? <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" /> : <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />}
             <span className="text-sm font-semibold">{feedbackMsg.texto}</span>
           </div>
-          <button onClick={() => setFeedbackMsg(null)} className="p-1 hover:opacity-75">
+          <button onClick={() => setFeedbackMsg(null)} className="p-1 hover:opacity-75 cursor-pointer shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -2699,11 +2772,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
             <div className="flex items-center gap-2 min-w-0">
               <h2
-                className={`text-lg sm:text-xl lg:text-2xl font-black tracking-tight truncate ${
-                  isOM
-                    ? 'text-emerald-500 dark:text-emerald-400'
-                    : 'text-amber-500 dark:text-amber-400'
-                }`}
+                className={`text-lg sm:text-xl lg:text-2xl font-black tracking-tight truncate ${isOM
+                  ? 'text-emerald-500 dark:text-emerald-400'
+                  : 'text-amber-500 dark:text-amber-400'
+                  }`}
                 title={record.titulo || record.descricaoDesvio}
               >
                 {record.titulo || record.descricaoDesvio?.slice(0, 80)}
@@ -2808,30 +2880,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
             {formatNcAc2DisplayId(record.numRegistro, record.tipo)}
           </span>
 
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 ${
-            isOM
-              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/50'
-              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300/50'
-          }`}>
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 ${isOM
+            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/50'
+            : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300/50'
+            }`}>
             {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}
           </span>
 
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-            statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
             statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
-            statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
-            statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
-            statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
-            'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
-          }`}>
+              statusAtual === 'EM EXECUÇÃO' ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300' :
+                statusAtual === 'EM PLANO DE AÇÃO' || statusAtual === 'PLANO DE AÇÃO' ? 'bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-300' :
+                  statusAtual === 'EM INVESTIGAÇÃO' || statusAtual === 'EM ANÁLISE' ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300' :
+                    'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300'
+            }`}>
             {statusAtual}
           </span>
 
-          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-            nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${nivelAtual === 'CRÍTICA' ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300' :
             nivelAtual === 'INTERMEDIÁRIA' ? 'bg-sky-100 dark:bg-sky-950/80 text-sky-700 dark:text-sky-300 border border-sky-300' :
-            'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
-          }`}>
+              'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300'
+            }`}>
             Nível: {nivelAtual}
           </span>
 
@@ -2843,12 +2912,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 setGravidadeTemp(ng);
                 triggerAutosave();
               }}
-              className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 border outline-none cursor-pointer ${
-                gravidadeTemp === 'Crítica' ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
+              className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 border outline-none cursor-pointer ${gravidadeTemp === 'Crítica' ? 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
                 gravidadeTemp === 'Alta' ? 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
-                gravidadeTemp === 'Média' ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
-                'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
-              }`}
+                  gravidadeTemp === 'Média' ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
+                    'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
+                }`}
               title="Clique para alterar a gravidade"
             >
               <option value="Baixa">Gravidade: Baixa</option>
@@ -2857,12 +2925,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <option value="Crítica">Gravidade: Crítica</option>
             </select>
           ) : (
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-              record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${record.gravidade === 'Crítica' ? 'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/80 dark:text-rose-300' :
               record.gravidade === 'Alta' ? 'bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-950/80 dark:text-orange-300' :
-              record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
-              'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
-            }`}>
+                record.gravidade === 'Média' ? 'bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/80 dark:text-amber-300' :
+                  'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300'
+              }`}>
               Gravidade: {record.gravidade}
             </span>
           )}
@@ -2884,11 +2951,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         {/* Cabeçalho do Bloco de Governança */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
-              isEncerrada
-                ? 'bg-emerald-500/20 text-emerald-400'
-                : 'bg-amber-500/20 text-amber-400'
-            }`}>
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${isEncerrada
+              ? 'bg-emerald-500/20 text-emerald-400'
+              : 'bg-amber-500/20 text-amber-400'
+              }`}>
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
@@ -2904,22 +2970,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           {/* SLA Badge no topo */}
           <div>
             {isEncerrada ? (
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : 'bg-red-500/20 text-red-300 border border-red-500/40'
-              }`}>
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : 'bg-red-500/20 text-red-300 border border-red-500/40'
+                }`}>
                 <CheckCircle2 className="w-4 h-4" />
                 {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'CONCLUÍDO NO PRAZO' : 'CONCLUÍDO COM ATRASO'}
               </span>
             ) : (
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
-                slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : slaCalc.slaStatus === 'PROXIMO_DO_VENCIMENTO'
                   ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse'
                   : 'bg-red-500/20 text-red-300 border border-red-500/40 animate-pulse'
-              }`}>
+                }`}>
                 <Clock className="w-4 h-4" />
                 {slaCalc.slaStatus === 'ATRASADO'
                   ? `EM ATRASO: ${slaCalc.formattedDelay}`
@@ -3000,22 +3064,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           {/* Card 4: Relógio de SLA */}
           <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/60 space-y-1">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-              <Clock className={`w-3.5 h-3.5 ${
-                slaCalc.slaColor === 'verde'
-                  ? 'text-emerald-400'
-                  : slaCalc.slaColor === 'laranja'
-                  ? 'text-amber-400'
-                  : 'text-rose-400'
-              }`} />
-              Relógio de SLA (Úteis)
-            </span>
-            <div className={`font-bold truncate text-xs sm:text-sm ${
-              slaCalc.slaColor === 'verde'
+              <Clock className={`w-3.5 h-3.5 ${slaCalc.slaColor === 'verde'
                 ? 'text-emerald-400'
                 : slaCalc.slaColor === 'laranja'
+                  ? 'text-amber-400'
+                  : 'text-rose-400'
+                }`} />
+              Relógio de SLA (Úteis)
+            </span>
+            <div className={`font-bold truncate text-xs sm:text-sm ${slaCalc.slaColor === 'verde'
+              ? 'text-emerald-400'
+              : slaCalc.slaColor === 'laranja'
                 ? 'text-amber-400'
                 : 'text-rose-400'
-            }`}>
+              }`}>
               {isEncerrada
                 ? (slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'CONCLUÍDO NO PRAZO' : 'CONCLUÍDO COM ATRASO')
                 : (slaCalc.isAtrasado ? `ATRASADO: ${slaCalc.formattedDelay}` : `${slaCalc.formattedRemaining}`)}
@@ -3086,9 +3148,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-900 dark:text-white truncate">{m.titulo}</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase ${
-                    m.status === 'Realizada' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                  }`}>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase ${m.status === 'Realizada' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}>
                     {m.status}
                   </span>
                 </div>
@@ -3231,15 +3292,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 type="button"
                 onClick={() => setEtapaVisualizacao(et.num)}
                 title={et.tooltip}
-                className={`h-[58px] p-2 rounded-xl text-left flex flex-col justify-between border select-none overflow-hidden transition-all cursor-pointer ${
-                  isEmVisualizacao
-                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm ring-2 ring-emerald-400/50'
-                    : et.statusEtapa === 'concluida'
+                className={`h-[58px] p-2 rounded-xl text-left flex flex-col justify-between border select-none overflow-hidden transition-all cursor-pointer ${isEmVisualizacao
+                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm ring-2 ring-emerald-400/50'
+                  : et.statusEtapa === 'concluida'
                     ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
                     : isOperacionalAtual
-                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/60'
-                    : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                }`}
+                      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                      : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <et.Icon className="w-4 h-4 shrink-0" />
@@ -3663,7 +3723,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         className={`relative p-3 rounded-xl border-2 border-dashed transition-all cursor-pointer outline-none select-none ${isDraggingOverAbertura
                           ? 'border-emerald-500 bg-emerald-500/10 scale-[1.01]'
                           : 'border-slate-300 dark:border-slate-700 hover:border-emerald-500/70 bg-white/70 dark:bg-slate-900/60'
-                        } ${fotosAberturaArquivos.length >= 5 ? 'opacity-50 cursor-not-allowed' : ''}`}
+                          } ${fotosAberturaArquivos.length >= 5 ? 'opacity-50 cursor-not-allowed' : ''}`}
                         title="Clique aqui e pressione Ctrl + V ou clique com botão direito e escolha Colar para adicionar imagem copiada"
                       >
                         <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-center sm:text-left pointer-events-none">
@@ -4337,8 +4397,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       type="button"
                       onClick={() => setProfundidadePorques(3)}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${profundidadePorques === 3
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
-                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
                         }`}
                     >
                       <div className="flex items-center justify-between">
@@ -4357,8 +4417,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       type="button"
                       onClick={() => setProfundidadePorques(5)}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${profundidadePorques === 5
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
-                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
                         }`}
                     >
                       <div className="flex items-center justify-between">
@@ -4741,29 +4801,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
                     {listaEvidenciasInternas.map((item, idx) => {
                       const isPdf = item.formato === 'pdf' || item.tipoArquivo?.includes('pdf') || item.nomeArquivo?.toLowerCase().endsWith('.pdf');
-                      const targetUrl = item.url || item.urlOuDescricao || item.dataUrl || '';
-
-                      const handleOpenPdf = (e: React.MouseEvent) => {
-                        e.preventDefault();
-                        if (!targetUrl) return;
-                        if (targetUrl.startsWith('data:application/pdf')) {
-                          try {
-                            const byteCharacters = atob(targetUrl.split(',')[1]);
-                            const byteNumbers = new Array(byteCharacters.length);
-                            for (let i = 0; i < byteCharacters.length; i++) {
-                              byteNumbers[i] = byteCharacters.charCodeAt(i);
-                            }
-                            const byteArray = new Uint8Array(byteNumbers);
-                            const blob = new Blob([byteArray], { type: 'application/pdf' });
-                            const blobUrl = URL.createObjectURL(blob);
-                            window.open(blobUrl, '_blank');
-                          } catch (_) {
-                            window.open(targetUrl, '_blank');
-                          }
-                        } else {
-                          window.open(targetUrl, '_blank');
-                        }
-                      };
 
                       return (
                         <div
@@ -4772,7 +4809,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         >
                           {isPdf ? (
                             <div
-                              onClick={handleOpenPdf}
+                              onClick={(e) => handleOpenArquivo(item, e)}
                               className="w-12 h-12 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 flex flex-col items-center justify-center text-red-600 dark:text-red-400 shrink-0 cursor-pointer hover:scale-105 transition-transform"
                               title="Clique para visualizar o documento PDF"
                             >
@@ -4796,7 +4833,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
-                                onClick={isPdf ? handleOpenPdf : () => setFotoZoom(item)}
+                                onClick={isPdf ? ((e) => handleOpenArquivo(item, e)) : () => setFotoZoom(item)}
                                 className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate hover:text-emerald-600 dark:hover:text-emerald-400 cursor-pointer"
                                 title={item.nomeArquivo}
                               >
@@ -4818,7 +4855,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                             {isPdf ? (
                               <button
                                 type="button"
-                                onClick={handleOpenPdf}
+                                onClick={(e) => handleOpenArquivo(item, e)}
                                 className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
                                 title="Abrir / Baixar PDF"
                               >
@@ -4904,29 +4941,6 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
                     {listaEvidenciasExternas.map((item, idx) => {
                       const isPdf = item.formato === 'pdf' || item.tipoArquivo?.includes('pdf') || item.nomeArquivo?.toLowerCase().endsWith('.pdf');
-                      const targetUrl = item.url || item.urlOuDescricao || item.dataUrl || '';
-
-                      const handleOpenPdf = (e: React.MouseEvent) => {
-                        e.preventDefault();
-                        if (!targetUrl) return;
-                        if (targetUrl.startsWith('data:application/pdf')) {
-                          try {
-                            const byteCharacters = atob(targetUrl.split(',')[1]);
-                            const byteNumbers = new Array(byteCharacters.length);
-                            for (let i = 0; i < byteCharacters.length; i++) {
-                              byteNumbers[i] = byteCharacters.charCodeAt(i);
-                            }
-                            const byteArray = new Uint8Array(byteNumbers);
-                            const blob = new Blob([byteArray], { type: 'application/pdf' });
-                            const blobUrl = URL.createObjectURL(blob);
-                            window.open(blobUrl, '_blank');
-                          } catch (_) {
-                            window.open(targetUrl, '_blank');
-                          }
-                        } else {
-                          window.open(targetUrl, '_blank');
-                        }
-                      };
 
                       return (
                         <div
@@ -4935,7 +4949,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         >
                           {isPdf ? (
                             <div
-                              onClick={handleOpenPdf}
+                              onClick={(e) => handleOpenArquivo(item, e)}
                               className="w-12 h-12 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 flex flex-col items-center justify-center text-red-600 dark:text-red-400 shrink-0 cursor-pointer hover:scale-105 transition-transform"
                               title="Clique para visualizar o documento PDF"
                             >
@@ -4959,7 +4973,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
-                                onClick={isPdf ? handleOpenPdf : () => setFotoZoom(item)}
+                                onClick={isPdf ? ((e) => handleOpenArquivo(item, e)) : () => setFotoZoom(item)}
                                 className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
                                 title={item.nomeArquivo}
                               >
@@ -4981,7 +4995,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                             {isPdf ? (
                               <button
                                 type="button"
-                                onClick={handleOpenPdf}
+                                onClick={(e) => handleOpenArquivo(item, e)}
                                 className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
                                 title="Abrir / Baixar PDF"
                               >
@@ -5105,10 +5119,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <div
                     key={acao.id}
                     className={`p-4 rounded-xl border transition-all ${isConcluida
-                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800'
-                        : isAtrasada
-                          ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800'
-                          : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800'
+                      : isAtrasada
+                        ? 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800'
+                        : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
                       }`}
                   >
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -5116,8 +5130,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         <div className="flex items-center space-x-2">
                           <span className="text-xs font-bold text-slate-500">#{index + 1}</span>
                           <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${isConcluida ? 'bg-emerald-100 text-emerald-800' :
-                              isAtrasada ? 'bg-rose-100 text-rose-800' :
-                                'bg-indigo-100 text-indigo-800'
+                            isAtrasada ? 'bg-rose-100 text-rose-800' :
+                              'bg-indigo-100 text-indigo-800'
                             }`}>
                             {isAtrasada ? 'ATRASADA' : acao.status}
                           </span>
@@ -5431,11 +5445,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <label className="text-sm font-bold text-slate-900 dark:text-white">
                     1. A ação resolveu o problema observado?
                   </label>
-                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                    eficaciaRespSimNao === 'Sim' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${eficaciaRespSimNao === 'Sim' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' :
                     eficaciaRespSimNao === 'Parcialmente' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' :
-                    'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                  }`}>
+                      'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                    }`}>
                     {eficaciaRespSimNao}
                   </span>
                 </div>
@@ -5449,15 +5462,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         setEficaciaRespSimNao(opcao);
                         triggerAutosave();
                       }}
-                      className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        eficaciaRespSimNao === opcao
-                          ? opcao === 'Sim'
-                            ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/50'
-                            : opcao === 'Parcialmente'
+                      className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${eficaciaRespSimNao === opcao
+                        ? opcao === 'Sim'
+                          ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/50'
+                          : opcao === 'Parcialmente'
                             ? 'bg-amber-600 text-white shadow-md ring-2 ring-amber-500/50'
                             : 'bg-rose-600 text-white shadow-md ring-2 ring-rose-500/50'
-                          : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
+                        : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
                     >
                       {opcao === 'Sim' && <Check className="w-4 h-4" />}
                       {opcao === 'Não' && <X className="w-4 h-4" />}
@@ -5492,9 +5504,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <label className="text-sm font-bold text-slate-900 dark:text-white">
                     2. O problema voltou a ocorrer após a execução das ações?
                   </label>
-                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                    problemaVoltou === 'Não' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                  }`}>
+                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${problemaVoltou === 'Não' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                    }`}>
                     {problemaVoltou}
                   </span>
                 </div>
@@ -5508,13 +5519,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         setProblemaVoltou(opcao);
                         triggerAutosave();
                       }}
-                      className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        problemaVoltou === opcao
-                          ? opcao === 'Não'
-                            ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/50'
-                            : 'bg-rose-600 text-white shadow-md ring-2 ring-rose-500/50'
-                          : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
+                      className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${problemaVoltou === opcao
+                        ? opcao === 'Não'
+                          ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-500/50'
+                          : 'bg-rose-600 text-white shadow-md ring-2 ring-rose-500/50'
+                        : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
                     >
                       {opcao === 'Não' ? <Check className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
                       <span>{opcao === 'Não' ? 'Não (Sem reincidência)' : 'Sim (Houve reincidência)'}</span>
@@ -5885,10 +5895,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </div>
                 <div>
                   <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${record.aprovacao?.status === 'Aprovado'
-                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300'
-                      : record.aprovacao?.status === 'Rejeitado'
-                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300'
-                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300'
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300'
+                    : record.aprovacao?.status === 'Rejeitado'
+                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300'
                     }`}>
                     {record.aprovacao?.status === 'Aprovado' ? '✓ Aprovado Formalmente' : record.aprovacao?.status === 'Rejeitado' ? '✕ Rejeitado' : '⏳ Aprovação Pendente'}
                   </span>
@@ -6017,8 +6027,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 type="button"
                 onClick={() => setFiltroHistorico('TODOS')}
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${filtroHistorico === 'TODOS'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
               >
                 Todos ({timelineEntries.length})
@@ -6027,8 +6037,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 type="button"
                 onClick={() => setFiltroHistorico('EDICOES')}
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${filtroHistorico === 'EDICOES'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
               >
                 Edições de Campos ({record.historicoAlteracoes?.length || 0})
@@ -6037,8 +6047,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 type="button"
                 onClick={() => setFiltroHistorico('PASSAGENS')}
                 className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${filtroHistorico === 'PASSAGENS'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
               >
                 Passagens de Condução ({record.historicoPassagens?.length || 0})
@@ -6062,8 +6072,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-slate-800 dark:text-slate-200">{item.titulo}</span>
                           <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${item.tipo === 'PASSAGEM'
-                              ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
-                              : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                            ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
+                            : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
                             }`}>
                             {item.badge}
                           </span>
@@ -6443,11 +6453,10 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                           key={d}
                           type="button"
                           onClick={() => setQuickData(d)}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium border transition cursor-pointer ${
-                            quickData === d
-                              ? 'bg-emerald-600 text-white border-emerald-600 font-bold'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                          }`}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium border transition cursor-pointer ${quickData === d
+                            ? 'bg-emerald-600 text-white border-emerald-600 font-bold'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                            }`}
                           title={`Usar data da reunião agendada (${formatLocalDateBr(d)})`}
                         >
                           {formatLocalDateBr(d)}
