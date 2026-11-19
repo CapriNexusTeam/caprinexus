@@ -1,7 +1,7 @@
 // src/components/nc_ac2/NcAc2ModuleView.tsx
 // Módulo Oficial Reestruturado: NCAC 2 Integrada (Gestão Completa de Não Conformidades)
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { db } from '../../services/firebaseConfig';
 import { systemSyncService } from '../../services/systemSyncService';
 import { ModuleContainer } from '../ModuleContainer';
@@ -919,6 +919,11 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setLogs([]);
   };
 
+  // Contagem de ocorrências em aberto (NC e OM) para exibição do indicador na aba Registros
+  const totalEmAberto = useMemo(() => {
+    return records.filter(r => r.status !== 'ENCERRADA' && r.status !== 'CANCELADA' && r.workflowStage !== 'encerrada').length;
+  }, [records]);
+
   // Definição das 6 Abas Oficiais na ordem homologada (Item 38 dos Requisitos)
   const tabs: TabItem[] = [
     {
@@ -929,7 +934,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     {
       id: 'registros',
       label: 'Registros',
-      icon: FileSpreadsheet
+      icon: FileSpreadsheet,
+      badge: totalEmAberto > 0 ? totalEmAberto : undefined
     },
     {
       id: 'reunioes',

@@ -281,6 +281,7 @@ export interface NcAc2Record {
   lote?: string;
   quantidade?: string;
   acaoImediataContencao: string;
+  impactoCusto?: string; // Impacto / Custo Potencial (NC) ou Investimento Estimado / Payback Previsto (OM)
   responsavelInicial?: string;
   evidenciasAnexo?: string;
   prazoInicial?: string;

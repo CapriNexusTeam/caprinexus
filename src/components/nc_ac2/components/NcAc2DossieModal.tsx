@@ -368,6 +368,17 @@ export const NcAc2DossieModal: React.FC<NcAc2DossieModalProps> = ({
                 </div>
               )}
 
+              {record.impactoCusto && (
+                <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
+                  <span className="font-bold text-emerald-700 dark:text-emerald-300 block mb-1">
+                    {record.tipo === 'OM' ? 'Investimento Estimado / Retorno e Payback Previsto:' : 'Impacto Financeiro / Custo Potencial:'}
+                  </span>
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed font-semibold">
+                    {record.impactoCusto}
+                  </p>
+                </div>
+              )}
+
               {/* Fotos e Evidências da Abertura */}
               {(() => {
                 const fotos = (record.evidencias || []).filter(

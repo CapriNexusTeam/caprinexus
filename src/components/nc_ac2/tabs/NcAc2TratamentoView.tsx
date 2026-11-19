@@ -833,6 +833,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const [etapa1Lote, setEtapa1Lote] = useState(record.lote || '');
   const [etapa1Quantidade, setEtapa1Quantidade] = useState(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
   const [etapa1Contencao, setEtapa1Contencao] = useState(record.acaoImediataContencao || '');
+  const [etapa1ImpactoCusto, setEtapa1ImpactoCusto] = useState(record.impactoCusto || '');
   const [gravidadeTemp, setGravidadeTemp] = useState<NcAc2Severity>(record.gravidade || 'Média');
 
   // Sincronização ao vivo dos Cadastros (Origens, Locais, Setores)
@@ -928,6 +929,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     setEtapa1Lote(record.lote || '');
     setEtapa1Quantidade(record.quantidade !== undefined && record.quantidade !== null ? String(record.quantidade) : '');
     setEtapa1Contencao(record.acaoImediataContencao || '');
+    setEtapa1ImpactoCusto(record.impactoCusto || '');
     setGravidadeTemp(record.gravidade || 'Média');
     setSetorEmitenteTemp(record.setorEmitente || record.departamento || '');
     setSetorDestinoTemp(record.setorDestino || record.departamento || '');
@@ -1356,6 +1358,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           lote: etapa1Lote.trim() || undefined,
           quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
           acaoImediataContencao: etapa1Contencao.trim() !== '' ? etapa1Contencao.trim() : record.acaoImediataContencao,
+          impactoCusto: etapa1ImpactoCusto.trim() !== '' ? etapa1ImpactoCusto.trim() : record.impactoCusto,
           setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
           departamento: setorEmitenteTemp.trim() || record.departamento,
           setorDestino: setorDestinoTemp.trim() || record.setorDestino,
@@ -1394,7 +1397,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }, 2000);
   }, [
     statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
-    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorEmitenteTemp, setorDestinoTemp,
+    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, etapa1ImpactoCusto, setorEmitenteTemp, setorDestinoTemp,
     gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
     causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
     hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
@@ -1419,6 +1422,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         lote: etapa1Lote.trim() || undefined,
         quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
         acaoImediataContencao: etapa1Contencao.trim() !== '' ? etapa1Contencao.trim() : record.acaoImediataContencao,
+        impactoCusto: etapa1ImpactoCusto.trim() !== '' ? etapa1ImpactoCusto.trim() : record.impactoCusto,
         setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
         departamento: setorEmitenteTemp.trim() || record.departamento,
         setorDestino: setorDestinoTemp.trim() || record.setorDestino,
@@ -1452,7 +1456,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     } catch (_) { }
   }, [
     statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
-    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, setorEmitenteTemp, setorDestinoTemp,
+    etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, etapa1ImpactoCusto, setorEmitenteTemp, setorDestinoTemp,
     gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
     causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
     hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
@@ -1671,6 +1675,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         lote: etapa1Lote.trim() || undefined,
         quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
         acaoImediataContencao: contencaoFinal,
+        impactoCusto: etapa1ImpactoCusto.trim() || undefined,
         setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
         departamento: setorEmitenteTemp.trim() || record.departamento,
         setorDestino: setorDestinoTemp.trim() || record.setorDestino,
@@ -1700,6 +1705,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       if (updated.setorDestino !== record.setorDestino) camposAlterados.push('Setor Destino');
       if (updated.gravidade !== record.gravidade) camposAlterados.push('Gravidade');
       if (updated.acaoImediataContencao !== record.acaoImediataContencao) camposAlterados.push('Contenção');
+      if (updated.impactoCusto !== record.impactoCusto) camposAlterados.push(isOM ? 'Investimento/Payback' : 'Impacto/Custo');
       if (novasEvidencias.length > 0) camposAlterados.push(`${novasEvidencias.length} foto(s) de evidência anexada(s)`);
 
       const descrHist = camposAlterados.length > 0
@@ -2699,6 +2705,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               lote: etapa1Lote.trim() || undefined,
               quantidade: etapa1Quantidade ? etapa1Quantidade.trim() || undefined : record.quantidade,
               acaoImediataContencao: contencaoFinal,
+        impactoCusto: etapa1ImpactoCusto.trim() || undefined,
               setorEmitente: setorEmitenteTemp.trim() || record.setorEmitente,
               departamento: setorEmitenteTemp.trim() || record.departamento,
               setorDestino: setorDestinoTemp.trim() || record.setorDestino,
@@ -3559,8 +3566,36 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 id="contencao_input"
                 rows={3}
                 placeholder="O que foi feito imediatamente para conter o problema e proteger o cliente / lote / processo?"
-                className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-y"
               />
+
+              {/* Impacto / Custo Potencial (NC) ou Investimento e Payback (OM) */}
+              <div className="space-y-1.5 pt-1">
+                <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    {isOM ? 'Investimento Estimado / Retorno e Payback Previsto' : 'Impacto Financeiro / Custo Potencial'}
+                    {podeEditarAbertura && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-normal lowercase">(editável)</span>}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-normal lowercase">(opcional)</span>
+                </label>
+                {podeEditarAbertura ? (
+                  <textarea
+                    value={etapa1ImpactoCusto}
+                    onChange={(e) => setEtapa1ImpactoCusto(e.target.value)}
+                    onBlur={handleCommitDraft}
+                    rows={2}
+                    placeholder={isOM
+                      ? 'Ex: Investimento de R$ 5.000 em melhoria de sensores; Payback estimado em 2 meses (economia de R$ 2.500/mês).'
+                      : 'Ex: R$ 2.500 (perda de insumos, retrabalho na linha, frete extra ou custo operacional).'}
+                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 outline-none resize-y"
+                  />
+                ) : (
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-200 text-sm">
+                    {record.impactoCusto || (isOM ? 'Investimento / Payback não informado' : 'Impacto financeiro / custo não informado')}
+                  </div>
+                )}
+              </div>
 
               {/* Evidências Fotográficas da Ocorrência (Etapa de Abertura) */}
               {(() => {

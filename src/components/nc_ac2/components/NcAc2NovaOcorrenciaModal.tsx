@@ -547,6 +547,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   // Ação imediata livre ("O que você fez imediatamente?")
   const [acaoImediataTexto, setAcaoImediataTexto] = useState('');
+  const [impactoCusto, setImpactoCusto] = useState('');
 
   // 1.2 Lote e Quantidade separados
   const [lote, setLote] = useState('');
@@ -878,6 +879,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           if (d.descricaoDesvio) setDescricaoDesvio(d.descricaoDesvio);
           if (d.titulo) setTitulo(d.titulo);
           if (d.acaoImediataTexto) setAcaoImediataTexto(d.acaoImediataTexto);
+          if (d.impactoCusto) setImpactoCusto(d.impactoCusto);
           if (d.dataOcorrido) setDataOcorrido(d.dataOcorrido);
           if (d.setorEmitente) setSetorEmitente(d.setorEmitente);
           if (d.setorDestino) {
@@ -1077,6 +1079,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         descricaoDesvio,
         titulo,
         acaoImediataTexto,
+        impactoCusto,
         dataOcorrido,
         setorEmitente,
         setorDestino,
@@ -1146,6 +1149,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     titulo,
     descricaoDesvio,
     acaoImediataTexto,
+    impactoCusto,
     dataOcorrido,
     setorEmitente,
     setorDestino,
@@ -1226,6 +1230,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     setPrazoInicial('');
     setTipoFalha('');
     setAcaoImediataTexto('');
+    setImpactoCusto('');
     setLote('');
     setQuantidade('');
     setDisposicao('' as any);
@@ -1268,6 +1273,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       lote.trim() ||
       quantidade.trim() ||
       acaoImediataTexto.trim() ||
+      impactoCusto.trim() ||
       origemEmpresa.trim() ||
       fotosEvidencias.length > 0 ||
       descricaoFalhaMaquina.trim()
@@ -1281,6 +1287,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     lote,
     quantidade,
     acaoImediataTexto,
+    impactoCusto,
     origemEmpresa,
     fotosEvidencias,
     descricaoFalhaMaquina
@@ -1556,6 +1563,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         lote: lote.trim() || undefined,
         quantidade: quantidade.trim() || undefined,
         acaoImediataContencao: acaoImediataTextoFinal,
+        impactoCusto: impactoCusto.trim() || undefined,
         responsavelInicial: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
         responsavelEtapaAtual: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
         prazoInicio: prazoInicio || undefined,
@@ -2184,16 +2192,43 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                       ? 'O que foi feito inicialmente? (quando aplicável)'
                       : 'O que você fez imediatamente? (Ação imediata de contenção)'}
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={3}
                     placeholder={isOM
                       ? 'Ex: Testar uma guia ajustável com a equipe do primeiro turno.'
                       : 'Ex: Separei o palete e avisei o responsável.'}
                     value={acaoImediataTexto}
                     onChange={(e) => setAcaoImediataTexto(e.target.value)}
-                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 ${isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
                       }`}
                   />
+                </div>
+
+                {/* Impacto / Custo Potencial (NC) ou Investimento Estimado e Payback (OM) */}
+                <div>
+                  <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1 flex items-center justify-between">
+                    <span>
+                      {isOM
+                        ? 'Investimento Estimado / Retorno e Payback Previsto'
+                        : 'Impacto Financeiro / Custo Potencial'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-normal">(Opcional)</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder={isOM
+                      ? 'Ex: Investimento de R$ 5.000 em melhoria de sensores; Payback estimado em 2 meses (economia de R$ 2.500/mês).'
+                      : 'Ex: R$ 2.500 (perda de insumos, retrabalho na linha, frete extra ou custo operacional gerado pelo desvio).'}
+                    value={impactoCusto}
+                    onChange={(e) => setImpactoCusto(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 outline-none text-xs text-slate-900 dark:text-white placeholder:text-slate-400 resize-y ${isOM ? 'focus:ring-2 focus:ring-emerald-500' : 'focus:ring-2 focus:ring-amber-500'
+                      }`}
+                  />
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                    {isOM
+                      ? 'Estime custos de implantação, ferramentas necessárias ou o tempo/valor de retorno (Payback) esperado com esta melhoria.'
+                      : 'Estime o valor aproximado do prejuízo, retrabalho, perda de produto, frete extra ou custos gerados pelo desvio.'}
+                  </p>
                 </div>
               </div>
 

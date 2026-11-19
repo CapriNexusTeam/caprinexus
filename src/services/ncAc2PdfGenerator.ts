@@ -247,6 +247,16 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     ]
   ];
 
+  if (record.impactoCusto) {
+    desvioContencaoBody.push([
+      {
+        content: isOM ? 'Investimento / Payback Previsto:' : 'Impacto Financeiro / Custo:',
+        styles: { fontStyle: 'bold', fillColor: [241, 245, 249] }
+      },
+      { content: record.impactoCusto, styles: { textColor: [15, 23, 42] } }
+    ]);
+  }
+
   renderAutoTable({
     startY: currentY,
     theme: 'grid',

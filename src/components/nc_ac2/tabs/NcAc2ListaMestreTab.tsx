@@ -1139,6 +1139,13 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     setTimeout(() => setToastMsg(null), 3500);
   };
 
+  const contagemEmAberto = useMemo(() => {
+    const abertas = records.filter(r => r.status !== 'ENCERRADA' && r.status !== 'CANCELADA' && r.workflowStage !== 'encerrada');
+    const ncs = abertas.filter(r => r.tipo !== 'OM').length;
+    const oms = abertas.filter(r => r.tipo === 'OM').length;
+    return { total: abertas.length, ncs, oms };
+  }, [records]);
+
   return (
     <div className="space-y-6">
 
@@ -1175,7 +1182,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 ml-auto">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0 ml-auto">
+            {/* Indicador de Ocorrências em Aberto */}
+            <div
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 font-bold text-xs shadow-xs"
+              title={`${contagemEmAberto.total} ocorrência(s) em aberto no total: ${contagemEmAberto.ncs} Não Conformidade(s) e ${contagemEmAberto.oms} Oportunidade(s) de Melhoria`}
+            >
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+              <span>{contagemEmAberto.total} em aberto</span>
+              <span className="text-[10px] text-amber-700/80 dark:text-amber-300/80 font-normal">
+                ({contagemEmAberto.ncs} NC • {contagemEmAberto.oms} OM)
+              </span>
+            </div>
+
             {/* Dropdown de Tipo (NC vs OM) com destaque na linha superior */}
             <select
               value={tipoFilter}
