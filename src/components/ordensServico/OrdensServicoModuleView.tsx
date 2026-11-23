@@ -241,12 +241,11 @@ export const OrdensServicoModuleView: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsModoTecnicoOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-400/40 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-black shadow-md shadow-blue-500/20 transition-all cursor-pointer active:scale-95 shrink-0"
+              className="bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl px-4 h-10 font-medium transition-all duration-200 flex items-center gap-2 cursor-pointer shrink-0"
               title="Abrir o cockpit mobile do técnico com cronômetro de atendimento e fila de trabalho"
             >
-              <Smartphone size={15} className="text-amber-300" />
+              <Smartphone size={16} className="text-blue-400" />
               <span>Modo Técnico de Campo</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping ml-0.5" />
             </button>
           }
         />
@@ -285,6 +284,7 @@ export const OrdensServicoModuleView: React.FC = () => {
                   : 'Novo Registro'
               }
               themeColor="blue"
+              buttonClassName="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-xl bg-blue-600/90 hover:bg-blue-500 text-white border border-blue-400/20 shadow-sm transition-all cursor-pointer active:scale-95"
               onClick={activeTab === 'preventivas' ? handleOpenNovoPlano : undefined}
               options={
                 activeTab === 'preventivas'

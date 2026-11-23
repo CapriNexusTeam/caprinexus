@@ -21,22 +21,22 @@ export interface ModuleTabsProps {
 }
 
 const themeActiveClasses: Record<string, string> = {
-  amber: 'bg-amber-500 text-slate-950 font-black shadow-sm ring-1 ring-amber-400/50',
-  emerald: 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-emerald-400/50',
-  blue: 'bg-blue-600 text-white dark:bg-blue-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-blue-400/50',
-  indigo: 'bg-indigo-600 text-white dark:bg-indigo-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-indigo-400/50',
-  violet: 'bg-violet-600 text-white dark:bg-violet-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-violet-400/50',
-  teal: 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-teal-400/50',
-  rose: 'bg-rose-600 text-white dark:bg-rose-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-rose-400/50',
-  orange: 'bg-orange-600 text-white dark:bg-orange-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-orange-400/50',
-  cyan: 'bg-cyan-600 text-white dark:bg-cyan-500 dark:text-slate-950 font-black shadow-sm ring-1 ring-cyan-400/50',
-  slate: 'bg-slate-900 text-white dark:bg-slate-800 dark:text-amber-400 dark:border dark:border-amber-500/40 font-black shadow-sm ring-1 ring-slate-400/50 dark:ring-amber-500/30',
+  amber: 'bg-amber-500 text-slate-950 font-bold shadow-sm ring-1 ring-amber-400/50',
+  emerald: 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-emerald-400/50',
+  blue: 'bg-blue-600 text-white shadow-sm shadow-blue-950/40 font-medium',
+  indigo: 'bg-indigo-600 text-white dark:bg-indigo-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-indigo-400/50',
+  violet: 'bg-violet-600 text-white dark:bg-violet-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-violet-400/50',
+  teal: 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-teal-400/50',
+  rose: 'bg-rose-600 text-white dark:bg-rose-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-rose-400/50',
+  orange: 'bg-orange-600 text-white dark:bg-orange-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-orange-400/50',
+  cyan: 'bg-cyan-600 text-white dark:bg-cyan-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-cyan-400/50',
+  slate: 'bg-slate-900 text-white dark:bg-slate-800 dark:text-amber-400 dark:border dark:border-amber-500/40 font-bold shadow-sm ring-1 ring-slate-400/50 dark:ring-amber-500/30',
 };
 
 const themeBadgeActiveClasses: Record<string, string> = {
   amber: 'bg-black/20 text-slate-950',
   emerald: 'bg-white/20 dark:bg-black/20 text-white dark:text-slate-950',
-  blue: 'bg-white/20 dark:bg-black/20 text-white dark:text-slate-950',
+  blue: 'bg-white/20 text-white',
   indigo: 'bg-white/20 dark:bg-black/20 text-white dark:text-slate-950',
   violet: 'bg-white/20 dark:bg-black/20 text-white dark:text-slate-950',
   teal: 'bg-white/20 dark:bg-black/20 text-white dark:text-slate-950',
@@ -227,10 +227,10 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                 aria-selected={isActive}
                 aria-disabled={tab.disabled}
                 onClick={(e) => handleTabClick(e, tab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
+                className={`h-9 px-3.5 rounded-xl text-sm font-medium transition-all duration-200 flex items-center gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
                   isActive
                     ? `${activeClass} border-transparent`
-                    : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/90 hover:text-slate-900 dark:hover:text-white shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/90 hover:text-slate-900 dark:hover:text-slate-100 shadow-xs'
                 } ${pulseClass} ${tab.disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`}
               >
                 {tab.icon && (

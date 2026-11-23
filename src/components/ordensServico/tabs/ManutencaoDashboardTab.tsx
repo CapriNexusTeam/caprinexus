@@ -630,28 +630,28 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
             <button
               type="button"
               onClick={handleExportRelatorioExecutivoPDF}
-              className="flex-1 sm:flex-none px-4 h-10 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 rounded-xl transition flex items-center justify-center gap-2 border border-slate-300 dark:border-slate-700 shadow-xs cursor-pointer active:scale-95"
+              className="group flex-1 sm:flex-none bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 hover:border-slate-600 text-slate-200 hover:text-white rounded-xl px-4 h-10 text-sm font-medium transition-all duration-200 flex items-center justify-center gap-2 shadow-sm cursor-pointer active:scale-95"
               title="Baixar Relatório Executivo Mensal de Manutenção em PDF com 1 clique"
             >
-              <FileText size={15} className="text-indigo-600 dark:text-indigo-400" />
+              <FileText size={16} className="text-slate-400 group-hover:text-blue-400 transition-colors" />
               <span>Relatório Executivo (PDF)</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenNovoPlano}
-              className="flex-1 sm:flex-none px-4 h-10 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700 cursor-pointer shadow-xs active:scale-95"
+              className="group flex-1 sm:flex-none bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 hover:border-slate-600 text-slate-200 hover:text-white rounded-xl px-4 h-10 text-sm font-medium transition-all duration-200 flex items-center justify-center gap-2 shadow-sm cursor-pointer active:scale-95"
             >
-              <Calendar size={15} className="text-emerald-500" />
+              <Calendar size={16} className="text-slate-400 group-hover:text-blue-400 transition-colors" />
               <span>Plano Preventivo</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenNovaOs}
-              className="flex-1 sm:flex-none px-4.5 h-10 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-md shadow-blue-500/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+              className="flex-1 sm:flex-none bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-semibold rounded-xl px-5 h-10 shadow-md shadow-blue-950/50 border border-blue-400/20 transition-all duration-200 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Wrench size={15} />
+              <Wrench size={16} />
               <span>Abrir Ordem de Serviço</span>
             </button>
           </div>

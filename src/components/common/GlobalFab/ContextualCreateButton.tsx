@@ -17,6 +17,7 @@ export interface ContextualCreateButtonProps {
   options?: CreateOption[];
   canCreate?: boolean;
   className?: string;
+  buttonClassName?: string;
   variant?: 'primary' | 'secondary';
   themeColor?: 'amber' | 'emerald' | 'blue' | 'rose' | 'indigo' | 'teal' | 'cyan';
 }
@@ -28,6 +29,7 @@ export const ContextualCreateButton: React.FC<ContextualCreateButtonProps> = ({
   options,
   canCreate = true,
   className = '',
+  buttonClassName = '',
   variant = 'primary',
   themeColor = 'amber'
 }) => {
@@ -84,7 +86,7 @@ export const ContextualCreateButton: React.FC<ContextualCreateButtonProps> = ({
         type="button"
         onClick={handleMainClick}
         title={tooltip || label}
-        className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl shadow-sm transition-all duration-150 cursor-pointer select-none active:scale-95 ${selectedThemeStyle}`}
+        className={buttonClassName || `inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl shadow-sm transition-all duration-150 cursor-pointer select-none active:scale-95 ${selectedThemeStyle}`}
       >
         <Plus size={16} className="shrink-0" />
         <span>{label}</span>
