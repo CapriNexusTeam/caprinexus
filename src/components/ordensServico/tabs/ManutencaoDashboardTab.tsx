@@ -543,22 +543,22 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       
       {/* Barra de Filtros e Ações de O.S Integradas na Lateral */}
-      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 rounded-md p-3 sm:p-4 shadow-xs">
+      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 shadow-xs mb-4">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4">
           
           {/* Filtros Estendidos na Lateral */}
           <div className="flex flex-wrap items-center gap-2 text-xs flex-1">
             
             {/* 1. Filtro por Ano */}
-            <div className="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-slate-800/80 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs">
+            <div className="flex items-center gap-2 bg-[#F1F5F9] dark:bg-slate-800/80 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Ano:</span>
               <select
                 value={filtroAno}
                 onChange={e => setFiltroAno(e.target.value)}
-                className="text-xs font-bold bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
+                className="text-xs font-bold bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer h-full"
               >
                 <option value="" className="bg-white dark:bg-slate-900">Todos</option>
                 {anosDisponiveis.map(ano => (
@@ -568,34 +568,34 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
             </div>
 
             {/* 2. Filtro Data Início */}
-            <div className="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-slate-800/80 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs">
+            <div className="flex items-center gap-2 bg-[#F1F5F9] dark:bg-slate-800/80 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">De:</span>
               <input
                 type="date"
                 value={filtroDataInicio}
                 onChange={e => setFiltroDataInicio(e.target.value)}
-                className="text-xs bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
+                className="text-xs bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer h-full"
               />
             </div>
 
             {/* 3. Filtro Data Fim */}
-            <div className="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-slate-800/80 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs">
+            <div className="flex items-center gap-2 bg-[#F1F5F9] dark:bg-slate-800/80 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Até:</span>
               <input
                 type="date"
                 value={filtroDataFim}
                 onChange={e => setFiltroDataFim(e.target.value)}
-                className="text-xs bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer"
+                className="text-xs bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer h-full"
               />
             </div>
 
             {/* 4. Filtro Tipo de Manutenção */}
-            <div className="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-slate-800/80 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 shadow-2xs">
+            <div className="flex items-center gap-2 bg-[#F1F5F9] dark:bg-slate-800/80 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Tipo:</span>
               <select
                 value={filtroTipo}
                 onChange={e => setFiltroTipo(e.target.value)}
-                className="text-xs font-bold bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer max-w-[140px] truncate"
+                className="text-xs font-bold bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer max-w-[140px] truncate h-full"
               >
                 <option value="" className="bg-white dark:bg-slate-900">Todos</option>
                 {tiposManutencaoCadastrados.map(tipo => (
@@ -609,10 +609,10 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
               <button
                 type="button"
                 onClick={handleLimparFiltros}
-                className="px-2.5 py-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 rounded-md border border-rose-200 dark:border-rose-900/50 transition flex items-center gap-1 cursor-pointer"
+                className="px-3 h-10 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 rounded-xl border border-rose-200 dark:border-rose-900/50 transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
                 title="Limpar todos os filtros"
               >
-                <X size={12} />
+                <X size={13} />
                 <span>Limpar</span>
               </button>
             )}
@@ -630,26 +630,26 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
             <button
               type="button"
               onClick={handleExportRelatorioExecutivoPDF}
-              className="flex-1 sm:flex-none px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 rounded-md transition flex items-center justify-center gap-1.5 border border-slate-300 dark:border-slate-700 shadow-xs cursor-pointer"
+              className="flex-1 sm:flex-none px-4 h-10 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 rounded-xl transition flex items-center justify-center gap-2 border border-slate-300 dark:border-slate-700 shadow-xs cursor-pointer active:scale-95"
               title="Baixar Relatório Executivo Mensal de Manutenção em PDF com 1 clique"
             >
-              <FileText size={14} className="text-indigo-600 dark:text-indigo-400" />
+              <FileText size={15} className="text-indigo-600 dark:text-indigo-400" />
               <span>Relatório Executivo (PDF)</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenNovoPlano}
-              className="flex-1 sm:flex-none px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition flex items-center justify-center gap-1.5 border border-slate-200 dark:border-slate-700 cursor-pointer"
+              className="flex-1 sm:flex-none px-4 h-10 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700 cursor-pointer shadow-xs active:scale-95"
             >
-              <Calendar size={14} className="text-emerald-500" />
+              <Calendar size={15} className="text-emerald-500" />
               <span>Plano Preventivo</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenNovaOs}
-              className="flex-1 sm:flex-none px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-md shadow-sm transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+              className="flex-1 sm:flex-none px-4.5 h-10 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-md shadow-blue-500/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
             >
               <Wrench size={15} />
               <span>Abrir Ordem de Serviço</span>
@@ -659,106 +659,106 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
         </div>
       </div>
 
-      {/* Grid de 6 KPIs Principais (Bordas sutis rounded-md) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 sm:gap-4">
+      {/* Grid de 6 KPIs Principais (Polidos com rounded-2xl e gap-3.5) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 mb-6">
         
         {/* KPI 1: Total de OS */}
-        <div className="p-4 rounded-md bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+        <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[104px]">
           <div className="flex items-center justify-between text-blue-600 dark:text-blue-400">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de O.S</span>
-            <div className="p-2 rounded bg-blue-50 dark:bg-blue-950/50">
+            <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/50">
               <Wrench size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white leading-none">
               {stats.totalOrders}
             </div>
           </div>
         </div>
 
-        {/* KPI 2: Em Aberto (Novo card solicitado antes de Em Execução) */}
-        <div className="p-4 rounded-md bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+        {/* KPI 2: Em Aberto */}
+        <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[104px]">
           <div className="flex items-center justify-between text-sky-600 dark:text-sky-400">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Em Aberto</span>
-            <div className="p-2 rounded bg-sky-50 dark:bg-sky-950/50">
+            <div className="p-2 rounded-xl bg-sky-50 dark:bg-sky-950/50">
               <AlertCircle size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-sky-600 dark:text-sky-400">
+            <div className="text-2xl sm:text-3xl font-black text-sky-600 dark:text-sky-400 leading-none">
               {stats.abertas}
             </div>
           </div>
         </div>
 
         {/* KPI 3: Em Execução */}
-        <div className="p-4 rounded-md bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+        <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[104px]">
           <div className="flex items-center justify-between text-amber-600 dark:text-amber-400">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Em Execução</span>
-            <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/50">
+            <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/50">
               <Clock size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400">
+            <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 leading-none">
               {stats.emExecucao}
             </div>
           </div>
         </div>
 
         {/* KPI 4: Concluídas */}
-        <div className="p-4 rounded-md bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+        <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[104px]">
           <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Concluídas</span>
-            <div className="p-2 rounded bg-emerald-50 dark:bg-emerald-950/50">
+            <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50">
               <CheckCircle2 size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
+            <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 leading-none">
               {stats.concluidas}
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Taxa de resolução: <strong>{stats.taxaConclusao}%</strong>
             </p>
           </div>
         </div>
 
         {/* KPI 5: MTTR / Paradas */}
-        <div className="p-4 rounded-md bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+        <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[104px]">
           <div className="flex items-center justify-between text-indigo-600 dark:text-indigo-400">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">MTTR / Paradas</span>
-            <div className="p-2 rounded bg-indigo-50 dark:bg-indigo-950/50">
+            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50">
               <Activity size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+            <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white leading-none">
               {stats.mttrMedio} <span className="text-xs font-bold text-slate-500">h/OS</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
               Total de downtime: <strong>{stats.totalDowntime} horas</strong>
             </p>
           </div>
         </div>
 
         {/* KPI 6: Custo Geral Total */}
-        <div className="col-span-2 sm:col-span-1 lg:col-span-1 p-4 rounded-md bg-slate-950 text-white shadow-lg flex flex-col justify-between border-2 border-red-400/80 dark:border-red-500/80 shadow-[0_0_15px_rgba(239,68,68,0.12)]">
+        <div className="col-span-2 sm:col-span-1 lg:col-span-1 p-4 rounded-2xl bg-slate-950 text-white shadow-lg flex flex-col justify-between border-2 border-red-400/80 dark:border-red-500/80 shadow-[0_0_15px_rgba(239,68,68,0.12)] min-h-[104px]">
           <div className="flex items-center justify-between text-emerald-400">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Custo Geral Total</span>
-            <div className="p-2 rounded bg-red-950/40 border border-red-800/40 text-red-400">
+            <div className="p-2 rounded-xl bg-red-950/40 border border-red-800/40 text-red-400">
               <DollarSign size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-black text-emerald-400">
+            <div className="text-xl sm:text-2xl font-black text-emerald-400 leading-tight">
               R$ {stats.custoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
             </div>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-300 mt-1.5 font-medium">
               <span>Peças: <strong className="text-white">R$ {stats.custoPecas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
               <span className="text-slate-600">•</span>
-              <span>Outros Custos: <strong className="text-white">R$ {stats.outrosCustos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
+              <span>Outros: <strong className="text-white">R$ {stats.outrosCustos.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
             </div>
           </div>
         </div>
@@ -768,8 +768,8 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
       {/* Linha 2: Análise por Tipo de Manutenção + Análise por Departamento */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
-        {/* Tabela 1: Análise por Tipo de Manutenção (6 colunas - rounded-md) */}
-        <div className="lg:col-span-6 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-5 shadow-xs space-y-4 flex flex-col justify-between">
+        {/* Tabela 1: Análise por Tipo de Manutenção (6 colunas - rounded-2xl) */}
+        <div className="lg:col-span-6 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs space-y-4 flex flex-col justify-between">
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -848,8 +848,8 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
           </div>
         </div>
 
-        {/* Tabela 2: Análise por Departamento (6 colunas - rounded-md) */}
-        <div className="lg:col-span-6 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-5 shadow-xs space-y-4 flex flex-col justify-between">
+        {/* Tabela 2: Análise por Departamento (6 colunas - rounded-2xl) */}
+        <div className="lg:col-span-6 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs space-y-4 flex flex-col justify-between">
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -917,7 +917,7 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
         {/* Top 10 Ativos com mais manutenções - 5 colunas */}
-        <div className="lg:col-span-5 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-5 shadow-xs space-y-4">
+        <div className="lg:col-span-5 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Activity className="w-5 h-5 text-indigo-500" />
@@ -940,7 +940,7 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
                 <div 
                   key={idx}
                   onClick={() => at.ativoRef && onSelectAtivo(at.ativoRef)}
-                  className={`p-3 rounded-md border border-slate-200/80 dark:border-slate-800 bg-[#F1F5F9] dark:bg-slate-800/40 flex items-center justify-between transition gap-3 ${
+                  className={`p-3 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-[#F1F5F9] dark:bg-slate-800/40 flex items-center justify-between transition gap-3 ${
                     at.ativoRef ? 'hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer' : ''
                   }`}
                 >
@@ -954,7 +954,7 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 text-blue-700 dark:text-blue-300 shadow-xs">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/80 text-blue-700 dark:text-blue-300 shadow-xs">
                       <span className="font-mono text-sm font-black">{at.count}</span>
                       <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">
                         {at.count === 1 ? 'O.S.' : 'O.S.'}
@@ -972,7 +972,7 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
         </div>
 
         {/* Materiais e Peças Consumidos (Almoxarifado) - 7 colunas */}
-        <div className="lg:col-span-7 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-5 shadow-xs space-y-3">
+        <div className="lg:col-span-7 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Package className="w-5 h-5 text-blue-600 dark:text-blue-400" />
@@ -1017,7 +1017,7 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
       </div>
 
       {/* Linha 4: Resumo de Rotinas Preventivas */}
-      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-5 shadow-xs space-y-3">
+      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-5 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Calendar className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
@@ -1039,7 +1039,7 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
             <div 
               key={p.id} 
               onClick={() => onNavigateToTab('preventivas')}
-              className="p-3.5 rounded-md border border-slate-200/80 dark:border-slate-800 bg-[#F1F5F9] dark:bg-slate-800/50 flex flex-col justify-between space-y-2.5 hover:border-emerald-400 dark:hover:border-emerald-600 transition shadow-xs cursor-pointer group"
+              className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-[#F1F5F9] dark:bg-slate-800/50 flex flex-col justify-between space-y-2.5 hover:border-emerald-400 dark:hover:border-emerald-600 transition shadow-xs cursor-pointer group"
             >
               <div>
                 <div className="flex items-center justify-between gap-1 mb-1">

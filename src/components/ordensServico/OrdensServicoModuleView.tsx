@@ -219,7 +219,7 @@ export const OrdensServicoModuleView: React.FC = () => {
 
       <ModuleContainer className="relative z-10">
         
-        {/* Module Banner Oficial (Padronizado com Almoxarifado) */}
+        {/* Module Banner Oficial (Padronizado com Almoxarifado e Registro Patrimonial) */}
         <ModuleBanner
           title="Ordem de Serviço"
           subtitle="Gestão de solicitações, planejamento preventivo, execuções e histórico técnico de manutenções."
@@ -227,14 +227,16 @@ export const OrdensServicoModuleView: React.FC = () => {
           icon={<Wrench size={24} />}
           themeColor="blue"
           backgroundImage="/ordens_servico_bg.jpg?v=1"
+          className="border-slate-800/80 mb-4"
         />
 
-        {/* Barra de Abas Oficiais Unificada Padronizada com Almoxarifado */}
+        {/* Barra de Abas Oficiais Unificada Padronizada com Registro Patrimonial */}
         <ModuleTabs
           tabs={tabs}
           activeTab={activeTab}
           onChange={(tabId) => setActiveTab(tabId as ManutencaoTabKey)}
           themeColor="blue"
+          className="mb-4"
           extraActions={
             <button
               type="button"
@@ -250,8 +252,8 @@ export const OrdensServicoModuleView: React.FC = () => {
         />
 
         {/* Trilha de Navegação (Breadcrumb) + Botão Contextual Global de Criação (+) */}
-        <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="px-3 py-1.5 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
+        <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="px-4 py-2 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
             <span className="text-slate-400 dark:text-slate-500 shrink-0">Módulo</span>
             <ChevronRight size={13} className="text-slate-400 shrink-0" />
             <span className="text-slate-700 dark:text-slate-300 font-bold shrink-0">Ordem de Serviço</span>

@@ -317,10 +317,10 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       
-      {/* Barra de Filtros & Ações (Bordas sutis rounded-md e fundo branco gelo no tema Sol) */}
-      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-4 sm:p-5 shadow-xs space-y-4">
+      {/* Barra de Filtros & Ações (Bordas arredondadas rounded-2xl e fundo moderno) */}
+      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 mb-4">
         
         {/* Linha Superior: Busca + ViewMode + Botão Nova OS */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -331,13 +331,13 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               placeholder="Buscar por O.S #, TAG, equipamento, solicitante..."
-              className="w-full text-xs pl-9 pr-4 py-2.5 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none dark:text-white"
+              className="w-full text-xs pl-9 pr-4 h-10 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none dark:text-white"
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 Limpar
               </button>
@@ -346,11 +346,11 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
 
           <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
             {/* Seletor de visualização (Tabela / Cards) */}
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-md border border-slate-200 dark:border-slate-700">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={`p-1.5 rounded text-xs font-semibold flex items-center gap-1 transition ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                   viewMode === 'table' 
                     ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-xs' 
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
@@ -364,7 +364,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`p-1.5 rounded text-xs font-semibold flex items-center gap-1 transition ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                   viewMode === 'cards' 
                     ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-xs' 
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
@@ -381,7 +381,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
               <button
                 type="button"
                 onClick={onOpenImportarOs}
-                className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-md shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                className="px-4 h-10 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
                 title="Importar Ordens de Serviço via planilha Excel (.xlsx / .xls)"
               >
                 <FileSpreadsheet size={15} className="text-blue-600 dark:text-blue-400" />
@@ -393,7 +393,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
             <button
               type="button"
               onClick={onOpenNovaOs}
-              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+              className="px-4.5 h-10 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-md shadow-blue-500/20 transition flex items-center gap-1.5 cursor-pointer active:scale-95"
             >
               <Wrench size={15} />
               <span>Abrir Ordem de Serviço</span>
@@ -417,7 +417,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                 key={chip.id}
                 type="button"
                 onClick={() => setStatusFilter(chip.id as StatusFilterType)}
-                className={`px-3 py-1.5 rounded-md font-bold whitespace-nowrap transition flex items-center gap-2 border cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition flex items-center gap-2 border cursor-pointer ${
                   active
                     ? chip.color === 'amber'
                       ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-xs'
@@ -460,7 +460,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                 setSortField(f);
                 setSortDirection(d);
               }}
-              className="w-full px-2.5 py-2 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full px-3 h-10 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
             >
               <option value="numeroOs-desc">O.S # (Decrescente - mais recente primeiro)</option>
               <option value="numeroOs-asc">O.S # (Crescente - menor número primeiro)</option>
@@ -477,7 +477,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
             <select
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value)}
-              className="w-full px-2.5 py-2 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full px-3 h-10 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
             >
               <option value="TODAS">Todos os Tipos de Manutenção</option>
               <option value="Corretiva">Corretiva</option>
@@ -498,7 +498,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
             <select
               value={departmentFilter}
               onChange={e => setDepartmentFilter(e.target.value)}
-              className="w-full px-2.5 py-2 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="w-full px-3 h-10 bg-[#F1F5F9] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
             >
               <option value="TODOS">Todos os Setores</option>
               {availableDepartments.map(d => (
@@ -512,7 +512,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
 
       {/* Barra de Ações Inteligente por Checkbox */}
       {selectedOrderIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-md bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 text-xs text-blue-900 dark:text-blue-100 shadow-md animate-in fade-in">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 text-xs text-blue-900 dark:text-blue-100 shadow-md animate-in fade-in">
           <div className="flex items-center gap-2 font-medium">
             <CheckSquare size={17} className="text-blue-600 dark:text-blue-400 shrink-0" />
             <span>
@@ -530,7 +530,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectOrderParaAtendimento(singleSelectedOrder)}
-                className="px-3.5 py-1.5 rounded-md font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
                 title="Atender a O.S selecionada"
               >
                 <Wrench size={13} />
@@ -542,7 +542,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
               <button
                 type="button"
                 onClick={() => setOrderParaExcluir(singleSelectedOrder)}
-                className="px-3.5 py-1.5 rounded-md font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer active:scale-95"
                 title="Excluir a O.S selecionada"
               >
                 <Trash2 size={13} />
