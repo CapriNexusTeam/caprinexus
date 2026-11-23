@@ -204,6 +204,7 @@ export const OsAberturaTab: React.FC<OsAberturaTabProps> = ({
   // Máquina Parada & Descrição da Ocorrência
   const [maquinaParada, setMaquinaParada] = useState<boolean>(false);
   const [descricao, setDescricao] = useState<string>('');
+  const [isQrLocked, setIsQrLocked] = useState<boolean>(false);
 
   // Controle de Interface e Submissão
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -235,18 +236,29 @@ export const OsAberturaTab: React.FC<OsAberturaTabProps> = ({
   // Pré-seleção de ativo via QR Code ou TAG inicial (Fluxo Mobile Ágil)
   useEffect(() => {
     if (initialAtivoTag && ativos.length > 0) {
-      const match = ativos.find(a => (a.tag || '').trim().toLowerCase() === initialAtivoTag.trim().toLowerCase());
+      const cleanTag = initialAtivoTag.trim().toLowerCase();
+      const match = ativos.find(a => 
+        (a.tag || '').trim().toLowerCase() === cleanTag ||
+        (a.id || '').trim().toLowerCase() === cleanTag ||
+        ((a as any).codigo && String((a as any).codigo).trim().toLowerCase() === cleanTag)
+      );
       if (match) {
         setSelectedAtivo(match);
         setEquipamento(`[${match.tag}] ${match.description}`);
+        setIsQrLocked(true);
         
         // Localiza e seleciona automaticamente o setor correspondente
+        let foundSectorId = '';
         if (setores.length > 0) {
           const found = setores.find(s => matchesSector(match, s));
           if (found) {
-            setSelectedSetorId(found.id || found.nome);
+            foundSectorId = found.id || found.nome;
           }
         }
+        if (!foundSectorId) {
+          foundSectorId = match.macroArea || match.setor || (setores[0]?.id || 'GERAL');
+        }
+        setSelectedSetorId(foundSectorId);
       }
     }
   }, [initialAtivoTag, ativos, setores]);
@@ -284,6 +296,7 @@ export const OsAberturaTab: React.FC<OsAberturaTabProps> = ({
     setTipoManutencao('Corretiva');
     setMaquinaParada(false);
     setDescricao('');
+    setIsQrLocked(false);
     setTouched(false);
     notify.info({ title: 'Formulário Limpo', message: 'Todos os campos foram resetados.' });
   };
@@ -323,7 +336,7 @@ export const OsAberturaTab: React.FC<OsAberturaTabProps> = ({
         ativoTag: selectedAtivo?.tag || undefined,
         ativoDescricao: selectedAtivo?.description || undefined,
         tipoManutencao: tipoManutencao as OsMaintenanceType,
-        prioridade: 'Média', // padrão interno
+        prioridade: maquinaParada ? 'Alta' : 'Média',
         maquinaParada: maquinaParada,
         descricao: descricao.trim(),
         descricaoOcorrencia: descricao.trim(),
@@ -406,120 +419,157 @@ export const OsAberturaTab: React.FC<OsAberturaTabProps> = ({
           </div>
         </div>
 
-        {/* BANNER INFORMATIVO SE RECONHECIDO VIA QR CODE (MOBILE FRIENDLY) */}
-        {initialAtivoTag && selectedAtivo && (
-          <div className="p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-300/80 dark:border-emerald-800/60 flex items-center justify-between gap-3 animate-fade-in">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                <QrCode size={18} />
-              </div>
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">
-                  Ativo Reconhecido via QR Code
-                </span>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  [{selectedAtivo.tag}] {selectedAtivo.description} {currentSetorObj ? `• ${currentSetorObj.nome}` : ''}
-                </p>
-              </div>
-            </div>
-            <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-lg bg-emerald-600 text-white shrink-0">
-              Preenchido
-            </span>
-          </div>
-        )}
-
-        {/* 1. SEÇÃO DE LOCALIZAÇÃO E ATIVO: 2 COLUNAS LADO A LADO */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-          
-          {/* COLUNA 1: DEPARTAMENTO OU SETOR */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-              Departamento ou Setor <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-              <select
-                value={selectedSetorId}
-                onChange={(e) => handleSetorChange(e.target.value)}
-                className={`w-full pl-10 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors appearance-none cursor-pointer ${
-                  touched && !selectedSetorId ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                <option value="">
-                  {setoresLoading ? 'Carregando setores...' : 'Selecione o Departamento ou Setor...'}
-                </option>
-                {setores.map((s) => (
-                  <option key={s.id || s.nome} value={s.id || s.nome}>
-                    {formatSectorName(s.nome)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-            </div>
-            <span className="text-[10px] text-slate-400 mt-1 block">
-              {setores.length > 0 
-                ? `${setores.length} setores oficiais cadastrados no Registro Patrimonial.`
-                : 'Nenhum setor cadastrado no Registro Patrimonial.'}
-            </span>
-          </div>
-
-          {/* COLUNA 2: EQUIPAMENTO / MÁQUINA (APENAS ATIVOS DO SETOR SELECIONADO - DIGITAÇÃO LIVRE REMOVIDA) */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-              Equipamento / Máquina <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <Layers className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-              <select
-                value={selectedAtivo?.tag || selectedAtivo?.id || ''}
-                onChange={(e) => handleSelectAtivo(e.target.value)}
-                disabled={!selectedSetorId}
-                className={`w-full pl-10 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                  touched && !selectedAtivo ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                {!selectedSetorId ? (
-                  <option value="">Selecione o setor primeiro...</option>
-                ) : ativosDoSetor.length === 0 ? (
-                  <option value="">Nenhum equipamento cadastrado neste setor</option>
-                ) : (
-                  <>
-                    <option value="">Selecione o equipamento deste setor...</option>
-                    {ativosDoSetor.map((a) => (
-                      <option key={a.id || a.tag} value={a.tag || a.id}>
-                        [{a.tag || 'S/TAG'}] {a.description} {a.model ? `• ${a.model}` : ''}
-                      </option>
-                    ))}
-                  </>
-                )}
-              </select>
-              <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-            </div>
-
-            {/* Badge de Ativo Selecionado */}
-            {selectedAtivo ? (
-              <div className="mt-2 p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 flex items-center justify-between text-xs animate-fade-in">
-                <div className="flex items-center gap-2 text-slate-800 dark:text-slate-200 truncate">
-                  <span className="font-mono font-black bg-blue-600 text-white px-2 py-0.5 rounded text-[10px] shrink-0">
-                    {selectedAtivo.tag}
+        {/* 1. SEÇÃO DE ATIVO / EQUIPAMENTO (MODO QR CODE TRAVADO OU SELEÇÃO MANUAL) */}
+        {isQrLocked && selectedAtivo ? (
+          <div className="p-4 sm:p-5 rounded-2xl bg-blue-50/70 dark:bg-slate-800/90 border border-blue-200 dark:border-slate-700 space-y-3 animate-fade-in shadow-sm">
+            <div className="flex items-center justify-between border-b border-blue-200/80 dark:border-slate-700/80 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <QrCode size={18} />
+                </div>
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-400 block">
+                    Ativo Identificado via QR Code (Preenchimento Automático)
                   </span>
-                  <span className="font-semibold truncate">
-                    {selectedAtivo.description}
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    Dados técnicos vinculados diretamente ao Registro Patrimonial
                   </span>
                 </div>
-                <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 shrink-0 ml-2">
-                  {selectedAtivo.status || 'ATIVO'}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsQrLocked(false)}
+                className="text-[11px] font-bold text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 underline cursor-pointer"
+              >
+                Trocar equipamento
+              </button>
+            </div>
+
+            {/* Informações Estruturadas do Ativo e da Solicitação */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              <div className="bg-white dark:bg-slate-900/90 p-3 rounded-xl border border-slate-200 dark:border-slate-750">
+                <span className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">TAG do Ativo</span>
+                <span className="font-mono font-black text-blue-600 dark:text-blue-400 text-sm">
+                  {selectedAtivo.tag}
                 </span>
               </div>
-            ) : (
-              <span className="text-[10px] text-slate-400 mt-1 block">
-                {selectedSetorId 
-                  ? `${ativosDoSetor.length} máquinas/equipamentos disponíveis neste setor.`
-                  : 'Selecione o departamento para carregar os equipamentos.'}
-              </span>
-            )}
+
+              <div className="bg-white dark:bg-slate-900/90 p-3 rounded-xl border border-slate-200 dark:border-slate-750">
+                <span className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Nome do Equipamento</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 truncate block">
+                  {selectedAtivo.description}
+                </span>
+              </div>
+
+              <div className="bg-white dark:bg-slate-900/90 p-3 rounded-xl border border-slate-200 dark:border-slate-750">
+                <span className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Marca e Modelo</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate block">
+                  {selectedAtivo.manufacturer || 'N/A'} {selectedAtivo.model ? `• ${selectedAtivo.model}` : ''}
+                </span>
+              </div>
+
+              <div className="bg-white dark:bg-slate-900/90 p-3 rounded-xl border border-slate-200 dark:border-slate-750">
+                <span className="text-[9px] font-bold uppercase text-slate-400 block mb-0.5">Setor e Localização</span>
+                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate block">
+                  {formatSectorName(currentSetorObj?.nome || selectedSetorId || selectedAtivo.macroArea || selectedAtivo.setor)} {selectedAtivo.room ? `• ${selectedAtivo.room}` : ''}
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          /* 1. SEÇÃO DE LOCALIZAÇÃO E ATIVO: 2 COLUNAS LADO A LADO */
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            
+            {/* COLUNA 1: DEPARTAMENTO OU SETOR */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                Departamento ou Setor <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+                <select
+                  value={selectedSetorId}
+                  onChange={(e) => handleSetorChange(e.target.value)}
+                  className={`w-full pl-10 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors appearance-none cursor-pointer ${
+                    touched && !selectedSetorId ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <option value="">
+                    {setoresLoading ? 'Carregando setores...' : 'Selecione o Departamento ou Setor...'}
+                  </option>
+                  {setores.map((s) => (
+                    <option key={s.id || s.nome} value={s.id || s.nome}>
+                      {formatSectorName(s.nome)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+              </div>
+              <span className="text-[10px] text-slate-400 mt-1 block">
+                {setores.length > 0 
+                  ? `${setores.length} setores oficiais cadastrados no Registro Patrimonial.`
+                  : 'Nenhum setor cadastrado no Registro Patrimonial.'}
+              </span>
+            </div>
+
+            {/* COLUNA 2: EQUIPAMENTO / MÁQUINA (APENAS ATIVOS DO SETOR SELECIONADO - DIGITAÇÃO LIVRE REMOVIDA) */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                Equipamento / Máquina <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <Layers className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+                <select
+                  value={selectedAtivo?.tag || selectedAtivo?.id || ''}
+                  onChange={(e) => handleSelectAtivo(e.target.value)}
+                  disabled={!selectedSetorId}
+                  className={`w-full pl-10 pr-9 py-2.5 bg-slate-50 dark:bg-slate-800 border rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none transition-colors appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                    touched && !selectedAtivo ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {!selectedSetorId ? (
+                    <option value="">Selecione o setor primeiro...</option>
+                  ) : ativosDoSetor.length === 0 ? (
+                    <option value="">Nenhum equipamento cadastrado neste setor</option>
+                  ) : (
+                    <>
+                      <option value="">Selecione o equipamento deste setor...</option>
+                      {ativosDoSetor.map((a) => (
+                        <option key={a.id || a.tag} value={a.tag || a.id}>
+                          [{a.tag || 'S/TAG'}] {a.description} {a.model ? `• ${a.model}` : ''}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </select>
+                <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+              </div>
+
+              {/* Badge de Ativo Selecionado */}
+              {selectedAtivo ? (
+                <div className="mt-2 p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 flex items-center justify-between text-xs animate-fade-in">
+                  <div className="flex items-center gap-2 text-slate-800 dark:text-slate-200 truncate">
+                    <span className="font-mono font-black bg-blue-600 text-white px-2 py-0.5 rounded text-[10px] shrink-0">
+                      {selectedAtivo.tag}
+                    </span>
+                    <span className="font-semibold truncate">
+                      {selectedAtivo.description}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 shrink-0 ml-2">
+                    {selectedAtivo.status || 'ATIVO'}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  {selectedSetorId 
+                    ? `${ativosDoSetor.length} máquinas/equipamentos disponíveis neste setor.`
+                    : 'Selecione o departamento para carregar os equipamentos.'}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* 2. TIPO DE MANUTENÇÃO (7 TIPOS OFICIAIS + GESTÃO ADMINISTRATIVA) */}
         <div>
@@ -564,62 +614,66 @@ export const OsAberturaTab: React.FC<OsAberturaTabProps> = ({
           </div>
         </div>
 
-        {/* 3. EQUIPAMENTO OU LINHA PARADA? */}
+        {/* 3. STATUS DO EQUIPAMENTO (MÁQUINA PARADA VS OPERANDO COM RESTRIÇÃO) */}
         <div className={`p-4 rounded-2xl border transition-all ${
           maquinaParada 
             ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-900/80 shadow-md shadow-rose-500/10' 
             : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60'
         }`}>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                 maquinaParada 
                   ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30' 
                   : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
               }`}>
-                <ShieldAlert size={18} />
+                <ShieldAlert size={20} />
               </div>
               <div>
                 <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
-                  Equipamento ou Linha Parada?
+                  Status do Equipamento: A máquina está parada? <span className="text-rose-500">*</span>
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Indique se a anomalia interrompeu a produção do café ou o fluxo logístico da unidade.
+                  {maquinaParada
+                    ? 'Classificação Crítica: Alta Prioridade / Intervenção Imediata.'
+                    : 'Classificação Operacional: Prioridade Média / Manutenção sem parada total.'}
                 </p>
               </div>
             </div>
 
-            {/* Toggle Sim / Não */}
-            <div className="flex items-center bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-700 shrink-0">
+            {/* Toggle Rápido: Sim — Máquina Parada vs Não — Operando com Restrição */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 shrink-0">
               <button
                 type="button"
                 onClick={() => setMaquinaParada(false)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   !maquinaParada 
-                    ? 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100' 
-                    : 'text-slate-400 hover:text-slate-600'
+                    ? 'bg-blue-600 text-white shadow-sm font-black' 
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                Não
+                {!maquinaParada && <Check size={14} />}
+                <span>Não — Operando com Restrição</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMaquinaParada(true)}
-                className={`px-3 py-1 rounded-lg text-xs font-black transition-colors cursor-pointer ${
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   maquinaParada 
-                    ? 'bg-rose-600 text-white shadow-sm' 
-                    : 'text-slate-400 hover:text-rose-500'
+                    ? 'bg-rose-600 text-white shadow-sm font-black ring-2 ring-rose-500/30' 
+                    : 'text-slate-500 dark:text-slate-400 hover:text-rose-600'
                 }`}
               >
-                Sim
+                {maquinaParada && <Flame size={14} className="animate-bounce" />}
+                <span>Sim — Máquina Parada</span>
               </button>
             </div>
           </div>
 
           {maquinaParada && (
-            <div className="mt-2.5 pt-2.5 border-t border-rose-200 dark:border-rose-900/40 flex items-center gap-2 text-rose-700 dark:text-rose-300 text-xs font-bold animate-fade-in">
-              <Flame size={14} className="animate-bounce shrink-0" />
-              <span>ALERTA: Esta O.S será classificada para intervenção imediata da equipe técnica!</span>
+            <div className="mt-3 pt-2.5 border-t border-rose-200 dark:border-rose-900/40 flex items-center gap-2 text-rose-700 dark:text-rose-300 text-xs font-bold animate-fade-in">
+              <Flame size={15} className="animate-bounce shrink-0 text-rose-500" />
+              <span>ALERTA DE PRIORIDADE ALTA: Esta O.S será classificada para intervenção imediata da equipe técnica!</span>
             </div>
           )}
         </div>

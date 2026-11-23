@@ -1,7 +1,7 @@
 // src/components/inventarioPatrimonial/pages/FichaDigitalAtivoPublicView.tsx
 // Ficha Digital do Ativo - Página Mobile-First para Acesso por QR Code
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Wrench,
@@ -64,6 +64,19 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
            ((a as any).numeroPatrimonio && String((a as any).numeroPatrimonio).trim().toLowerCase() === cleanId)
     ) || null;
   }, [assets, activeIdentifier]);
+
+  // Auto-abertura de O.S se a URL tiver parâmetro ?abrirOs=true
+  useEffect(() => {
+    if (asset?.tag && typeof window !== 'undefined') {
+      try {
+        const search = window.location.search || (window.location.hash.includes('?') ? '?' + window.location.hash.split('?')[1] : '');
+        const params = new URLSearchParams(search);
+        if (params.get('abrirOs') === 'true') {
+          manutencaoService.openNovaOsModal(asset.tag);
+        }
+      } catch (_) {}
+    }
+  }, [asset]);
 
   // Filtra as O.S deste ativo
   const assetOrders = useMemo(() => {

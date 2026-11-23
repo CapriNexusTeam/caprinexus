@@ -1,8 +1,10 @@
-import React from 'react';
-import { LayoutDashboard, PlusCircle, Menu, Truck, ClipboardCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { LayoutDashboard, PlusCircle, Menu, Truck, ClipboardCheck, QrCode } from 'lucide-react';
 import { View } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../rbac';
+import { QrCodeScannerModal } from '../common/QrCodeScannerModal';
+import { manutencaoService } from '../../services/manutencaoService';
 
 interface MobileBottomNavProps {
   currentView: View;
@@ -30,6 +32,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   canCreateOs = true
 }) => {
   const { user } = useAuth();
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
   const canPatio = hasPermission(user, 'patio_logistica');
   const canPortariaChecklist = hasPermission(user, 'patio_checklist_portaria');
   const isDashboardActive = currentView === 'dashboard' || currentView === 'welcome';
@@ -56,6 +59,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         >
           <LayoutDashboard size={20} className={isDashboardActive ? 'stroke-[2.5]' : 'stroke-2'} />
           <span className="text-[10px] mt-1 tracking-tight">Início</span>
+        </button>
+
+        {/* 2. Escanear QR Code de Ativo */}
+        <button
+          type="button"
+          onClick={() => setIsScannerOpen(true)}
+          className="flex flex-col items-center justify-center flex-1 h-full min-h-[44px] text-slate-500 dark:text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors cursor-pointer"
+          title="Escanear QR Code para Abrir O.S"
+        >
+          <QrCode size={20} className="stroke-2 text-blue-500 dark:text-blue-400" />
+          <span className="text-[10px] mt-1 tracking-tight text-blue-600 dark:text-blue-400 font-semibold">Escanear</span>
         </button>
 
         {/* 2. Botão Central: + Nova OS (ou Abrir OS) */}
@@ -102,6 +116,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         </button>
 
       </div>
+
+      {/* Modal Integrado de Scanner de QR Code Mobile */}
+      <QrCodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={(tag) => manutencaoService.openNovaOsModal(tag)}
+      />
     </nav>
   );
 };

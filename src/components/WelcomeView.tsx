@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   ExternalLink, 
-  ShieldCheck 
+  ShieldCheck,
+  QrCode
 } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
+import { QrCodeScannerModal } from './common/QrCodeScannerModal';
+import { manutencaoService } from '../services/manutencaoService';
 
 interface WelcomeViewProps {
   userRole?: UserRole;
@@ -12,6 +15,12 @@ interface WelcomeViewProps {
 }
 
 export const WelcomeView: React.FC<WelcomeViewProps> = () => {
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  const handleScanSuccess = (tag: string) => {
+    manutencaoService.openNovaOsModal(tag);
+  };
+
   return (
     <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden animate-fade-in px-4 py-8 sm:py-12">
       {/* Background Imagery with Dark Atmosphere */}
@@ -95,6 +104,18 @@ export const WelcomeView: React.FC<WelcomeViewProps> = () => {
             </div>
           </div>
 
+          {/* Botão de Destaque Mobile: Escanear QR Code para Abertura Rápida de O.S */}
+          <div className="pt-3 max-w-sm mx-auto w-full">
+            <button
+              type="button"
+              onClick={() => setIsScannerOpen(true)}
+              className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-blue-950/60 border border-blue-400/30 transition-all duration-200 active:scale-95 cursor-pointer"
+            >
+              <QrCode size={18} className="text-amber-300 shrink-0" />
+              <span>Escanear QR Code (Abrir O.S.)</span>
+            </button>
+          </div>
+
           {/* Action Links */}
           <div className="pt-2 flex items-center justify-center max-w-xs mx-auto">
             <a
@@ -109,6 +130,13 @@ export const WelcomeView: React.FC<WelcomeViewProps> = () => {
           </div>
         </div>
       </div>
+
+      {/* Modal Integrado de Leitura de QR Code */}
+      <QrCodeScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={handleScanSuccess}
+      />
 
       {/* Static Footer with Capricornio Coffees Identity */}
       <div className="relative z-10 text-center space-y-1.5 pt-6 text-slate-400 text-xs">
