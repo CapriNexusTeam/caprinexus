@@ -1,8 +1,9 @@
 // src/components/inventarioPatrimonial/components/EtiquetaQrModal.tsx
 // Modal de Geração de QR Code e Plaqueta de Identificação Física Patrimonial
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import QRCode from 'qrcode';
 import {
   X,
   Printer,
@@ -35,15 +36,37 @@ export const EtiquetaQrModal: React.FC<EtiquetaQrModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-
-  if (!isOpen || !asset) return null;
+  const [localQrUrl, setLocalQrUrl] = useState<string>('');
 
   // URL pública direta para escaneamento
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://talos-capricornio-app.web.app';
-  const publicUrl = `${origin}/#/ativo/${encodeURIComponent(asset.tag)}`;
+  const publicUrl = asset ? `${origin}/#/ativo/${encodeURIComponent(asset.tag)}` : '';
   
-  // URL da imagem do QR Code com alta resolução e margem otimizada para leitura em celulares
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=350x350&margin=10&data=${encodeURIComponent(publicUrl)}`;
+  // URL da imagem do QR Code de fallback com alta resolução
+  const qrFallbackUrl = asset ? `https://api.qrserver.com/v1/create-qr-code/?size=350x350&margin=10&data=${encodeURIComponent(publicUrl)}` : '';
+
+  useEffect(() => {
+    if (!asset || !publicUrl) return;
+    let isMounted = true;
+    QRCode.toDataURL(publicUrl, {
+      width: 350,
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' }
+    })
+      .then(url => {
+        if (isMounted) setLocalQrUrl(url);
+      })
+      .catch(() => {
+        if (isMounted) setLocalQrUrl(qrFallbackUrl);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [asset, publicUrl, qrFallbackUrl]);
+
+  if (!isOpen || !asset) return null;
+
+  const currentQrImage = localQrUrl || qrFallbackUrl;
 
   const handleCopyLink = async () => {
     try {
@@ -58,20 +81,30 @@ export const EtiquetaQrModal: React.FC<EtiquetaQrModalProps> = ({
   const handleDownloadQr = async () => {
     try {
       setIsDownloading(true);
-      const res = await fetch(qrImageUrl);
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `qrcode_${asset.tag}.png`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
+      const targetUrl = currentQrImage;
+      if (targetUrl.startsWith('data:')) {
+        const a = document.createElement('a');
+        a.href = targetUrl;
+        a.download = `qrcode_${asset.tag}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } else {
+        const res = await fetch(targetUrl);
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `qrcode_${asset.tag}.png`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+      }
     } catch (e) {
       console.error('Erro ao baixar QR code:', e);
       // Fallback: abrir em nova aba
-      window.open(qrImageUrl, '_blank');
+      window.open(currentQrImage, '_blank');
     } finally {
       setIsDownloading(false);
     }
@@ -240,7 +273,7 @@ export const EtiquetaQrModal: React.FC<EtiquetaQrModalProps> = ({
                 <div className="col-span-1 flex flex-col items-center justify-center p-2 bg-slate-50 rounded-xl border border-slate-200 text-center">
                   <div className="bg-white p-1.5 rounded-lg border border-slate-300 shadow-sm mb-1.5">
                     <img
-                      src={qrImageUrl}
+                      src={currentQrImage}
                       alt={`QR Code para ${asset.tag}`}
                       className="w-24 h-24 sm:w-28 sm:h-28 object-contain"
                       loading="eager"
