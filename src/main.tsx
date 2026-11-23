@@ -39,17 +39,25 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isLocalDev
     }
     if (hadControllerOnLoad && !isRefreshing) {
       const activeEl = document.activeElement;
-      const isTyping = Boolean(activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') && (activeEl as HTMLInputElement).type !== 'button');
+      const isTyping = Boolean(
+        activeEl &&
+        (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT') &&
+        (activeEl as HTMLInputElement).type !== 'button' &&
+        (activeEl as HTMLInputElement).type !== 'submit'
+      );
       const hasModal = Boolean(document.querySelector('[role="dialog"], .fixed.inset-0.z-50'));
 
       if (isTyping || hasModal) {
         console.log('[TALOS PWA] Novo Service Worker ativo. Atualização enfileirada para próxima navegação para não interromper a edição.');
-        window.addEventListener('talos_navigation_change', () => {
+        const handleDeferredReload = () => {
           if (!isRefreshing) {
             isRefreshing = true;
             window.location.reload();
           }
-        }, { once: true });
+        };
+        window.addEventListener('talos_navigation_change', handleDeferredReload, { once: true });
+        window.addEventListener('popstate', handleDeferredReload, { once: true });
+        window.addEventListener('hashchange', handleDeferredReload, { once: true });
         return;
       }
 
