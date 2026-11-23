@@ -217,7 +217,7 @@ service cloud.firestore {
           ])
         )
       );
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     // -------------------------------------------------------------
@@ -233,7 +233,7 @@ service cloud.firestore {
                          'quantidadeEstornada', 'saldoEstornavel', 'isEstornadoTotal',
                          'estornosIds', 'statusEstorno', 'motivoEstornoHistorico', 'updatedAt'
                        ]);
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     match /almoxarifado_solicitacoes/{solId} {
@@ -307,12 +307,12 @@ service cloud.firestore {
     // -------------------------------------------------------------
     match /ordens_servico/{osId} {
       allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('ordens_servico'));
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     match /tickets/{ticketId} {
       allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('ordens_servico'));
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
 
     match /patrimonio_ativos/{ativoId} {
