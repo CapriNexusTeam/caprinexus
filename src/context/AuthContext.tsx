@@ -581,9 +581,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Função Principal de Login
   const handleLogin = useCallback(async (identifier: string, pass: string): Promise<void> => {
     setLoginError(null);
+    const savedRedirect = sessionStorage.getItem('redirect_after_login') || localStorage.getItem('redirect_after_login');
     try {
       sessionStorage.clear();
       sessionRestoreService.clearUnsavedDraft();
+      if (savedRedirect) {
+        sessionStorage.setItem('redirect_after_login', savedRedirect);
+      }
     } catch (_) {}
     const cleanId = identifier.trim().toLowerCase();
 

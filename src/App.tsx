@@ -187,6 +187,21 @@ const App: React.FC = () => {
   const { view, setTheme, theme, setView, goBack, canGoBack, addNotification, ticketFilter, setTicketFilter, unreadTalosNotificationCount, ticketForModal, setTicketForModal } = useUI();
   const { dataLoading, tickets, users, auditLogs, inventory, maintenancePlans, projects, recycledItems, guias, boletins, dashboardStats, sidebarCounts, logAction, loadMore, hasMore, capricornioAssets } = useData();
 
+  // Redirecionamento automático pós-login para ficha técnica de ativo patrimonial escaneado via QR Code
+  useEffect(() => {
+    if (user) {
+      try {
+        const pendingRedirect = sessionStorage.getItem('redirect_after_login') || localStorage.getItem('redirect_after_login');
+        if (pendingRedirect && pendingRedirect !== '/' && pendingRedirect !== '/welcome') {
+          sessionStorage.removeItem('redirect_after_login');
+          localStorage.removeItem('redirect_after_login');
+          const cleanPath = pendingRedirect.startsWith('/') ? pendingRedirect : '/' + pendingRedirect;
+          window.location.hash = '#' + cleanPath;
+        }
+      } catch (_) {}
+    }
+  }, [user]);
+
   useEffect(() => {
     const isDark = theme.startsWith('dark');
     const isSolid = theme.endsWith('-solid');
@@ -466,22 +481,6 @@ const App: React.FC = () => {
     );
   }
 
-  // 2. Ficha Digital do Ativo via QR Code (Mobile-First sem o Layout administrativo pesado)
-  if (isPublicAtivoRoute) {
-    return (
-      <ErrorBoundary>
-        <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
-          <Routes>
-            <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
-        <Route path="/patrimonio/:codigo" element={<FichaDigitalAtivoPublicView />} />
-            <Route path="*" element={<Navigate to="/welcome" replace />} />
-          </Routes>
-        </Suspense>
-        <NotificationContainer />
-      </ErrorBoundary>
-    );
-  }
-
   if (isAuthLoading) {
     return <AppLoadingScreen />;
   }
@@ -492,7 +491,36 @@ const App: React.FC = () => {
     );
   }
 
+  // 2. Ficha Digital do Ativo via QR Code (Mobile-First sem o Layout administrativo pesado)
+  // Se usuário estiver autenticado, abre a Ficha do Ativo imediatamente com permissões do Firestore
+  if (isPublicAtivoRoute && user) {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
+          <Routes>
+            <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+            <Route path="/patrimonio/:codigo" element={<FichaDigitalAtivoPublicView />} />
+            <Route path="*" element={<Navigate to="/welcome" replace />} />
+          </Routes>
+        </Suspense>
+        <NotificationContainer />
+      </ErrorBoundary>
+    );
+  }
+
   if (!user) {
+    // Se o usuário acessou uma rota de ativo por QR Code mas não está autenticado,
+    // preserva a URL de destino (ex: #/patrimonio/MOT-01 ou #/ativo/TAG-01) para redirecionamento imediato pós-login
+    if (isPublicAtivoRoute) {
+      try {
+        const dest = window.location.hash ? window.location.hash.replace(/^#/, '') : (window.location.pathname + window.location.search);
+        if (dest && dest !== '/' && dest !== '/welcome') {
+          sessionStorage.setItem('redirect_after_login', dest);
+          localStorage.setItem('redirect_after_login', dest);
+        }
+      } catch (_) {}
+    }
+
     return (
       <>
         <LoginView

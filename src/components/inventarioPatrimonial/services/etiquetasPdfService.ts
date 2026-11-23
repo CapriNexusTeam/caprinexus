@@ -1,4 +1,4 @@
-﻿// src/components/inventarioPatrimonial/services/etiquetasPdfService.ts
+// src/components/inventarioPatrimonial/services/etiquetasPdfService.ts
 // Gerador Oficial de Etiquetas e Plaquetas Patrimoniais em PDF
 // Formato A4 Vertical (Retrato) com até 5 etiquetas por página + Formato Térmico
 

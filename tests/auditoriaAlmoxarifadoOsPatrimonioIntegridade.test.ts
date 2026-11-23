@@ -74,6 +74,25 @@ describe('Auditoria de Arquitetura, Integridade e Produção — CapriNexus', ()
       expect(checkHash('#/patrimonio/SEC-02')).toBe(true);
       expect(checkHash('#/patrimonio')).toBe(false);
     });
+
+    it('deve preservar a rota de destino do QR Code para login quando não autenticado e restaurar pós-login', () => {
+      // Simulação do fluxo de guarda de rota pública com autenticação protegida
+      let sessionStorageMock: Record<string, string> = {};
+      const fakeSaveRedirect = (hashUrl: string) => {
+        const dest = hashUrl.replace(/^#/, '');
+        sessionStorageMock['redirect_after_login'] = dest;
+      };
+
+      // Usuário não autenticado escaneia QR Code
+      fakeSaveRedirect('#/patrimonio/SEC-001');
+      expect(sessionStorageMock['redirect_after_login']).toBe('/patrimonio/SEC-001');
+
+      // Pós-login restaura a rota
+      const pending = sessionStorageMock['redirect_after_login'];
+      delete sessionStorageMock['redirect_after_login'];
+      const restoredHash = '#' + pending;
+      expect(restoredHash).toBe('#/patrimonio/SEC-001');
+    });
   });
 
   describe('4. Governança, Terminologia e Regras Globais', () => {

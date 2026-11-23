@@ -14,7 +14,8 @@ import {
   HelpCircle,
   X,
   CheckCircle2,
-  BadgeCheck
+  BadgeCheck,
+  QrCode
 } from 'lucide-react';
 import { TalosBrainLogo } from './TalosBrainLogo';
 
@@ -228,6 +229,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </p>
             </div>
           </div>
+
+          {/* Banner de Acesso via QR Code Patrimonial */}
+          {typeof window !== 'undefined' && Boolean(sessionStorage.getItem('redirect_after_login') || localStorage.getItem('redirect_after_login')) && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-start gap-2.5 text-amber-200 text-xs animate-in fade-in">
+              <QrCode size={18} className="text-amber-400 shrink-0 mt-0.5" />
+              <div className="flex-1 space-y-0.5">
+                <span className="font-bold text-amber-300 block">Acesso via QR Code Patrimonial</span>
+                <span className="text-[11px] text-slate-300 leading-relaxed block">
+                  Identifique-se com seu login para abrir a Ficha Técnica e Histórico deste ativo no seu dispositivo.
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Mensagem de Erro com Ação Rápida */}
           {errorMessage && (

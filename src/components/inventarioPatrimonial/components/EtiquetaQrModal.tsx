@@ -1,4 +1,4 @@
-﻿// src/components/inventarioPatrimonial/components/EtiquetaQrModal.tsx
+// src/components/inventarioPatrimonial/components/EtiquetaQrModal.tsx
 // Modal de Geração de QR Code e Plaqueta de Identificação Física Patrimonial
 
 import React, { useState } from 'react';

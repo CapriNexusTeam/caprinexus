@@ -1,4 +1,4 @@
-﻿export type AssetStatus = 'ATIVO' | 'EM_MANUTENCAO' | 'PARADO' | 'SOBRESSALENTE' | 'INATIVO' | 'DESATIVADO' | 'BAIXADO';
+export type AssetStatus = 'ATIVO' | 'EM_MANUTENCAO' | 'PARADO' | 'SOBRESSALENTE' | 'INATIVO' | 'DESATIVADO' | 'BAIXADO';
 
 export type MacroArea = 
   | 'ACESSO_LOGISTICA'
