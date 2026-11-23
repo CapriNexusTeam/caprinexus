@@ -475,6 +475,7 @@ class ManutencaoService {
       custoTerceiros: dados.custoTerceiros || 0,
       pecasUtilizadas: dados.pecasUtilizadas || [],
       tempoParadaHoras: dados.tempoParadaHoras || 0,
+      is_test: Boolean(dados.is_test || false),
       criadoEm: nowIso,
       atualizadoEm: nowIso,
       historicoLogs: dados.historicoLogs || [
@@ -1548,7 +1549,69 @@ class ManutencaoService {
     });
   }
 
-  public async clearAllData(): Promise<void> {
+  /**
+   * Expurgador seguro de Ordens de Serviço de teste/homologação.
+   * Preserva equipamentos mestres cadastrados, setores, preventivas e histórico legítimo.
+   * Recalcula o sequenciador mestre para max(legitimate_os) + 1.
+   */
+  public async expurgarOrdensDeTeste(confirmacao: string, userRole?: string): Promise<{ ordensRemovidas: number; novoSequenciador: number }> {
+    if (confirmacao !== 'CONFIRMAR') {
+      throw new Error("Operação cancelada: para executar o expurgo de O.S de teste é obrigatório digitar 'CONFIRMAR'.");
+    }
+    if (userRole && userRole !== 'admin') {
+      throw new Error('Acesso negado: apenas administradores possuem privilégios para expurgar Ordens de Serviço.');
+    }
+
+    const ordensParaExcluir: OrdemServico[] = [];
+    this.ordens.forEach(o => {
+      const isTestFlag = o.is_test === true;
+      const isTestDesc = /TESTE|MOCK|HOMOLOGACAO|DEMO/i.test(o.descricao || '') ||
+                         /TESTE|MOCK|HOMOLOGACAO|DEMO/i.test(o.titulo || '') ||
+                         /TESTE|MOCK|HOMOLOGACAO|DEMO/i.test(o.descricaoOcorrencia || '');
+      const isTestEquipment = /TESTE|MOCK|DEMO/i.test(o.equipamento || '') || /TESTE|MOCK/i.test(o.ativoTag || '');
+      if (isTestFlag || isTestDesc || isTestEquipment) {
+        ordensParaExcluir.push(o);
+      }
+    });
+
+    const chunkSize = 400;
+    for (let i = 0; i < ordensParaExcluir.length; i += chunkSize) {
+      const chunk = ordensParaExcluir.slice(i, i + chunkSize);
+      const batch = db.batch();
+      chunk.forEach(o => batch.delete(db.collection(COLS.ORDENS).doc(o.id)));
+      await batch.commit();
+    }
+
+    const idsExcluidos = new Set(ordensParaExcluir.map(o => o.id));
+    this.ordens = this.ordens.filter(o => !idsExcluidos.has(o.id));
+
+    // Recalcula sequenciador para a maior OS legítima + 1
+    const legNums = this.ordens
+      .map(o => o.numeroOs)
+      .filter((n): n is number => typeof n === 'number' && !isNaN(n) && n > 0);
+    const maxNum = legNums.length > 0 ? Math.max(...legNums) : 1;
+    const proximoNum = maxNum + 1;
+
+    try {
+      await db.collection('system_config').doc('sequenciador_os').set({
+        proximoNumero: proximoNum,
+        ultimoNumero: maxNum,
+        atualizadoEm: new Date().toISOString(),
+        higienizadoEm: new Date().toISOString()
+      }, { merge: true });
+    } catch (_) {}
+
+    this.saveToCache();
+    this.notify();
+
+    return { ordensRemovidas: ordensParaExcluir.length, novoSequenciador: proximoNum };
+  }
+
+  public async clearAllData(confirmacao?: string): Promise<void> {
+    if (confirmacao !== 'CONFIRMAR') {
+      console.warn('[ManutencaoService] Tentativa de clearAllData ignorada: requer confirmação explícita CONFIRMAR.');
+      return;
+    }
     try {
       localStorage.setItem(LOCAL_STORAGE_PREFIX + 'cleared', 'true');
       localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'ordens');

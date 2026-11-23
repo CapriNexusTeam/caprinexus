@@ -35,10 +35,9 @@ import { getMacroAreaLabel } from '../utils';
 import { manutencaoService } from '../../../services/manutencaoService';
 import { OsAberturaGlobalModal } from '../../ordensServico/components/OsAberturaGlobalModal';
 
-import { DEFAULT_ASSET_RECORDS } from '../mockData';
-
 export const FichaDigitalAtivoPublicView: React.FC = () => {
-  const { tag } = useParams<{ tag: string }>();
+  const { tag, codigo } = useParams<{ tag?: string; codigo?: string }>();
+  const activeIdentifier = (tag || codigo || '').trim();
   const navigate = useNavigate();
   const [showHistory, setShowHistory] = useState(false);
   const [showParts, setShowParts] = useState(false);
@@ -52,16 +51,19 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
   // Consulta as Ordens de Serviço do Firestore
   const { data: ordensServico, loading: osLoading } = useFirestoreCollection<OrdemServico>('ordens_servico');
 
-  // Localiza o ativo correspondente pela TAG (case-insensitive) ou pelo ID
+  // Localiza o ativo correspondente pela TAG, Código de Tombamento ou ID (case-insensitive)
   const asset = useMemo(() => {
     const list = assets || [];
-    if (!tag) return null;
-    const cleanTag = tag.trim().toLowerCase();
+    if (!activeIdentifier) return null;
+    const cleanId = activeIdentifier.toLowerCase();
     return list.find(
-      a => (a.tag && a.tag.trim().toLowerCase() === cleanTag) ||
-           (a.id && a.id.trim().toLowerCase() === cleanTag)
+      a => (a.tag && a.tag.trim().toLowerCase() === cleanId) ||
+           (a.id && a.id.trim().toLowerCase() === cleanId) ||
+           ((a as any).codigo && String((a as any).codigo).trim().toLowerCase() === cleanId) ||
+           ((a as any).codigoTombamento && String((a as any).codigoTombamento).trim().toLowerCase() === cleanId) ||
+           ((a as any).numeroPatrimonio && String((a as any).numeroPatrimonio).trim().toLowerCase() === cleanId)
     ) || null;
-  }, [assets, tag]);
+  }, [assets, activeIdentifier]);
 
   // Filtra as O.S deste ativo
   const assetOrders = useMemo(() => {
@@ -146,12 +148,19 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
+  const handleAcessarSistema = () => {
+    try {
+      sessionStorage.setItem('redirect_after_login', window.location.href);
+    } catch (_) {}
+    navigate('/inventario_patrimonial');
+  };
+
   if (assetsLoading) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center">
         <div className="w-12 h-12 rounded-full border-4 border-amber-500 border-t-transparent animate-spin mb-4" />
         <p className="text-sm text-slate-400 font-medium">Carregando Ficha Digital do Ativo...</p>
-        <span className="text-xs text-slate-600 mt-1">TAG: {tag}</span>
+        <span className="text-xs text-slate-600 mt-1">Identificador: {activeIdentifier || 'N/A'}</span>
       </div>
     );
   }
@@ -164,12 +173,12 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
         </div>
         <h1 className="text-xl font-bold mb-2">Ativo Não Localizado</h1>
         <p className="text-xs text-slate-400 max-w-sm mb-6 leading-relaxed">
-          Nenhum equipamento foi encontrado com o código patrimonial <strong className="text-amber-400 font-mono">"{tag}"</strong> no banco de dados da empresa.
+          Nenhum equipamento foi encontrado com o código patrimonial <strong className="text-amber-400 font-mono">"{activeIdentifier || 'N/A'}"</strong> no acervo de ativos.
         </p>
         <div className="flex flex-col sm:flex-row gap-3">
           <button
             type="button"
-            onClick={() => navigate('/inventario_patrimonial')}
+            onClick={handleAcessarSistema}
             className="px-5 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
           >
             <ArrowLeft size={16} />
@@ -225,7 +234,7 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/inventario_patrimonial')}
+            onClick={handleAcessarSistema}
             className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
             title="Acessar Sistema Completo"
           >

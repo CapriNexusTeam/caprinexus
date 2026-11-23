@@ -123,6 +123,7 @@ export interface OrdemServico {
     saldoMomento?: number;
   }>;
   planoPreventivoId?: string;
+  is_test?: boolean;
   anexos?: string[];
   fotos?: string[];
   observacoes?: string;

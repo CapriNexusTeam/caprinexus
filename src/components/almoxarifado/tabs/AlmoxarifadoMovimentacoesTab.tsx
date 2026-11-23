@@ -56,7 +56,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
   const [busca, setBusca] = useState('');
   const [tipoFiltro, setTipoFiltro] = useState<'TODOS' | 'ENTRADA' | 'SAIDA' | 'AJUSTE'>('TODOS');
   const [apenasComOs, setApenasComOs] = useState(false);
-  const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoKey>('30_DIAS');
+  const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoKey>('TODOS');
 
   const { notify } = useNotify();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -495,12 +495,54 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
       {/* --- ESTADO VAZIO --- */}
       {movimentacoesFiltradas.length === 0 ? (
-        <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-md border border-slate-200 dark:border-slate-800 p-12 text-center shadow-xs">
-          <ArrowLeftRight size={48} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
-          <p className="text-base font-bold text-slate-700 dark:text-slate-300">Nenhuma movimentação no período</p>
-          <p className="text-xs text-slate-400 mt-1">
-            Altere os filtros de data ou registre uma nova entrada/saída de material.
-          </p>
+        <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800 p-10 sm:p-14 text-center shadow-xs space-y-4">
+          <ArrowLeftRight size={44} className="mx-auto text-slate-300 dark:text-slate-600" />
+          <div className="space-y-1">
+            <p className="text-base font-bold text-slate-800 dark:text-slate-200">
+              {movimentacoes.length > 0 
+                ? 'Nenhuma movimentação corresponde aos filtros selecionados' 
+                : `Nenhuma movimentação registrada no Almoxarifado ${area === 'armazem' ? 'do Armazém' : area === 'embalagem' ? 'da Embalagem' : 'Administrativo'}`}
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              {movimentacoes.length > 0 
+                ? `Existem ${movimentacoes.length} movimentações registradas neste almoxarifado fora do filtro ativo (${periodoFiltro === 'HOJE' ? 'Hoje' : periodoFiltro === '7_DIAS' ? 'Últimos 7 dias' : periodoFiltro === '30_DIAS' ? 'Últimos 30 dias' : periodoFiltro === 'MES_ATUAL' ? 'Mês atual' : 'Todos'}).` 
+                : 'Utilize os botões de ação para lançar entradas, saídas com requisição ou ajustes de inventário.'}
+            </p>
+          </div>
+          {movimentacoes.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setBusca('');
+                setTipoFiltro('TODOS');
+                setPeriodoFiltro('TODOS');
+                setApenasComOs(false);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-xl transition-all cursor-pointer"
+            >
+              <RotateCcw size={14} />
+              <span>Limpar Filtros e Ver Todas as Movimentações ({movimentacoes.length})</span>
+            </button>
+          ) : (
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onOpenMovimento('ENTRADA')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl transition shadow-sm cursor-pointer"
+              >
+                <ArrowUpRight size={14} />
+                <span>Registrar Entrada</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenMovimento('SAIDA')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl transition shadow-sm cursor-pointer"
+              >
+                <ArrowDownRight size={14} />
+                <span>Registrar Saída</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <>

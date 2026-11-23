@@ -142,10 +142,13 @@ const App: React.FC = () => {
   const rawSearch = typeof window !== 'undefined' ? window.location.search : '';
   const rawHref = typeof window !== 'undefined' ? window.location.href : '';
 
+  const checkAtivoPath = (str: string) => {
+    return /^\/ativo\/[^\/?#]+/.test(str) || /^\/patrimonio\/[^\/?#]+/.test(str);
+  };
   const isPublicAtivoRoute = 
-    location.pathname.startsWith('/ativo/') || 
-    rawPath.startsWith('/ativo/') || 
-    rawHash.includes('/ativo/');
+    checkAtivoPath(location.pathname) || 
+    checkAtivoPath(rawPath) || 
+    /#\/(?:ativo|patrimonio)\/[^\/?#]+/.test(rawHash);
 
   const isPublicShareRoute = 
     location.pathname.startsWith('/r/') || 
@@ -405,6 +408,7 @@ const App: React.FC = () => {
         <Route path="/pcp" element={<Navigate to="/classificacao_fila" replace />} />
         <Route path="/ativos" element={<ProtectedRoute requiredView="ativos"><AssetsOperationView /></ProtectedRoute>} />
         <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+        <Route path="/patrimonio/:codigo" element={<FichaDigitalAtivoPublicView />} />
         <Route path="/r/:token" element={<FogPublicCalendarView />} />
         <Route path="/v/:token" element={<FogPublicCalendarView />} />
         <Route path="/calendario-pragas" element={<FogPublicCalendarView />} />
@@ -469,6 +473,7 @@ const App: React.FC = () => {
         <Suspense fallback={<div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-white"><Spinner /></div>}>
           <Routes>
             <Route path="/ativo/:tag" element={<FichaDigitalAtivoPublicView />} />
+        <Route path="/patrimonio/:codigo" element={<FichaDigitalAtivoPublicView />} />
             <Route path="*" element={<Navigate to="/welcome" replace />} />
           </Routes>
         </Suspense>

@@ -133,6 +133,7 @@ export interface AssetRecord {
   deactivationReason?: string;
   destination?: 'DESCARTE' | 'VENDA' | 'SUCATA_PEÇAS' | 'ARMAZEM_INSERVIVEIS' | 'A_DEFINIR';
   isUndefinedTag?: boolean; // For Block 2 of deactivated items ("a definir")
+  is_test?: boolean;
 }
 
 export interface PlantRoom {

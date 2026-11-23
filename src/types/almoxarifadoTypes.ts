@@ -119,6 +119,7 @@ export interface AlmoxarifadoItem {
   criadoEm: string;
   atualizadoEm: string;
   atualizadoPor?: string;
+  is_test?: boolean;
 
   // Aliases de conveniência e compatibilidade
   quantidade?: number;
@@ -158,6 +159,7 @@ export interface AlmoxarifadoMovimentacao {
   lote?: string;
   validade?: string;
   observacao?: string;
+  is_test?: boolean;
 
   // Controle e Auditoria de Estorno Parcial / Devolução
   quantidadeEstornada?: number; // Total acumulado já devolvido desta saída
@@ -231,6 +233,7 @@ export interface AlmoxarifadoFornecedor {
   email?: string;
   ativo?: boolean;
   observacao?: string;
+  is_test?: boolean;
 }
 
 /**
@@ -318,6 +321,7 @@ export interface AlmoxarifadoEntrada {
   localizacao?: string;
   lote?: string;
   observacao?: string;
+  is_test?: boolean;
   estornado?: boolean;
   dataEstorno?: string;
   motivoEstorno?: string;

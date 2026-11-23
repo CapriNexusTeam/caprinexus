@@ -731,7 +731,7 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
       {viewMode === 'kardex_pecas' ? (
         /* GRADE KARDEX DE PEÇAS APLICADAS */
         itensMovimentados.length > 0 ? (
-          <div className="overflow-x-auto rounded-none border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md shadow-sm">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md shadow-xs overflow-hidden">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-200/70 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 font-bold uppercase tracking-wider text-[10px]">
                 <tr>
@@ -832,7 +832,7 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
       ) : (
         /* GRADE CONSOLIDADA POR O.S */
         filteredOrders.length > 0 ? (
-          <div className="overflow-x-auto rounded-none border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md shadow-sm">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md shadow-xs overflow-hidden">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-200/70 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 font-bold uppercase tracking-wider text-[10px]">
                 <tr>

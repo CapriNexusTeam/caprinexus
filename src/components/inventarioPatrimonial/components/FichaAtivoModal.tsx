@@ -106,7 +106,7 @@ export const FichaAtivoModal: React.FC<FichaAtivoModalProps> = ({
                 CADASTRO E IDENTIFICAÇÃO DE ATIVO PATRIMONIAL
               </div>
               <div className="text-[11px] text-slate-500">
-                Mapeamento de Bens Fixos & Gestão de Manutenção
+                Mapeamento de Bens Fixos e Gestão de Manutenção
               </div>
             </div>
             <div className="text-right">

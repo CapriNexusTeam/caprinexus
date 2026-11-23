@@ -81,14 +81,14 @@ export class SystemDataResetService {
     try {
       await manutencaoService.clearAllData();
       return {
-        moduleName: 'Ordens de Serviço & Preventivas',
+        moduleName: 'Ordens de Serviço e Preventivas',
         clearedCollections: ['ordens_servico', 'manutencao_preventivas'],
         deletedDocsCount: 0,
         success: true
       };
     } catch (err: any) {
       return {
-        moduleName: 'Ordens de Serviço & Preventivas',
+        moduleName: 'Ordens de Serviço e Preventivas',
         clearedCollections: ['ordens_servico'],
         deletedDocsCount: 0,
         success: false,
@@ -129,7 +129,7 @@ export class SystemDataResetService {
     } catch (_) {}
 
     return {
-      moduleName: 'Armazém (Produção & Jornadas)',
+      moduleName: 'Armazém (Produção e Jornadas)',
       clearedCollections: ['warehouse_daily_entries', 'warehouse_turnos_config', 'warehouse_metas_config'],
       deletedDocsCount: c1 + c2 + c3,
       success: true

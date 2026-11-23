@@ -154,7 +154,7 @@ function renderPlaquetaA4Vertical(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(5.5);
   doc.setTextColor(226, 232, 240);
-  doc.text('CADASTRO PATRIMONIAL & IDENTIFICAÇÃO TÉCNICA', px + 3.5, py + 6.8);
+  doc.text('CADASTRO PATRIMONIAL E IDENTIFICAÇÃO TÉCNICA', px + 3.5, py + 6.8);
 
   // Badge da Unidade
   doc.setFont('helvetica', 'bold');
@@ -278,7 +278,7 @@ function renderPlaquetaA4Vertical(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(5.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('FICHA & O.S MOBILE', qrX + (qrSize / 2), qrY + qrSize + 2.8, { align: 'center' });
+    doc.text('FICHA E O.S MOBILE', qrX + (qrSize / 2), qrY + qrSize + 2.8, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(4.5);
@@ -353,7 +353,7 @@ function renderPlaquetaThermal(
     doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrSize, qrSize);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(5);
-    doc.text('FICHA & O.S MOBILE', qrX + (qrSize / 2), qrY + qrSize + 3, { align: 'center' });
+    doc.text('FICHA E O.S MOBILE', qrX + (qrSize / 2), qrY + qrSize + 3, { align: 'center' });
     doc.setFontSize(4);
     doc.text('Aponte a câmera para abrir O.S e Ficha', qrX + (qrSize / 2), qrY + qrSize + 5.5, { align: 'center' });
   }

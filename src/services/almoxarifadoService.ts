@@ -119,92 +119,19 @@ export const DEFAULT_ALMOXARIFADO_CONFIG: AlmoxarifadoConfig = {
   exigirOsEmSaida: false,
 };
 
-export const DEFAULT_ALMOXARIFADO_ITENS: AlmoxarifadoItem[] = [
-  {
-    id: 'item_PEC-001',
-    codigo: 'PEC-001',
-    descricao: 'Rolamento Autocompensador de Rolos 22216 EK',
-    categoria: 'Peças e Mecânica',
-    subcategoria: 'Mecânica Pesada',
-    unidade: 'UN',
-    estoqueAtual: 10,
-    quantidade: 10,
-    estoqueMinimo: 4,
-    estoqueMaximo: 20,
-    localizacao: 'Prateleira M-02 / Gaveteiro 04',
-    fornecedorPadrao: 'TecnoPeças Industriais S/A',
-    custoUnitario: 850,
-    custoMedio: 850,
-    precoUnitario: 850,
-    precoMedio: 850,
-    status: 'NORMAL',
-    caNumero: null,
-    caValidade: null,
-    lote: 'L-2026-081',
-    dataValidade: null,
-    equipamentosCompativeis: ['Elevador de Canecas 01', 'Descascador Linha 1'],
-    observacoes: 'Item de alto impacto financeiro (Classe A). Reposição crítica.',
-    criadoEm: '2026-09-25T12:00:00.000Z',
-    atualizadoEm: '2026-09-25T12:00:00.000Z',
-    atualizadoPor: 'Wilian Rodrigues (Gestor)',
-  },
-  {
-    id: 'item_ELE-001',
-    codigo: 'ELE-001',
-    descricao: 'Contator Tripolar 32A 220V TeSys Schneider',
-    categoria: 'Elétrica e Automação',
-    subcategoria: 'Painéis e CCM',
-    unidade: 'UN',
-    estoqueAtual: 8,
-    quantidade: 8,
-    estoqueMinimo: 3,
-    estoqueMaximo: 15,
-    localizacao: 'Prateleira E-01 / Gaveteiro 02',
-    fornecedorPadrao: 'EletroSul Componentes Elétricos',
-    custoUnitario: 220,
-    custoMedio: 220,
-    precoUnitario: 220,
-    precoMedio: 220,
-    status: 'NORMAL',
-    caNumero: null,
-    caValidade: null,
-    lote: 'L-2026-E12',
-    dataValidade: null,
-    equipamentosCompativeis: ['Painel CCM Central', 'Mesa Densimétrica 02'],
-    observacoes: 'Componente elétrico intermediário (Classe B).',
-    criadoEm: '2026-09-25T12:00:00.000Z',
-    atualizadoEm: '2026-09-25T12:00:00.000Z',
-    atualizadoPor: 'Wilian Rodrigues (Gestor)',
-  },
-  {
-    id: 'item_EPI-001',
-    codigo: 'EPI-001',
-    descricao: 'Luva de Vaqueta Mista Cano Curto com Reforço Palmar',
-    categoria: 'EPI e Proteção',
-    subcategoria: 'Proteção Manual',
-    unidade: 'PAR',
-    estoqueAtual: 25,
-    quantidade: 25,
-    estoqueMinimo: 10,
-    estoqueMaximo: 50,
-    localizacao: 'Armário EPI-A / Prateleira 01',
-    fornecedorPadrao: 'Delta EPI Distribuidora Ltda',
-    custoUnitario: 26,
-    custoMedio: 26,
-    precoUnitario: 26,
-    precoMedio: 26,
-    status: 'NORMAL',
-    caNumero: '15432',
-    caValidade: '2027-12-31',
-    lote: 'L-2026-V88',
-    dataValidade: '2028-12-31',
-    equipamentosCompativeis: [],
-    observacoes: 'Item de giro contínuo e baixo custo unitário (Classe C). C.A regularizado.',
-    criadoEm: '2026-09-25T12:00:00.000Z',
-    atualizadoEm: '2026-09-25T12:00:00.000Z',
-    atualizadoPor: 'Wilian Rodrigues (Gestor)',
-  }
-];
+export const DEFAULT_ALMOXARIFADO_ITENS: AlmoxarifadoItem[] = [];
+
+/**
+ * Normaliza a identificação da área do Almoxarifado garantindo compatibilidade
+ * entre strings legadas ('Almoxarifado do Armazém', 'Embalagens', etc.) e o tipo 'AlmoxarifadoArea'.
+ */
+export function normalizarAreaAlmoxarifado(rawArea?: string | null): AlmoxarifadoArea {
+  if (!rawArea) return 'armazem';
+  const a = rawArea.toString().trim().toLowerCase();
+  if (a.includes('embalag')) return 'embalagem';
+  if (a.includes('admin')) return 'administrativo';
+  return 'armazem';
+}
 
 /**
  * Normaliza a lista de categorias do Almoxarifado para garantir
@@ -264,77 +191,7 @@ export function normalizarCategoriasAlmoxarifado(rawConfig: Partial<Almoxarifado
   return Array.from(mapPorNome.values());
 }
 
-export const DEFAULT_ALMOXARIFADO_MOVIMENTACOES: AlmoxarifadoMovimentacao[] = [
-  {
-    id: 'mov_ent_pec001',
-    itemId: 'item_PEC-001',
-    codigo: 'PEC-001',
-    codigoItem: 'PEC-001',
-    descricao: 'Rolamento Autocompensador de Rolos 22216 EK',
-    descricaoItem: 'Rolamento Autocompensador de Rolos 22216 EK',
-    tipo: 'ENTRADA',
-    quantidade: 10,
-    saldoAnterior: 0,
-    saldoNovo: 10,
-    saldoResultante: 10,
-    custoUnitario: 850,
-    precoUnitario: 850,
-    valorTotal: 8500,
-    usuario: 'Wilian Rodrigues (Gestor)',
-    usuarioNome: 'Wilian Rodrigues (Gestor)',
-    fornecedor: 'TecnoPeças Industriais S/A',
-    motivo: 'Saldo de Implantação / Estoque Inicial',
-    documento: 'NF-e 04821',
-    data: '2026-09-25',
-    dataHora: '2026-09-25T12:00:00.000Z'
-  },
-  {
-    id: 'mov_ent_ele001',
-    itemId: 'item_ELE-001',
-    codigo: 'ELE-001',
-    codigoItem: 'ELE-001',
-    descricao: 'Contator Tripolar 32A 220V TeSys Schneider',
-    descricaoItem: 'Contator Tripolar 32A 220V TeSys Schneider',
-    tipo: 'ENTRADA',
-    quantidade: 8,
-    saldoAnterior: 0,
-    saldoNovo: 8,
-    saldoResultante: 8,
-    custoUnitario: 220,
-    precoUnitario: 220,
-    valorTotal: 1760,
-    usuario: 'Wilian Rodrigues (Gestor)',
-    usuarioNome: 'Wilian Rodrigues (Gestor)',
-    fornecedor: 'EletroSul Componentes Elétricos',
-    motivo: 'Saldo de Implantação / Estoque Inicial',
-    documento: 'NF-e 11942',
-    data: '2026-09-25',
-    dataHora: '2026-09-25T12:05:00.000Z'
-  },
-  {
-    id: 'mov_ent_epi001',
-    itemId: 'item_EPI-001',
-    codigo: 'EPI-001',
-    codigoItem: 'EPI-001',
-    descricao: 'Luva de Vaqueta Mista Cano Curto com Reforço Palmar',
-    descricaoItem: 'Luva de Vaqueta Mista Cano Curto com Reforço Palmar',
-    tipo: 'ENTRADA',
-    quantidade: 25,
-    saldoAnterior: 0,
-    saldoNovo: 25,
-    saldoResultante: 25,
-    custoUnitario: 26,
-    precoUnitario: 26,
-    valorTotal: 650,
-    usuario: 'Wilian Rodrigues (Gestor)',
-    usuarioNome: 'Wilian Rodrigues (Gestor)',
-    fornecedor: 'Delta EPI Distribuidora Ltda',
-    motivo: 'Saldo de Implantação / Estoque Inicial',
-    documento: 'NF-e 88310',
-    data: '2026-09-25',
-    dataHora: '2026-09-25T12:10:00.000Z'
-  }
-];
+export const DEFAULT_ALMOXARIFADO_MOVIMENTACOES: AlmoxarifadoMovimentacao[] = [];
 
 export function calcularStatusEstoque(estoqueAtual: number, estoqueMinimo: number, _estoqueMaximo?: number): AlmoxarifadoStatusItem {
   if (estoqueAtual <= 0) return 'SEM_ESTOQUE';
@@ -624,26 +481,8 @@ class AlmoxarifadoService {
   }
 
   public async seedDefaultItemsIfEmpty(): Promise<void> {
-    try {
-      const snap = await db.collection(COLS.ITENS).get();
-      if (snap.empty) {
-        console.log('[AlmoxarifadoService] Cadastrando 3 itens homologados para Curva ABC...');
-        const batch = db.batch();
-        for (const item of DEFAULT_ALMOXARIFADO_ITENS) {
-          batch.set(db.collection(COLS.ITENS).doc(item.id), sanitizeFirestoreDoc(item), { merge: true });
-        }
-        for (const mov of DEFAULT_ALMOXARIFADO_MOVIMENTACOES) {
-          batch.set(db.collection(COLS.MOVIMENTACOES).doc(mov.id), sanitizeFirestoreDoc(mov), { merge: true });
-        }
-        await batch.commit();
-        this.itens = [...DEFAULT_ALMOXARIFADO_ITENS];
-        this.movimentacoes = [...DEFAULT_ALMOXARIFADO_MOVIMENTACOES];
-        this.saveToCache();
-        this.notify();
-      }
-    } catch (err) {
-      console.warn('[AlmoxarifadoService] Erro ao cadastrar 3 itens de exemplo:', err);
-    }
+    // Em produção plena, o catálogo inicia vazio e limpo sem seeding automático de mocks
+    return Promise.resolve();
   }
 
   public subscribe(listener: () => void): () => void {
@@ -709,7 +548,7 @@ class AlmoxarifadoService {
             return {
               id: doc.id,
               ...data,
-              area: (data.area as AlmoxarifadoArea) || 'armazem',
+              area: normalizarAreaAlmoxarifado(data.area),
               estoqueAtual: estoque,
               quantidade: estoque,
               custoMedio: cMedio,
@@ -718,6 +557,7 @@ class AlmoxarifadoService {
               precoUnitario: cUnit,
               fornecedor: data.fornecedorPadrao || data.fornecedor,
               ca: data.caNumero || data.ca,
+              is_test: Boolean(data.is_test || false),
             } as AlmoxarifadoItem;
           });
 
@@ -729,8 +569,8 @@ class AlmoxarifadoService {
 
       this.unsubs.push(unsubItens);
 
-      // 2. Movimentações Transacionais
-      const unsubMovs = db.collection(COLS.MOVIMENTACOES).orderBy('dataHora', 'desc').onSnapshot(snap => {
+      // 2. Movimentações Transacionais (Leitura completa sem restrição de orderBy e ordenação em memória)
+      const unsubMovs = db.collection(COLS.MOVIMENTACOES).onSnapshot(snap => {
         const seenIds = new Set<string>();
         const uniqueMovs: AlmoxarifadoMovimentacao[] = [];
 
@@ -744,7 +584,7 @@ class AlmoxarifadoService {
           uniqueMovs.push({
             id: doc.id,
             ...data,
-            area: (data.area as AlmoxarifadoArea) || 'armazem',
+            area: normalizarAreaAlmoxarifado(data.area),
             codigoItem: data.codigo || data.codigoItem,
             descricaoItem: data.descricao || data.descricaoItem,
             saldoNovo: sRes,
@@ -755,7 +595,15 @@ class AlmoxarifadoService {
             responsavel: data.usuario || data.responsavel,
             observacoes: data.observacao || data.observacoes,
             data: data.data || data.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
+            is_test: Boolean(data.is_test || false),
           } as AlmoxarifadoMovimentacao);
+        });
+
+        // Ordenação cronológica estável e resiliente (mais recentes primeiro)
+        uniqueMovs.sort((a, b) => {
+          const tA = new Date(a.dataHora || a.data || 0).getTime() || 0;
+          const tB = new Date(b.dataHora || b.data || 0).getTime() || 0;
+          return tB - tA;
         });
 
         this.movimentacoes = uniqueMovs;
@@ -800,7 +648,7 @@ class AlmoxarifadoService {
 
   public getItens(area?: AlmoxarifadoArea): AlmoxarifadoItem[] {
     if (!area) return [...this.itens];
-    return this.itens.filter(i => (i.area || 'armazem') === area);
+    return this.itens.filter(i => normalizarAreaAlmoxarifado(i.area) === area);
   }
 
   public getItem(idOrCode: string, area?: AlmoxarifadoArea): AlmoxarifadoItem | undefined {
@@ -808,14 +656,14 @@ class AlmoxarifadoService {
     return this.itens.find(i => {
       const matchIdOrCode = i.id.toLowerCase() === clean || i.codigo.toLowerCase() === clean;
       if (!matchIdOrCode) return false;
-      if (area) return (i.area || 'armazem') === area;
+      if (area) return normalizarAreaAlmoxarifado(i.area) === area;
       return true;
     });
   }
 
   public getMovimentacoes(area?: AlmoxarifadoArea): AlmoxarifadoMovimentacao[] {
     if (!area) return [...this.movimentacoes];
-    return this.movimentacoes.filter(m => (m.area || 'armazem') === area);
+    return this.movimentacoes.filter(m => normalizarAreaAlmoxarifado(m.area) === area);
   }
 
   public getMovimentacoesByItem(idOrCode: string, area?: AlmoxarifadoArea): AlmoxarifadoMovimentacao[] {
@@ -824,7 +672,7 @@ class AlmoxarifadoService {
     return this.movimentacoes.filter(m => {
       const match = m.itemId === item.id || m.codigo === item.codigo;
       if (!match) return false;
-      if (area) return (m.area || 'armazem') === area;
+      if (area) return normalizarAreaAlmoxarifado(m.area) === area;
       return true;
     });
   }
@@ -832,7 +680,7 @@ class AlmoxarifadoService {
   public getMovimentacoesByOs(numeroOs: string | number): AlmoxarifadoMovimentacao[] {
     const osStr = String(numeroOs).trim();
     // Somente Almoxarifado do Armazém se vincula a Ordens de Serviço
-    return this.movimentacoes.filter(m => (m.area || 'armazem') === 'armazem' && String(m.numeroOs || '').trim() === osStr);
+    return this.movimentacoes.filter(m => normalizarAreaAlmoxarifado(m.area) === 'armazem' && String(m.numeroOs || '').trim() === osStr);
   }
 
   public getSolicitacoes(area?: AlmoxarifadoArea): AlmoxarifadoSolicitacao[] {
@@ -849,10 +697,10 @@ class AlmoxarifadoService {
   public async saveItem(itemData: Partial<AlmoxarifadoItem> & { codigo: string; descricao: string }, area: AlmoxarifadoArea = 'armazem'): Promise<AlmoxarifadoItem> {
     const now = new Date().toISOString();
     const codigoUpper = itemData.codigo.trim().toUpperCase();
-    const targetArea: AlmoxarifadoArea = itemData.area || area || 'armazem';
+    const targetArea: AlmoxarifadoArea = normalizarAreaAlmoxarifado(itemData.area || area || 'armazem');
     const id = itemData.id || `item_${targetArea}_${codigoUpper}`;
 
-    const existingItem = this.itens.find(i => i.id === id || (i.codigo.toUpperCase() === codigoUpper && (i.area || 'armazem') === targetArea));
+    const existingItem = this.itens.find(i => i.id === id || (i.codigo.toUpperCase() === codigoUpper && normalizarAreaAlmoxarifado(i.area) === targetArea));
     const isEditing = Boolean(existingItem || itemData.id);
 
     // Se estiver editando um item já cadastrado, preserva rigorosamente saldo físico e custos calculados
@@ -901,6 +749,7 @@ class AlmoxarifadoService {
       quantidade: estoqueAtual,
       precoMedio: custoMedio,
       precoUnitario: custoUnitario,
+      is_test: Boolean(itemData.is_test || existingItem?.is_test || false),
     };
 
     // Salva no Firestore tratando todos os campos undefined com sanitizeFirestoreDoc
@@ -1049,16 +898,21 @@ class AlmoxarifadoService {
       area: targetArea,
       itemId: item.id,
       codigo: item.codigo,
+      codigoItem: item.codigo,
       descricao: item.descricao,
+      descricaoItem: item.descricao,
       tipo: params.tipo,
       quantidade: qtd,
       saldoAnterior: sAnt,
+      saldoNovo: sRes,
       saldoResultante: sRes,
       custoUnitario: custoInformado,
+      precoUnitario: custoInformado,
       valorTotal: qtd * custoInformado,
       dataHora: dataHoraIsoTx,
       data: dataFormatadaTx,
       usuario: params.usuario,
+      usuarioNome: params.usuario,
       origem: params.tipo === 'ENTRADA' ? (params.fornecedor || 'Fornecedor') : (targetArea === 'armazem' ? 'Almoxarifado do Armazém' : targetArea === 'embalagem' ? 'Almoxarifado Embalagem' : 'Almoxarifado Administrativo'),
       destino: params.tipo === 'SAIDA' ? (params.setor || 'Operação') : 'Estoque Físico',
       solicitante: params.solicitante || '',
@@ -1071,6 +925,7 @@ class AlmoxarifadoService {
       lote: params.lote || '',
       validade: params.validade || '',
       observacao: params.observacao || '',
+      is_test: false,
     });
 
     let novaMovimentacao: AlmoxarifadoMovimentacao;
@@ -1990,7 +1845,61 @@ class AlmoxarifadoService {
       }));
   }
 
-  public async clearAllData(): Promise<void> {
+  /**
+   * Expurgador seguro de itens e movimentações de teste/homologação.
+   * Preserva 100% das tabelas estruturais, categorias, unidades, parâmetros de estoque mínimo e configurações.
+   */
+  public async expurgarDadosDeTesteAlmoxarifado(confirmacao: string, userRole?: string): Promise<{ itensRemovidos: number; movsRemovidas: number }> {
+    if (confirmacao !== 'CONFIRMAR') {
+      throw new Error("Operação cancelada: para executar o expurgo é obrigatório digitar exatamente 'CONFIRMAR'.");
+    }
+    if (userRole && userRole !== 'admin') {
+      throw new Error('Acesso negado: apenas administradores possuem privilégios para expurgar registros operacionais.');
+    }
+
+    const testItemIds = new Set<string>();
+    const itensParaExcluir: string[] = [];
+
+    this.itens.forEach(it => {
+      const isTestFlag = it.is_test === true;
+      const isKnownMockId = ['item_PEC-001', 'item_ELE-001', 'item_EPI-001'].includes(it.id);
+      const isTestCode = /TESTE|MOCK|DEMO/i.test(it.codigo || '') || /TESTE|MOCK|DEMO/i.test(it.descricao || '');
+      if (isTestFlag || isKnownMockId || isTestCode) {
+        testItemIds.add(it.id);
+        if (it.codigo) testItemIds.add(it.codigo);
+        itensParaExcluir.push(it.id);
+      }
+    });
+
+    const movsParaExcluir: string[] = [];
+    this.movimentacoes.forEach(m => {
+      const isTestFlag = m.is_test === true;
+      const isKnownMockMov = ['mov_ent_pec001', 'mov_ent_ele001', 'mov_ent_epi001'].includes(m.id);
+      const matchesTestItem = testItemIds.has(m.itemId) || testItemIds.has(m.codigo) || testItemIds.has(m.codigoItem || '');
+      const isTestText = /TESTE|MOCK|DEMO|Saldo de Implantação \/ Estoque Inicial/i.test(m.motivo || '');
+      if (isTestFlag || isKnownMockMov || matchesTestItem || isTestText) {
+        movsParaExcluir.push(m.id);
+      }
+    });
+
+    const batch = db.batch();
+    itensParaExcluir.forEach(id => batch.delete(db.collection(COLS.ITENS).doc(id)));
+    movsParaExcluir.forEach(id => batch.delete(db.collection(COLS.MOVIMENTACOES).doc(id)));
+    await batch.commit();
+
+    this.itens = this.itens.filter(i => !itensParaExcluir.includes(i.id));
+    this.movimentacoes = this.movimentacoes.filter(m => !movsParaExcluir.includes(m.id));
+    this.saveToCache();
+    this.notify();
+
+    return { itensRemovidos: itensParaExcluir.length, movsRemovidas: movsParaExcluir.length };
+  }
+
+  public async clearAllData(confirmacao?: string): Promise<void> {
+    if (confirmacao !== 'CONFIRMAR') {
+      console.warn('[AlmoxarifadoService] Tentativa de clearAllData ignorada: requer confirmação explícita CONFIRMAR.');
+      return;
+    }
     try {
       localStorage.setItem(LOCAL_STORAGE_PREFIX + 'cleared', 'true');
       localStorage.removeItem(LOCAL_STORAGE_PREFIX + 'itens');

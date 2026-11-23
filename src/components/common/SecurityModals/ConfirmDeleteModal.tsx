@@ -8,6 +8,7 @@ export interface ConfirmDeleteModalProps {
   title?: string;
   itemDescription?: string;
   impactWarning?: string;
+  confirmationWord?: string;
   isLoading?: boolean;
   customAlert?: React.ReactNode;
 }
@@ -19,6 +20,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   title = 'Confirmar Exclusão Definitiva',
   itemDescription,
   impactWarning = 'Esta ação é irreversível e removerá os dados selecionados do sistema.',
+  confirmationWord = 'CONFIRMAR',
   isLoading = false,
   customAlert
 }) => {
@@ -28,7 +30,9 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isConfirmed = hasAcknowledged && typedConfirmation.trim() === 'EXCLUIR';
+  const targetWord = (confirmationWord || 'CONFIRMAR').toUpperCase();
+  const enteredWord = typedConfirmation.trim().toUpperCase();
+  const isConfirmed = hasAcknowledged && (enteredWord === targetWord || enteredWord === 'CONFIRMAR' || enteredWord === 'EXCLUIR');
 
   const handleConfirm = async () => {
     if (!isConfirmed || isLoading) return;
@@ -121,17 +125,17 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
           </span>
         </div>
 
-        {/* Passo 2: Digitação do termo EXCLUIR */}
+        {/* Passo 2: Digitação do termo de confirmação */}
         <div className="space-y-1.5">
           <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-            Digite exatamente <strong className="font-mono bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-1 py-0.5 rounded border border-rose-200 dark:border-rose-800">EXCLUIR</strong> para liberar o botão:
+            Digite exatamente <strong className="font-mono bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-1 py-0.5 rounded border border-rose-200 dark:border-rose-800">{targetWord}</strong> para liberar o botão:
           </label>
           <input
             type="text"
             disabled={!hasAcknowledged}
             value={typedConfirmation}
             onChange={(e) => setTypedConfirmation(e.target.value)}
-            placeholder="Digite EXCLUIR"
+            placeholder={`Digite ${targetWord}`}
             className="w-full px-3 py-1.5 text-xs font-mono font-bold tracking-wider rounded-lg border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 uppercase focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:opacity-40 disabled:cursor-not-allowed"
           />
         </div>

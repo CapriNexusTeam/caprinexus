@@ -11,7 +11,7 @@ import {
   AlmoxarifadoConfig,
   AlmoxarifadoArea
 } from '../../types/almoxarifadoTypes';
-import { almoxarifadoService } from '../../services/almoxarifadoService';
+import { almoxarifadoService, normalizarAreaAlmoxarifado } from '../../services/almoxarifadoService';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../rbac';
@@ -253,15 +253,15 @@ export const AlmoxarifadoModuleView: React.FC = () => {
     };
   }, [carregarDados]);
 
-  // Itens e Movimentações filtrados rigorosamente para a área ativa
+  // Itens e Movimentações filtrados rigorosamente para a área ativa com normalização semântica
   const areaItens = useMemo(() => {
     if (!selectedArea) return allItens;
-    return allItens.filter(it => (it.area || 'armazem') === selectedArea);
+    return allItens.filter(it => normalizarAreaAlmoxarifado(it.area) === selectedArea);
   }, [allItens, selectedArea]);
 
   const areaMovimentacoes = useMemo(() => {
     if (!selectedArea) return allMovimentacoes;
-    return allMovimentacoes.filter(m => (m.area || 'armazem') === selectedArea);
+    return allMovimentacoes.filter(m => normalizarAreaAlmoxarifado(m.area) === selectedArea);
   }, [allMovimentacoes, selectedArea]);
 
   // Handlers para Abertura de Modais

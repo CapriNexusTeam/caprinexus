@@ -58,6 +58,7 @@ export const NovoAtivoModal: React.FC<NovoAtivoModalProps> = ({
   // Navigation block
   const [currentBlock, setCurrentBlock] = useState<number>(1);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Setores efetivos
   const effectiveSetores = React.useMemo(() => {
@@ -190,6 +191,7 @@ export const NovoAtivoModal: React.FC<NovoAtivoModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!tag.trim()) {
       setErrorMsg('O Código Patrimonial (TAG) é obrigatório.');
       setCurrentBlock(1);
@@ -216,58 +218,64 @@ export const NovoAtivoModal: React.FC<NovoAtivoModalProps> = ({
       }
     }
 
-    const assetToSave: AssetRecord = {
-      id: editingAsset?.id || tag.trim().toUpperCase(),
-      tag: tag.trim().toUpperCase(),
-      description: description.trim(),
-      tipo: tipo.trim(),
-      category,
-      serialNumber: serialNumber.trim(),
-      manufacturer: manufacturer.trim(),
-      model: model.trim(),
+    setIsSubmitting(true);
+    try {
+      const assetToSave: AssetRecord = {
+        id: editingAsset?.id || tag.trim().toUpperCase(),
+        tag: tag.trim().toUpperCase(),
+        description: description.trim(),
+        tipo: tipo.trim(),
+        category,
+        serialNumber: serialNumber.trim(),
+        manufacturer: manufacturer.trim(),
+        model: model.trim(),
 
-      unidade: unidade.trim(),
-      macroArea,
-      setor: setor.trim(),
-      room: room.trim(),
-      responsavel: responsavel.trim(),
+        unidade: unidade.trim(),
+        macroArea,
+        setor: setor.trim(),
+        room: room.trim(),
+        responsavel: responsavel.trim(),
 
-      dataAquisicao: dataAquisicao || undefined,
-      fornecedor: fornecedor.trim() || undefined,
-      notaFiscal: notaFiscal.trim() || undefined,
-      acquisitionValue: typeof acquisitionValue === 'number' ? acquisitionValue : undefined,
-      garantiaMeses: typeof garantiaMeses === 'number' ? garantiaMeses : undefined,
-      dataFimGarantia: dataFimGarantia || undefined,
-      warrantyExpiry: dataFimGarantia || (garantiaMeses ? `${garantiaMeses} meses` : undefined),
+        dataAquisicao: dataAquisicao || undefined,
+        fornecedor: fornecedor.trim() || undefined,
+        notaFiscal: notaFiscal.trim() || undefined,
+        acquisitionValue: typeof acquisitionValue === 'number' ? acquisitionValue : undefined,
+        garantiaMeses: typeof garantiaMeses === 'number' ? garantiaMeses : undefined,
+        dataFimGarantia: dataFimGarantia || undefined,
+        warrantyExpiry: dataFimGarantia || (garantiaMeses ? `${garantiaMeses} meses` : undefined),
 
-      voltage,
-      power: power.trim() || undefined,
-      rpm: rpm || undefined,
-      manufactureYear: manufactureYear || undefined,
-      installationDate: dataAquisicao || undefined,
-      parentEquipment: parentEquipment.trim() || undefined,
-      criticality,
-      necessitaCalibracao,
-      dataUltimaCalibracao: necessitaCalibracao ? dataUltimaCalibracao : undefined,
-      dataProximaCalibracao: necessitaCalibracao ? dataProximaCalibracao : undefined,
-      certificadoCalibracao: necessitaCalibracao ? certificadoCalibracao : undefined,
-      especificacoes: especificacoes.trim() || undefined,
-      notes: notes.trim() || undefined,
+        voltage,
+        power: power.trim() || undefined,
+        rpm: rpm || undefined,
+        manufactureYear: manufactureYear || undefined,
+        installationDate: dataAquisicao || undefined,
+        parentEquipment: parentEquipment.trim() || undefined,
+        criticality,
+        necessitaCalibracao,
+        dataUltimaCalibracao: necessitaCalibracao ? dataUltimaCalibracao : undefined,
+        dataProximaCalibracao: necessitaCalibracao ? dataProximaCalibracao : undefined,
+        certificadoCalibracao: necessitaCalibracao ? certificadoCalibracao : undefined,
+        especificacoes: especificacoes.trim() || undefined,
+        notes: notes.trim() || undefined,
 
-      status,
-      deactivationReason: (status === 'DESATIVADO' || status === 'BAIXADO') ? deactivationReason : undefined,
-      destination: (status === 'DESATIVADO' || status === 'BAIXADO') ? destination : undefined,
+        status,
+        deactivationReason: (status === 'DESATIVADO' || status === 'BAIXADO') ? deactivationReason : undefined,
+        destination: (status === 'DESATIVADO' || status === 'BAIXADO') ? destination : undefined,
+        is_test: Boolean(editingAsset?.is_test || false),
 
-      // Preserva históricos e custos existentes se for edição
-      custoTotalManutencaoAcumulado: editingAsset?.custoTotalManutencaoAcumulado || 0,
-      totalOsRealizadas: editingAsset?.totalOsRealizadas || 0,
-      historicoOsIds: editingAsset?.historicoOsIds || [],
-      movimentacoes: editingAsset?.movimentacoes || [],
-      documentos: editingAsset?.documentos || []
-    };
+        // Preserva históricos e custos existentes se for edição
+        custoTotalManutencaoAcumulado: editingAsset?.custoTotalManutencaoAcumulado || 0,
+        totalOsRealizadas: editingAsset?.totalOsRealizadas || 0,
+        historicoOsIds: editingAsset?.historicoOsIds || [],
+        movimentacoes: editingAsset?.movimentacoes || [],
+        documentos: editingAsset?.documentos || []
+      };
 
-    onSave(assetToSave);
-    onClose();
+      onSave(assetToSave);
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const blocks = [
@@ -1024,10 +1032,11 @@ export const NovoAtivoModal: React.FC<NovoAtivoModalProps> = ({
             <button
               type="button"
               onClick={handleSubmit}
-              className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-md transition cursor-pointer"
+              disabled={isSubmitting}
+              className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-md transition cursor-pointer"
             >
               <Save size={16} />
-              <span>{editingAsset ? 'Atualizar Ativo' : 'Salvar Ativo'}</span>
+              <span>{isSubmitting ? 'Salvando...' : editingAsset ? 'Atualizar Ativo' : 'Salvar Ativo'}</span>
             </button>
           </div>
         </div>

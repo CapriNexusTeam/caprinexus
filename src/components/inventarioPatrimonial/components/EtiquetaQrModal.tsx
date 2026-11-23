@@ -93,7 +93,7 @@ export const EtiquetaQrModal: React.FC<EtiquetaQrModalProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                Plaqueta de Identificação & QR Code
+                Plaqueta de Identificação e QR Code
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                   QR ATIVO
                 </span>
