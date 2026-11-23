@@ -834,6 +834,7 @@ class AlmoxarifadoService {
     lote?: string;
     validade?: string;
     observacao?: string;
+    is_test?: boolean;
   }): Promise<AlmoxarifadoMovimentacao> {
     const idOrCode = params.itemId || params.codigo;
     if (!idOrCode) {
@@ -925,7 +926,7 @@ class AlmoxarifadoService {
       lote: params.lote || '',
       validade: params.validade || '',
       observacao: params.observacao || '',
-      is_test: false,
+      is_test: Boolean(params.is_test || (item as any)?.is_test || false),
     });
 
     let novaMovimentacao: AlmoxarifadoMovimentacao;

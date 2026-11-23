@@ -726,7 +726,8 @@ class ManutencaoService {
               equipamento: ord.equipamento,
               ativoTag: ord.ativoTag,
               ativoId: ord.ativoId,
-              motivo: `Estorno por cancelamento da O.S #${ord.numeroOs} - ${ord.equipamento}`
+              motivo: `Estorno por cancelamento da O.S #${ord.numeroOs} - ${ord.equipamento}`,
+              is_test: Boolean(ord.is_test)
             });
             p.baixadaNoAlmoxarifado = false;
           } catch (err: any) {
@@ -816,7 +817,8 @@ class ManutencaoService {
                   equipamento: ord.equipamento,
                   ativoTag: ord.ativoTag,
                   ativoId: ord.ativoId,
-                  motivo: `Estorno por redução de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`
+                  motivo: `Estorno por redução de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`,
+                  is_test: Boolean(ord.is_test)
                 });
                 pNew.baixadaNoAlmoxarifado = true;
               } catch (err: any) {
@@ -837,7 +839,8 @@ class ManutencaoService {
                   equipamento: ord.equipamento,
                   ativoTag: ord.ativoTag,
                   ativoId: ord.ativoId,
-                  motivo: `Baixa complementar por aumento de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`
+                  motivo: `Baixa complementar por aumento de quantidade na O.S #${ord.numeroOs} - ${ord.equipamento}`,
+                  is_test: Boolean(ord.is_test)
                 });
                 pNew.baixadaNoAlmoxarifado = true;
               } catch (err: any) {
@@ -861,7 +864,8 @@ class ManutencaoService {
                 equipamento: ord.equipamento,
                 ativoTag: ord.ativoTag,
                 ativoId: ord.ativoId,
-                motivo: `Estorno por remoção de item na O.S #${ord.numeroOs} - ${ord.equipamento}`
+                motivo: `Estorno por remoção de item na O.S #${ord.numeroOs} - ${ord.equipamento}`,
+                is_test: Boolean(ord.is_test)
               });
             } catch (err: any) {
               console.warn(`[ManutencaoService] Erro ao estornar item removido [${pOld.codigo}]:`, err?.message);
@@ -991,7 +995,8 @@ class ManutencaoService {
             equipamento: ord.equipamento,
             ativoTag: ord.ativoTag,
             ativoId: ord.ativoId,
-            motivo: `Aplicação em O.S #${ord.numeroOs} - ${ord.equipamento}`
+            motivo: `Aplicação em O.S #${ord.numeroOs} - ${ord.equipamento}`,
+            is_test: Boolean(ord.is_test)
           });
           p.baixadaNoAlmoxarifado = true;
         } catch (err: any) {
@@ -1280,7 +1285,8 @@ class ManutencaoService {
           equipamento: ord.equipamento,
           ativoTag: ord.ativoTag,
           ativoId: ord.ativoId,
-          motivo: `Estorno por exclusão da O.S #${ord.numeroOs} - ${ord.equipamento}`
+          motivo: `Estorno por exclusão da O.S #${ord.numeroOs} - ${ord.equipamento}`,
+          is_test: Boolean(ord.is_test)
         });
       } catch (err: any) {
         console.warn(`[ManutencaoService] Falha ao estornar peça ${p.codigo} no Almoxarifado:`, err?.message);

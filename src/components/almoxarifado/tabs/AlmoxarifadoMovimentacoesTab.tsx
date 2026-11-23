@@ -288,7 +288,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <button
           onClick={() => onOpenMovimento('ENTRADA')}
-          className="flex items-center justify-center gap-2 p-3 rounded-md bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
+          className="flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
         >
           <ArrowUpRight size={17} />
           <span>+ Registrar Entrada</span>
@@ -296,7 +296,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
         <button
           onClick={() => onOpenMovimento('SAIDA')}
-          className="flex items-center justify-center gap-2 p-3 rounded-md bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
+          className="flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
         >
           <ArrowDownRight size={17} />
           <span>- Registrar Baixa</span>
@@ -304,7 +304,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
         <button
           onClick={() => onOpenMovimento('AJUSTE')}
-          className="flex items-center justify-center gap-2 p-3 rounded-md bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
+          className="flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
         >
           <RotateCw size={17} />
           <span>± Ajuste Físico</span>
@@ -313,7 +313,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
       {/* Mini-KPIs de Resumo do Período */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="font-bold uppercase tracking-wider text-[10px]">Entradas</span>
             <ArrowUpRight size={15} className="text-emerald-500" />
@@ -326,7 +326,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           </p>
         </div>
 
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="font-bold uppercase tracking-wider text-[10px]">Baixas / Consumo</span>
             <ArrowDownRight size={15} className="text-rose-500" />
@@ -339,7 +339,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           </p>
         </div>
 
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="font-bold uppercase tracking-wider text-[10px]">Ajustes</span>
             <RotateCw size={15} className="text-blue-500" />
@@ -352,7 +352,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           </p>
         </div>
 
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="font-bold uppercase tracking-wider text-[10px]">Lançamentos</span>
             <FileText size={15} className="text-slate-400" />
@@ -367,7 +367,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
       </div>
 
       {/* Barra de Filtros e Busca */}
-      <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-md border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-3">
+      <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-3 mb-4">
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
           <input
@@ -375,7 +375,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar por código, peça, número de O.S, fornecedor ou responsável..."
-            className="w-full pl-10 pr-10 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60 text-slate-900 dark:text-white text-sm placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500/50 focus:border-rose-500 transition-all"
+            className="w-full pl-10 pr-10 h-10 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/60 text-slate-900 dark:text-white text-sm placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500/50 focus:border-rose-500 transition-all"
           />
           {busca && (
             <button
@@ -394,7 +394,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setTipoFiltro('TODOS')}
-              className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
                 tipoFiltro === 'TODOS'
                   ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -404,7 +404,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
             </button>
             <button
               onClick={() => setTipoFiltro('ENTRADA')}
-              className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1 ${
                 tipoFiltro === 'ENTRADA'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100'
@@ -415,7 +415,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
             </button>
             <button
               onClick={() => setTipoFiltro('SAIDA')}
-              className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1 ${
                 tipoFiltro === 'SAIDA'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 hover:bg-rose-100'
@@ -426,7 +426,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
             </button>
             <button
               onClick={() => setTipoFiltro('AJUSTE')}
-              className={`px-3 py-1.5 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1 ${
                 tipoFiltro === 'AJUSTE'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 hover:bg-blue-100'
@@ -440,10 +440,10 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           {/* Período e O.S Switch */}
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             {/* Seletor de Período */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-md">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
               <button
                 onClick={() => setPeriodoFiltro('HOJE')}
-                className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
                   periodoFiltro === 'HOJE' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
                 }`}
               >
@@ -451,7 +451,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
               </button>
               <button
                 onClick={() => setPeriodoFiltro('7_DIAS')}
-                className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
                   periodoFiltro === '7_DIAS' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
                 }`}
               >
@@ -459,7 +459,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
               </button>
               <button
                 onClick={() => setPeriodoFiltro('30_DIAS')}
-                className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
                   periodoFiltro === '30_DIAS' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
                 }`}
               >
@@ -467,7 +467,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
               </button>
               <button
                 onClick={() => setPeriodoFiltro('TODOS')}
-                className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer ${
                   periodoFiltro === 'TODOS' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
                 }`}
               >
@@ -479,7 +479,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
             {area === 'armazem' && (
               <button
                 onClick={() => setApenasComOs(!apenasComOs)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md border font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 h-10 rounded-xl border font-bold transition-all cursor-pointer ${
                   apenasComOs
                     ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -559,11 +559,11 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                 <div 
                   key={m.id}
                   onClick={() => setMovimentacaoParaDetalhes(m)}
-                  className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-md border border-slate-200/80 dark:border-slate-800/80 transition-all p-4 shadow-xs space-y-2.5 relative cursor-pointer hover:border-rose-300 dark:hover:border-rose-900"
+                  className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 transition-all p-4 shadow-xs space-y-2.5 relative cursor-pointer hover:border-rose-300 dark:hover:border-rose-900"
                 >
                   {/* Topo: Tipo Badge e Data */}
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-black uppercase ${
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase ${
                       isEntrada ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
                       isSaida ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' :
                       'bg-blue-500/10 text-blue-600 dark:text-blue-400'
@@ -582,7 +582,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                           e.stopPropagation();
                           setMovimentacaoParaDetalhes(m);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 transition cursor-pointer"
                         title="Ver detalhes"
                       >
                         <Eye size={12} />
@@ -593,7 +593,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
 
                   {/* Peça e Código */}
                   <div className="flex items-start gap-2 text-left">
-                    <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded shrink-0">
+                    <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded-lg shrink-0">
                       {m.codigoItem || m.codigo}
                     </span>
                     <h4 
@@ -605,7 +605,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
                   </div>
 
                   {/* Destaque de Qtd e Saldos */}
-                  <div className="flex items-center justify-between p-2.5 rounded-md bg-white/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800/60 text-left">
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800/60 text-left">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">Movimentado</span>
                       <span className={`text-base font-black ${
@@ -679,7 +679,7 @@ export const AlmoxarifadoMovimentacoesTab: React.FC<AlmoxarifadoMovimentacoesTab
           {/* ========================================================================= */}
           {/* 2. MODO DESKTOP: TABELA TÉCNICA PADRONIZADA (Referência Cadastro)        */}
           {/* ========================================================================= */}
-          <div className="hidden md:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
+          <div className="hidden md:block rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
             <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
               <table className="w-full text-xs text-center border-collapse min-w-[1100px]">
                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">

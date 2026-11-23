@@ -360,9 +360,12 @@ class NotificationEngineService {
         return docId;
       }
 
-      // Se é inédito, cria o documento com id determinístico
+      // Se é inédito, cria o documento com id determinístico (filtrando undefined para o Firestore)
+      const cleanPayload = Object.fromEntries(
+        Object.entries(notificationData).filter(([_, v]) => v !== undefined)
+      );
       await docRef.set({
-        ...notificationData,
+        ...cleanPayload,
         createdAt: new Date(),
       });
 

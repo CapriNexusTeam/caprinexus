@@ -255,7 +255,7 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
         {/* Total de Peças */}
         <div 
           onClick={() => onNavigateTab('estoque')}
-          className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-rose-500/40 transition-all cursor-pointer"
+          className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-rose-500/40 transition-all cursor-pointer min-h-[104px] flex flex-col justify-between"
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de Peças</span>
@@ -264,17 +264,17 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+            <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-none">
               {stats.totalItens} <span className="text-[11px] font-semibold text-slate-400">itens</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
               Físico: <strong className="text-slate-800 dark:text-slate-200">{stats.saldoTotalPecas.toLocaleString('pt-BR')}</strong> un.
             </p>
           </div>
         </div>
 
         {/* Custo Total do Estoque */}
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-emerald-500/40 transition-all">
+        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-emerald-500/40 transition-all min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Custo do Estoque</span>
             <div className="p-1.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -282,10 +282,10 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate">
+            <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 truncate leading-none">
               R$ {stats.valorTotalEstoque.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
               Valor em prateleira
             </p>
           </div>
@@ -294,7 +294,7 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
         {/* Reposição Necessária / Ruptura */}
         <div 
           onClick={() => onNavigateTab('estoque')}
-          className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-amber-500/40 transition-all cursor-pointer"
+          className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-amber-500/40 transition-all cursor-pointer min-h-[104px] flex flex-col justify-between"
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Abaixo do Mínimo</span>
@@ -303,10 +303,10 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400">
+            <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 leading-none">
               {stats.itensCriticosCount} <span className="text-[11px] font-semibold text-slate-400">críticos</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
               Reposição imediata
             </p>
           </div>
@@ -315,7 +315,7 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
         {/* Peças Zeradas */}
         <div 
           onClick={() => onNavigateTab('estoque')}
-          className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-rose-500/40 transition-all cursor-pointer"
+          className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-rose-500/40 transition-all cursor-pointer min-h-[104px] flex flex-col justify-between"
         >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Estoque Zerado</span>
@@ -324,17 +324,17 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400">
+            <div className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400 leading-none">
               {stats.itensZeradosCount} <span className="text-[11px] font-semibold text-slate-400">zerados</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
               Ruptura operacional
             </p>
           </div>
         </div>
 
         {/* Peças de Alto Consumo */}
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-orange-500/40 transition-all">
+        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-orange-500/40 transition-all min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Alto Consumo</span>
             <div className="p-1.5 rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400">
@@ -342,17 +342,17 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-black text-orange-600 dark:text-orange-400">
+            <div className="text-xl sm:text-2xl font-black text-orange-600 dark:text-orange-400 leading-none">
               {analiseGeral.itensAltoConsumo.length} <span className="text-[11px] font-semibold text-slate-400">peças</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
               Giro elevado
             </p>
           </div>
         </div>
 
         {/* Peças com Tendência de Alta */}
-        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-blue-500/40 transition-all">
+        <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs relative overflow-hidden group hover:border-blue-500/40 transition-all min-h-[104px] flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Aceleração</span>
             <div className="p-1.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -360,10 +360,10 @@ export const AlmoxarifadoDashboardTab: React.FC<AlmoxarifadoDashboardTabProps> =
             </div>
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400">
+            <div className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400 leading-none">
               {analiseGeral.itensTendenciaAlta.length} <span className="text-[11px] font-semibold text-slate-400">em alta</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
               Demanda crescente
             </p>
           </div>

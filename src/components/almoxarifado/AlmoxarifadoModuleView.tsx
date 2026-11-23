@@ -452,11 +452,12 @@ export const AlmoxarifadoModuleView: React.FC = () => {
           icon={currentAreaInfo ? currentAreaInfo.icon : <Boxes size={28} />}
           themeColor={currentAreaInfo ? currentAreaInfo.themeColor : "rose"}
           backgroundImage="/almoxarifado_bg.jpg?v=1"
+          className="border-slate-800/80 mb-4"
         />
 
         {/* Botão de Retorno e Barra de Navegação se dentro de uma área específica */}
         {selectedArea && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-2 p-3 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200/80 dark:border-slate-800/80">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4 p-3.5 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
             <button
               type="button"
               onClick={handleVoltarSelecao}
@@ -469,7 +470,7 @@ export const AlmoxarifadoModuleView: React.FC = () => {
 
             <div className="flex items-center gap-2 text-xs">
               <span className="text-slate-400 font-medium">Ambiente ativo:</span>
-              <span className={`font-black uppercase px-2.5 py-1 rounded-lg border ${
+              <span className={`font-black uppercase px-2.5 py-1 rounded-xl border ${
                 selectedArea === 'armazem' 
                   ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' 
                   : selectedArea === 'embalagem'
@@ -479,7 +480,7 @@ export const AlmoxarifadoModuleView: React.FC = () => {
                 {currentAreaInfo?.title}
               </span>
               {selectedArea === 'armazem' && (
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 hidden md:inline-flex items-center gap-1">
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20 hidden md:inline-flex items-center gap-1">
                   <ShieldCheck size={11} /> Vinculado a O.S
                 </span>
               )}
@@ -498,13 +499,14 @@ export const AlmoxarifadoModuleView: React.FC = () => {
             activeTab={activeTab}
             onChange={(tabId) => setActiveTab(tabId as AlmoxarifadoTabKey)}
             themeColor={currentAreaInfo?.themeColor || "rose"}
+            className="mb-4"
             extraActions={
               <div className="flex items-center gap-2">
                 {/* Botão de Gestão e Parâmetros */}
                 <button
                   type="button"
                   onClick={() => setIsGestaoOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-200/80 dark:border-slate-700/80 bg-white/70 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold uppercase tracking-wider shadow-xs transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white/70 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 text-xs font-bold uppercase tracking-wider shadow-xs transition-all cursor-pointer"
                   title="Abrir Gestão de Cadastros e Parâmetros"
                 >
                   <Settings size={15} />
@@ -516,7 +518,7 @@ export const AlmoxarifadoModuleView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsAcoesRapidasOpen(!isAcoesRapidasOpen)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-md bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-bold uppercase tracking-wider shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer"
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-bold uppercase tracking-wider shadow-xs shadow-rose-600/20 active:scale-95 transition-all cursor-pointer"
                     title="Menu de Ações Rápidas do Almoxarifado"
                   >
                     <Sparkles size={15} />
@@ -525,7 +527,7 @@ export const AlmoxarifadoModuleView: React.FC = () => {
                   </button>
 
                   {isAcoesRapidasOpen && (
-                    <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md shadow-2xl py-2 z-50 animate-reveal-down backdrop-blur-xl">
+                    <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl py-2 z-50 animate-reveal-down backdrop-blur-xl">
                       <div className="px-3 py-1.5 text-[10px] font-bold tracking-wider uppercase text-slate-400 dark:text-slate-500">
                         Operações de Estoque ({currentAreaInfo?.title})
                       </div>
@@ -615,8 +617,8 @@ export const AlmoxarifadoModuleView: React.FC = () => {
 
         {/* Trilha de Navegação (Breadcrumb) + Botão Contextual Global de Criação (+) */}
         {selectedArea && (
-          <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="px-3 py-1.5 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-xl flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
+          <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="px-4 py-2 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
               <span className="text-slate-400 dark:text-slate-500 shrink-0">Módulo</span>
               <ChevronRight size={13} className="text-slate-400 shrink-0" />
               <button

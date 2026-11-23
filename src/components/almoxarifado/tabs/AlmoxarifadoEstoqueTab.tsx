@@ -421,8 +421,8 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Barra de Busca, Ações e Filtros Oficiais (Bordas sutis rounded-md no padrão de Manutenção) */}
-      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md p-4 rounded-md border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+      {/* Barra de Busca, Ações e Filtros Oficiais (Bordas arredondadas rounded-2xl no padrão oficial) */}
+      <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-3 mb-4">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           {/* Campo de Busca Inteligente */}
           <div className="relative flex-1">
@@ -432,7 +432,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Pesquisar por código, peça, estante, fornecedor ou CA..."
-              className="w-full pl-10 pr-10 py-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white text-sm placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500 transition-all"
+              className="w-full pl-10 pr-10 h-10 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white text-sm placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500 transition-all"
             />
             {busca && (
               <button
@@ -448,11 +448,11 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           {/* Botões de Ação da Barra */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Seletor de Modo de Visualização (Tabela, Cards, Estantes) */}
-            <div className="flex items-center bg-slate-200/80 dark:bg-slate-800 p-0.5 rounded-md border border-slate-300 dark:border-slate-700">
+            <div className="flex items-center bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl border border-slate-300/80 dark:border-slate-700/80">
               <button
                 type="button"
                 onClick={() => setViewMode('TABELA')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   viewMode === 'TABELA'
                     ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -465,7 +465,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('CARDS')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   viewMode === 'CARDS'
                     ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -478,7 +478,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('LOCALIZACAO')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   viewMode === 'LOCALIZACAO'
                     ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -493,7 +493,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
             <button
               type="button"
               onClick={() => setIsScannerOpen(true)}
-              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
+              className="flex items-center justify-center gap-1.5 px-3.5 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider shadow-xs transition-all cursor-pointer"
               title="Escanear QR Code ou Código de Barras com Câmera"
             >
               <Camera size={15} className="text-rose-500" />
@@ -507,7 +507,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                 setItensParaPedido([]);
                 setIsPedidoCompraModalOpen(true);
               }}
-              className="flex items-center justify-center gap-2 px-3.5 py-2 rounded-md bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs shadow-amber-600/20 transition-all cursor-pointer"
+              className="flex items-center justify-center gap-2 px-3.5 h-10 rounded-xl bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs shadow-amber-600/20 transition-all cursor-pointer"
               title="Gerar Lista de Compras e Baixar Cotação em PDF para Fornecedores"
             >
               <ShoppingCart size={15} />
@@ -522,7 +522,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
             {/* Botão Novo Item */}
             <button
               onClick={onOpenNovoItem}
-              className="flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs shadow-rose-600/20 transition-all cursor-pointer"
+              className="flex items-center justify-center gap-2 px-4 h-10 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs uppercase tracking-wider shadow-xs shadow-rose-600/20 transition-all cursor-pointer"
             >
               <Plus size={15} />
               <span>Cadastrar Peça</span>
@@ -530,13 +530,13 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           </div>
         </div>
 
-        {/* Linha de Filtros Rápidos (Chips Táteis com bordas suaves rounded-md) */}
+        {/* Linha de Filtros Rápidos (Chips Táteis com bordas suaves rounded-xl) */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-200/60 dark:border-slate-800 text-xs">
           {/* Status Chips */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setStatusFiltro('TODOS')}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 statusFiltro === 'TODOS'
                   ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs'
                   : 'bg-slate-200/70 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -548,7 +548,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
             <button
               onClick={() => setStatusFiltro('REPOSICAO_NECESSARIA')}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 statusFiltro === 'REPOSICAO_NECESSARIA'
                   ? 'bg-amber-600 text-white shadow-xs'
                   : 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 hover:bg-amber-100'
@@ -561,7 +561,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
             <button
               onClick={() => setStatusFiltro('ESTOQUE_BAIXO')}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 statusFiltro === 'ESTOQUE_BAIXO'
                   ? 'bg-yellow-500 text-white shadow-xs'
                   : 'bg-yellow-50 dark:bg-yellow-950/30 text-yellow-700 dark:text-yellow-400 hover:bg-yellow-100'
@@ -574,7 +574,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
             <button
               onClick={() => setStatusFiltro('NORMAL')}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 statusFiltro === 'NORMAL'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100'
@@ -587,7 +587,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
             <button
               onClick={() => setStatusFiltro('SEM_ESTOQUE')}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 statusFiltro === 'SEM_ESTOQUE'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 hover:bg-rose-100'
@@ -600,7 +600,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
             <button
               onClick={() => setStatusFiltro('ALTO_GIRO')}
-              className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 statusFiltro === 'ALTO_GIRO'
                   ? 'bg-orange-600 text-white shadow-xs'
                   : 'bg-orange-50 dark:bg-orange-950/30 text-orange-700 dark:text-orange-400 hover:bg-orange-100'
@@ -619,7 +619,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
               <select
                 value={categoriaFiltro}
                 onChange={(e) => setCategoriaFiltro(e.target.value)}
-                className="py-1 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium focus:ring-1 focus:ring-rose-500 cursor-pointer"
+                className="h-10 px-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium focus:ring-1 focus:ring-rose-500 cursor-pointer"
               >
                 <option value="TODAS">Todas Categorias</option>
                 {categorias.map(cat => (
@@ -634,7 +634,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                 <select
                   value={localFiltro}
                   onChange={(e) => setLocalFiltro(e.target.value)}
-                  className="py-1 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium focus:ring-1 focus:ring-rose-500 cursor-pointer"
+                  className="h-10 px-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium focus:ring-1 focus:ring-rose-500 cursor-pointer"
                 >
                   <option value="TODOS">Todos Locais</option>
                   {localizacoes.map(loc => (
@@ -649,7 +649,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
               <select
                 value={ordenacao}
                 onChange={(e) => setOrdenacao(e.target.value as any)}
-                className="py-1 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium focus:ring-1 focus:ring-rose-500 cursor-pointer"
+                className="h-10 px-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium focus:ring-1 focus:ring-rose-500 cursor-pointer"
               >
                 <option value="descricao">Nome (A-Z)</option>
                 <option value="codigo">Código</option>
@@ -664,7 +664,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
 
       {/* --- ESTADO VAZIO --- */}
       {itensFiltrados.length === 0 ? (
-        <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-md border border-slate-200 dark:border-slate-800 p-12 text-center shadow-xs">
+        <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-12 text-center shadow-xs">
           <Package size={48} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
           <p className="text-base font-bold text-slate-700 dark:text-slate-300">Nenhuma peça localizada</p>
           <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
@@ -672,7 +672,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           </p>
           <button
             onClick={onOpenNovoItem}
-            className="mt-4 px-4 py-2 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider cursor-pointer shadow-xs transition-all"
+            className="mt-4 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider cursor-pointer shadow-xs transition-all"
           >
             + Cadastrar Primeira Peça
           </button>
@@ -683,9 +683,9 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           {/* BARRA DE AÇÕES CONTEXTUAL INTEGRADA ACIONADA PELA FLAG (CHECKBOX)         */}
           {/* ========================================================================= */}
           {selectedIds.length > 0 && (
-            <div className="bg-[#1E293B] text-white p-3 rounded-md shadow-md border border-slate-700 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+            <div className="bg-[#1E293B] text-white p-3 rounded-2xl shadow-md border border-slate-700/80 flex flex-wrap items-center justify-between gap-3 animate-fade-in mb-4">
               <div className="flex items-center gap-3">
-                <span className="w-7 h-7 rounded-md bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center font-mono font-bold text-xs shrink-0">
+                <span className="w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center font-mono font-bold text-xs shrink-0">
                   {selectedIds.length}
                 </span>
                 <div>
@@ -713,7 +713,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenMovimento('ENTRADA', singleSelectedItem)}
-                      className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
                       title="Lançar Entrada no Estoque"
                     >
                       <ArrowUpRight size={14} />
@@ -723,7 +723,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                       type="button"
                       onClick={() => onOpenMovimento('SAIDA', singleSelectedItem)}
                       disabled={(singleSelectedItem.quantidade ?? singleSelectedItem.estoqueAtual ?? 0) <= 0}
-                      className="px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
                       title="Lançar Baixa / Saída de Estoque"
                     >
                       <ArrowDownRight size={14} />
@@ -732,7 +732,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenFichaItem(singleSelectedItem)}
-                      className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-700"
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-700"
                       title="Abrir Ficha Técnica 360º"
                     >
                       <Eye size={14} />
@@ -741,7 +741,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     <button
                       type="button"
                       onClick={() => handleOpenEtiquetaIndividual(singleSelectedItem)}
-                      className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-700"
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-700"
                       title="Gerar e Imprimir Etiqueta com QR Code"
                     >
                       <QrCode size={14} />
@@ -753,7 +753,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                         setItensParaPedido([singleSelectedItem]);
                         setIsPedidoCompraModalOpen(true);
                       }}
-                      className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
                       title="Gerar Cotação / Pedido em PDF para esta Peça"
                     >
                       <ShoppingCart size={14} />
@@ -762,7 +762,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenEditarItem(singleSelectedItem)}
-                      className="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-700"
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-400 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-700"
                       title="Editar Cadastro da Peça"
                     >
                       <Edit3 size={14} />
@@ -771,7 +771,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setItemParaExcluir(singleSelectedItem)}
-                      className="px-3 py-1.5 rounded-md bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                       title="Excluir Peça do Catálogo"
                     >
                       <Trash2 size={14} />
@@ -789,7 +789,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                         setItensParaPedido(selecionados);
                         setIsPedidoCompraModalOpen(true);
                       }}
-                      className="px-3.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                      className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
                       title="Gerar Solicitação de Cotação em PDF das Peças Selecionadas"
                     >
                       <ShoppingCart size={14} />
@@ -798,7 +798,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     <button
                       type="button"
                       onClick={handleOpenEtiquetasEmLote}
-                      className="px-3.5 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <QrCode size={14} />
                       <span>Imprimir {selectedIds.length} Etiquetas</span>
@@ -806,7 +806,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsLoteExcluirOpen(true)}
-                      className="px-3.5 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 size={14} />
                       <span>Excluir {selectedIds.length} Peças</span>
@@ -817,7 +817,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="px-2.5 py-1.5 rounded-md border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-bold transition cursor-pointer flex items-center gap-1"
                   title="Desmarcar todas as peças"
                 >
                   <X size={14} />
@@ -851,10 +851,10 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
               return (
                 <div
                   key={item.id}
-                  className={`bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-md border p-4 shadow-xs space-y-3 relative transition-all ${
+                  className={`bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border p-4 shadow-xs space-y-3 relative transition-all ${
                     selectedIds.includes(item.id)
                       ? 'border-rose-500 bg-rose-50/50 dark:bg-rose-950/25 ring-1 ring-rose-500/40'
-                      : 'border-slate-200/80 dark:border-slate-800'
+                      : 'border-slate-200/80 dark:border-slate-800/80'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -957,7 +957,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           
           {/* 1. MODO TABELA OFICIAL (Referência Cadastro -> Colaboradores com borda completa, divisórias e centralização) */}
           {viewMode === 'TABELA' && (
-            <div className="hidden md:block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
+            <div className="hidden md:block rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
               <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
                 <table className="w-full text-xs text-center border-collapse min-w-[1100px]">
                   <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
@@ -1183,10 +1183,10 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                   <div
                     key={item.id}
                     onClick={() => handleToggleSelect(item.id)}
-                    className={`bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-md border p-4 shadow-xs transition hover:shadow-md cursor-pointer flex flex-col justify-between space-y-3 ${
+                    className={`bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md rounded-2xl border p-4 shadow-xs transition hover:shadow-md cursor-pointer flex flex-col justify-between space-y-3 ${
                       isSelected
                         ? 'border-rose-500 bg-rose-50/50 dark:bg-rose-950/25 ring-1 ring-rose-500/40'
-                        : 'border-slate-200/80 dark:border-slate-800'
+                        : 'border-slate-200/80 dark:border-slate-800/80'
                     }`}
                   >
                     <div>
@@ -1278,7 +1278,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                 const totalVal = itensLoc.reduce((acc, it) => acc + ((it.quantidade ?? it.estoqueAtual ?? 0) * (it.custoUnitario || it.custoMedio || 0)), 0);
 
                 return (
-                  <div key={loc} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 shadow-xs overflow-hidden">
+                  <div key={loc} className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-[#F8FAFC] dark:bg-slate-900/90 shadow-xs overflow-hidden">
                     {/* Cabeçalho da Estante / Localização */}
                     <div className="flex items-center justify-between bg-slate-200/80 dark:bg-slate-800/90 px-4 py-2.5 border-b border-slate-200 dark:border-slate-700">
                       <div className="flex items-center gap-2">
