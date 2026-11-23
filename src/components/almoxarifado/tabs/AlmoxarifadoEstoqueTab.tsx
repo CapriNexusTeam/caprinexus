@@ -1278,7 +1278,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                 const totalVal = itensLoc.reduce((acc, it) => acc + ((it.quantidade ?? it.estoqueAtual ?? 0) * (it.custoUnitario || it.custoMedio || 0)), 0);
 
                 return (
-                  <div key={loc} className="rounded-none border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 shadow-xs overflow-hidden">
+                  <div key={loc} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900/90 shadow-xs overflow-hidden">
                     {/* Cabeçalho da Estante / Localização */}
                     <div className="flex items-center justify-between bg-slate-200/80 dark:bg-slate-800/90 px-4 py-2.5 border-b border-slate-200 dark:border-slate-700">
                       <div className="flex items-center gap-2">

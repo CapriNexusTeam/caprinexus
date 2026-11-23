@@ -349,7 +349,7 @@ class UpdateCheckerService {
       }
 
       // Expurga caches de assets legados
-      if ('caches' in window) {
+      if (typeof window !== 'undefined' && 'caches' in window) {
         try {
           const keys = await caches.keys();
           await Promise.all(keys.map((k) => caches.delete(k)));
@@ -361,12 +361,14 @@ class UpdateCheckerService {
 
       // Recarrega silenciosamente com cache-busting
       await new Promise((resolve) => setTimeout(resolve, 200));
-      try {
-        const currentUrl = new URL(window.location.href);
-        currentUrl.searchParams.set('_v', Date.now().toString());
-        window.location.replace(currentUrl.toString());
-      } catch (_) {
-        window.location.reload();
+      if (typeof window !== 'undefined') {
+        try {
+          const currentUrl = new URL(window.location.href);
+          currentUrl.searchParams.set('_v', Date.now().toString());
+          window.location.replace(currentUrl.toString());
+        } catch (_) {
+          window.location.reload();
+        }
       }
     } catch (err) {
       console.error('[UpdateChecker] Erro ao aplicar atualização silenciosa:', err);

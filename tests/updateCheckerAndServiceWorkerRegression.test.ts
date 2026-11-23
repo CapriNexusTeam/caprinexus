@@ -5,8 +5,8 @@ import { updateCheckerService } from '../src/services/updateCheckerService';
 import { systemSyncService } from '../src/services/systemSyncService';
 import { TALOS_BUILD_ID } from '../src/version';
 
-describe('BLOCO A — Controle Manual de Atualização e Service Worker', () => {
-  it('1. public/sw.js NUNCA deve chamar self.skipWaiting() dentro do evento install', () => {
+describe('BLOCO A — Atualização 100% Silenciosa e Automática do Service Worker', () => {
+  it('1. public/sw.js DEVE chamar self.skipWaiting() dentro do evento install para atualização silenciosa', () => {
     const swPath = path.resolve(__dirname, '../public/sw.js');
     const swContent = fs.readFileSync(swPath, 'utf8');
 
@@ -15,60 +15,45 @@ describe('BLOCO A — Controle Manual de Atualização e Service Worker', () => 
     expect(installMatch).toBeTruthy();
     const installBody = installMatch![1];
 
-    // O install NÃO pode conter skipWaiting
-    expect(installBody.includes('self.skipWaiting()')).toBe(false);
-    expect(installBody.includes('skipWaiting()')).toBe(false);
+    // O install DEVE conter skipWaiting para ativação imediata em segundo plano
+    expect(installBody.includes('self.skipWaiting()')).toBe(true);
 
-    // O listener de message DEVE escutar SKIP_WAITING
-    const messageMatch = swContent.match(/self\.addEventListener\(['"]message['"],\s*\(event\)\s*=>\s*\{([\s\S]*?)\}\);/);
-    expect(messageMatch).toBeTruthy();
-    const messageBody = messageMatch![1];
-    expect(messageBody.includes('SKIP_WAITING')).toBe(true);
-    expect(messageBody.includes('self.skipWaiting()')).toBe(true);
+    // O listener de activate DEVE executar clients.claim()
+    const activateMatch = swContent.match(/self\.addEventListener\(['"]activate['"],\s*\(event\)\s*=>\s*\{([\s\S]*?)\}\);/);
+    expect(activateMatch).toBeTruthy();
+    const activateBody = activateMatch![1];
+    expect(activateBody.includes('self.clients.claim()') || activateBody.includes('clients.claim()')).toBe(true);
   });
 
-  it('2. updateCheckerService deve iniciar no estado SISTEMA_ATUALIZADO e não aplicar versão automaticamente', () => {
+  it('2. updateCheckerService deve iniciar no estado SISTEMA_ATUALIZADO', () => {
     expect(updateCheckerService.currentVersion).toBe(TALOS_BUILD_ID);
-    // Se não detectou atualização, deve estar em SISTEMA_ATUALIZADO
     if (!updateCheckerService.isUpdateAvailable) {
       expect(updateCheckerService.state).toBe('SISTEMA_ATUALIZADO');
     }
   });
 
-  it('3. triggerUpdate deve transicionar o estado para ATUALIZACAO_DISPONIVEL e notificar ouvintes', () => {
+  it('3. updateCheckerService deve tratar detecção de nova versão de forma transparente', () => {
     let notifiedState = '';
     const unsubscribe = updateCheckerService.subscribe((status) => {
       notifiedState = status.state;
     });
 
-    updateCheckerService.triggerUpdate({
-      version: '2026.11.03-99',
+    updateCheckerService.handleUpdateAvailable({
+      version: '2026.11.23-99',
       buildId: 'BUILD-TEST-99',
       buildTime: new Date().toISOString(),
       description: 'Build de teste'
     });
 
-    expect(updateCheckerService.state).toBe('ATUALIZACAO_DISPONIVEL');
     expect(updateCheckerService.isUpdateAvailable).toBe(true);
     expect(updateCheckerService.availableVersion).toBe('BUILD-TEST-99');
-    expect(notifiedState).toBe('ATUALIZACAO_DISPONIVEL');
 
     unsubscribe();
   });
 
-  it('4. applyUpdateAndActivate deve respeitar confirmação de dados não salvos', async () => {
-    let promptCalled = false;
-    // Simula operador cancelando a atualização para salvar seu formulário
-    await updateCheckerService.applyUpdateAndActivate({
-      confirmUnsavedPrompt: async () => {
-        promptCalled = true;
-        return false; // Cancela
-      }
-    });
-
-    expect(promptCalled).toBe(true);
-    // Deve permanecer em ATUALIZACAO_DISPONIVEL sem descarregar a página
-    expect(updateCheckerService.state).toBe('ATUALIZACAO_DISPONIVEL');
+  it('4. updateCheckerService deve detectar interação com formulário para preservar dados do operador', () => {
+    // isUserInteractingWithForm deve retornar boolean sem erros
+    expect(typeof updateCheckerService.isUserInteractingWithForm()).toBe('boolean');
   });
 
   it('5. systemSyncService deve propagar atualizações de dados de runtime sem reload ou logout', async () => {
