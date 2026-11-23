@@ -254,7 +254,25 @@ export const TECHNICAL_SUB_CATEGORIES: { key: string; label: string; iconName: s
 ];
 
 // Array oficial de ativos industriais pré-cadastrados para os setores da Capricornio Coffees
-export const DEFAULT_ASSET_RECORDS: AssetRecord[] = [];
+export const DEFAULT_ASSET_RECORDS: AssetRecord[] = [
+  {
+    id: 'asset_cap_test_001',
+    tag: 'CAP-TEST-001',
+    description: 'Elevador de Canecas 01 (Teste QR)',
+    manufacturer: 'Pinhalense',
+    model: 'EC-50',
+    serialNumber: 'SN-TEST-2026',
+    macroArea: 'RECEBIMENTO',
+    setor: 'Recebimento e Limpeza',
+    room: 'Moega de Recebimento',
+    category: 'ELEVADOR',
+    voltage: 'TRIFÁSICO 380V',
+    power: '7.5 CV',
+    status: 'ATIVO',
+    notes: 'Ativo de teste para validação de leitura mobile de QR Code.',
+    is_test: true
+  }
+];
 
 export const INITIAL_ASSET_RECORDS: AssetRecord[] = [];
 

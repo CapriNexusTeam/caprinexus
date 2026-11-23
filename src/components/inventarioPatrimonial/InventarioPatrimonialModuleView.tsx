@@ -97,7 +97,14 @@ export const InventarioPatrimonialModuleView: React.FC = () => {
   });
 
   const assets = useMemo(() => {
-    return assetsData || [];
+    const firestoreList = assetsData || [];
+    const merged = [...firestoreList];
+    DEFAULT_ASSET_RECORDS.forEach(def => {
+      if (!merged.some(a => (a.tag || '').trim().toLowerCase() === def.tag.toLowerCase() || a.id === def.id)) {
+        merged.push(def);
+      }
+    });
+    return merged;
   }, [assetsData]);
 
   // Setores e Ambientes State sincronizado com Cloud Firestore em tempo real

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
 import { AssetRecord } from '../types';
+import { DEFAULT_ASSET_RECORDS } from '../mockData';
 import { OrdemServico } from '../../ordensServico/types';
 import { getMacroAreaLabel } from '../utils';
 import { manutencaoService } from '../../../services/manutencaoService';
@@ -56,13 +57,15 @@ export const FichaDigitalAtivoPublicView: React.FC = () => {
     const list = assets || [];
     if (!activeIdentifier) return null;
     const cleanId = activeIdentifier.toLowerCase();
-    return list.find(
+    const found = list.find(
       a => (a.tag && a.tag.trim().toLowerCase() === cleanId) ||
            (a.id && a.id.trim().toLowerCase() === cleanId) ||
            ((a as any).codigo && String((a as any).codigo).trim().toLowerCase() === cleanId) ||
            ((a as any).codigoTombamento && String((a as any).codigoTombamento).trim().toLowerCase() === cleanId) ||
            ((a as any).numeroPatrimonio && String((a as any).numeroPatrimonio).trim().toLowerCase() === cleanId)
-    ) || null;
+    );
+    if (found) return found;
+    return DEFAULT_ASSET_RECORDS.find(a => (a.tag && a.tag.trim().toLowerCase() === cleanId)) || null;
   }, [assets, activeIdentifier]);
 
   // Auto-abertura de O.S se a URL tiver parâmetro ?abrirOs=true
