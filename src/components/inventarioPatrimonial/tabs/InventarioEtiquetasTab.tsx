@@ -205,7 +205,7 @@ export const InventarioEtiquetasTab: React.FC<InventarioEtiquetasTabProps> = ({
             <div class="label-header">
               <div>
                 <div class="header-brand">Capricornio COFFEES • PLANTA INDUSTRIAL</div>
-                <div class="header-sub">CADASTRO PATRIMONIAL & IDENTIFICAÇÃO TÉCNICA</div>
+                <div class="header-sub">CADASTRO PATRIMONIAL E IDENTIFICAÇÃO TÉCNICA</div>
               </div>
               <div class="header-unit">${(asset.unidade || 'MATRIZ Capricornio').toUpperCase()}</div>
             </div>
@@ -237,7 +237,7 @@ export const InventarioEtiquetasTab: React.FC<InventarioEtiquetasTabProps> = ({
 
               <div class="label-qr">
                 <img src="${qrUrl}" width="64" height="64" />
-                <div class="qr-title">FICHA & O.S MOBILE</div>
+                <div class="qr-title">FICHA E O.S MOBILE</div>
                 <div class="qr-sub">Aponte a câmera para abrir O.S e Ficha</div>
               </div>
             </div>
@@ -870,7 +870,7 @@ export const InventarioEtiquetasTab: React.FC<InventarioEtiquetasTabProps> = ({
                       Capricornio COFFEES • PLANTA INDUSTRIAL
                     </div>
                     <div className="text-xs font-black tracking-tight text-slate-950">
-                      CADASTRO PATRIMONIAL & IDENTIFICAÇÃO TÉCNICA
+                      CADASTRO PATRIMONIAL E IDENTIFICAÇÃO TÉCNICA
                     </div>
                   </div>
                 </div>
@@ -931,7 +931,7 @@ export const InventarioEtiquetasTab: React.FC<InventarioEtiquetasTabProps> = ({
                       />
                     </div>
                     <span className="text-[8px] font-black text-slate-950 leading-tight block">
-                      FICHA & O.S MOBILE
+                      FICHA E O.S MOBILE
                     </span>
                     <span className="text-[7px] font-semibold text-slate-600 leading-tight">
                       Aponte a câmera para abrir O.S e Ficha
@@ -988,7 +988,7 @@ export const InventarioEtiquetasTab: React.FC<InventarioEtiquetasTabProps> = ({
                         Capricornio COFFEES • PLANTA INDUSTRIAL
                       </div>
                       <div className="text-[6.5px] font-bold text-slate-400">
-                        CADASTRO PATRIMONIAL & IDENTIFICAÇÃO TÉCNICA
+                        CADASTRO PATRIMONIAL E IDENTIFICAÇÃO TÉCNICA
                       </div>
                     </div>
                     <div className="text-[7.5px] font-black text-amber-400 uppercase">
@@ -1058,7 +1058,7 @@ export const InventarioEtiquetasTab: React.FC<InventarioEtiquetasTabProps> = ({
                         />
                       </div>
                       <div className="text-[6.5px] font-black text-slate-950 mt-0.5 uppercase">
-                        FICHA & O.S MOBILE
+                        FICHA E O.S MOBILE
                       </div>
                       <div className="text-[5.5px] font-bold text-slate-700 leading-tight">
                         Aponte a câmera para abrir O.S e Ficha
