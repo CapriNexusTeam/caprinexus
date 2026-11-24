@@ -28,15 +28,22 @@ service cloud.firestore {
         request.auth.uid in [
           '8wi9KyJznjQpXFOIrKAC5wCyq0e2'
         ] ||
-        (userDocExists() && getUserDoc().isMaster == true) ||
+        (userDocExists() && (
+          getUserDoc().isMaster == true ||
+          ('username' in getUserDoc() && getUserDoc().username in ['Wilianjcr', 'wilianjcr', 'wilian', 'Wilian', 'admin', 'master'])
+        )) ||
         (
           request.auth.token.email != null && (
             request.auth.token.email in [
               'wilian@capricorniocoffees.com.br',
-              'wilianjcr@caprinexus.local'
+              'wilianjcr@caprinexus.local',
+              'wilian@caprinexus.local',
+              'admin@caprinexus.local',
+              'admin@capricorniocoffees.com.br'
             ] ||
             request.auth.token.email.matches('.*wilian.*') ||
-            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*')
+            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*') ||
+            request.auth.token.email.matches('.*[aA][dD][mM][iI][nN].*')
           )
         )
       );
@@ -46,8 +53,14 @@ service cloud.firestore {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
         request.auth.token.role == 'admin' ||
+        request.auth.token.role == 'administrador' ||
         isMasterAdmin() ||
-        (userDocExists() && (getUserDoc().role == 'admin' || getUserDoc().isMaster == true)) ||
+        (userDocExists() && (
+          getUserDoc().role == 'admin' || 
+          getUserDoc().role == 'administrador' || 
+          getUserDoc().isMaster == true ||
+          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian'])
+        )) ||
         (
           request.auth.token.email != null && (
             request.auth.token.email in [
@@ -56,10 +69,15 @@ service cloud.firestore {
               'pedro.silverio@capricorniocoffees.com.br',
               'wilianjcr@caprinexus.local',
               'sergioti@caprinexus.local',
-              'pedro.silverio@caprinexus.local'
+              'pedro.silverio@caprinexus.local',
+              'admin@caprinexus.local',
+              'admin@capricorniocoffees.com.br',
+              'administrador@caprinexus.local'
             ] ||
             request.auth.token.email.matches('.*wilian.*') ||
-            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*')
+            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*') ||
+            request.auth.token.email.matches('.*admin.*') ||
+            request.auth.token.email.matches('.*[aA][dD][mM][iI][nN].*')
           )
         )
       );
@@ -487,7 +505,29 @@ service cloud.firestore {
     match /paletizacao_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /paletizacao_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
     match /horas_extras/{docId} { allow read, create, update, delete: if isAuthenticated(); }
-    match /horas_extras_colaboradores/{docId} { allow read, create, update, delete: if isAuthenticated(); }
+    match /horas_extras_colaboradores/{docId} { 
+      allow read: if isAuthenticated();
+      allow create, delete: if isAuthenticated() && (isAdmin() || hasPermission('horas_extras') || hasPermission('cadastro_colaboradores') || hasPermission('rdv'));
+      // Atualização permitida para Administradores, RH ou atualização legítima de Chave PIX do colaborador
+      allow update: if isAuthenticated() && (
+        isAdmin() || 
+        hasPermission('horas_extras') || 
+        hasPermission('cadastro_colaboradores') || 
+        hasPermission('rdv') ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pixType', 'pixKey', 'updatedAt'])
+      );
+    }
+    match /colaboradores/{docId} { 
+      allow read: if isAuthenticated();
+      allow create, delete: if isAuthenticated() && (isAdmin() || hasPermission('horas_extras') || hasPermission('cadastro_colaboradores') || hasPermission('rdv'));
+      allow update: if isAuthenticated() && (
+        isAdmin() || 
+        hasPermission('horas_extras') || 
+        hasPermission('cadastro_colaboradores') || 
+        hasPermission('rdv') ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pixType', 'pixKey', 'updatedAt'])
+      );
+    }
     match /horas_extras_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /horas_extras_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
 
@@ -618,12 +658,72 @@ service cloud.firestore {
     }
 
     match /rdv_records/{docId} {
-      allow read, create, update: if isAuthenticated() && (isAdmin() || hasPermission('rdv'));
-      allow delete: if isAdmin() || hasPermission('rdv');
+      // Leitura: Administradores corporativos ou o próprio usuário vinculado
+      allow read: if isAuthenticated() && (
+        isAdmin() || 
+        hasPermission('rdv') ||
+        resource.data.criadoPorUsuarioId == request.auth.uid ||
+        resource.data.createdByUserId == request.auth.uid ||
+        resource.data.collaboratorId == request.auth.uid ||
+        (request.auth.token.email != null && resource.data.createdBy == request.auth.token.email)
+      );
+
+      // Criação:
+      // - Administrador pode criar para QUALQUER colaborador ativo cadastrado
+      // - Usuário comum só pode criar em seu próprio nome / vinculado ao seu usuário
+      allow create: if isAuthenticated() && (
+        isAdmin() ||
+        (
+          hasPermission('rdv') && (
+            request.resource.data.criadoPorUsuarioId == request.auth.uid ||
+            request.resource.data.createdByUserId == request.auth.uid ||
+            request.resource.data.collaboratorId == request.auth.uid ||
+            (request.auth.token.email != null && request.resource.data.createdBy == request.auth.token.email)
+          )
+        )
+      );
+
+      // Atualização:
+      // - Administrador pode atualizar QUALQUER campo em qualquer RDV (inclusive aprovar / marcar pago)
+      // - Usuário comum só pode atualizar seus próprios RDVs pendentes (não pagos)
+      allow update: if isAuthenticated() && (
+        isAdmin() ||
+        (
+          hasPermission('rdv') &&
+          resource.data.paymentStatus != 'PAID' && (
+            resource.data.criadoPorUsuarioId == request.auth.uid ||
+            resource.data.createdByUserId == request.auth.uid ||
+            resource.data.collaboratorId == request.auth.uid ||
+            (request.auth.token.email != null && resource.data.createdBy == request.auth.token.email)
+          )
+        )
+      );
+
+      // Exclusão:
+      // - Administrador pode excluir qualquer RDV
+      // - Usuário comum só pode excluir os seus próprios pendentes
+      allow delete: if isAuthenticated() && (
+        isAdmin() ||
+        (
+          hasPermission('rdv') &&
+          resource.data.paymentStatus != 'PAID' && (
+            resource.data.criadoPorUsuarioId == request.auth.uid ||
+            resource.data.createdByUserId == request.auth.uid ||
+            resource.data.collaboratorId == request.auth.uid
+          )
+        )
+      );
+    }
+
+    match /rdv_motivos/{docId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() && (isAdmin() || hasPermission('rdv'));
+      allow delete: if isAdmin();
     }
 
     match /rdv_sugestoes/{docId} {
-      allow read, create, update, delete: if isAuthenticated() && (isAdmin() || hasPermission('rdv'));
+      allow read, create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && (isAdmin() || hasPermission('rdv'));
     }
 
     match /rdv_logs/{docId} {

@@ -168,8 +168,12 @@ export function addOrGetRdvMotivo(name: string, user?: string): RdvMotivoItem {
 
   // Sincroniza remotamente se possível
   try {
-    const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, newItem.id);
-    setDoc(mDoc, newItem, { merge: true }).catch(() => {});
+    if (typeof (db as any).collection === 'function') {
+      (db as any).collection(FIRESTORE_COLLECTION_MOTIVOS).doc(newItem.id).set(newItem, { merge: true }).catch(() => {});
+    } else {
+      const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, newItem.id);
+      setDoc(mDoc, newItem, { merge: true }).catch(() => {});
+    }
   } catch (_) {}
 
   return newItem;
@@ -187,8 +191,12 @@ export function updateRdvMotivo(id: string, updates: Partial<RdvMotivoItem>): vo
     saveStoredRdvMotivos(current);
 
     try {
-      const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, id);
-      setDoc(mDoc, current[idx], { merge: true }).catch(() => {});
+      if (typeof (db as any).collection === 'function') {
+        (db as any).collection(FIRESTORE_COLLECTION_MOTIVOS).doc(id).set(current[idx], { merge: true }).catch(() => {});
+      } else {
+        const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, id);
+        setDoc(mDoc, current[idx], { merge: true }).catch(() => {});
+      }
     } catch (_) {}
   }
 }
@@ -398,8 +406,12 @@ export function addRdvLog(
   saveStoredRdvLogs(updated);
 
   try {
-    const logDoc = doc(db, FIRESTORE_COLLECTION_LOGS, newLog.id);
-    setDoc(logDoc, newLog).catch(() => {});
+    if (typeof (db as any).collection === 'function') {
+      (db as any).collection(FIRESTORE_COLLECTION_LOGS).doc(newLog.id).set(newLog).catch(() => {});
+    } else {
+      const logDoc = doc(db, FIRESTORE_COLLECTION_LOGS, newLog.id);
+      setDoc(logDoc, newLog).catch(() => {});
+    }
   } catch (_) {}
 
   return newLog;
@@ -443,9 +455,13 @@ function sanitizeForFirestore(obj: any): any {
 
 export async function syncRdvToFirestore(record: RdvRecord): Promise<{ success: boolean; error?: string }> {
   try {
-    const docRef = doc(db, FIRESTORE_COLLECTION_RDV, record.id);
     const sanitized = sanitizeForFirestore(record);
-    await setDoc(docRef, sanitized, { merge: true });
+    if (typeof (db as any).collection === 'function') {
+      await (db as any).collection(FIRESTORE_COLLECTION_RDV).doc(record.id).set(sanitized, { merge: true });
+    } else {
+      const docRef = doc(db, FIRESTORE_COLLECTION_RDV, record.id);
+      await setDoc(docRef, sanitized, { merge: true });
+    }
     return { success: true };
   } catch (err: any) {
     console.warn(`[RDV] Erro na sincronização remota do registro ${record.numRdv}:`, err?.message || err);
@@ -455,8 +471,12 @@ export async function syncRdvToFirestore(record: RdvRecord): Promise<{ success: 
 
 export async function deleteRdvFromFirestore(recordId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const docRef = doc(db, FIRESTORE_COLLECTION_RDV, recordId);
-    await deleteDoc(docRef);
+    if (typeof (db as any).collection === 'function') {
+      await (db as any).collection(FIRESTORE_COLLECTION_RDV).doc(recordId).delete();
+    } else {
+      const docRef = doc(db, FIRESTORE_COLLECTION_RDV, recordId);
+      await deleteDoc(docRef);
+    }
     return { success: true };
   } catch (err: any) {
     console.warn(`[RDV] Erro ao excluir registro remoto ${recordId}:`, err?.message || err);
@@ -660,15 +680,24 @@ export const deleteRdvRecordFromFirestore = deleteRdvFromFirestore;
 
 export async function syncRdvSugestaoToFirestore(sugestao: RdvSugestaoItem): Promise<void> {
   try {
-    const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestao.id);
-    await setDoc(docRef, sanitizeForFirestore(sugestao), { merge: true });
+    const clean = sanitizeForFirestore(sugestao);
+    if (typeof (db as any).collection === 'function') {
+      await (db as any).collection(FIRESTORE_COLLECTION_SUGESTOES).doc(sugestao.id).set(clean, { merge: true });
+    } else {
+      const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestao.id);
+      await setDoc(docRef, clean, { merge: true });
+    }
   } catch (_) {}
 }
 
 export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promise<void> {
   try {
-    const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestaoId);
-    await deleteDoc(docRef);
+    if (typeof (db as any).collection === 'function') {
+      await (db as any).collection(FIRESTORE_COLLECTION_SUGESTOES).doc(sugestaoId).delete();
+    } else {
+      const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestaoId);
+      await deleteDoc(docRef);
+    }
   } catch (_) {}
 }
 
@@ -678,8 +707,13 @@ export async function updateCollaboratorPixInFirestore(
   pixKey: string
 ): Promise<void> {
   try {
-    const colabRef = doc(db, 'horas_extras_colaboradores', collaboratorId);
-    await setDoc(colabRef, { pixType, pixKey, updatedAt: new Date().toISOString() }, { merge: true });
+    const payload = { pixType, pixKey, updatedAt: new Date().toISOString() };
+    if (typeof (db as any).collection === 'function') {
+      await (db as any).collection('horas_extras_colaboradores').doc(collaboratorId).set(payload, { merge: true });
+    } else {
+      const colabRef = doc(db, 'horas_extras_colaboradores', collaboratorId);
+      await setDoc(colabRef, payload, { merge: true });
+    }
   } catch (err) {
     console.warn('[RDV] Falha ao sincronizar PIX no cadastro do colaborador:', err);
   }
