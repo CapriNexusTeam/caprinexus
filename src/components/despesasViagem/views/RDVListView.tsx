@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plane,
   Plus,
@@ -12,8 +12,10 @@ import {
   ChevronRight,
   Search,
   CheckCircle,
+  CheckCircle2,
   Clock,
-  AlertCircle
+  AlertCircle,
+  Eye
 } from 'lucide-react';
 import { RDVReport, RDVStatus, Expense, MileageRecord } from '../types/rdv';
 import { calculateRDVFinancials, StorageService } from '../services/storage';
@@ -56,23 +58,65 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
   const { toast } = useToast();
   const policy = StorageService.getPolicy();
 
-  // Filters
+  // Filters & State
+  const [activeSection, setActiveSection] = useState<'in_progress' | 'completed'>(mode);
   const [statusFilter, setStatusFilter] = useState<string>('todos');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showConfirmDelete, setShowConfirmDelete] = useState<boolean>(false);
   const [singleRdvToDelete, setSingleRdvToDelete] = useState<RDVReport | null>(null);
+
+  useEffect(() => {
+    setActiveSection(mode);
+  }, [mode]);
+
+  const parseDateToMs = (dStr?: string) => {
+    if (!dStr) return 0;
+    if (dStr.includes('/')) {
+      const parts = dStr.split('/');
+      if (parts.length === 3) {
+        return new Date(`${parts[2]}-${parts[1]}-${parts[0]}`).getTime() || 0;
+      }
+    }
+    return new Date(dStr).getTime() || 0;
+  };
 
   // Compute financials for all RDVs
   const computedRdvs = useMemo(() => {
     return rdvs.map(r => calculateRDVFinancials(r, expenses, mileage));
   }, [rdvs, expenses, mileage]);
 
+  const inProgressCount = useMemo(() => {
+    return computedRdvs.filter(r => {
+      if (StorageService.isRDVCompleted(r)) return false;
+      if (StorageService.isOnlyTraveler(activeUser)) {
+        const isOwn =
+          r.employeeEmail.toLowerCase() === (activeUser?.email || '').toLowerCase() ||
+          r.employeeName.toLowerCase().includes((activeUser?.name || '').toLowerCase().split(' ')[0]);
+        if (!isOwn) return false;
+      }
+      return true;
+    }).length;
+  }, [computedRdvs, activeUser]);
+
+  const completedCount = useMemo(() => {
+    return computedRdvs.filter(r => {
+      if (!StorageService.isRDVCompleted(r)) return false;
+      if (StorageService.isOnlyTraveler(activeUser)) {
+        const isOwn =
+          r.employeeEmail.toLowerCase() === (activeUser?.email || '').toLowerCase() ||
+          r.employeeName.toLowerCase().includes((activeUser?.name || '').toLowerCase().split(' ')[0]);
+        if (!isOwn) return false;
+      }
+      return true;
+    }).length;
+  }, [computedRdvs, activeUser]);
+
   // Filtered RDVs
   const filteredRdvs = useMemo(() => {
-    return computedRdvs.filter(r => {
+    const list = computedRdvs.filter(r => {
       // Separação obrigatória entre Viagens em Andamento e Viagens Finalizadas
       const isCompleted = StorageService.isRDVCompleted(r);
-      if (mode === 'completed') {
+      if (activeSection === 'completed') {
         if (!isCompleted) return false;
       } else {
         if (isCompleted) return false;
@@ -81,8 +125,8 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
       // RBAC: Se for estritamente Viajante (sem acesso Financeiro ou Administrador), exibe apenas os seus relatórios
       if (StorageService.isOnlyTraveler(activeUser)) {
         const isOwn =
-          r.employeeEmail.toLowerCase() === activeUser.email.toLowerCase() ||
-          r.employeeName.toLowerCase().includes(activeUser.name.toLowerCase().split(' ')[0]);
+          r.employeeEmail.toLowerCase() === (activeUser?.email || '').toLowerCase() ||
+          r.employeeName.toLowerCase().includes((activeUser?.name || '').toLowerCase().split(' ')[0]);
         if (!isOwn) return false;
       }
 
@@ -101,7 +145,13 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
 
       return true;
     });
-  }, [computedRdvs, searchTerm, statusFilter, activeUser]);
+
+    if (activeSection === 'completed') {
+      return list.sort((a, b) => parseDateToMs(b.returnDate || b.departureDate) - parseDateToMs(a.returnDate || a.departureDate));
+    }
+
+    return list;
+  }, [computedRdvs, activeSection, searchTerm, statusFilter, activeUser]);
 
   const toggleSelect = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -207,8 +257,41 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
           </div>
         </div>
 
-        {/* Filter Controls */}
-        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+        {/* Section Selector & Filter Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSection('in_progress');
+                setStatusFilter('todos');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeSection === 'in_progress'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Plane className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              <span>Em Andamento ({inProgressCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSection('completed');
+                setStatusFilter('todos');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                activeSection === 'completed'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Finalizados e Concluídos ({completedCount})</span>
+            </button>
+          </div>
+
           <div className="flex items-center gap-2">
             <Filter className="w-3.5 h-3.5 text-slate-400" />
             <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Status:</span>
@@ -217,13 +300,21 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
               onChange={e => setStatusFilter(e.target.value)}
               className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
             >
-              <option value="todos">Todos os Status</option>
-              <option value="Rascunho">Rascunho</option>
-              <option value="Em Análise">Em Análise (Pendente)</option>
-              <option value="Devolvido para Correção">Devolvido para Correção</option>
-              <option value="Aprovado">Aprovado</option>
-              <option value="Reembolsado">Reembolsado</option>
-              <option value="Rejeitado">Rejeitado</option>
+              {activeSection === 'in_progress' ? (
+                <>
+                  <option value="todos">Todos em Andamento</option>
+                  <option value="Rascunho">Rascunho</option>
+                  <option value="Em Análise">Em Análise (Pendente)</option>
+                  <option value="Devolvido para Correção">Devolvido para Correção</option>
+                </>
+              ) : (
+                <>
+                  <option value="todos">Todos Finalizados</option>
+                  <option value="Aprovado">Aprovado / Homologado</option>
+                  <option value="Reembolsado">Reembolsado</option>
+                  <option value="Rejeitado">Rejeitado</option>
+                </>
+              )}
             </select>
           </div>
 
@@ -271,14 +362,22 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
       {/* RDV List Cards */}
       {filteredRdvs.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-12 text-center border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <Plane className="w-12 h-12 text-slate-400 dark:text-slate-600 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">Nenhum Relatório Encontrado</h3>
+          {activeSection === 'completed' ? (
+            <CheckCircle2 className="w-12 h-12 text-slate-400 dark:text-slate-600 mx-auto mb-3" />
+          ) : (
+            <Plane className="w-12 h-12 text-slate-400 dark:text-slate-600 mx-auto mb-3" />
+          )}
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            {activeSection === 'completed' ? 'Nenhum Relatório Finalizado' : 'Nenhum Relatório em Andamento'}
+          </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
             {searchTerm || statusFilter !== 'todos'
               ? 'Nenhum RDV corresponde aos filtros selecionados. Tente limpar os filtros.'
-              : 'Você ainda não possui relatórios de viagem cadastrados.'}
+              : activeSection === 'completed'
+              ? 'Não existem relatórios homologados ou concluídos no histórico.'
+              : 'Você ainda não possui relatórios de viagem em andamento.'}
           </p>
-          {canCreate && (
+          {canCreate && activeSection === 'in_progress' && (
             <button
               type="button"
               onClick={onOpenNewRDV}
@@ -288,7 +387,102 @@ export const RDVListView: React.FC<RDVListViewProps> = ({
             </button>
           )}
         </div>
+      ) : activeSection === 'completed' ? (
+        /* Visualização Compacta e Discreta para Finalizados */
+        <div className="space-y-2.5">
+          {filteredRdvs.map(rdv => {
+            const totalApproved = (rdv.totalExpenses || 0) + (rdv.totalMileage || 0);
+
+            return (
+              <div
+                key={rdv.id}
+                onClick={() => onSelectRDV(rdv.id)}
+                className="p-3 sm:p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/50 hover:bg-white dark:hover:bg-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800/80 transition-all flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs group cursor-pointer"
+              >
+                {/* Esquerda: Badge, Código, Título, Destino, Viajante, Período */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1 min-w-0">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                      <span>{rdv.status === 'Reembolsado' ? 'Reembolsado' : 'Homologado'}</span>
+                    </span>
+                    <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">
+                      {rdv.code}
+                    </span>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 truncate">
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                        {rdv.title}
+                      </h4>
+                      <span className="text-[11px] text-slate-400 shrink-0 hidden sm:inline">·</span>
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400 hidden sm:inline-flex items-center gap-1 shrink-0 truncate">
+                        <MapPin className="w-3 h-3 text-slate-400" />
+                        {rdv.destination}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <span>Viajante: <strong className="text-slate-700 dark:text-slate-300 font-semibold">{rdv.employeeName}</strong></span>
+                      <span>·</span>
+                      <span className="flex items-center gap-1">
+                        <Calendar className="w-3 h-3 text-slate-400" />
+                        {rdv.departureDate} até {rdv.returnDate}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Direita: Total Aprovado + Botões de Ação Rápida */}
+                <div className="flex items-center justify-between md:justify-end gap-3 sm:gap-4 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-200/60 dark:border-slate-800">
+                  <div className="text-left md:text-right">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                      Total Aprovado
+                    </span>
+                    <span className="text-sm sm:text-base font-black font-mono text-emerald-600 dark:text-emerald-400">
+                      R$ {totalApproved.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectRDV(rdv.id);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                      title="Visualizar detalhes do relatório homologado"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                      <span>Ver RDV</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        downloadRDVReportPDF(rdv, expenses, mileage);
+                        toast({
+                          type: 'success',
+                          title: 'Download Concluído',
+                          description: `Download do PDF do relatório ${rdv.code} iniciado.`
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:border-rose-300 dark:hover:border-rose-700 text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                      title="Baixar PDF do relatório homologado"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                      <span>PDF</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
+        /* Visualização Detalhada para Viagens em Andamento */
         <div className="space-y-3">
           {filteredRdvs.map(rdv => {
             const isSelected = selectedIds.includes(rdv.id);
