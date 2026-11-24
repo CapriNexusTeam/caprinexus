@@ -776,3 +776,40 @@ html.theme-solid main.is-welcome-main {
   }
 }
 
+/* ==========================================================================
+   DESTAQUE SUTIL E GLOW CONTÍNUO — BOTÃO "+ NOVA NOTA" (CONFERÊNCIA FINANCEIRA)
+   Animação suave e lenta (2.8s, ease-in-out) atuando apenas na borda e no
+   brilho externo (box-shadow/ring). Mantém texto e fundo 100% nítidos.
+   Pausa e estabiliza suavemente no :hover.
+   ========================================================================== */
+@keyframes pulse-nova-nota-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    border-color: rgba(244, 63, 94, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.22), 0 0 12px 2px rgba(244, 63, 94, 0.35);
+    border-color: rgba(244, 63, 94, 0.85);
+  }
+}
+
+.btn-nova-nota-glow {
+  animation: pulse-nova-nota-glow 2.8s ease-in-out infinite;
+  transition: box-shadow 0.25s ease-in-out, border-color 0.25s ease-in-out, background-color 0.15s ease-in-out;
+}
+
+.btn-nova-nota-glow:hover {
+  animation-play-state: paused;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.32), 0 0 14px 3px rgba(244, 63, 94, 0.45);
+  border-color: rgba(244, 63, 94, 0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-nova-nota-glow {
+    animation: none !important;
+    box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.25) !important;
+    border-color: rgba(244, 63, 94, 0.6) !important;
+  }
+}
+
+

@@ -808,7 +808,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 setIsManualEditOpen(false);
                 setIsNewExpenseDrawerOpen(true);
               }}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              className="btn-nova-nota-glow px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold border border-rose-500/40 cursor-pointer flex items-center gap-1.5 shadow-2xs"
               title="Incluir uma nova despesa ou nota faltante diretamente neste RDV"
             >
               <Plus className="w-3.5 h-3.5 text-rose-400" />
