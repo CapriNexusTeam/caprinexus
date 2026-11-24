@@ -345,30 +345,28 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         </div>
       </div>
 
-      {/* 2. Indicadores em Tempo Real */}
+      {/* 2. Indicadores em Tempo Real (Minimalistas e de Alto Contraste) */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
         {/* KPI 1: Aguardando Análise */}
         <button
           type="button"
           onClick={() => setStatusFilter('Em Análise')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'Em Análise'
-              ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 ring-2 ring-amber-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700'
+              ? 'border-slate-900 dark:border-white ring-1 ring-slate-900/10 dark:ring-white/20'
+              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 dark:text-amber-300">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
               Aguardando Análise
             </span>
-            <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Clock className="w-3.5 h-3.5" />
-            </div>
+            <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
             {pendingRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-1">
             R$ {totalPendingAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         </button>
@@ -377,50 +375,46 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('Devolvido para Correção')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'Devolvido para Correção'
-              ? 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-400 dark:border-rose-600 ring-2 ring-rose-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-700'
+              ? 'border-slate-900 dark:border-white ring-1 ring-slate-900/10 dark:ring-white/20'
+              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-rose-700 dark:text-rose-300">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
               Em Correção
             </span>
-            <div className="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <Undo2 className="w-3.5 h-3.5" />
-            </div>
+            <Undo2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
             {returnedRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
             Devolvidos ao viajante
           </div>
         </button>
 
-        {/* KPI 3: Com Pendências ou Divergências */}
+        {/* KPI 3: Com Pendências ou Divergências (Cor semântica apenas p/ crítico) */}
         <button
           type="button"
           onClick={() => setStatusFilter('pendencias')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'pendencias'
-              ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 ring-2 ring-amber-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700'
+              ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/20'
+              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 dark:text-amber-400">
+            <span className={`text-[10px] uppercase font-bold tracking-wider ${pendenciasRdvs.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
               Com Pendências
             </span>
-            <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <AlertTriangle className="w-3.5 h-3.5" />
-            </div>
+            <AlertTriangle className={`w-3.5 h-3.5 ${pendenciasRdvs.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'}`} />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-300 tracking-tight">
+          <div className={`text-2xl font-black font-mono tracking-tight ${pendenciasRdvs.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
             {pendenciasRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
             Exigem atenção imediata
           </div>
         </button>
@@ -429,43 +423,39 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('Aprovado')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group shadow-2xs ${
+          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'Aprovado'
-              ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-700'
+              ? 'border-slate-900 dark:border-white ring-1 ring-slate-900/10 dark:ring-white/20'
+              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-700 dark:text-emerald-400">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
               Aprovados
             </span>
-            <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            </div>
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
             {approvedRdvs.length}
           </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
             Prontos p/ lote de pagamento
           </div>
         </button>
 
         {/* KPI 5: Saldo Líquido a Reembolsar */}
-        <div className="col-span-2 md:col-span-4 lg:col-span-1 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs text-left">
+        <div className="col-span-2 md:col-span-4 lg:col-span-1 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs text-left">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-rose-600 dark:text-rose-400">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
               Reembolso Pendente
             </span>
-            <div className="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-              <DollarSign className="w-3.5 h-3.5" />
-            </div>
+            <DollarSign className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
+          <div className="text-2xl font-black font-mono text-rose-600 dark:text-rose-400 tracking-tight">
             R$ {totalNetReimbursement.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
-            Adiantamento: R$ {totalAdvanceToReconcile.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+          <div className="text-[11px] font-mono text-slate-400 mt-1">
+            Adiant.: R$ {totalAdvanceToReconcile.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
           </div>
         </div>
       </div>

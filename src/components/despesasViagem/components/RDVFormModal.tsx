@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { X, Plane, Calendar, MapPin, DollarSign, Building2, User, Users, Search, Plus, Check } from 'lucide-react';
+import { X, Plane, Calendar, MapPin, DollarSign, Building2, User, Users, Search, Plus, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { RDVReport, RDVStatus, RDVParticipant } from '../types/rdv';
 import { StorageService } from '../services/storage';
 import { useToast } from './Toast';
@@ -48,6 +48,7 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
   const [returnDate, setReturnDate] = useState(new Date().toISOString().split('T')[0]);
   const [advanceAmount, setAdvanceAmount] = useState('0');
   const [notes, setNotes] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // Participantes da viagem
   const [participants, setParticipants] = useState<RDVParticipant[]>([]);
@@ -133,7 +134,7 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
       setEmployeeName(activeUser.name);
       setEmployeeEmail(activeUser.email);
       setDepartment(activeUser.department);
-      setCostCenter('');
+      setCostCenter(activeUser.department || '');
       setManagerApprover('');
       setPixKey('');
       setProject('');
@@ -310,314 +311,343 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 bg-white dark:bg-slate-900">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Título / Motivo Resumido da Viagem *
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              placeholder="Ex: Visita Comercial e Alinhamento Técnico"
-              className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Destino Principal *
-              </label>
-              <div className="relative">
-                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={destination}
-                  onChange={e => setDestination(e.target.value)}
-                  placeholder="Ex: Belo Horizonte / MG"
-                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Roteiro da Viagem
-              </label>
-              <input
-                type="text"
-                value={route}
-                onChange={e => setRoute(e.target.value)}
-                placeholder="Ex: Campinas → Congonhas → Confins → Fábrica Betim"
-                className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Data de Partida *
-              </label>
-              <div
-                className="relative cursor-pointer"
-                onClick={() => {
-                  try {
-                    departureInputRef.current?.showPicker();
-                  } catch (_) {
-                    departureInputRef.current?.focus();
-                  }
-                }}
-              >
-                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-                <input
-                  ref={departureInputRef}
-                  type="date"
-                  required
-                  value={departureDate}
-                  onChange={e => setDepartureDate(e.target.value)}
-                  onClick={e => {
-                    try {
-                      if ('showPicker' in e.currentTarget && typeof e.currentTarget.showPicker === 'function') {
-                        e.currentTarget.showPicker();
-                      }
-                    } catch (_) {}
-                  }}
-                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 cursor-pointer"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Data de Retorno *
-              </label>
-              <div
-                className="relative cursor-pointer"
-                onClick={() => {
-                  try {
-                    returnInputRef.current?.showPicker();
-                  } catch (_) {
-                    returnInputRef.current?.focus();
-                  }
-                }}
-              >
-                <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-                <input
-                  ref={returnInputRef}
-                  type="date"
-                  required
-                  value={returnDate}
-                  onChange={e => setReturnDate(e.target.value)}
-                  onClick={e => {
-                    try {
-                      if ('showPicker' in e.currentTarget && typeof e.currentTarget.showPicker === 'function') {
-                        e.currentTarget.showPicker();
-                      }
-                    } catch (_) {}
-                  }}
-                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 cursor-pointer"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Colaborador Solicitante
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  required
-                  value={employeeName}
-                  onChange={e => setEmployeeName(e.target.value)}
-                  className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Adiantamento Financeiro Recebido (R$)
-              </label>
-              <div className="relative">
-                <span className="text-xs font-bold text-slate-400 dark:text-slate-500 absolute left-3 top-2.5">
-                  R$
-                </span>
-                <input
-                  type="text"
-                  value={advanceAmount}
-                  onChange={e => setAdvanceAmount(e.target.value)}
-                  placeholder="0,00"
-                  className="w-full text-xs sm:text-sm font-bold pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-rose-600 dark:text-rose-400"
-                />
-              </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
-                Valor prévio depositado pela empresa para custear a viagem
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Centro de Custo
-              </label>
-              <input
-                type="text"
-                value={costCenter}
-                onChange={e => setCostCenter(e.target.value)}
-                placeholder="Ex: Operações Betim / Logística"
-                className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Gestor Responsável pela Aprovação
-              </label>
-              <input
-                type="text"
-                value={managerApprover}
-                onChange={e => setManagerApprover(e.target.value)}
-                placeholder="Ex: Rogério Dias"
-                className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Chave PIX para Reembolso
-              </label>
-              <input
-                type="text"
-                value={pixKey}
-                onChange={e => setPixKey(e.target.value)}
-                placeholder="Ex: CPF, celular ou e-mail"
-                className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono"
-              />
-            </div>
-          </div>
-
-          {/* Participantes da Viagem */}
-          <div ref={participantSearchRef} className="space-y-2.5 p-3.5 sm:p-4 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                <Users className="w-4 h-4 text-rose-500" />
-                Participantes da viagem ({participants.length})
-              </label>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Acesso compartilhado e despesas individuais
-              </span>
-            </div>
-
-            {/* Input de busca e seleção de participantes */}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={participantSearch}
-                onChange={e => {
-                  setParticipantSearch(e.target.value);
-                  setIsSearchingParticipants(true);
-                }}
-                onFocus={() => setIsSearchingParticipants(true)}
-                placeholder="Pesquisar colaborador por nome ou email para adicionar à viagem..."
-                className="w-full text-xs pl-8 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
-              />
-
-              {/* Dropdown com resultados da busca */}
-              {isSearchingParticipants && participantSearch.trim().length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-30 max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredAvailableUsers.length === 0 ? (
-                    <div className="p-3 text-xs text-slate-400 text-center">
-                      Nenhum colaborador encontrado para "{participantSearch}"
-                    </div>
-                  ) : (
-                    filteredAvailableUsers.map(user => {
-                      const isAlreadyAdded = participants.some(p => p.email.toLowerCase() === user.email.toLowerCase());
-                      return (
-                        <button
-                          key={user.email}
-                          type="button"
-                          disabled={isAlreadyAdded}
-                          onClick={() => handleAddParticipant(user)}
-                          className="w-full px-3 py-2 text-left flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                        >
-                          <div>
-                            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
-                              {user.name}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              {user.email} {user.department && `· ${user.department}`}
-                            </span>
-                          </div>
-                          {isAlreadyAdded ? (
-                            <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md">
-                              Já adicionado
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md flex items-center gap-1">
-                              <Plus className="w-3 h-3" /> Adicionar
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })
-                  )}
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 bg-white dark:bg-slate-900">
+          {/* ETAPA 1: Dados Essenciais (Sempre visível) */}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Destino Principal *
+                </label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    required
+                    value={destination}
+                    onChange={e => setDestination(e.target.value)}
+                    placeholder="Ex: Belo Horizonte / MG"
+                    className="w-full text-xs sm:text-sm pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                  />
                 </div>
-              )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Motivo / Título da Viagem *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={e => setTitle(e.target.value)}
+                  placeholder="Ex: Visita Comercial e Alinhamento Técnico"
+                  className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                />
+              </div>
             </div>
 
-            {/* Lista dos participantes adicionados (chips visuais) */}
-            <div className="flex flex-wrap gap-2 pt-1">
-              {participants.map(p => (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Data de Partida *
+                </label>
                 <div
-                  key={p.email}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs shadow-2xs ${
-                    p.isCreator
-                      ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
-                  }`}
+                  className="relative cursor-pointer"
+                  onClick={() => {
+                    try {
+                      departureInputRef.current?.showPicker();
+                    } catch (_) {
+                      departureInputRef.current?.focus();
+                    }
+                  }}
                 >
-                  <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-[10px] text-slate-700 dark:text-slate-300">
-                    {p.name.charAt(0).toUpperCase()}
+                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <input
+                    ref={departureInputRef}
+                    type="date"
+                    required
+                    value={departureDate}
+                    onChange={e => setDepartureDate(e.target.value)}
+                    onClick={e => {
+                      try {
+                        if ('showPicker' in e.currentTarget && typeof e.currentTarget.showPicker === 'function') {
+                          e.currentTarget.showPicker();
+                        }
+                      } catch (_) {}
+                    }}
+                    className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Data de Retorno *
+                </label>
+                <div
+                  className="relative cursor-pointer"
+                  onClick={() => {
+                    try {
+                      returnInputRef.current?.showPicker();
+                    } catch (_) {
+                      returnInputRef.current?.focus();
+                    }
+                  }}
+                >
+                  <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <input
+                    ref={returnInputRef}
+                    type="date"
+                    required
+                    value={returnDate}
+                    onChange={e => setReturnDate(e.target.value)}
+                    onClick={e => {
+                      try {
+                        if ('showPicker' in e.currentTarget && typeof e.currentTarget.showPicker === 'function') {
+                          e.currentTarget.showPicker();
+                        }
+                      } catch (_) {}
+                    }}
+                    className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Adiantamento (R$)
+                </label>
+                <div className="relative">
+                  <span className="text-xs font-bold text-slate-400 dark:text-slate-500 absolute left-3 top-2.5">
+                    R$
+                  </span>
+                  <input
+                    type="text"
+                    value={advanceAmount}
+                    onChange={e => setAdvanceAmount(e.target.value)}
+                    placeholder="0,00"
+                    className="w-full text-xs sm:text-sm font-bold pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-rose-600 dark:text-rose-400"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ETAPA 2: Acordeão Recolhido por Padrão (Configurações Contábeis e Participantes) */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50/60 dark:bg-slate-950/40">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(prev => !prev)}
+              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Building2 className="w-4 h-4 text-rose-500 shrink-0" />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  Configurações Contábeis e Participantes
+                </span>
+                <span className="hidden sm:inline text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  · {costCenter || 'Centro de Custo padrão'} · {participants.length} participante(s)
+                </span>
+              </div>
+              {showAdvanced ? (
+                <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+              )}
+            </button>
+
+            {showAdvanced && (
+              <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-4 bg-white dark:bg-slate-900 animate-in fade-in">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Colaborador Solicitante
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        required
+                        value={employeeName}
+                        onChange={e => setEmployeeName(e.target.value)}
+                        className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Roteiro da Viagem
+                    </label>
+                    <input
+                      type="text"
+                      value={route}
+                      onChange={e => setRoute(e.target.value)}
+                      placeholder="Ex: Campinas → Congonhas → Betim"
+                      className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Centro de Custo
+                    </label>
+                    <input
+                      type="text"
+                      value={costCenter}
+                      onChange={e => setCostCenter(e.target.value)}
+                      placeholder="Ex: Operações Betim"
+                      className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                    />
                   </div>
                   <div>
-                    <span className="font-semibold block leading-tight">{p.name}</span>
-                    <span className="text-[9px] text-slate-400 block leading-tight">
-                      {p.isCreator ? 'Responsável da Viagem' : p.department || 'Participante'}
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Gestor Aprovador
+                    </label>
+                    <input
+                      type="text"
+                      value={managerApprover}
+                      onChange={e => setManagerApprover(e.target.value)}
+                      placeholder="Ex: Rogério Dias"
+                      className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Chave PIX para Reembolso
+                    </label>
+                    <input
+                      type="text"
+                      value={pixKey}
+                      onChange={e => setPixKey(e.target.value)}
+                      placeholder="CPF, celular ou e-mail"
+                      className="w-full text-xs sm:text-sm px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Participantes da Viagem */}
+                <div ref={participantSearchRef} className="space-y-2.5 p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                      <Users className="w-4 h-4 text-rose-500" />
+                      Participantes da viagem ({participants.length})
+                    </label>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Acesso compartilhado e despesas individuais
                     </span>
                   </div>
-                  {!p.isCreator && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveParticipant(p.email)}
-                      className="ml-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                      title="Remover participante"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Finalidade Detalhada da Viagem
-            </label>
-            <textarea
-              rows={2}
-              value={purpose}
-              onChange={e => setPurpose(e.target.value)}
-              placeholder="Descreva os objetivos, clientes visitados ou eventos participados..."
-              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
-            />
+                  {/* Input de busca e seleção de participantes */}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={participantSearch}
+                      onChange={e => {
+                        setParticipantSearch(e.target.value);
+                        setIsSearchingParticipants(true);
+                      }}
+                      onFocus={() => setIsSearchingParticipants(true)}
+                      placeholder="Pesquisar colaborador por nome ou email..."
+                      className="w-full text-xs pl-8 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                    />
+
+                    {/* Dropdown com resultados da busca */}
+                    {isSearchingParticipants && participantSearch.trim().length > 0 && (
+                      <div className="absolute left-0 right-0 top-full mt-1 z-30 max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
+                        {filteredAvailableUsers.length === 0 ? (
+                          <div className="p-3 text-xs text-slate-400 text-center">
+                            Nenhum colaborador encontrado para "{participantSearch}"
+                          </div>
+                        ) : (
+                          filteredAvailableUsers.map(user => {
+                            const isAlreadyAdded = participants.some(p => p.email.toLowerCase() === user.email.toLowerCase());
+                            return (
+                              <button
+                                key={user.email}
+                                type="button"
+                                disabled={isAlreadyAdded}
+                                onClick={() => handleAddParticipant(user)}
+                                className="w-full px-3 py-2 text-left flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/60 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                              >
+                                <div>
+                                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                                    {user.name}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 font-mono">
+                                    {user.email} {user.department && `· ${user.department}`}
+                                  </span>
+                                </div>
+                                {isAlreadyAdded ? (
+                                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md">
+                                    Já adicionado
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                    <Plus className="w-3 h-3" /> Adicionar
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Lista dos participantes adicionados (chips visuais) */}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {participants.map(p => (
+                      <div
+                        key={p.email}
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs shadow-2xs ${
+                          p.isCreator
+                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-200'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-[10px] text-slate-700 dark:text-slate-300">
+                          {p.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <span className="font-semibold block leading-tight">{p.name}</span>
+                          <span className="text-[9px] text-slate-400 block leading-tight">
+                            {p.isCreator ? 'Responsável da Viagem' : p.department || 'Participante'}
+                          </span>
+                        </div>
+                        {!p.isCreator && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveParticipant(p.email)}
+                            className="ml-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                            title="Remover participante"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Finalidade Detalhada da Viagem
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={purpose}
+                    onChange={e => setPurpose(e.target.value)}
+                    placeholder="Descreva os objetivos, clientes visitados ou eventos participados..."
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">

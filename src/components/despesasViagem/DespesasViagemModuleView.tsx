@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ToastProvider } from './components/Toast';
+import { ToastProvider, useToast } from './components/Toast';
 import { DashboardView } from './views/DashboardView';
 import { RDVListView } from './views/RDVListView';
 import { RDVDetailView } from './views/RDVDetailView';
@@ -51,6 +51,7 @@ export type { RdvTab };
 
 const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, initialRdvId }) => {
   const { user: capriUser } = useAuth();
+  const { toast } = useToast();
 
   // Active User State - sincronizado com o usuário do CapriNexus ou memória local
   const [activeUser, setActiveUser] = useState<ActiveUser>(() => {
@@ -227,7 +228,11 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
 
   const handleOpenNewRDV = () => {
     if (!StorageService.canCreateRDV(activeUser)) {
-      alert('Acesso Proibido: O perfil Financeiro ou Administrador não pode cadastrar novas viagens.');
+      toast({
+        type: 'warning',
+        title: 'Acesso Proibido',
+        description: 'O perfil Financeiro ou Administrador não pode cadastrar novas viagens.'
+      });
       return;
     }
     setEditingRdv(null);
@@ -236,7 +241,11 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
 
   const handleOpenScanner = (targetRdvId?: string) => {
     if (!StorageService.canManageExpenses(activeUser)) {
-      alert('Acesso Restrito: O escaneamento e lançamento de notas é restrito aos Viajantes.');
+      toast({
+        type: 'warning',
+        title: 'Acesso Restrito',
+        description: 'O escaneamento e lançamento de notas é restrito aos Viajantes, Financeiro e Administradores.'
+      });
       return;
     }
     setScannerTargetRdvId(targetRdvId);
@@ -246,7 +255,11 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
   const handleSaveRDV = (savedRdv: RDVReport) => {
     const exists = rdvs.some(r => r.id === savedRdv.id);
     if (!exists && !StorageService.canCreateRDV(activeUser)) {
-      alert('Acesso Proibido: O perfil Financeiro ou Administrador não pode cadastrar novas viagens.');
+      toast({
+        type: 'warning',
+        title: 'Acesso Proibido',
+        description: 'O perfil Financeiro ou Administrador não pode cadastrar novas viagens.'
+      });
       return;
     }
     const updated = exists

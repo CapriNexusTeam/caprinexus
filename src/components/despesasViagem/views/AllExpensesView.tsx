@@ -131,19 +131,11 @@ export const AllExpensesView: React.FC<AllExpensesViewProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onOpenScanner}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs cursor-pointer active:scale-95"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-200 animate-pulse" />
-              <span>Escanear Nota</span>
-            </button>
-            <button
-              type="button"
               onClick={onOpenManualExpense}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shadow-xs active:scale-95"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-xs cursor-pointer active:scale-95 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Nova Despesa</span>
+              <span>+ Nova Despesa</span>
             </button>
           </div>
         </div>

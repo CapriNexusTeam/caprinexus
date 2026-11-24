@@ -443,3 +443,54 @@ export const CurrencyService = {
     return `${origFormatted} (${calc.currency}) • Taxa: R$ ${rateFormatted} em ${dateBr} • Total: ${brlFormatted}`;
   }
 };
+
+/**
+ * Converte com segurança strings monetárias brasileiras (ex: "1.250,50", "1250,50", "1.250", "R$ 1.250,50")
+ * ou valores numéricos para number com precisão de 2 casas decimais.
+ * Elimina o bug onde .replace(',', '.') em "1.250,50" produzia "1.250.50", avaliado como 1.25 pelo parseFloat.
+ */
+export function parseCurrencyBR(value: string | number | undefined | null): number {
+  if (value === undefined || value === null) return 0;
+  if (typeof value === 'number') return isNaN(value) ? 0 : Number(value.toFixed(2));
+
+  const trimmed = String(value).trim();
+  if (!trimmed) return 0;
+
+  // Se contiver vírgula, assume padrão brasileiro: remove pontos de milhar e troca vírgula por ponto
+  if (trimmed.includes(',')) {
+    const clean = trimmed.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '');
+    const num = parseFloat(clean);
+    return isNaN(num) ? 0 : Number(num.toFixed(2));
+  }
+
+  // Se não contiver vírgula, verifica se há múltiplos pontos (ex: 1.250.000)
+  const dotCount = (trimmed.match(/\./g) || []).length;
+  if (dotCount > 1) {
+    const clean = trimmed.replace(/\./g, '').replace(/[^\d.-]/g, '');
+    const num = parseFloat(clean);
+    return isNaN(num) ? 0 : Number(num.toFixed(2));
+  }
+
+  const clean = trimmed.replace(/[^\d.-]/g, '');
+  const num = parseFloat(clean);
+  return isNaN(num) ? 0 : Number(num.toFixed(2));
+}
+
+/**
+ * Converte taxa cambial brasileira ou internacional (ex: "5,6420" ou "5.6420") para number.
+ */
+export function parseExchangeRate(value: string | number | undefined | null): number {
+  if (value === undefined || value === null) return 1.0;
+  if (typeof value === 'number') return isNaN(value) || value <= 0 ? 1.0 : value;
+
+  const trimmed = String(value).trim();
+  if (!trimmed) return 1.0;
+
+  const clean = trimmed.includes(',')
+    ? trimmed.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '')
+    : trimmed.replace(/[^\d.-]/g, '');
+
+  const num = parseFloat(clean);
+  return isNaN(num) || num <= 0 ? 1.0 : num;
+}
+

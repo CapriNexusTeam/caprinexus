@@ -129,23 +129,19 @@ test('2. Resumo Financeiro: Cálculo de Valor Final a Reembolsar com Adiantament
   assert.equal(fb?.finalBalance, 150.50, 'Saldo a reembolsar ao colaborador deve ser 150.50');
 });
 
-test('3. Checklist Obrigatório: As 3 confirmações bloqueiam a finalização até serem todas checadas', () => {
-  let checkLegivel = false;
-  let checkPolitica = false;
-  let checkPagamento = false;
+test('3. Habilitação de Finalização: A finalização é habilitada automaticamente quando todas as notas estiverem conferidas', () => {
+  const expenses = [
+    { id: '1', verificationStatus: 'Conferido' },
+    { id: '2', verificationStatus: 'Pendente' }
+  ];
 
-  const isChecklistComplete = () => checkLegivel && checkPolitica && checkPagamento;
+  const isAllVerified = (list: typeof expenses) =>
+    list.length > 0 && list.every(e => e.verificationStatus === 'Conferido');
 
-  assert.equal(isChecklistComplete(), false, 'Checklist deve começar incompleto');
+  assert.equal(isAllVerified(expenses), false, 'Com nota pendente deve bloquear');
 
-  checkLegivel = true;
-  assert.equal(isChecklistComplete(), false, 'Com 1 item checado deve continuar incompleto');
-
-  checkPolitica = true;
-  assert.equal(isChecklistComplete(), false, 'Com 2 itens checados deve continuar incompleto');
-
-  checkPagamento = true;
-  assert.equal(isChecklistComplete(), true, 'Com os 3 itens checados o checklist é homologado');
+  expenses[1].verificationStatus = 'Conferido';
+  assert.equal(isAllVerified(expenses), true, 'Com todas as notas conferidas deve habilitar');
 });
 
 test('4. Explicação de Impacto de Formas de Pagamento (Reembolsável vs. Corporativo)', () => {
@@ -202,11 +198,7 @@ test('5. Layout e Estrutura 50/50 da Mesa de Conferência no FinanceAuditModal',
   assert.ok(content.includes('✓ Aprovar Item'), 'Passo 4 deve conter botão ✓ Aprovar Item');
   assert.ok(content.includes('✕ Reprovar Item'), 'Passo 4 deve conter botão ✕ Reprovar Item');
 
-  // Rodapé compacto em 2 faixas
-  assert.ok(content.includes('Fotos/PDFs legíveis e valores conferidos'), 'Checklist deve conter item 1');
-  assert.ok(content.includes('Sem itens proibidos ou bebidas alcoólicas'), 'Checklist deve conter item 2');
-  assert.ok(content.includes('Formas de pagamento (Reembolsável vs. Corporativo) corretas'), 'Checklist deve conter item 3');
-
+  // Rodapé compacto limpo com totais e botões de ação
   assert.ok(content.includes('Total Aprovado:'), 'Rodapé deve conter Total Aprovado');
   assert.ok(content.includes('Total Reprovado:'), 'Rodapé deve conter Total Reprovado');
   assert.ok(content.includes('A Reembolsar:') && content.includes('A Devolver:'), 'Rodapé deve conter Saldo a Reembolsar/Devolver');

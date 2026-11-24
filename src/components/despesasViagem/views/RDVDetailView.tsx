@@ -395,6 +395,58 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
           </div>
         </div>
 
+        {/* Card de Prontidão (Pre-flight Checklist) antes do Envio */}
+        {(rdv.status === 'Rascunho' || rdv.status === 'Devolvido para Correção') && (() => {
+          const totalNotes = rdvExpenses.length;
+          const notesWithReceipt = rdvExpenses.filter(e => Boolean(e.receiptImageUrl || e.receiptThumbnail)).length;
+          const kmCount = rdvMileage.length;
+          const hasAnyItem = totalNotes > 0 || kmCount > 0;
+          const allReceiptsAttached = totalNotes > 0 && notesWithReceipt === totalNotes;
+          const isReady = hasAnyItem && (totalNotes === 0 || allReceiptsAttached);
+
+          return (
+            <div className="px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-bold uppercase tracking-wider text-[10px] text-slate-500 dark:text-slate-400">
+                  Verificação Pré-Envio:
+                </span>
+
+                <span className={`inline-flex items-center gap-1.5 font-semibold ${allReceiptsAttached ? 'text-emerald-700 dark:text-emerald-400' : totalNotes === 0 ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                  {allReceiptsAttached ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {totalNotes === 0
+                      ? '0 notas lançadas'
+                      : `${notesWithReceipt} de ${totalNotes} notas com comprovante anexado`}
+                  </span>
+                </span>
+
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+                  <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>{kmCount > 0 ? `${kmCount} registro(s) de KM` : 'Sem KM lançado'}</span>
+                </span>
+              </div>
+
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                  isReady
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    : hasAnyItem
+                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {isReady ? '✓ Pronto para envio' : hasAnyItem ? 'Comprovantes pendentes' : 'Aguardando lançamentos'}
+              </span>
+            </div>
+          );
+        })()}
+
         {/* Travel Metadata Pills */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
@@ -683,8 +735,91 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto -mx-1 sm:mx-0">
-            <table className="w-full text-left text-xs min-w-[640px] sm:min-w-full">
+          <>
+            {/* Mobile Feed Cards (< lg) */}
+            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {displayedExpenses.map(exp => {
+                const canEditThis = StorageService.canEditExpense(activeUser, exp, rdv);
+                const display = getExpenseDisplayValues(exp);
+                const statusLabel = exp.verificationStatus || (exp.isFlaggedForCorrection ? 'Requer Correção' : 'Pendente');
+                const statusClass =
+                  exp.verificationStatus === 'Conferido'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    : exp.verificationStatus === 'Com divergência' || exp.verificationStatus === 'Documento ausente' || exp.isFlaggedForCorrection
+                    ? 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700';
+
+                return (
+                  <div key={exp.id} className="p-3.5 flex items-center gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+                    {/* Miniatura 44x44px à esquerda */}
+                    {exp.receiptThumbnail ? (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImage(exp.receiptThumbnail || null)}
+                        className="w-11 h-11 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shrink-0 cursor-pointer"
+                      >
+                        <img src={exp.receiptThumbnail} alt="Nota" className="w-full h-full object-cover" />
+                      </button>
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 shrink-0">
+                        <FileText className="w-5 h-5" />
+                      </div>
+                    )}
+
+                    {/* Centro: Estabelecimento + Categoria/Data + Tag de Status */}
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {exp.establishment}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {exp.category} · <span className="font-mono">{exp.date}</span>
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusClass}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Direita: Valor Mono em destaque + Ações */}
+                    <div className="text-right shrink-0 space-y-1">
+                      <div className="text-sm font-black font-mono text-slate-900 dark:text-white">
+                        {display.primary}
+                      </div>
+                      {display.secondary && (
+                        <div className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                          {display.secondary}
+                        </div>
+                      )}
+                      {canEditThis && (
+                        <div className="flex items-center justify-end gap-1 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onEditExpense(exp)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                            title="Editar despesa"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTargetExpense(exp.id)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                            title="Excluir despesa"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (>= lg) */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-full">
               <thead className="bg-slate-50/80 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/80 dark:border-slate-800">
                 <tr>
                   <th className="p-3 pl-4">Documento</th>
@@ -883,7 +1018,8 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -982,7 +1118,7 @@ export const RDVDetailView: React.FC<RDVDetailViewProps> = ({
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
         )}
       </div>
 

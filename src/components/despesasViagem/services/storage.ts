@@ -875,7 +875,7 @@ export const StorageService = {
 
   canManageExpenses(user?: ActiveUser | null): boolean {
     if (!user) return false;
-    return this.isAdminUser(user) || this.isTraveler(user);
+    return this.isAdminUser(user) || this.isTraveler(user) || this.isFinanceUser(user);
   },
 
   createRDV(rdv: RDVReport, user?: ActiveUser | null): RDVReport {

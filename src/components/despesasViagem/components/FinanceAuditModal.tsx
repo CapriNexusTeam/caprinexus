@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   FileText,
@@ -36,9 +36,10 @@ import {
   ChevronUp,
   Sparkles,
   Search,
-  CheckSquare,
   XCircle,
-  HelpCircle
+  HelpCircle,
+  Plus,
+  Upload
 } from 'lucide-react';
 import {
   RDVReport,
@@ -50,8 +51,10 @@ import {
   VerificationStatus
 } from '../types/rdv';
 import { StorageService, calculateRDVFinancials } from '../services/storage';
-import { CurrencyService, SUPPORTED_CURRENCIES } from '../services/currencyService';
+import { CurrencyService, SUPPORTED_CURRENCIES, parseCurrencyBR, parseExchangeRate } from '../services/currencyService';
 import { getExpenseDisplayValues, formatCurrencyAmount } from '../services/expenseFormatter';
+
+export { parseCurrencyBR, parseExchangeRate };
 import { useToast } from './Toast';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -77,27 +80,73 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   const participants = StorageService.getRDVParticipants(rdv);
   const [auditParticipantFilter, setAuditParticipantFilter] = useState<string>('all');
+  const [auditStatusFilter, setAuditStatusFilter] = useState<'all' | 'pending' | 'divergence'>('all');
+  const [isExpenseDropdownOpen, setIsExpenseDropdownOpen] = useState<boolean>(false);
+  const expenseDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (expenseDropdownRef.current && !expenseDropdownRef.current.contains(event.target as Node)) {
+        setIsExpenseDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const rdvExpenses = expenses.filter(e => e.rdvId === rdv.id);
-  const filteredAuditExpenses = rdvExpenses.filter(e => {
+  const participantFilteredExpenses = rdvExpenses.filter(e => {
     if (auditParticipantFilter === 'all') return true;
     return e.userEmail
       ? e.userEmail.toLowerCase() === auditParticipantFilter.toLowerCase()
       : rdv.employeeEmail.toLowerCase() === auditParticipantFilter.toLowerCase();
   });
 
+  const isProblemExpense = (e: Expense) =>
+    e.verificationStatus === 'Com divergência' ||
+    e.verificationStatus === 'Documento ausente' ||
+    e.verificationStatus === 'Documento ilegível' ||
+    e.verificationStatus === 'Necessita de esclarecimento' ||
+    Boolean(e.isFlaggedForCorrection);
+
+  const divergenceExpenses = participantFilteredExpenses.filter(isProblemExpense);
+  const pendingExpenses = participantFilteredExpenses.filter(
+    e => e.verificationStatus !== 'Conferido' && !isProblemExpense(e)
+  );
+
+  const filteredAuditExpenses = useMemo(() => {
+    if (auditStatusFilter === 'pending') return pendingExpenses;
+    if (auditStatusFilter === 'divergence') return divergenceExpenses;
+    return participantFilteredExpenses;
+  }, [auditStatusFilter, participantFilteredExpenses, pendingExpenses, divergenceExpenses]);
+
   const [selectedExpenseId, setSelectedExpenseId] = useState<string>(
     rdvExpenses[0]?.id || ''
   );
 
   const selectedExpense =
-    rdvExpenses.find(e => e.id === selectedExpenseId) || filteredAuditExpenses[0] || rdvExpenses[0];
+    filteredAuditExpenses.find(e => e.id === selectedExpenseId) ||
+    filteredAuditExpenses[0] ||
+    rdvExpenses.find(e => e.id === selectedExpenseId) ||
+    rdvExpenses[0];
 
   // Current expense index and navigation based on active filter
-  const currentList = filteredAuditExpenses.length > 0 ? filteredAuditExpenses : rdvExpenses;
+  const currentList = filteredAuditExpenses;
   const currentIndex = currentList.findIndex(e => e.id === selectedExpense?.id);
   const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex < currentList.length - 1;
+  const hasNext = currentIndex >= 0 && currentIndex < currentList.length - 1;
+
+  const nextPendingExpense = useMemo(() => {
+    const unverified = participantFilteredExpenses.filter(
+      e => e.verificationStatus !== 'Conferido' && e.id !== selectedExpense?.id
+    );
+    if (unverified.length === 0) return null;
+    const currentAllIdx = participantFilteredExpenses.findIndex(e => e.id === selectedExpense?.id);
+    const afterCurrent = participantFilteredExpenses
+      .slice(currentAllIdx + 1)
+      .find(e => e.verificationStatus !== 'Conferido');
+    return afterCurrent || unverified[0];
+  }, [participantFilteredExpenses, selectedExpense?.id]);
 
   const handlePrevExpense = () => {
     if (hasPrev) {
@@ -108,6 +157,15 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   const handleNextExpense = () => {
     if (hasNext) {
       setSelectedExpenseId(currentList[currentIndex + 1].id);
+    }
+  };
+
+  const handleNextPending = () => {
+    if (nextPendingExpense) {
+      setSelectedExpenseId(nextPendingExpense.id);
+      if (auditStatusFilter !== 'all' && !filteredAuditExpenses.some(e => e.id === nextPendingExpense.id)) {
+        setAuditStatusFilter('all');
+      }
     }
   };
 
@@ -132,6 +190,22 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   const [isDetailsExpanded, setIsDetailsExpanded] = useState<boolean>(false);
   const [isManualEditOpen, setIsManualEditOpen] = useState<boolean>(false);
   const [isDivergenceDrawerOpen, setIsDivergenceDrawerOpen] = useState<boolean>(false);
+  const [isNewExpenseDrawerOpen, setIsNewExpenseDrawerOpen] = useState<boolean>(false);
+
+  // New Expense fields (Cockpit "+ Nova Nota")
+  const [newEstablishment, setNewEstablishment] = useState<string>('');
+  const [newDate, setNewDate] = useState<string>(rdv.departureDate || new Date().toISOString().split('T')[0]);
+  const [newCategory, setNewCategory] = useState<ExpenseCategory>('Alimentação');
+  const [newPaymentMethod, setNewPaymentMethod] = useState<PaymentMethod>('Cartão Pessoal');
+  const [newCurrency, setNewCurrency] = useState<string>('BRL');
+  const [newOriginalAmount, setNewOriginalAmount] = useState<string>('');
+  const [newExchangeRate, setNewExchangeRate] = useState<string>('1.0000');
+  const [newTotalAmount, setNewTotalAmount] = useState<string>('');
+  const [newReceiptNumber, setNewReceiptNumber] = useState<string>('');
+  const [newCnpj, setNewCnpj] = useState<string>('');
+  const [newNotes, setNewNotes] = useState<string>('');
+  const [newReceiptImageUrl, setNewReceiptImageUrl] = useState<string | undefined>(undefined);
+  const newFileInputRef = useRef<HTMLInputElement>(null);
 
   // Edit fields for finance
   const [editEstablishment, setEditEstablishment] = useState<string>('');
@@ -160,7 +234,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
     } else {
       const rateInfo = CurrencyService.getExchangeRate(newCur);
       setEditExchangeRate(rateInfo.rate.toFixed(4));
-      const orig = parseFloat(editOriginalAmount.replace(',', '.')) || 0;
+      const orig = parseCurrencyBR(editOriginalAmount);
       if (orig > 0) {
         setEditTotalAmount((orig * rateInfo.rate).toFixed(2));
       }
@@ -169,8 +243,8 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   const handleOriginalAmountChange = (val: string) => {
     setEditOriginalAmount(val);
-    const orig = parseFloat(val.replace(',', '.')) || 0;
-    const rate = parseFloat(editExchangeRate.replace(',', '.')) || 1.0;
+    const orig = parseCurrencyBR(val);
+    const rate = parseExchangeRate(editExchangeRate);
     if (editCurrency === 'BRL') {
       setEditTotalAmount(val);
     } else if (orig > 0) {
@@ -180,8 +254,8 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   const handleExchangeRateChange = (val: string) => {
     setEditExchangeRate(val);
-    const orig = parseFloat(editOriginalAmount.replace(',', '.')) || 0;
-    const rate = parseFloat(val.replace(',', '.')) || 1.0;
+    const orig = parseCurrencyBR(editOriginalAmount);
+    const rate = parseExchangeRate(val);
     if (editCurrency !== 'BRL' && orig > 0) {
       setEditTotalAmount((orig * rate).toFixed(2));
     }
@@ -203,19 +277,6 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   // Confirmation modals
   const [showConfirmApproval, setShowConfirmApproval] = useState<boolean>(false);
   const [showConfirmReturn, setShowConfirmReturn] = useState<boolean>(false);
-
-  // Checklist Obrigatório de Conferência Financeira
-  const [checkLegivel, setCheckLegivel] = useState<boolean>(false);
-  const [checkPolitica, setCheckPolitica] = useState<boolean>(false);
-  const [checkPagamento, setCheckPagamento] = useState<boolean>(false);
-
-  useEffect(() => {
-    setCheckLegivel(false);
-    setCheckPolitica(false);
-    setCheckPagamento(false);
-  }, [rdv.id]);
-
-  const isChecklistComplete = checkLegivel && checkPolitica && checkPagamento;
 
   // Sync form when selected expense changes
   useEffect(() => {
@@ -325,11 +386,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
     e.preventDefault();
     if (!selectedExpense) return;
 
-    const parsedRate = parseFloat(editExchangeRate.replace(',', '.')) || 1.0;
-    const parsedOriginal = parseFloat(editOriginalAmount.replace(',', '.')) || parseFloat(editTotalAmount.replace(',', '.')) || 0;
+    const parsedRate = parseExchangeRate(editExchangeRate);
+    const parsedOriginal = parseCurrencyBR(editOriginalAmount) || parseCurrencyBR(editTotalAmount) || 0;
     const isForeign = editCurrency !== 'BRL';
     const computedBrl = isForeign ? Number((parsedOriginal * parsedRate).toFixed(2)) : parsedOriginal;
-    const numAmount = parseFloat(editTotalAmount.replace(',', '.')) || computedBrl;
+    const numAmount = parseCurrencyBR(editTotalAmount) || computedBrl;
 
     if (numAmount <= 0 && parsedOriginal <= 0) {
       toast({
@@ -341,7 +402,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
     }
 
     const previousAmount = selectedExpense.totalAmount;
-    const parsedReceiptAmt = editReceiptAmount ? parseFloat(editReceiptAmount.replace(',', '.')) : parsedOriginal;
+    const parsedReceiptAmt = editReceiptAmount ? parseCurrencyBR(editReceiptAmount) : parsedOriginal;
 
     const updatedExp: Expense = {
       ...selectedExpense,
@@ -382,8 +443,12 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
       relatedExpenseEstablishment: updatedExp.establishment
     };
 
+    // Recalcula totais consolidados do RDV com a despesa atualizada
+    const updatedExpensesList = rdvExpenses.map(exp => exp.id === updatedExp.id ? updatedExp : exp);
+    const updatedRdvWithFinancials = calculateRDVFinancials(rdv, updatedExpensesList, []);
+
     onUpdateRDV({
-      ...rdv,
+      ...updatedRdvWithFinancials,
       history: [...rdv.history, historyItem],
       updatedAt: new Date().toISOString()
     });
@@ -397,8 +462,157 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
     });
   };
 
+  // 2.5 Finance creates a new expense directly from the Cockpit ("+ Nova Nota")
+  const handleNewCurrencyChange = (newCur: string) => {
+    setNewCurrency(newCur);
+    if (newCur === 'BRL') {
+      setNewExchangeRate('1.0000');
+      if (newOriginalAmount) setNewTotalAmount(newOriginalAmount);
+    } else {
+      const rateInfo = CurrencyService.getExchangeRate(newCur);
+      setNewExchangeRate(rateInfo.rate.toFixed(4));
+      const orig = parseCurrencyBR(newOriginalAmount);
+      if (orig > 0) setNewTotalAmount((orig * rateInfo.rate).toFixed(2));
+    }
+  };
+
+  const handleNewOriginalAmountChange = (val: string) => {
+    setNewOriginalAmount(val);
+    const orig = parseCurrencyBR(val);
+    const rate = parseExchangeRate(newExchangeRate);
+    if (newCurrency === 'BRL') {
+      setNewTotalAmount(val);
+    } else if (orig > 0) {
+      setNewTotalAmount((orig * rate).toFixed(2));
+    }
+  };
+
+  const handleNewExchangeRateChange = (val: string) => {
+    setNewExchangeRate(val);
+    const orig = parseCurrencyBR(newOriginalAmount);
+    const rate = parseExchangeRate(val);
+    if (newCurrency !== 'BRL' && orig > 0) {
+      setNewTotalAmount((orig * rate).toFixed(2));
+    }
+  };
+
+  const handleNewReceiptFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setNewReceiptImageUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleCreateNewExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newEstablishment.trim()) {
+      toast({
+        type: 'warning',
+        title: 'Estabelecimento obrigatório',
+        description: 'Informe o nome do estabelecimento ou descrição da despesa.'
+      });
+      return;
+    }
+
+    const parsedRate = parseExchangeRate(newExchangeRate);
+    const parsedOriginal = parseCurrencyBR(newOriginalAmount) || parseCurrencyBR(newTotalAmount) || 0;
+    const isForeign = newCurrency !== 'BRL';
+    const computedBrl = isForeign ? Number((parsedOriginal * parsedRate).toFixed(2)) : parsedOriginal;
+    const numAmount = parseCurrencyBR(newTotalAmount) || computedBrl;
+
+    if (numAmount <= 0) {
+      toast({
+        type: 'warning',
+        title: 'Valor inválido',
+        description: 'O valor total da despesa deve ser maior que zero.'
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const newExp: Expense = {
+      id: `exp-${Date.now()}`,
+      rdvId: rdv.id,
+      establishment: newEstablishment.trim(),
+      cnpj: newCnpj.trim() || undefined,
+      taxId: newCnpj.trim() || undefined,
+      receiptNumber: newReceiptNumber.trim() || undefined,
+      date: newDate,
+      totalAmount: numAmount,
+      originalAmount: parsedOriginal || numAmount,
+      currency: newCurrency,
+      currencySymbol: CurrencyService.getCurrencyMeta(newCurrency).symbol,
+      receiptCurrency: newCurrency,
+      receiptAmount: parsedOriginal || numAmount,
+      exchangeRate: isForeign ? parsedRate : 1.0,
+      convertedAmountBrl: numAmount,
+      isForeignCurrency: isForeign,
+      category: newCategory,
+      paymentMethod: newPaymentMethod,
+      isFiscalDocument: true,
+      items: [],
+      receiptImageUrl: newReceiptImageUrl,
+      receiptThumbnail: newReceiptImageUrl,
+      notes: newNotes.trim() || undefined,
+      verificationStatus: 'Conferido',
+      verifiedBy: `${activeUser.name} (${activeUser.role})`,
+      verifiedAt: now,
+      manuallyEditedByFinance: true,
+      financeEditedAt: now,
+      financeEditedBy: `${activeUser.name} (${activeUser.role})`,
+      financeEditNote: 'Nota incluída diretamente pela Controladoria durante a conferência.',
+      userEmail: rdv.employeeEmail,
+      userName: rdv.employeeName,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    onUpdateExpense(newExp);
+
+    const historyItem: AuditHistoryItem = {
+      id: `hist-${Date.now()}`,
+      date: now,
+      user: activeUser.name,
+      role: activeUser.role,
+      action: 'Inclusão de Nota (Controladoria)',
+      comment: `Nova despesa "${newExp.establishment}" (R$ ${numAmount.toFixed(2)}) incluída diretamente no relatório pela Controladoria.`,
+      relatedExpenseId: newExp.id,
+      relatedExpenseEstablishment: newExp.establishment
+    };
+
+    const updatedExpensesList = [newExp, ...rdvExpenses];
+    const updatedRdvWithFinancials = calculateRDVFinancials(rdv, updatedExpensesList, []);
+
+    onUpdateRDV({
+      ...updatedRdvWithFinancials,
+      history: [...rdv.history, historyItem],
+      updatedAt: now
+    });
+
+    setNewEstablishment('');
+    setNewOriginalAmount('');
+    setNewTotalAmount('');
+    setNewReceiptNumber('');
+    setNewCnpj('');
+    setNewNotes('');
+    setNewReceiptImageUrl(undefined);
+    setIsNewExpenseDrawerOpen(false);
+    setAuditStatusFilter('all');
+    setSelectedExpenseId(newExp.id);
+
+    toast({
+      type: 'success',
+      title: 'Nova nota adicionada!',
+      description: `Despesa "${newExp.establishment}" incluída e marcada como conferida.`
+    });
+  };
+
   // Resumo Financeiro Oficial da Controladoria
-  const [isFinancialSummaryExpanded, setIsFinancialSummaryExpanded] = useState<boolean>(false);
   const computedAuditFinancials = useMemo(() => {
     return calculateRDVFinancials(rdv, rdvExpenses, []);
   }, [rdv, rdvExpenses]);
@@ -426,8 +640,9 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
       comment: 'Todas as notas fiscais e comprovantes conferidos e validados pela controladoria. Prestação de contas encerrada e liberada para reembolso.'
     };
 
+    const freshFinancials = calculateRDVFinancials(rdv, rdvExpenses, []);
     const updated: RDVReport = {
-      ...rdv,
+      ...freshFinancials,
       status: 'Finalizado',
       approvedAt: new Date().toISOString(),
       approvedBy: `${activeUser.name} (${activeUser.role})`,
@@ -513,6 +728,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   // Aggregated status counters for the active RDV
   const verifiedCount = rdvExpenses.filter(e => e.verificationStatus === 'Conferido').length;
+  const isAllVerified = rdvExpenses.length > 0 ? verifiedCount === rdvExpenses.length : true;
   const divergenceCount = rdvExpenses.filter(e =>
     e.verificationStatus === 'Com divergência' ||
     e.verificationStatus === 'Documento ausente' ||
@@ -542,10 +758,22 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
 
   // Comparison metrics for selected expense
   const hasDocument = Boolean(selectedExpense?.receiptImageUrl);
+  const progressPercent = rdvExpenses.length > 0 ? Math.round((verifiedCount / rdvExpenses.length) * 100) : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-xs overflow-hidden animate-in fade-in">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-[95vw] max-w-[1440px] h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100">
+
+        {/* Barra de progresso fina (2px) no topo do modal */}
+        <div
+          className="w-full h-[2px] bg-slate-200 dark:bg-slate-800 shrink-0"
+          title={`${verifiedCount} de ${rdvExpenses.length} notas conferidas (${progressPercent}%)`}
+        >
+          <div
+            className="h-full bg-emerald-500 transition-all duration-300"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
 
         {/* --- Top Header: Padrão CapriNexus com Identidade Visual Homologada --- */}
         <div className="px-4 sm:px-6 py-3.5 bg-slate-50 dark:bg-slate-850/90 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
@@ -561,6 +789,9 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 <span className="font-mono text-xs font-black text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-md border border-rose-200 dark:border-rose-800 shrink-0">
                   {rdv.code}
                 </span>
+                <span className="hidden md:inline-flex items-center text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400">
+                  {verifiedCount}/{rdvExpenses.length} ({progressPercent}%)
+                </span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                 {rdv.title} · Viajante: <strong className="text-slate-800 dark:text-slate-200">{rdv.employeeName}</strong> · {rdv.destination} ({rdv.departureDate} a {rdv.returnDate})
@@ -568,8 +799,22 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
             </div>
           </div>
 
-          {/* Mode Switcher Tabs */}
-          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+          {/* Mode Switcher Tabs + Botão "+ Nova Nota" */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('conferencia');
+                setIsManualEditOpen(false);
+                setIsNewExpenseDrawerOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              title="Incluir uma nova despesa ou nota faltante diretamente neste RDV"
+            >
+              <Plus className="w-3.5 h-3.5 text-rose-400" />
+              <span>Nova Nota</span>
+            </button>
+
             <div className="flex items-center p-1 bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold">
               <button
                 type="button"
@@ -615,124 +860,11 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
           </div>
         </div>
 
-        {/* --- Sub-header: Resumo Financeiro da Controladoria e Resumo da Viagem (Seção 3.2) --- */}
-        <div className="bg-slate-50/90 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="px-4 sm:px-6 py-2.5 text-xs flex flex-wrap items-center justify-between gap-3 text-slate-600 dark:text-slate-300">
-            <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
-              <span>Total Despesas: <strong className="text-slate-900 dark:text-white font-mono">R$ {(auditFb?.totalExpenses || 0).toFixed(2)}</strong></span>
-              <span>·</span>
-              <span>Recurso Próprio (Reembolsável): <strong className="text-emerald-700 dark:text-emerald-300 font-mono">R$ {(auditFb?.totalRecursoProprio || 0).toFixed(2)}</strong></span>
-              <span>·</span>
-              <span>Adiantamento: <strong className="text-slate-800 dark:text-slate-200 font-mono">R$ {(auditFb?.advanceAmount || 0).toFixed(2)}</strong></span>
-              <span>·</span>
-              <span className={(auditFb?.finalBalance || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
-                {(auditFb?.finalBalance || 0) >= 0 ? 'A Reembolsar: ' : 'A Devolver: '}
-                <strong className="font-mono">R$ {Math.abs(auditFb?.finalBalance || 0).toFixed(2)}</strong>
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsFinancialSummaryExpanded(!isFinancialSummaryExpanded)}
-              className="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <span>{isFinancialSummaryExpanded ? 'Recolher Resumo Formal' : 'Exibir Resumo Formal da Viagem e Cartões'}</span>
-              {isFinancialSummaryExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-
-          {/* Painel Formal Expandido de Auditoria (Detalhamento por Cartão e Viagem) */}
-          {isFinancialSummaryExpanded && (
-            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs animate-in fade-in">
-              {/* Resumo Financeiro Segregado por Cartão */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850/80 border border-slate-200 dark:border-slate-800 space-y-2">
-                <span className="font-bold text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                  <DollarSign className="w-3.5 h-3.5 text-rose-500" />
-                  Resumo Financeiro da Auditoria
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 font-mono text-[11px]">
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Total Geral</span>
-                    <strong className="text-slate-900 dark:text-white">R$ {(auditFb?.totalExpenses || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">VISA 5945</span>
-                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalVisa5945 || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">AMEX 69</span>
-                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalAmex69 || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">VISA 5947</span>
-                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalVisa5947 || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Faturado CNPJ</span>
-                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.totalFaturadoCnpj || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Recurso Próprio</span>
-                    <strong className="text-emerald-600 dark:text-emerald-400">R$ {(auditFb?.totalRecursoProprio || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Total Reembolsável</span>
-                    <strong className="text-emerald-700 dark:text-emerald-300">R$ {(auditFb?.totalReimbursable || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Adiantamento</span>
-                    <strong className="text-slate-800 dark:text-slate-200">R$ {(auditFb?.advanceAmount || 0).toFixed(2)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Saldo Final</span>
-                    <strong className={(auditFb?.finalBalance || 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>
-                      R$ {Math.abs(auditFb?.finalBalance || 0).toFixed(2)}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-
-              {/* Resumo Oficial da Viagem */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850/80 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
-                <span className="font-bold text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                  <Building className="w-3.5 h-3.5 text-rose-500" />
-                  Resumo Oficial da Viagem
-                </span>
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Colaborador</span>
-                    <strong className="text-slate-800 dark:text-slate-200">{rdv.employeeName}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Motivo</span>
-                    <strong className="text-slate-800 dark:text-slate-200 truncate block">{rdv.purpose || rdv.title}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Período</span>
-                    <span className="text-slate-700 dark:text-slate-300 font-mono">{rdv.departureDate} a {rdv.returnDate}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Destino / Roteiro</span>
-                    <span className="text-slate-700 dark:text-slate-300 truncate block">{rdv.route || rdv.destination}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Centro de Custo</span>
-                    <span className="text-slate-700 dark:text-slate-300">{rdv.costCenter || 'Operações'}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Gestor Aprovador</span>
-                    <span className="text-slate-700 dark:text-slate-300">{rdv.managerApprover || rdv.approvedBy || 'Controladoria'}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* --- Expense Selector Ribbon com Atalhos Anterior / Próxima --- */}
+        {/* --- Seletor Compacto e Inteligente (Filtros + Paginação + Dropdown) --- */}
         {viewMode === 'conferencia' && (
-          <div className="px-4 sm:px-6 py-2.5 bg-slate-100/60 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2 overflow-x-auto py-0.5 max-w-4xl">
+          <div className="px-4 sm:px-6 py-2.5 bg-slate-100/60 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            {/* Esquerda: Filtro por participante + Toggle de Status */}
+            <div className="flex flex-wrap items-center gap-2">
               {participants.length > 1 && (
                 <div className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-xs shrink-0 shadow-2xs">
                   <Users className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
@@ -768,75 +900,157 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 </div>
               )}
 
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 shrink-0 mr-1">
-                Despesas ({currentList.length}):
-              </span>
-              {currentList.map((exp, idx) => {
-                const active = exp.id === selectedExpense?.id;
-                const isVerified = exp.verificationStatus === 'Conferido';
-                const hasProblem =
-                  exp.verificationStatus === 'Com divergência' ||
-                  exp.verificationStatus === 'Documento ausente' ||
-                  exp.verificationStatus === 'Documento ilegível' ||
-                  exp.isFlaggedForCorrection;
-
-                return (
-                  <button
-                    key={exp.id}
-                    onClick={() => setSelectedExpenseId(exp.id)}
-                    className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 border ${active
-                        ? 'bg-rose-600 text-white border-rose-600 shadow-xs font-bold'
-                        : hasProblem
-                          ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                          : isVerified
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                            : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                      }`}
-                  >
-                    <span>#{idx + 1} {exp.establishment.slice(0, 14)}</span>
-                    {participants.length > 1 && (
-                      <span className={`text-[10px] px-1 rounded ${active ? 'bg-black/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
-                        {exp.userName ? exp.userName.split(' ')[0] : 'Viajante'}
-                      </span>
-                    )}
-                    <span className="text-[11px] font-mono opacity-90">
-                      {getExpenseDisplayValues(exp).primary}
-                    </span>
-                    {isVerified && <CheckCircle2 className={`w-3 h-3 ${active ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />}
-                    {hasProblem && <AlertTriangle className={`w-3 h-3 ${active ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />}
-                  </button>
-                );
-              })}
+              {/* Toggle de Filtro Rápido: Todas / Pendentes / Divergências */}
+              <div className="flex items-center p-0.5 bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuditStatusFilter('all');
+                    if (participantFilteredExpenses.length > 0 && !participantFilteredExpenses.some(e => e.id === selectedExpenseId)) {
+                      setSelectedExpenseId(participantFilteredExpenses[0].id);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                    auditStatusFilter === 'all'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs font-bold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Todas ({participantFilteredExpenses.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuditStatusFilter('pending');
+                    if (pendingExpenses.length > 0 && !pendingExpenses.some(e => e.id === selectedExpenseId)) {
+                      setSelectedExpenseId(pendingExpenses[0].id);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                    auditStatusFilter === 'pending'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs font-bold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <span>Pendentes ({pendingExpenses.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuditStatusFilter('divergence');
+                    if (divergenceExpenses.length > 0 && !divergenceExpenses.some(e => e.id === selectedExpenseId)) {
+                      setSelectedExpenseId(divergenceExpenses[0].id);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                    auditStatusFilter === 'divergence'
+                      ? 'bg-rose-600 text-white shadow-2xs font-bold'
+                      : divergenceExpenses.length > 0
+                      ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <span>Divergências ({divergenceExpenses.length})</span>
+                </button>
+              </div>
             </div>
 
-            {/* Stepper buttons (Anterior / Próxima) */}
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={handlePrevExpense}
-                disabled={!hasPrev}
-                title="Despesa Anterior"
-                className="p-1 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 px-1">
-                {currentIndex + 1} de {currentList.length}
-              </span>
-              <button
-                type="button"
-                onClick={handleNextExpense}
-                disabled={!hasNext}
-                title="Próxima Despesa"
-                className="p-1 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+            {/* Direita: Dropdown Inteligente + Botões Compactos Anterior / Próxima Pendente */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative" ref={expenseDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsExpenseDropdownOpen(prev => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750 text-xs font-bold text-slate-800 dark:text-slate-200 shadow-2xs cursor-pointer transition-colors"
+                >
+                  <span className="font-mono">
+                    Despesa {currentIndex >= 0 ? currentIndex + 1 : 0} de {currentList.length}
+                  </span>
+                  {selectedExpense && (
+                    <span className="hidden sm:inline text-slate-400 font-normal truncate max-w-[140px]">
+                      · {selectedExpense.establishment}
+                    </span>
+                  )}
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+
+                {isExpenseDropdownOpen && (
+                  <div className="absolute right-0 mt-1.5 w-80 max-h-80 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-40 p-1.5 space-y-0.5 animate-in fade-in">
+                    {currentList.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-slate-400">
+                        Nenhuma despesa neste filtro.
+                      </div>
+                    ) : (
+                      currentList.map((exp, idx) => {
+                        const active = exp.id === selectedExpense?.id;
+                        const isVerified = exp.verificationStatus === 'Conferido';
+                        const hasProblem = isProblemExpense(exp);
+                        return (
+                          <button
+                            key={exp.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedExpenseId(exp.id);
+                              setIsExpenseDropdownOpen(false);
+                            }}
+                            className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 font-bold'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  isVerified
+                                    ? 'bg-emerald-500'
+                                    : hasProblem
+                                    ? 'bg-rose-500'
+                                    : 'bg-slate-300 dark:bg-slate-600'
+                                }`}
+                              />
+                              <span className="font-mono text-[11px] text-slate-400 shrink-0">#{idx + 1}</span>
+                              <span className="truncate">{exp.establishment}</span>
+                            </div>
+                            <span className="font-mono text-[11px] font-semibold shrink-0">
+                              {getExpenseDisplayValues(exp).primary}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handlePrevExpense}
+                  disabled={!hasPrev}
+                  title="Despesa Anterior"
+                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1 transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Anterior</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextPending}
+                  disabled={!nextPendingExpense}
+                  title={nextPendingExpense ? `Ir para próxima pendente: ${nextPendingExpense.establishment}` : 'Todas as despesas estão conferidas'}
+                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 text-white disabled:text-slate-400 dark:disabled:text-slate-500 text-xs font-bold disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1 transition-colors shadow-2xs"
+                >
+                  <span>Próxima Pendente</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        {/* --- Main Body Area --- */}
+        {/* --- Main Body Area (Relative container for slide-over Drawers) --- */}
+        <div className="relative flex-1 flex flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 dark:bg-slate-950/80">
           {viewMode === 'historico' ? (
             /* Mode 1: Histórico Completo e Rastreabilidade */
@@ -1287,247 +1501,6 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         </span>
                       </div>
                     </div>
-
-                    {/* Formulário de Ajuste Manual (quando aberto) */}
-                    {isManualEditOpen && (
-                      <div className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-rose-200 dark:border-rose-900/60 space-y-3 animate-in fade-in shadow-2xs mt-2">
-                        <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                            <Edit3 className="w-3.5 h-3.5 text-rose-500" />
-                            Ajuste Direto de Valores e Dados da Nota (Controladoria)
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setIsManualEditOpen(false)}
-                            className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <form onSubmit={handleSaveFinanceAdjustment} className="space-y-3">
-                          {/* Linha 1: Estabelecimento, CNPJ e Data */}
-                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                            <div className="sm:col-span-6">
-                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                Estabelecimento
-                              </label>
-                              <input
-                                type="text"
-                                required
-                                value={editEstablishment}
-                                onChange={e => setEditEstablishment(e.target.value)}
-                                className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                            <div className="sm:col-span-3">
-                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                CNPJ / Tax ID
-                              </label>
-                              <input
-                                type="text"
-                                value={editTaxId || editCnpj}
-                                onChange={e => {
-                                  setEditTaxId(e.target.value);
-                                  setEditCnpj(e.target.value);
-                                }}
-                                className="w-full h-9 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                            <div className="sm:col-span-3">
-                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                Data da Despesa
-                              </label>
-                              <input
-                                type="date"
-                                required
-                                value={editDate}
-                                onChange={e => setEditDate(e.target.value)}
-                                className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Linha 2: Moeda na Nota | Valor na Nota | Moeda Operação */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Moeda na Nota
-                              </label>
-                              <select
-                                value={editReceiptCurrency}
-                                onChange={e => setEditReceiptCurrency(e.target.value)}
-                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                              >
-                                {CurrencyService.getSupportedCurrencies().map(c => (
-                                  <option key={c.code} value={c.code}>{c.code}</option>
-                                ))}
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Valor na Nota
-                              </label>
-                              <input
-                                type="text"
-                                value={editReceiptAmount}
-                                onChange={e => setEditReceiptAmount(e.target.value)}
-                                placeholder="0,00"
-                                className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Moeda Operação
-                              </label>
-                              <select
-                                value={editCurrency}
-                                onChange={e => handleCurrencyChange(e.target.value)}
-                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                              >
-                                {CurrencyService.getSupportedCurrencies().map(c => (
-                                  <option key={c.code} value={c.code}>{c.code}</option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-
-                          {/* Linha 3: Valor Operação | Taxa Câmbio | Total BRL (R$) * */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Valor Operação
-                              </label>
-                              <input
-                                type="text"
-                                value={editOriginalAmount}
-                                onChange={e => handleOriginalAmountChange(e.target.value)}
-                                placeholder="0,00"
-                                className="w-full h-9 text-xs font-mono font-semibold px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
-                                Taxa Câmbio
-                              </label>
-                              <input
-                                type="text"
-                                value={editExchangeRate}
-                                onChange={e => handleExchangeRateChange(e.target.value)}
-                                placeholder="1.0000"
-                                className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-bold text-rose-600 dark:text-rose-400 mb-1 leading-tight">
-                                Total BRL (R$) *
-                              </label>
-                              <input
-                                type="text"
-                                required
-                                value={editTotalAmount}
-                                onChange={e => setEditTotalAmount(e.target.value)}
-                                placeholder="0,00"
-                                className="w-full h-9 text-xs font-bold font-mono px-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Linha 4: Forma de Pagamento | Categoria | Nº Documento */}
-                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-                            <div className="sm:col-span-5">
-                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                Forma de Pagamento
-                              </label>
-                              <select
-                                value={editPaymentMethod}
-                                onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
-                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                              >
-                                <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
-                                <option value="VISA final 5945">VISA final 5945</option>
-                                <option value="AMEX final 69">AMEX final 69</option>
-                                <option value="VISA final 5947">VISA final 5947</option>
-                                <option value="Faturado CNPJ">Faturado CNPJ</option>
-                                <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
-                                <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
-                                <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
-                                <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
-                                {editPaymentMethod === 'Cartão Corporativo' && (
-                                  <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
-                                )}
-                                <option value="PIX">PIX</option>
-                                <option value="Dinheiro">Dinheiro</option>
-                                <option value="Faturado pela Empresa">Faturado pela Empresa</option>
-                              </select>
-                            </div>
-                            <div className="sm:col-span-4">
-                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                Categoria
-                              </label>
-                              <select
-                                value={editCategory}
-                                onChange={e => setEditCategory(e.target.value as ExpenseCategory)}
-                                className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
-                              >
-                                <option value="Alimentação">Alimentação</option>
-                                <option value="Hospedagem">Hospedagem</option>
-                                <option value="Transporte">Transporte</option>
-                                <option value="Combustível">Combustível</option>
-                                <option value="Pedágios">Pedágios</option>
-                                <option value="Estacionamento">Estacionamento</option>
-                                <option value="Passagens">Passagens</option>
-                                <option value="Despesas operacionais">Despesas operacionais</option>
-                                <option value="Outras despesas">Outras despesas</option>
-                                <option value="Outros">Outros</option>
-                              </select>
-                            </div>
-                            <div className="sm:col-span-3">
-                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                Nº Documento / NF
-                              </label>
-                              <input
-                                type="text"
-                                value={editReceiptNumber}
-                                onChange={e => setEditReceiptNumber(e.target.value)}
-                                placeholder="Ex: 0048291"
-                                className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                              Justificativa do Ajuste (Registrada em Auditoria) *
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              value={editFinanceNotes}
-                              onChange={e => setEditFinanceNotes(e.target.value)}
-                              placeholder="Ex: Valor total ajustado conforme demonstrado na nota fiscal digitalizada."
-                              className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
-                            />
-                          </div>
-
-                          <div className="flex justify-end gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
-                            <button
-                              type="button"
-                              onClick={() => setIsManualEditOpen(false)}
-                              className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              type="submit"
-                              className="px-4 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-                            >
-                              <Save className="w-3.5 h-3.5" /> Salvar Ajuste
-                            </button>
-                          </div>
-                        </form>
-                      </div>
-                    )}
                   </div>
 
                   {/* -------------------------------------------------------------------------
@@ -1787,58 +1760,516 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
           )}
         </div>
 
-        {/* --- Rodapé Fixo Compacto em 2 Faixas Finas --- */}
+          {/* =========================================================================
+              GAVETA LATERAL (DRAWER) PARA AJUSTE MANUAL DE VALORES (Sobreposta à Direita)
+             ========================================================================= */}
+          {isManualEditOpen && viewMode === 'conferencia' && (
+            <div className="absolute inset-y-0 right-0 z-30 w-full lg:w-[50%] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+              <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-850/90 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2">
+                  <Edit3 className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Ajuste Manual de Valores (Controladoria)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Compare diretamente com o comprovante à esquerda antes de salvar.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsManualEditOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveFinanceAdjustment} className="flex-1 flex flex-col overflow-hidden">
+                <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  {/* Linha 1: Estabelecimento, CNPJ e Data */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div className="sm:col-span-6">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Estabelecimento
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editEstablishment}
+                        onChange={e => setEditEstablishment(e.target.value)}
+                        className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        CNPJ / Tax ID
+                      </label>
+                      <input
+                        type="text"
+                        value={editTaxId || editCnpj}
+                        onChange={e => {
+                          setEditTaxId(e.target.value);
+                          setEditCnpj(e.target.value);
+                        }}
+                        className="w-full h-9 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Data da Despesa
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={editDate}
+                        onChange={e => setEditDate(e.target.value)}
+                        className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Linha 2: Moeda na Nota | Valor na Nota | Moeda Operação */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                        Moeda na Nota
+                      </label>
+                      <select
+                        value={editReceiptCurrency}
+                        onChange={e => setEditReceiptCurrency(e.target.value)}
+                        className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                      >
+                        {CurrencyService.getSupportedCurrencies().map(c => (
+                          <option key={c.code} value={c.code}>{c.code}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                        Valor na Nota
+                      </label>
+                      <input
+                        type="text"
+                        value={editReceiptAmount}
+                        onChange={e => setEditReceiptAmount(e.target.value)}
+                        placeholder="0,00"
+                        className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                        Moeda Operação
+                      </label>
+                      <select
+                        value={editCurrency}
+                        onChange={e => handleCurrencyChange(e.target.value)}
+                        className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                      >
+                        {CurrencyService.getSupportedCurrencies().map(c => (
+                          <option key={c.code} value={c.code}>{c.code}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Linha 3: Valor Operação | Taxa Câmbio | Total BRL (R$) * */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                        Valor Operação
+                      </label>
+                      <input
+                        type="text"
+                        value={editOriginalAmount}
+                        onChange={e => handleOriginalAmountChange(e.target.value)}
+                        placeholder="0,00"
+                        className="w-full h-9 text-xs font-mono font-semibold px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1 leading-tight">
+                        Taxa Câmbio
+                      </label>
+                      <input
+                        type="text"
+                        value={editExchangeRate}
+                        onChange={e => handleExchangeRateChange(e.target.value)}
+                        placeholder="1.0000"
+                        className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-rose-600 dark:text-rose-400 mb-1 leading-tight">
+                        Total BRL (R$) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={editTotalAmount}
+                        onChange={e => setEditTotalAmount(e.target.value)}
+                        placeholder="0,00"
+                        className="w-full h-9 text-xs font-bold font-mono px-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Linha 4: Forma de Pagamento | Categoria | Nº Documento */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                    <div className="sm:col-span-5">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Forma de Pagamento
+                      </label>
+                      <select
+                        value={editPaymentMethod}
+                        onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
+                        className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                      >
+                        <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
+                        <option value="VISA final 5945">VISA final 5945</option>
+                        <option value="AMEX final 69">AMEX final 69</option>
+                        <option value="VISA final 5947">VISA final 5947</option>
+                        <option value="Faturado CNPJ">Faturado CNPJ</option>
+                        <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
+                        <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
+                        <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
+                        <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
+                        {editPaymentMethod === 'Cartão Corporativo' && (
+                          <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
+                        )}
+                        <option value="PIX">PIX</option>
+                        <option value="Dinheiro">Dinheiro</option>
+                        <option value="Faturado pela Empresa">Faturado pela Empresa</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Categoria
+                      </label>
+                      <select
+                        value={editCategory}
+                        onChange={e => setEditCategory(e.target.value as ExpenseCategory)}
+                        className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
+                      >
+                        <option value="Alimentação">Alimentação</option>
+                        <option value="Hospedagem">Hospedagem</option>
+                        <option value="Transporte">Transporte</option>
+                        <option value="Combustível">Combustível</option>
+                        <option value="Pedágios">Pedágios</option>
+                        <option value="Estacionamento">Estacionamento</option>
+                        <option value="Passagens">Passagens</option>
+                        <option value="Despesas operacionais">Despesas operacionais</option>
+                        <option value="Outras despesas">Outras despesas</option>
+                        <option value="Outros">Outros</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Nº Documento / NF
+                      </label>
+                      <input
+                        type="text"
+                        value={editReceiptNumber}
+                        onChange={e => setEditReceiptNumber(e.target.value)}
+                        placeholder="Ex: 0048291"
+                        className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Justificativa do Ajuste (Registrada em Auditoria) *
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={editFinanceNotes}
+                      onChange={e => setEditFinanceNotes(e.target.value)}
+                      placeholder="Ex: Valor total ajustado conforme demonstrado na nota fiscal digitalizada."
+                      className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="px-5 py-3 bg-slate-50 dark:bg-slate-850/90 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsManualEditOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Save className="w-3.5 h-3.5" /> Salvar Ajuste
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* =========================================================================
+              GAVETA LATERAL (DRAWER) PARA "+ NOVA NOTA" DIRETO DO COCKPIT
+             ========================================================================= */}
+          {isNewExpenseDrawerOpen && viewMode === 'conferencia' && (
+            <div className="absolute inset-y-0 right-0 z-30 w-full lg:w-[50%] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+              <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-850/90 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Adicionar Nova Nota ao RDV ({rdv.code})
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Inclua uma despesa ou taxa faltante diretamente nesta prestação de contas.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsNewExpenseDrawerOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateNewExpense} className="flex-1 flex flex-col overflow-hidden">
+                <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-6">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Estabelecimento / Descrição *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newEstablishment}
+                        onChange={e => setNewEstablishment(e.target.value)}
+                        placeholder="Ex: Hotel Ibis ou Taxa Embarque"
+                        className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Data *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={newDate}
+                        onChange={e => setNewDate(e.target.value)}
+                        className="w-full h-9 text-xs px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Nº Documento / NF
+                      </label>
+                      <input
+                        type="text"
+                        value={newReceiptNumber}
+                        onChange={e => setNewReceiptNumber(e.target.value)}
+                        placeholder="Opcional"
+                        className="w-full h-9 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Moeda
+                      </label>
+                      <select
+                        value={newCurrency}
+                        onChange={e => handleNewCurrencyChange(e.target.value)}
+                        className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono font-bold focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      >
+                        {CurrencyService.getSupportedCurrencies().map(c => (
+                          <option key={c.code} value={c.code}>{c.code}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Valor Original
+                      </label>
+                      <input
+                        type="text"
+                        value={newOriginalAmount}
+                        onChange={e => handleNewOriginalAmountChange(e.target.value)}
+                        placeholder="0,00"
+                        className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Taxa Câmbio
+                      </label>
+                      <input
+                        type="text"
+                        value={newExchangeRate}
+                        onChange={e => handleNewExchangeRateChange(e.target.value)}
+                        disabled={newCurrency === 'BRL'}
+                        className="w-full h-9 text-xs font-mono px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 disabled:opacity-50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-rose-600 dark:text-rose-400 mb-1">
+                        Total BRL (R$) *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newTotalAmount}
+                        onChange={e => setNewTotalAmount(e.target.value)}
+                        placeholder="0,00"
+                        className="w-full h-9 text-xs font-bold font-mono px-2.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-white dark:bg-slate-950 text-rose-600 dark:text-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Forma de Pagamento
+                      </label>
+                      <select
+                        value={newPaymentMethod}
+                        onChange={e => setNewPaymentMethod(e.target.value as PaymentMethod)}
+                        className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      >
+                        <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
+                        <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
+                        <option value="VISA final 5945">VISA final 5945</option>
+                        <option value="AMEX final 69">AMEX final 69</option>
+                        <option value="VISA final 5947">VISA final 5947</option>
+                        <option value="Faturado CNPJ">Faturado CNPJ</option>
+                        <option value="PIX">PIX</option>
+                        <option value="Dinheiro">Dinheiro</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Categoria
+                      </label>
+                      <select
+                        value={newCategory}
+                        onChange={e => setNewCategory(e.target.value as ExpenseCategory)}
+                        className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      >
+                        <option value="Alimentação">Alimentação</option>
+                        <option value="Hospedagem">Hospedagem</option>
+                        <option value="Transporte">Transporte</option>
+                        <option value="Combustível">Combustível</option>
+                        <option value="Pedágios">Pedágios</option>
+                        <option value="Estacionamento">Estacionamento</option>
+                        <option value="Passagens">Passagens</option>
+                        <option value="Despesas operacionais">Despesas operacionais</option>
+                        <option value="Outras despesas">Outras despesas</option>
+                        <option value="Outros">Outros</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        CNPJ / Tax ID
+                      </label>
+                      <input
+                        type="text"
+                        value={newCnpj}
+                        onChange={e => setNewCnpj(e.target.value)}
+                        placeholder="Opcional"
+                        className="w-full h-9 text-xs font-mono px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Foto / Comprovante */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Foto / Comprovante da Nota (Opcional)
+                    </label>
+                    <input
+                      ref={newFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleNewReceiptFile}
+                      className="hidden"
+                    />
+                    {newReceiptImageUrl ? (
+                      <div className="relative rounded-xl border border-slate-200 dark:border-slate-700 p-2 bg-slate-50 dark:bg-slate-950 flex items-center gap-3">
+                        <img
+                          src={newReceiptImageUrl}
+                          alt="Prévia do comprovante"
+                          className="w-16 h-16 object-cover rounded-lg border border-slate-200 dark:border-slate-700"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Comprovante anexado</p>
+                          <p className="text-[11px] text-slate-500">Será vinculado automaticamente à nova nota.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setNewReceiptImageUrl(undefined)}
+                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => newFileInputRef.current?.click()}
+                        className="w-full py-4 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-rose-400 dark:hover:border-rose-600 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer bg-slate-50/50 dark:bg-slate-950/30"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>Clique para anexar imagem do comprovante</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Observações
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={newNotes}
+                      onChange={e => setNewNotes(e.target.value)}
+                      placeholder="Ex: Lançamento complementar identificado na conciliação."
+                      className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="px-5 py-3 bg-slate-50 dark:bg-slate-850/90 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsNewExpenseDrawerOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Incluir Nota
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+
+        {/* --- Rodapé Fixo Compacto --- */}
         {viewMode === 'conferencia' && (
           <div className="bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shrink-0">
-            {/* Faixa 1: Checklist Horizontal Enxuto (py-2 px-4) */}
-            <div className="py-2 px-4 sm:px-6 bg-slate-100/70 dark:bg-slate-850/60 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Checklist de Auditoria:</span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-4 text-xs">
-                <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
-                  <input
-                    type="checkbox"
-                    checked={checkLegivel}
-                    onChange={e => setCheckLegivel(e.target.checked)}
-                    className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer"
-                  />
-                  <span className="text-[11px] font-medium">Fotos/PDFs legíveis e valores conferidos</span>
-                </label>
-
-                <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
-                  <input
-                    type="checkbox"
-                    checked={checkPolitica}
-                    onChange={e => setCheckPolitica(e.target.checked)}
-                    className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer"
-                  />
-                  <span className="text-[11px] font-medium">Sem itens proibidos ou bebidas alcoólicas</span>
-                </label>
-
-                <label className="flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
-                  <input
-                    type="checkbox"
-                    checked={checkPagamento}
-                    onChange={e => setCheckPagamento(e.target.checked)}
-                    className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5 cursor-pointer"
-                  />
-                  <span className="text-[11px] font-medium">Formas de pagamento (Reembolsável vs. Corporativo) corretas</span>
-                </label>
-              </div>
-
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                isChecklistComplete
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-              }`}>
-                {[checkLegivel, checkPolitica, checkPagamento].filter(Boolean).length}/3 confirmados
-              </span>
-            </div>
-
-            {/* Faixa 2: Totais Compactos à Esquerda e Botões Finais à Direita (py-2 px-4) */}
+            {/* Totais Compactos à Esquerda e Botões Finais à Direita */}
             <div className="py-2.5 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
               {/* 3 cards de totais bem compactos (py-1.5 px-3) */}
               <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
@@ -1883,21 +2314,23 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!isChecklistComplete) {
+                    if (!isAllVerified) {
                       toast({
                         type: 'warning',
-                        title: 'Checklist incompleto',
-                        description: 'Confirme as 3 caixas do checklist para habilitar a finalização do relatório.'
+                        title: 'Conferência Incompleta',
+                        description: `Existem ${rdvExpenses.length - verifiedCount} despesa(s) ainda não conferidas neste RDV. Todas as notas devem ser conferidas antes da finalização.`
                       });
                       return;
                     }
                     setShowConfirmApproval(true);
                   }}
-                  className={`px-4 py-1.5 rounded-xl font-bold text-xs shadow-xs flex items-center gap-1.5 transition-all cursor-pointer ${
-                    isChecklistComplete
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                      : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
+                  disabled={!isAllVerified}
+                  className={`px-4 py-1.5 rounded-xl font-bold text-xs shadow-xs flex items-center gap-1.5 transition-all ${
+                    isAllVerified
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-60'
                   }`}
+                  title={isAllVerified ? 'Finalizar e homologar RDV conferido' : 'Confira todas as notas para habilitar a finalização'}
                 >
                   <CheckCircle className="w-3.5 h-3.5" />
                   <span>Finalizar e Homologar RDV</span>
