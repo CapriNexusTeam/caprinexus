@@ -1066,12 +1066,8 @@ export async function saveRdvToTurso(
 
     if (!isAdmin) {
       const userColabId = currentUser.collaboratorId;
-      const userId = currentUser.id || currentUser.uid;
-      const isOwner = (userColabId && record.collaboratorId === userColabId) ||
-                      (userId && (record.criadoPorUsuarioId === userId || record.createdByUserId === userId)) ||
-                      (record.createdBy && (record.createdBy.toLowerCase() === (currentUser.username || '').toLowerCase() || record.createdBy.toLowerCase() === (currentUser.email || '').toLowerCase()));
-      if (!isOwner) {
-        return { success: false, error: 'Acesso negado: Somente administradores podem registrar RDV em nome de outros colaboradores.' };
+      if (!userColabId || record.collaboratorId !== userColabId) {
+        return { success: false, error: 'Acesso negado: Somente administradores podem registrar RDV em nome de outros colaboradores ou sem vínculo ativo.' };
       }
     }
   }

@@ -256,16 +256,12 @@ export default async function handler(req: any, res: any) {
 
         // Regra de Permissão:
         // Administrador pode registrar para qualquer colaborador.
-        // Usuário comum só pode registrar se vinculado ao mesmo colaborador ou como autor.
+        // Usuário comum DEVE ter vínculo ativo e só pode registrar para o próprio colaborador vinculado.
         if (user && !isAdmin) {
           const userColabId = user.collaboratorId;
-          const userId = user.id || user.uid;
-          const isOwner = (userColabId && record.collaboratorId === userColabId) ||
-                          (userId && (record.criadoPorUsuarioId === userId || record.createdByUserId === userId)) ||
-                          (record.createdBy && (record.createdBy.toLowerCase() === (user.username || '').toLowerCase() || record.createdBy.toLowerCase() === (user.email || '').toLowerCase()));
-          if (!isOwner) {
+          if (!userColabId || record.collaboratorId !== userColabId) {
             return res.status(403).json({
-              error: 'Acesso negado: Somente administradores têm permissão para lançar RDV em nome de outros colaboradores.'
+              error: 'Acesso negado: Somente administradores têm permissão para lançar RDV em nome de outros colaboradores ou sem vínculo ativo.'
             });
           }
         }

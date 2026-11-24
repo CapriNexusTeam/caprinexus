@@ -1,7 +1,7 @@
 // tests/rdvAdminPermissionAndCollaboratorSelection.test.ts
 // Bateria de Testes QA — Liberação de RDV para Administradores e Seleção de Colaborador (Caprinexus)
 
-import { describe, it } from 'node:test';
+import { describe, it, expect } from 'vitest';
 import assert from 'node:assert';
 import { isMasterAdmin } from '../src/rbac';
 import { 
@@ -332,19 +332,14 @@ describe('Bateria QA — Liberação de Lançamento de RDV para Administradores 
       }
 
       const userColabId = user?.collaboratorId;
-      const userId = user?.id || user?.uid;
-      const isOwner = (userColabId && record.collaboratorId === userColabId) ||
-                      (userId && (record.criadoPorUsuarioId === userId || record.createdByUserId === userId)) ||
-                      (record.createdBy && (record.createdBy.toLowerCase() === (user?.username || '').toLowerCase() || record.createdBy.toLowerCase() === (user?.email || '').toLowerCase()));
-
-      if (isOwner) {
-        return { allowed: true };
+      if (!userColabId || record.collaboratorId !== userColabId) {
+        return {
+          allowed: false,
+          error: 'Acesso negado: Somente administradores têm permissão para lançar RDV em nome de outros colaboradores ou sem vínculo ativo.'
+        };
       }
 
-      return {
-        allowed: false,
-        error: 'Acesso negado: Somente administradores têm permissão para lançar RDV em nome de outros colaboradores.'
-      };
+      return { allowed: true };
     }
 
     const adminUser = { id: 'usr-admin-wilian', username: 'Willianjcr', role: 'admin' };
