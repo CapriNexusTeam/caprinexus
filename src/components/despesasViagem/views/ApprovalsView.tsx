@@ -22,7 +22,9 @@ import {
   HelpCircle,
   BadgeAlert,
   CreditCard,
-  Coins
+  Coins,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
 import { calculateRDVFinancials, ActiveUser, StorageService } from '../services/storage';
@@ -60,6 +62,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   const [travelerFilter, setTravelerFilter] = useState<string>('todos');
   const [paymentFilter, setPaymentFilter] = useState<string>('todos');
   const [sortOption, setSortOption] = useState<string>('data_desc');
+  const [isCorporateCardsExpanded, setIsCorporateCardsExpanded] = useState<boolean>(false);
 
   // Security guard: acesso exclusivo aos perfis autorizados (Administrador e Financeiro)
   if (!StorageService.canAuditRDV(activeUser)) {
@@ -296,126 +299,84 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in pb-12">
-      {/* 1. Header Executivo do Financeiro */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] uppercase font-black tracking-wider text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-0.5 rounded-full border border-rose-200 dark:border-rose-800">
-              Painel de Controle Financeiro
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">CapriFlow Auditoria</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5 tracking-tight">
-            <CheckSquare className="w-6 h-6 text-rose-600 dark:text-rose-400" />
-            Conferência e Auditoria de Relatórios de Despesas
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Analista responsável: <strong className="text-slate-800 dark:text-slate-200">{activeUser?.name}</strong> ({activeUser?.role}) · Monitoramento em tempo real
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              downloadConsolidatedReportPDF(filteredAndSortedRdvs, expenses, mileage);
-              toast({
-                type: 'success',
-                title: 'Download Concluído',
-                description: `${filteredAndSortedRdvs.length} relatórios consolidados baixados em PDF.`
-              });
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-            title="Baixar relatórios da lista em PDF"
-          >
-            <FileText className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-            <span>Baixar PDF</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportConsolidatedCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-            title="Exportar dados da lista em CSV"
-          >
-            <Download className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-            <span>Exportar CSV</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Indicadores em Tempo Real (Minimalistas e de Alto Contraste) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+    <div className="space-y-3.5 sm:space-y-4 animate-in fade-in pb-12">
+      {/* 1. Indicadores em Tempo Real Compactos e Interativos */}
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {/* KPI 1: Aguardando Análise */}
         <button
           type="button"
           onClick={() => setStatusFilter('Em Análise')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'Em Análise'
               ? 'border-slate-900 dark:border-white ring-1 ring-slate-900/10 dark:ring-white/20'
               : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
               Aguardando Análise
             </span>
-            <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+            <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           </div>
-          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
-            {pendingRdvs.length}
-          </div>
-          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-1">
-            R$ {totalPendingAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <div className="flex items-baseline justify-between gap-1">
+            <div className="text-lg sm:text-xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
+              {pendingRdvs.length}
+            </div>
+            <div className="text-[10px] font-mono text-slate-400 truncate">
+              R$ {pendingRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            </div>
           </div>
         </button>
 
-        {/* KPI 2: Devolvidos para Correção */}
+        {/* KPI 2: Em Correção */}
         <button
           type="button"
           onClick={() => setStatusFilter('Devolvido para Correção')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'Devolvido para Correção'
-              ? 'border-slate-900 dark:border-white ring-1 ring-slate-900/10 dark:ring-white/20'
+              ? 'border-rose-500 ring-1 ring-rose-500/20'
               : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
               Em Correção
             </span>
-            <Undo2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+            <Undo2 className="w-3.5 h-3.5 text-rose-500 shrink-0" />
           </div>
-          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
-            {returnedRdvs.length}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Devolvidos ao viajante
+          <div className="flex items-baseline justify-between gap-1">
+            <div className="text-lg sm:text-xl font-black font-mono text-rose-600 dark:text-rose-400 tracking-tight">
+              {returnedRdvs.length}
+            </div>
+            <div className="text-[10px] font-mono text-slate-400 truncate">
+              R$ {returnedRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            </div>
           </div>
         </button>
 
-        {/* KPI 3: Com Pendências ou Divergências (Cor semântica apenas p/ crítico) */}
+        {/* KPI 3: Com Pendências */}
         <button
           type="button"
           onClick={() => setStatusFilter('pendencias')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'pendencias'
-              ? 'border-rose-600 dark:border-rose-400 ring-1 ring-rose-500/20'
+              ? 'border-amber-500 ring-1 ring-amber-500/20'
               : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className={`text-[10px] uppercase font-bold tracking-wider ${pendenciasRdvs.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
               Com Pendências
             </span>
-            <AlertTriangle className={`w-3.5 h-3.5 ${pendenciasRdvs.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'}`} />
+            <BadgeAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           </div>
-          <div className={`text-2xl font-black font-mono tracking-tight ${pendenciasRdvs.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
-            {pendenciasRdvs.length}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Exigem atenção imediata
+          <div className="flex items-baseline justify-between gap-1">
+            <div className="text-lg sm:text-xl font-black font-mono text-amber-600 dark:text-amber-400 tracking-tight">
+              {pendenciasRdvs.length}
+            </div>
+            <div className="text-[10px] font-mono text-slate-400 truncate">
+              R$ {pendenciasRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            </div>
           </div>
         </button>
 
@@ -423,207 +384,229 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('Aprovado')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
             statusFilter === 'Aprovado'
-              ? 'border-slate-900 dark:border-white ring-1 ring-slate-900/10 dark:ring-white/20'
+              ? 'border-emerald-500 ring-1 ring-emerald-500/20'
               : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
               Aprovados
             </span>
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
           </div>
-          <div className="text-2xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
-            {approvedRdvs.length}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Prontos p/ lote de pagamento
+          <div className="flex items-baseline justify-between gap-1">
+            <div className="text-lg sm:text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 tracking-tight">
+              {approvedRdvs.length}
+            </div>
+            <div className="text-[10px] font-mono text-slate-400 truncate">
+              R$ {approvedRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            </div>
           </div>
         </button>
 
-        {/* KPI 5: Saldo Líquido a Reembolsar */}
-        <div className="col-span-2 md:col-span-4 lg:col-span-1 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs text-left">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">
+        {/* KPI 5: Reembolso Líquido Pendente */}
+        <div className="col-span-2 md:col-span-4 lg:col-span-1 p-2.5 sm:p-3 rounded-xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
               Reembolso Pendente
             </span>
-            <DollarSign className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+            <DollarSign className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
           </div>
-          <div className="text-2xl font-black font-mono text-rose-600 dark:text-rose-400 tracking-tight">
-            R$ {totalNetReimbursement.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-          </div>
-          <div className="text-[11px] font-mono text-slate-400 mt-1">
-            Adiant.: R$ {totalAdvanceToReconcile.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+          <div className="flex items-baseline justify-between gap-1">
+            <div className="text-lg sm:text-xl font-black font-mono text-rose-600 dark:text-rose-400 tracking-tight">
+              R$ {totalNetReimbursement.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            </div>
+            <div className="text-[10px] font-mono text-slate-400 truncate">
+              Adiant: R$ {totalAdvanceToReconcile.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* 2.5. Consolidação Financeira por Moeda e Cartão Corporativo */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+      {/* 2. Acordeão: Consolidação Financeira por Moeda e Cartão Corporativo (Recolhido por padrão) */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setIsCorporateCardsExpanded(prev => !prev)}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-850/50 transition-colors cursor-pointer"
+        >
           <div className="flex items-center gap-2">
-            <Coins className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-              Consolidação Cambial e Cartões Corporativos
-            </h3>
-          </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Valores consolidados estritamente em BRL com segregação individual por moeda e cartão
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-          {/* Cartões Corporativos Individuais */}
-          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
-                  <CreditCard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  VISA final 5945
-                </span>
-                <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-                  {corporateCardBreakdown.visa5945Count} notas
-                </span>
-              </div>
-              <div className="text-lg font-black text-blue-900 dark:text-blue-200 font-mono">
-                R$ {corporateCardBreakdown.visa5945Total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-              <div className="text-[10px] text-blue-600/80 dark:text-blue-400/80 mt-0.5">
-                Cartão Corporativo Principal
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
-                  <CreditCard className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                  AMEX final 69
-                </span>
-                <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">
-                  {corporateCardBreakdown.amex69Count} notas
-                </span>
-              </div>
-              <div className="text-lg font-black text-sky-900 dark:text-sky-200 font-mono">
-                R$ {corporateCardBreakdown.amex69Total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-              <div className="text-[10px] text-sky-600/80 dark:text-sky-400/80 mt-0.5">
-                Cartão Corporativo Internacional
-              </div>
-            </div>
-          </div>
-
-          {/* Segregação por Moeda (Nunca somar moedas diferentes diretamente) */}
-          <div className="lg:col-span-6 p-3 rounded-xl bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 block mb-1.5">
-              Valores Originais por Moeda (Sem Mistura Nominal)
+            <Coins className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+              Ver Consolidação de Cartões e Câmbio
             </span>
-            <div className="flex flex-wrap gap-1.5">
-              {currencyBreakdown.map(item => (
-                <div
-                  key={item.currency}
-                  className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono flex items-center gap-1.5 shadow-2xs"
-                >
-                  <span className="font-bold text-slate-800 dark:text-slate-200">
-                    {item.currency}:
-                  </span>
-                  <span className="text-slate-600 dark:text-slate-300">
-                    {item.symbol} {item.currency === 'JPY' ? Math.round(item.nominalTotal).toLocaleString('pt-BR') : item.nominalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                  {item.currency !== 'BRL' && (
-                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
-                      (R$ {item.brlTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+            <span className="text-[10px] text-slate-400 hidden sm:inline">
+              · VISA final 5945, AMEX final 69 e moedas estrangeiras
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-semibold shrink-0">
+            <span>{isCorporateCardsExpanded ? 'Recolher' : 'Expandir'}</span>
+            {isCorporateCardsExpanded ? (
+              <ChevronUp className="w-4 h-4 text-slate-400" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-400" />
+            )}
+          </div>
+        </button>
+
+        {isCorporateCardsExpanded && (
+          <div className="p-4 border-t border-slate-100 dark:border-slate-800 space-y-3 animate-in fade-in">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+              {/* Cartões Corporativos Individuais */}
+              <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      VISA final 5945
                     </span>
+                    <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                      {corporateCardBreakdown.visa5945Count} notas
+                    </span>
+                  </div>
+                  <div className="text-lg font-black text-blue-900 dark:text-blue-200 font-mono">
+                    R$ {corporateCardBreakdown.visa5945Total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-blue-600/80 dark:text-blue-400/80 mt-0.5">
+                    Cartão Corporativo Principal
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                      AMEX final 69
+                    </span>
+                    <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+                      {corporateCardBreakdown.amex69Count} notas
+                    </span>
+                  </div>
+                  <div className="text-lg font-black text-sky-900 dark:text-sky-200 font-mono">
+                    R$ {corporateCardBreakdown.amex69Total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-sky-600/80 dark:text-sky-400/80 mt-0.5">
+                    Cartão Corporativo Internacional
+                  </div>
+                </div>
+              </div>
+
+              {/* Segregação por Moeda */}
+              <div className="lg:col-span-6 p-3 rounded-xl bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 block mb-1.5">
+                  Valores Originais por Moeda (Sem Mistura Nominal)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {currencyBreakdown.map(item => (
+                    <div
+                      key={item.currency}
+                      className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono flex items-center gap-1.5 shadow-2xs"
+                    >
+                      <span className="font-bold text-slate-800 dark:text-slate-200">
+                        {item.currency}:
+                      </span>
+                      <span className="text-slate-600 dark:text-slate-300">
+                        {item.symbol} {item.currency === 'JPY' ? Math.round(item.nominalTotal).toLocaleString('pt-BR') : item.nominalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      {item.currency !== 'BRL' && (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[10px]">
+                          (R$ {item.brlTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  {currencyBreakdown.length === 0 && (
+                    <span className="text-xs text-slate-400">Nenhuma despesa para exibir</span>
                   )}
                 </div>
-              ))}
-              {currencyBreakdown.length === 0 && (
-                <span className="text-xs text-slate-400">Nenhuma despesa para exibir</span>
-              )}
-            </div>
-            <div className="text-[10px] text-slate-400 mt-2">
-              Cartão Pessoal Reembolsável: <strong className="text-slate-700 dark:text-slate-300">R$ {corporateCardBreakdown.personalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> ({corporateCardBreakdown.personalCount} notas)
+                <div className="text-[10px] text-slate-400 mt-2">
+                  Cartão Pessoal Reembolsável: <strong className="text-slate-700 dark:text-slate-300">R$ {corporateCardBreakdown.personalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> ({corporateCardBreakdown.personalCount} notas)
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* 3. Barra de Filtros e Pesquisa */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-          {/* Universal Search Input */}
-          <div className="md:col-span-3 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Buscar RDV, viajante, cidade..."
-              className="w-full text-xs pl-9 pr-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
-            />
+      {/* 3. Barra de Filtros e Ações Diretas */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2.5">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+          {/* Universal Search Input + Traveler + Sort */}
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                placeholder="Buscar RDV, viajante, cidade..."
+                className="w-full text-xs pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
+              />
+            </div>
+
+            {/* Traveler Filter */}
+            <div className="min-w-[160px]">
+              <select
+                value={travelerFilter}
+                onChange={e => setTravelerFilter(e.target.value)}
+                className="w-full text-xs px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500/20 cursor-pointer"
+              >
+                <option value="todos">Todos os Viajantes</option>
+                {uniqueTravelers.map(t => (
+                  <option key={t.email} value={t.email}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Sort By */}
+            <div className="min-w-[160px]">
+              <select
+                value={sortOption}
+                onChange={e => setSortOption(e.target.value)}
+                className="w-full text-xs px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500/20 cursor-pointer font-medium"
+              >
+                <option value="data_desc">Data Envio (Recentes)</option>
+                <option value="data_asc">Data Envio (Antigos)</option>
+                <option value="valor_desc">Valor Total (Maior)</option>
+                <option value="valor_asc">Valor Total (Menor)</option>
+                <option value="urgencia">Prioridade / Pendências</option>
+                <option value="viajante">Viajante (A-Z)</option>
+              </select>
+            </div>
           </div>
 
-          {/* Status Filter */}
-          <div className="md:col-span-3">
-            <select
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
-              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-semibold cursor-pointer"
+          {/* Botões Baixar PDF e Exportar CSV alinhados discretamente */}
+          <div className="flex items-center gap-2 shrink-0 self-end lg:self-center">
+            <button
+              type="button"
+              onClick={() => {
+                downloadConsolidatedReportPDF(filteredAndSortedRdvs, expenses, mileage);
+                toast({
+                  type: 'success',
+                  title: 'Download Concluído',
+                  description: `${filteredAndSortedRdvs.length} relatórios consolidados baixados em PDF.`
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              title="Baixar relatórios da lista em PDF"
             >
-              <option value="Em Análise">Status: Aguardando Análise ({pendingRdvs.length})</option>
-              <option value="pendencias">Status: Com Pendências ({pendenciasRdvs.length})</option>
-              <option value="Devolvido para Correção">Status: Devolvidos p/ Correção ({returnedRdvs.length})</option>
-              <option value="Aprovado">Status: Aprovados ({approvedRdvs.length})</option>
-              <option value="todos">Todos os Status ({computedRdvs.length})</option>
-            </select>
-          </div>
+              <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              <span>Baixar PDF</span>
+            </button>
 
-          {/* Payment Method / Corporate Card Filter */}
-          <div className="md:col-span-2">
-            <select
-              value={paymentFilter}
-              onChange={e => setPaymentFilter(e.target.value)}
-              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer font-medium"
+            <button
+              type="button"
+              onClick={handleExportConsolidatedCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+              title="Exportar dados da lista em CSV"
             >
-              <option value="todos">Todos os Pagamentos</option>
-              <option value="visa_5945">💳 VISA final 5945</option>
-              <option value="amex_69">💳 AMEX final 69</option>
-              <option value="pessoal">Cartão Pessoal</option>
-              <option value="outros">Outros (PIX/Dinheiro)</option>
-            </select>
-          </div>
-
-          {/* Traveler Filter */}
-          <div className="md:col-span-2">
-            <select
-              value={travelerFilter}
-              onChange={e => setTravelerFilter(e.target.value)}
-              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
-            >
-              <option value="todos">Todos os Viajantes</option>
-              {uniqueTravelers.map(t => (
-                <option key={t.email} value={t.email}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Sort By */}
-          <div className="md:col-span-2">
-            <select
-              value={sortOption}
-              onChange={e => setSortOption(e.target.value)}
-              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer font-medium"
-            >
-              <option value="data_desc">Data Envio (Recentes)</option>
-              <option value="data_asc">Data Envio (Antigos)</option>
-              <option value="valor_desc">Valor Total (Maior)</option>
-              <option value="valor_asc">Valor Total (Menor)</option>
-              <option value="urgencia">Prioridade / Pendências</option>
-              <option value="viajante">Viajante (A-Z)</option>
-            </select>
+              <Download className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              <span>Exportar CSV</span>
+            </button>
           </div>
         </div>
 

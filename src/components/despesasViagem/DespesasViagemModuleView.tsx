@@ -400,7 +400,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
   }, [inProgressRdvsCount, completedRdvsCount, expenses.length, activeUser, pendingApprovalsCount]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5 sm:space-y-4">
       {/* 1. Banner Oficial do Módulo - Padrão CapriNexus com Identidade Visual de Viagem */}
       <ModuleBanner
         title="Despesas de Viagem"
@@ -409,6 +409,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         icon={<Plane size={24} />}
         themeColor="rose"
         backgroundImage="/despesas_viagem_bg.svg?v=1"
+        className="!min-h-[85px] sm:!min-h-[95px] !p-3 sm:!p-3.5 !mb-2"
         actions={
           selectedRdvId && currentSelectedRdv ? (
             <div className="flex items-center gap-2.5">

@@ -200,7 +200,7 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUpOrLeave}
           onMouseLeave={handleMouseUpOrLeave}
-          className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto tabs-scroll pb-1.5 pt-0.5 px-0.5 max-w-full outline-none focus:outline-none rounded-xl"
+          className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto tabs-scroll pb-1 pt-0.5 px-0.5 max-w-full outline-none focus:outline-none rounded-xl"
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -227,7 +227,7 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                 aria-selected={isActive}
                 aria-disabled={tab.disabled}
                 onClick={(e) => handleTabClick(e, tab)}
-                className={`h-9 px-3.5 rounded-xl text-sm font-medium transition-all duration-200 flex items-center gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
+                className={`h-8 sm:h-8.5 px-2.5 sm:px-3 lg:px-3.5 rounded-xl text-xs sm:text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
                   isActive
                     ? `${activeClass} border-transparent`
                     : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/90 hover:text-slate-900 dark:hover:text-slate-100 shadow-xs'
