@@ -86,6 +86,8 @@ export interface RdvRecord {
   paymentStatus: RdvPaymentStatus;
   createdAt: string; // ISO
   createdBy: string;
+  criadoPorUsuarioId?: string;
+  createdByUserId?: string;
   updatedAt?: string;
   updatedBy?: string;
   paidAt?: string;

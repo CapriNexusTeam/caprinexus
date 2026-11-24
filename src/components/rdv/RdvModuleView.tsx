@@ -268,17 +268,22 @@ export const RdvModuleView: React.FC = () => {
           numRdv: editingRecord.numRdv,
           createdAt: editingRecord.createdAt,
           createdBy: editingRecord.createdBy,
+          criadoPorUsuarioId: editingRecord.criadoPorUsuarioId || record.criadoPorUsuarioId,
+          createdByUserId: editingRecord.createdByUserId || record.createdByUserId,
           updatedAt: new Date().toISOString(),
           updatedBy: currentUserName,
           auditTrail: [...(editingRecord.auditTrail || []), ...fieldEdits]
         };
       } else {
         const nextNum = generateNextNumRdv(localRecords);
+        const currentUserId = user?.id || (user as any)?.uid || user?.username || currentUserName;
         finalRecord = {
           ...record,
           numRdv: nextNum,
           createdAt: new Date().toISOString(),
           createdBy: currentUserName,
+          criadoPorUsuarioId: record.criadoPorUsuarioId || currentUserId,
+          createdByUserId: record.createdByUserId || currentUserId,
           auditTrail: []
         };
         finalRecord.auditTrail = [createInitialAuditEntry(finalRecord, currentUserName)];

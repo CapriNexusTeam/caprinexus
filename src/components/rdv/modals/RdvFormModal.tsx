@@ -32,6 +32,7 @@ import {
   addOrGetRdvMotivo,
   findCollaboratorForUser 
 } from '../services/rdvService';
+import { isMasterAdmin } from '../../../rbac';
 
 interface RdvFormModalProps {
   isOpen: boolean;
@@ -57,8 +58,26 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
   const isEditing = Boolean(initialRecord);
   const hojeStr = getLocalDateStr();
 
-  // 1. Identificação automática do Colaborador vinculado ao usuário logado
-  const linkedCollaborator = useMemo<Collaborator | null>(() => {
+  // 1. Identificação de privilégios de Administrador
+  const isAdmin = useMemo(() => {
+    if (!currentUser) return false;
+    return Boolean(
+      currentUser.role === 'admin' ||
+      currentUser.role === 'administrador' ||
+      currentUser.isMaster === true ||
+      isMasterAdmin(currentUser)
+    );
+  }, [currentUser]);
+
+  // Lista de colaboradores ativos ordenados alfabeticamente
+  const activeCollaborators = useMemo(() => {
+    return (collaborators || [])
+      .filter(c => c.status !== 'Inativo' && c.name?.trim())
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+  }, [collaborators]);
+
+  // Identificação automática do Colaborador vinculado ao usuário logado (padrão)
+  const defaultLinkedCollaborator = useMemo<Collaborator | null>(() => {
     if (initialRecord && initialRecord.collaboratorId) {
       const found = collaborators.find(c => c.id === initialRecord.collaboratorId);
       if (found) return found;
@@ -72,6 +91,33 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
     }
     return findCollaboratorForUser(currentUser, collaborators);
   }, [currentUser, collaborators, initialRecord]);
+
+  // Seleção de colaborador (para administradores escolherem qualquer colaborador ativo)
+  const [selectedCollaboratorId, setSelectedCollaboratorId] = useState<string>(() => {
+    if (initialRecord?.collaboratorId) return initialRecord.collaboratorId;
+    if (defaultLinkedCollaborator?.id) return defaultLinkedCollaborator.id;
+    return '';
+  });
+
+  useEffect(() => {
+    if (initialRecord?.collaboratorId) {
+      setSelectedCollaboratorId(initialRecord.collaboratorId);
+    } else if (defaultLinkedCollaborator?.id && !selectedCollaboratorId) {
+      setSelectedCollaboratorId(defaultLinkedCollaborator.id);
+    }
+  }, [defaultLinkedCollaborator, initialRecord]);
+
+  // Colaborador efetivo para o lançamento
+  const effectiveCollaborator = useMemo<Collaborator | null>(() => {
+    if (isAdmin) {
+      if (selectedCollaboratorId) {
+        const found = collaborators.find(c => c.id === selectedCollaboratorId);
+        if (found) return found;
+      }
+      return defaultLinkedCollaborator;
+    }
+    return defaultLinkedCollaborator;
+  }, [isAdmin, selectedCollaboratorId, collaborators, defaultLinkedCollaborator]);
 
   // 2. Catálogo de Motivos dinâmico
   const [motivosCatalogo, setMotivosCatalogo] = useState<RdvMotivoItem[]>(() => {
@@ -108,23 +154,33 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
   // Observações e PIX
   const [notes, setNotes] = useState(initialRecord?.notes || '');
   const [pixType, setPixType] = useState<RdvPixType>(
-    initialRecord?.pixType || linkedCollaborator?.pixType || 'CPF'
+    initialRecord?.pixType || effectiveCollaborator?.pixType || 'CPF'
   );
   const [pixKey, setPixKey] = useState(
-    initialRecord?.pixKey || linkedCollaborator?.pixKey || ''
+    initialRecord?.pixKey || effectiveCollaborator?.pixKey || ''
   );
   const [salvarPixNoCadastro, setSalvarPixNoCadastro] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Ao montar ou mudar colaborador vinculado, carrega dados de PIX se ainda vazios
-  useEffect(() => {
-    if (!initialRecord && linkedCollaborator) {
-      if (linkedCollaborator.pixType) setPixType(linkedCollaborator.pixType as RdvPixType);
-      if (linkedCollaborator.pixKey) setPixKey(linkedCollaborator.pixKey);
+  // Troca de colaborador por administrador atualiza dados de PIX automaticamente
+  const handleCollaboratorSelect = (colabId: string) => {
+    setSelectedCollaboratorId(colabId);
+    const chosen = collaborators.find(c => c.id === colabId);
+    if (chosen) {
+      if (chosen.pixType) setPixType(chosen.pixType as RdvPixType);
+      if (chosen.pixKey) setPixKey(chosen.pixKey);
     }
-  }, [linkedCollaborator, initialRecord]);
+  };
+
+  // Ao montar ou mudar colaborador efetivo, atualiza dados de PIX caso não seja edição com PIX prévio
+  useEffect(() => {
+    if (!initialRecord && effectiveCollaborator) {
+      if (effectiveCollaborator.pixType) setPixType(effectiveCollaborator.pixType as RdvPixType);
+      if (effectiveCollaborator.pixKey) setPixKey(effectiveCollaborator.pixKey);
+    }
+  }, [effectiveCollaborator, initialRecord]);
 
   const handleReasonSelectChange = (val: string) => {
     if (val === '__OUTRO__') {
@@ -140,8 +196,13 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
     e.preventDefault();
     setErrorMsg('');
 
-    if (!linkedCollaborator) {
+    if (!isAdmin && !effectiveCollaborator) {
       setErrorMsg('Seu usuário não está vinculado a um colaborador cadastrado. O lançamento não pode ser realizado.');
+      return;
+    }
+
+    if (isAdmin && !effectiveCollaborator) {
+      setErrorMsg('Selecione um colaborador para registrar este relatório de viagem.');
       return;
     }
 
@@ -184,6 +245,7 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
       const kmNum = parseFloat(distanceKm.replace(',', '.'));
       const nowIso = new Date().toISOString();
       const currentUserName = currentUser?.username || currentUser?.name || currentUser?.email?.split('@')[0] || 'Usuário';
+      const currentUserId = currentUser?.id || currentUser?.uid || '';
 
       // 1. Resolução do motivo
       let finalReasonName = selectedReason;
@@ -202,8 +264,8 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
         }
       }
 
-      const colabId = linkedCollaborator?.id || 'SEM_ID';
-      const colabName = linkedCollaborator?.name || (initialRecord?.collaboratorName || 'Colaborador');
+      const colabId = effectiveCollaborator?.id || 'SEM_ID';
+      const colabName = effectiveCollaborator?.name || (initialRecord?.collaboratorName || 'Colaborador');
 
       const finalRecord: RdvRecord = {
         id: initialRecord?.id || `rdv-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
@@ -211,8 +273,8 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
         date,
         collaboratorId: colabId,
         collaboratorName: colabName,
-        collaboratorRole: linkedCollaborator?.role || initialRecord?.collaboratorRole,
-        collaboratorDepartment: linkedCollaborator?.department || initialRecord?.collaboratorDepartment,
+        collaboratorRole: effectiveCollaborator?.role || initialRecord?.collaboratorRole,
+        collaboratorDepartment: effectiveCollaborator?.department || initialRecord?.collaboratorDepartment,
         destination: destination.trim(),
         distanceKm: kmNum,
         vehicleOwnership: 'PROPRIO',
@@ -226,6 +288,8 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
         paymentStatus: initialRecord?.paymentStatus || 'PENDING_PAYMENT',
         createdAt: initialRecord?.createdAt || nowIso,
         createdBy: initialRecord?.createdBy || currentUserName,
+        criadoPorUsuarioId: initialRecord?.criadoPorUsuarioId || currentUserId || undefined,
+        createdByUserId: initialRecord?.createdByUserId || currentUserId || undefined,
         updatedAt: isEditing ? nowIso : undefined,
         updatedBy: isEditing ? currentUserName : undefined,
         paidAt: initialRecord?.paidAt,
@@ -289,8 +353,8 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
             </div>
           )}
 
-          {/* Alerta de bloqueio caso o usuário não possua colaborador vinculado */}
-          {!linkedCollaborator && !isEditing && (
+          {/* Alerta de bloqueio caso o usuário comum não possua colaborador vinculado */}
+          {!isAdmin && !effectiveCollaborator && !isEditing && (
             <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-3">
               <AlertCircle className="w-5 h-5 shrink-0 text-amber-500 mt-0.5" />
               <div>
@@ -302,7 +366,20 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
             </div>
           )}
 
-          {/* Linha 1: Data e Colaborador (Somente Leitura) */}
+          {/* Banner informativo para perfil Administrador */}
+          {isAdmin && !isEditing && (
+            <div className="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 text-teal-800 dark:text-teal-200 text-xs flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span className="font-semibold">Modo Administrador: Selecione o colaborador para este lançamento de viagem.</span>
+              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-500/20 text-teal-700 dark:text-teal-300 font-bold">
+                Liberado
+              </span>
+            </div>
+          )}
+
+          {/* Linha 1: Data e Colaborador */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
@@ -324,20 +401,40 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
                   <User className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                   <span>Colaborador *</span>
                 </span>
-                <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 bg-teal-500/10 px-1.5 py-0.5 rounded">
-                  Automático
+                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                  isAdmin && !isEditing
+                    ? 'text-teal-600 dark:text-teal-400 bg-teal-500/10'
+                    : 'text-teal-600 dark:text-teal-400 bg-teal-500/10'
+                }`}>
+                  {isAdmin && !isEditing ? 'Seleção Liberada' : 'Automático'}
                 </span>
               </label>
-              <input
-                type="text"
-                readOnly
-                value={linkedCollaborator ? `${linkedCollaborator.name}${linkedCollaborator.role ? ` (${linkedCollaborator.role})` : ''}` : 'Seu usuário não está vinculado a um colaborador'}
-                className={`w-full px-3 py-2 rounded-xl border text-sm font-semibold cursor-not-allowed select-none ${
-                  linkedCollaborator
-                    ? 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200'
-                    : 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
-                }`}
-              />
+
+              {isAdmin && !isEditing ? (
+                <select
+                  value={selectedCollaboratorId}
+                  onChange={(e) => handleCollaboratorSelect(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-teal-500 font-semibold cursor-pointer"
+                >
+                  <option value="">Selecione o colaborador...</option>
+                  {activeCollaborators.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}{c.role ? ` (${c.role})` : ''}{c.department ? ` - ${c.department}` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  readOnly
+                  value={effectiveCollaborator ? `${effectiveCollaborator.name}${effectiveCollaborator.role ? ` (${effectiveCollaborator.role})` : ''}` : 'Seu usuário não está vinculado a um colaborador'}
+                  className={`w-full px-3 py-2 rounded-xl border text-sm font-semibold cursor-not-allowed select-none ${
+                    effectiveCollaborator
+                      ? 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200'
+                      : 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+                  }`}
+                />
+              )}
             </div>
           </div>
 
@@ -495,7 +592,7 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
               </div>
             </div>
 
-            {pixKey.trim() && linkedCollaborator && (
+            {pixKey.trim() && effectiveCollaborator && (
               <label className="flex items-center gap-2 pt-1 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -556,7 +653,7 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting || (!linkedCollaborator && !isEditing)}
+              disabled={isSubmitting || (!isAdmin && !effectiveCollaborator && !isEditing) || (isAdmin && !effectiveCollaborator && !isEditing)}
               className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
             >
               <Save size={15} />
