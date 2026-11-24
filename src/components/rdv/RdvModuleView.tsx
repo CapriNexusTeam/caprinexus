@@ -47,6 +47,10 @@ import {
   syncRdvSugestaoToFirestore,
   deleteRdvSugestaoFromFirestore,
   updateCollaboratorPixInFirestore,
+  syncRdvRecordToTurso,
+  deleteRdvRecordFromTurso,
+  updateCollaboratorPixInTurso,
+  fetchRdvsFromTurso,
   createInitialAuditEntry,
   createFieldEditAuditEntries,
   createPaymentStatusAuditEntry,
@@ -105,12 +109,25 @@ export const RdvModuleView: React.FC = () => {
 
   const [localRecords, setLocalRecords] = useState<RdvRecord[]>(() => loadLocalRdvRecords());
 
-  // Sincroniza estado com Firestore em tempo real (inclusive quando vazio no servidor)
+  // Carrega e sincroniza estado com Turso DB (Fonte de Verdade Oficial)
   useEffect(() => {
-    if (!loadingRdvs && !errorRdvs) {
-      setLocalRecords(firestoreRdvs);
-      saveLocalRdvRecords(firestoreRdvs);
-    } else if (firestoreRdvs && firestoreRdvs.length > 0) {
+    let isMounted = true;
+    fetchRdvsFromTurso().then(remoteRecords => {
+      if (isMounted && Array.isArray(remoteRecords) && remoteRecords.length > 0) {
+        setLocalRecords(remoteRecords);
+      }
+    }).catch(err => {
+      console.warn('[RDV] Aviso ao consultar registros remotos no Turso:', err);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Sincroniza estado com Firestore quando disponível (sem sobrescrever se Firestore falhar)
+  useEffect(() => {
+    if (!loadingRdvs && !errorRdvs && firestoreRdvs && firestoreRdvs.length > 0) {
       setLocalRecords(firestoreRdvs);
       saveLocalRdvRecords(firestoreRdvs);
     }
@@ -291,8 +308,8 @@ export const RdvModuleView: React.FC = () => {
         finalRecord.auditTrail = [createInitialAuditEntry(finalRecord, currentUserName)];
       }
 
-      // Persistência com falha explícita se o servidor recusar
-      const syncRes = await syncRdvRecordToFirestore(finalRecord);
+      // Persistência oficial no Turso DB com validação administrativa
+      const syncRes = await syncRdvRecordToTurso(finalRecord, user, updateColabPix);
       if (!syncRes.success) {
         throw new Error(syncRes.error || 'Falha ao persistir RDV no servidor.');
       }
@@ -307,10 +324,11 @@ export const RdvModuleView: React.FC = () => {
 
       // Atualiza PIX no cadastro do colaborador se solicitado
       if (updateColabPix) {
-        await updateCollaboratorPixInFirestore(
+        await updateCollaboratorPixInTurso(
           updateColabPix.collaboratorId,
           updateColabPix.pixType,
-          updateColabPix.pixKey
+          updateColabPix.pixKey,
+          user
         );
       }
 
@@ -369,7 +387,7 @@ export const RdvModuleView: React.FC = () => {
         auditTrail: [...(record.auditTrail || []), auditEntry]
       };
 
-      const syncRes = await syncRdvRecordToFirestore(updated);
+      const syncRes = await syncRdvRecordToTurso(updated, user);
       if (!syncRes.success) {
         throw new Error(syncRes.error || 'Falha ao atualizar status financeiro no servidor.');
       }
@@ -418,13 +436,12 @@ export const RdvModuleView: React.FC = () => {
     }
 
     try {
+      const delRes = await deleteRdvRecordFromTurso(record.id, user);
+      if (!delRes.success) {
+        throw new Error(delRes.error || 'Falha ao excluir RDV no servidor.');
+      }
       if (firestoreDeleteRdv) {
-        await firestoreDeleteRdv(record.id);
-      } else {
-        const delRes = await deleteRdvRecordFromFirestore(record.id);
-        if (!delRes.success) {
-          throw new Error(delRes.error || 'Falha ao excluir RDV no servidor.');
-        }
+        firestoreDeleteRdv(record.id).catch(() => {});
       }
 
       setLocalRecords(prev => {
@@ -519,10 +536,9 @@ export const RdvModuleView: React.FC = () => {
         return next;
       });
 
+      await deleteRdvSugestaoFromFirestore(id);
       if (firestoreDeleteSugestao) {
-        await firestoreDeleteSugestao(id);
-      } else {
-        await deleteRdvSugestaoFromFirestore(id);
+        firestoreDeleteSugestao(id).catch(() => {});
       }
 
       notify.success({

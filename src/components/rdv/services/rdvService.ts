@@ -21,6 +21,17 @@ import { Collaborator } from '../../horasExtras/types';
 import { db } from '../../../services/firebaseConfig';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { canValidateRdvPayment } from '../../../rbac';
+import {
+  saveRdvToTurso,
+  deleteRdvFromTurso,
+  fetchRdvsFromTurso as fetchTursoRdvs,
+  updateCollaboratorPixInTurso as updatePixInTursoDb,
+  fetchRdvLogsFromTurso,
+  saveRdvLogToTurso,
+  fetchRdvSugestoesFromTurso,
+  saveRdvSugestaoToTurso,
+  deleteRdvSugestaoFromTurso
+} from '../../../services/tursoService';
 
 const FIRESTORE_COLLECTION_RDV = 'rdv_records';
 const FIRESTORE_COLLECTION_LOGS = 'rdv_logs';
@@ -405,6 +416,11 @@ export function addRdvLog(
   const updated = [newLog, ...logs].slice(0, 500);
   saveStoredRdvLogs(updated);
 
+  // Sincroniza com Turso DB
+  try {
+    saveRdvLogToTurso(newLog).catch(() => {});
+  } catch (_) {}
+
   try {
     if (typeof (db as any).collection === 'function') {
       (db as any).collection(FIRESTORE_COLLECTION_LOGS).doc(newLog.id).set(newLog).catch(() => {});
@@ -437,7 +453,7 @@ export function saveStoredRdvSugestoes(sugestoes: RdvSugestaoItem[]): void {
 }
 
 // ---------------------------------------------------------------------------
-// SINCRONIZAÇÃO FIRESTORE
+// PERSISTÊNCIA OFICIAL (VERCEL API + TURSO LIBSQL)
 // ---------------------------------------------------------------------------
 
 function sanitizeForFirestore(obj: any): any {
@@ -453,36 +469,194 @@ function sanitizeForFirestore(obj: any): any {
   return clean;
 }
 
-export async function syncRdvToFirestore(record: RdvRecord): Promise<{ success: boolean; error?: string }> {
+/**
+ * Persiste um RDV na nuvem oficial (Vercel API + Turso DB).
+ * Suporta lançamento por administradores em nome de qualquer colaborador.
+ */
+export async function syncRdvToTurso(
+  record: RdvRecord, 
+  user?: any,
+  updateColabPix?: { collaboratorId: string; pixType: string; pixKey: string }
+): Promise<{ success: boolean; error?: string }> {
+  // 1. Tenta API oficial da Vercel (/api/rdv)
   try {
-    const sanitized = sanitizeForFirestore(record);
-    if (typeof (db as any).collection === 'function') {
-      await (db as any).collection(FIRESTORE_COLLECTION_RDV).doc(record.id).set(sanitized, { merge: true });
-    } else {
-      const docRef = doc(db, FIRESTORE_COLLECTION_RDV, record.id);
-      await setDoc(docRef, sanitized, { merge: true });
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      const res = await fetch('/api/rdv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_rdv',
+          record,
+          user,
+          updateColabPix
+        })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          return { success: true };
+        }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        if (errData.error) {
+          console.warn('[RDV API] Aviso da API Vercel:', errData.error);
+        }
+      }
+    }
+  } catch (apiErr) {
+    // Falha de rede ou ambiente sem servidor de API
+  }
+
+  // 2. Fallback direto para o cliente Turso (@libsql/client)
+  try {
+    const directRes = await saveRdvToTurso(record, user);
+    if (!directRes.success) {
+      return directRes;
+    }
+    if (updateColabPix && updateColabPix.collaboratorId) {
+      await updatePixInTursoDb(updateColabPix.collaboratorId, updateColabPix.pixType, updateColabPix.pixKey, user);
     }
     return { success: true };
   } catch (err: any) {
-    console.warn(`[RDV] Erro na sincronização remota do registro ${record.numRdv}:`, err?.message || err);
-    return { success: false, error: err?.message || 'Falha de conexão com o servidor.' };
+    console.warn('[RDV Turso] Falha ao gravar diretamente no Turso:', err);
+    return { success: false, error: err?.message || 'Falha ao sincronizar com banco Turso.' };
   }
 }
 
-export async function deleteRdvFromFirestore(recordId: string): Promise<{ success: boolean; error?: string }> {
+/**
+ * Exclui um registro de RDV da nuvem oficial (Vercel API + Turso DB).
+ */
+export async function deleteRdvFromTursoService(
+  recordId: string, 
+  user?: any
+): Promise<{ success: boolean; error?: string }> {
+  // 1. Tenta API oficial da Vercel
   try {
-    if (typeof (db as any).collection === 'function') {
-      await (db as any).collection(FIRESTORE_COLLECTION_RDV).doc(recordId).delete();
-    } else {
-      const docRef = doc(db, FIRESTORE_COLLECTION_RDV, recordId);
-      await deleteDoc(docRef);
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      const res = await fetch('/api/rdv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete_rdv',
+          id: recordId,
+          user
+        })
+      });
+      if (res.ok) {
+        return { success: true };
+      }
     }
-    return { success: true };
-  } catch (err: any) {
-    console.warn(`[RDV] Erro ao excluir registro remoto ${recordId}:`, err?.message || err);
-    return { success: false, error: err?.message || 'Falha ao excluir no servidor.' };
+  } catch (_) {}
+
+  // 2. Fallback direto Turso
+  return deleteRdvFromTurso(recordId, user);
+}
+
+/**
+ * Busca registros de RDV na nuvem oficial (Vercel API + Turso DB)
+ * e atualiza o armazenamento local para persistência resiliente.
+ */
+export async function fetchRdvsFromRemote(): Promise<RdvRecord[]> {
+  try {
+    // 1. Tenta API Vercel
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      const res = await fetch('/api/rdv');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.records)) {
+          saveStoredRdvRecords(data.records);
+          return data.records;
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 2. Fallback direto Turso
+  try {
+    const records = await fetchTursoRdvs();
+    if (Array.isArray(records)) {
+      saveStoredRdvRecords(records);
+      return records;
+    }
+  } catch (_) {}
+
+  // 3. Fallback cache local
+  return loadStoredRdvRecords();
+}
+
+/**
+ * Atualiza o PIX no cadastro oficial (Turso DB, cache local e persistência secundária segura).
+ */
+export async function updateCollaboratorPixInTursoService(
+  collaboratorId: string,
+  pixType: string,
+  pixKey: string,
+  user?: any
+): Promise<void> {
+  // 1. Atualiza cache local para reflexo visual instantâneo
+  try {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('talos_collaborators_v1');
+      if (saved) {
+        const list = JSON.parse(saved);
+        if (Array.isArray(list)) {
+          const idx = list.findIndex((c: any) => c.id === collaboratorId);
+          if (idx !== -1) {
+            list[idx].pixType = pixType;
+            list[idx].pixKey = pixKey;
+            localStorage.setItem('talos_collaborators_v1', JSON.stringify(list));
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 2. Sincroniza via API Vercel
+  try {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      await fetch('/api/rdv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_pix',
+          updateColabPix: { collaboratorId, pixType, pixKey },
+          user
+        })
+      });
+    }
+  } catch (_) {}
+
+  // 3. Fallback Turso
+  try {
+    await updatePixInTursoDb(collaboratorId, pixType, pixKey, user);
+  } catch (_) {}
+
+  // 4. Persistência secundária não-bloqueante no Firestore caso configurado
+  try {
+    const payload = { pixType, pixKey, updatedAt: new Date().toISOString() };
+    if (typeof (db as any).collection === 'function') {
+      await (db as any).collection('horas_extras_colaboradores').doc(collaboratorId).set(payload, { merge: true });
+    } else {
+      const colabRef = doc(db, 'horas_extras_colaboradores', collaboratorId);
+      await setDoc(colabRef, payload, { merge: true });
+    }
+  } catch (err) {
+    // Erros do Firestore nunca bloqueiam o fluxo
+    console.warn('[RDV] Aviso não-bloqueante na persistência secundária Firestore:', err);
   }
 }
+
+// Aliases de compatibilidade para evitar quebras em chamadas legadas:
+export const syncRdvToFirestore = syncRdvToTurso;
+export const deleteRdvFromFirestore = deleteRdvFromTursoService;
+export const syncRdvRecordToFirestore = syncRdvToTurso;
+export const deleteRdvRecordFromFirestore = deleteRdvFromTursoService;
+export const updateCollaboratorPixInFirestore = updateCollaboratorPixInTursoService;
+export const syncRdvRecordToTurso = syncRdvToTurso;
+export const deleteRdvRecordFromTurso = deleteRdvFromTursoService;
+export const updateCollaboratorPixInTurso = updateCollaboratorPixInTursoService;
+export const fetchRdvsFromTurso = fetchRdvsFromRemote;
 
 // ---------------------------------------------------------------------------
 // CONTROLE DE AUTORIZAÇÃO ADMINISTRATIVA PARA STATUS FINANCEIRO
@@ -675,10 +849,24 @@ export async function appendRdvLog(params: {
   return addRdvLog(params.action, params.description, params.user, params.rdvId ? ({ id: params.rdvId, numRdv: params.numRdv } as any) : undefined);
 }
 
-export const syncRdvRecordToFirestore = syncRdvToFirestore;
-export const deleteRdvRecordFromFirestore = deleteRdvFromFirestore;
-
 export async function syncRdvSugestaoToFirestore(sugestao: RdvSugestaoItem): Promise<void> {
+  // 1. Tenta API Vercel
+  try {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      await fetch('/api/rdv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save_sugestao', sugestao })
+      });
+    }
+  } catch (_) {}
+
+  // 2. Fallback direto Turso
+  try {
+    await saveRdvSugestaoToTurso(sugestao);
+  } catch (_) {}
+
+  // 3. Fallback secundário seguro
   try {
     const clean = sanitizeForFirestore(sugestao);
     if (typeof (db as any).collection === 'function') {
@@ -691,6 +879,23 @@ export async function syncRdvSugestaoToFirestore(sugestao: RdvSugestaoItem): Pro
 }
 
 export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promise<void> {
+  // 1. Tenta API Vercel
+  try {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      await fetch('/api/rdv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_sugestao', id: sugestaoId })
+      });
+    }
+  } catch (_) {}
+
+  // 2. Fallback direto Turso
+  try {
+    await deleteRdvSugestaoFromTurso(sugestaoId);
+  } catch (_) {}
+
+  // 3. Fallback secundário
   try {
     if (typeof (db as any).collection === 'function') {
       await (db as any).collection(FIRESTORE_COLLECTION_SUGESTOES).doc(sugestaoId).delete();
@@ -701,20 +906,4 @@ export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promis
   } catch (_) {}
 }
 
-export async function updateCollaboratorPixInFirestore(
-  collaboratorId: string,
-  pixType: string,
-  pixKey: string
-): Promise<void> {
-  try {
-    const payload = { pixType, pixKey, updatedAt: new Date().toISOString() };
-    if (typeof (db as any).collection === 'function') {
-      await (db as any).collection('horas_extras_colaboradores').doc(collaboratorId).set(payload, { merge: true });
-    } else {
-      const colabRef = doc(db, 'horas_extras_colaboradores', collaboratorId);
-      await setDoc(colabRef, payload, { merge: true });
-    }
-  } catch (err) {
-    console.warn('[RDV] Falha ao sincronizar PIX no cadastro do colaborador:', err);
-  }
-}
+

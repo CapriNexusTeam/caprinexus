@@ -6,6 +6,7 @@ import {
   RegistroChecklistAcesso,
   CadastroMotoristaHistorico
 } from '../components/patioLogistica/types';
+import { RdvRecord, RdvLogItem, RdvSugestaoItem } from '../components/rdv/types/rdv';
 
 const metaEnv = (import.meta as any).env || {};
 const RAW_TURSO_URL = metaEnv.VITE_TURSO_DATABASE_URL || 'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
@@ -878,5 +879,435 @@ export async function savePatioMotoristaToTurso(motorista: CadastroMotoristaHist
     ]
   });
 }
+
+// --- RDV (RELATÓRIO DE VIAGEM) - PERSISTÊNCIA TURSO DB ---
+
+export async function initTursoRdvTables(): Promise<void> {
+  const client = getTursoClient();
+  if (!client) return;
+
+  try {
+    await client.batch([
+      {
+        sql: `
+          CREATE TABLE IF NOT EXISTS rdv_records (
+            id TEXT PRIMARY KEY,
+            num_rdv TEXT,
+            date TEXT,
+            collaborator_id TEXT,
+            collaborator_name TEXT,
+            collaborator_role TEXT,
+            collaborator_department TEXT,
+            destination TEXT,
+            distance_km REAL,
+            vehicle_type TEXT,
+            vehicle TEXT,
+            reason TEXT,
+            notes TEXT,
+            pix_type TEXT,
+            pix_key TEXT,
+            payment_status TEXT,
+            created_at TEXT,
+            created_by TEXT,
+            criado_por_usuario_id TEXT,
+            created_by_user_id TEXT,
+            updated_at TEXT,
+            updated_by TEXT,
+            paid_at TEXT,
+            paid_by TEXT,
+            raw_data TEXT
+          )
+        `,
+        args: []
+      },
+      {
+        sql: `
+          CREATE TABLE IF NOT EXISTS rdv_logs (
+            id TEXT PRIMARY KEY,
+            timestamp TEXT,
+            user TEXT,
+            action TEXT,
+            description TEXT,
+            rdv_id TEXT,
+            num_rdv TEXT,
+            raw_data TEXT
+          )
+        `,
+        args: []
+      },
+      {
+        sql: `
+          CREATE TABLE IF NOT EXISTS rdv_sugestoes (
+            id TEXT PRIMARY KEY,
+            author TEXT,
+            title TEXT,
+            description TEXT,
+            status TEXT,
+            created_at TEXT,
+            raw_data TEXT
+          )
+        `,
+        args: []
+      },
+      {
+        sql: `
+          CREATE TABLE IF NOT EXISTS rdv_colaboradores_pix (
+            collaborator_id TEXT PRIMARY KEY,
+            pix_type TEXT,
+            pix_key TEXT,
+            updated_at TEXT,
+            updated_by TEXT
+          )
+        `,
+        args: []
+      }
+    ]);
+  } catch (err) {
+    console.warn('[Turso] Erro ao inicializar tabelas do módulo RDV:', err);
+  }
+}
+
+export async function fetchRdvsFromTurso(): Promise<RdvRecord[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+  await initTursoRdvTables();
+
+  try {
+    const rs = await client.execute('SELECT * FROM rdv_records ORDER BY date DESC, id DESC');
+    const list: RdvRecord[] = [];
+
+    for (const row of rs.rows) {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          if (parsed && parsed.id) {
+            list.push({
+              ...parsed,
+              id: String(row.id),
+              numRdv: String(row.num_rdv || parsed.numRdv || ''),
+              date: String(row.date || parsed.date || ''),
+              collaboratorId: String(row.collaborator_id || parsed.collaboratorId || ''),
+              collaboratorName: String(row.collaborator_name || parsed.collaboratorName || ''),
+              destination: String(row.destination || parsed.destination || ''),
+              distanceKm: Number(row.distance_km ?? parsed.distanceKm ?? 0),
+              vehicle: String(row.vehicle || parsed.vehicle || ''),
+              vehicleType: (row.vehicle_type || parsed.vehicleType || 'Carro') as any,
+              vehicleOwnership: (parsed.vehicleOwnership || 'PROPRIO') as any,
+              reason: String(row.reason || parsed.reason || ''),
+              notes: String(row.notes ?? parsed.notes ?? ''),
+              pixType: (row.pix_type || parsed.pixType || 'CPF') as any,
+              pixKey: String(row.pix_key ?? parsed.pixKey ?? ''),
+              paymentStatus: (row.payment_status || parsed.paymentStatus || 'PENDING_PAYMENT') as any,
+              createdAt: String(row.created_at || parsed.createdAt || ''),
+              createdBy: String(row.created_by || parsed.createdBy || ''),
+              criadoPorUsuarioId: String(row.criado_por_usuario_id || parsed.criadoPorUsuarioId || ''),
+              createdByUserId: String(row.created_by_user_id || parsed.createdByUserId || '')
+            });
+            continue;
+          }
+        } catch (_) {}
+      }
+
+      list.push({
+        id: String(row.id),
+        numRdv: String(row.num_rdv || ''),
+        date: String(row.date || ''),
+        collaboratorId: String(row.collaborator_id || ''),
+        collaboratorName: String(row.collaborator_name || ''),
+        collaboratorRole: String(row.collaborator_role || ''),
+        collaboratorDepartment: String(row.collaborator_department || ''),
+        destination: String(row.destination || ''),
+        distanceKm: Number(row.distance_km || 0),
+        vehicleType: (row.vehicle_type || 'Carro') as any,
+        vehicleOwnership: 'PROPRIO',
+        vehicle: String(row.vehicle || 'Carro'),
+        reason: String(row.reason || ''),
+        notes: String(row.notes || ''),
+        pixType: (row.pix_type || 'CPF') as any,
+        pixKey: String(row.pix_key || ''),
+        paymentStatus: (row.payment_status || 'PENDING_PAYMENT') as any,
+        createdAt: String(row.created_at || new Date().toISOString()),
+        createdBy: String(row.created_by || 'Sistema'),
+        criadoPorUsuarioId: String(row.criado_por_usuario_id || ''),
+        createdByUserId: String(row.created_by_user_id || ''),
+        updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+        updatedBy: row.updated_by ? String(row.updated_by) : undefined,
+        paidAt: row.paid_at ? String(row.paid_at) : undefined,
+        paidBy: row.paid_by ? String(row.paid_by) : undefined
+      });
+    }
+
+    return list;
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar RDVs na nuvem:', err);
+    throw err;
+  }
+}
+
+export async function saveRdvToTurso(
+  record: RdvRecord, 
+  currentUser?: any
+): Promise<{ success: boolean; error?: string }> {
+  const client = getTursoClient();
+  if (!client) {
+    return { success: false, error: 'Cliente Turso não inicializado.' };
+  }
+  await initTursoRdvTables();
+
+  // Verificação de autorização no salvamento (Administrador vs Usuário comum)
+  if (currentUser) {
+    const isAdmin = Boolean(
+      currentUser.role === 'admin' ||
+      currentUser.role === 'administrador' ||
+      currentUser.isMaster === true ||
+      (typeof currentUser.username === 'string' && currentUser.username.toLowerCase() === 'willianjcr') ||
+      (typeof currentUser.email === 'string' && currentUser.email.toLowerCase().includes('wilian'))
+    );
+
+    if (!isAdmin) {
+      const userColabId = currentUser.collaboratorId;
+      const userId = currentUser.id || currentUser.uid;
+      const isOwner = (userColabId && record.collaboratorId === userColabId) ||
+                      (userId && (record.criadoPorUsuarioId === userId || record.createdByUserId === userId)) ||
+                      (record.createdBy && (record.createdBy.toLowerCase() === (currentUser.username || '').toLowerCase() || record.createdBy.toLowerCase() === (currentUser.email || '').toLowerCase()));
+      if (!isOwner) {
+        return { success: false, error: 'Acesso negado: Somente administradores podem registrar RDV em nome de outros colaboradores.' };
+      }
+    }
+  }
+
+  const id = record.id || `rdv_${Date.now()}`;
+  const nowIso = new Date().toISOString();
+  const updatedAt = record.updatedAt || nowIso;
+  const createdAt = record.createdAt || nowIso;
+  const rawData = JSON.stringify({ ...record, id, createdAt, updatedAt });
+
+  try {
+    await client.execute({
+      sql: `
+        INSERT OR REPLACE INTO rdv_records (
+          id, num_rdv, date, collaborator_id, collaborator_name, collaborator_role,
+          collaborator_department, destination, distance_km, vehicle_type, vehicle,
+          reason, notes, pix_type, pix_key, payment_status, created_at, created_by,
+          criado_por_usuario_id, created_by_user_id, updated_at, updated_by, paid_at, paid_by, raw_data
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        id,
+        record.numRdv || '',
+        record.date || '',
+        record.collaboratorId || '',
+        record.collaboratorName || '',
+        record.collaboratorRole || '',
+        record.collaboratorDepartment || '',
+        record.destination || '',
+        Number(record.distanceKm || 0),
+        record.vehicleType || 'Carro',
+        record.vehicle || '',
+        record.reason || '',
+        record.notes || '',
+        record.pixType || 'CPF',
+        record.pixKey || '',
+        record.paymentStatus || 'PENDING_PAYMENT',
+        createdAt,
+        record.createdBy || 'Sistema',
+        record.criadoPorUsuarioId || record.createdByUserId || '',
+        record.createdByUserId || record.criadoPorUsuarioId || '',
+        updatedAt,
+        record.updatedBy || '',
+        record.paidAt || '',
+        record.paidBy || '',
+        rawData
+      ]
+    });
+    return { success: true };
+  } catch (err: any) {
+    console.warn('[Turso] Erro ao gravar RDV no banco:', err);
+    return { success: false, error: err?.message || 'Falha ao salvar RDV no Turso.' };
+  }
+}
+
+export async function deleteRdvFromTurso(id: string, currentUser?: any): Promise<{ success: boolean; error?: string }> {
+  const client = getTursoClient();
+  if (!client) {
+    return { success: false, error: 'Cliente Turso não inicializado.' };
+  }
+  await initTursoRdvTables();
+  try {
+    await client.execute({
+      sql: 'DELETE FROM rdv_records WHERE id = ?',
+      args: [id]
+    });
+    return { success: true };
+  } catch (err: any) {
+    console.warn('[Turso] Erro ao excluir RDV no banco:', err);
+    return { success: false, error: err?.message || 'Falha ao excluir RDV no Turso.' };
+  }
+}
+
+export async function updateCollaboratorPixInTurso(
+  collaboratorId: string,
+  pixType: string,
+  pixKey: string,
+  currentUser?: any
+): Promise<{ success: boolean; error?: string }> {
+  const client = getTursoClient();
+  if (!client || !collaboratorId) {
+    return { success: false, error: 'Identificador do colaborador não fornecido ou cliente Turso indisponível.' };
+  }
+  await initTursoRdvTables();
+  const nowIso = new Date().toISOString();
+  const userStr = currentUser?.username || currentUser?.email || 'Sistema';
+
+  try {
+    await client.execute({
+      sql: `
+        INSERT OR REPLACE INTO rdv_colaboradores_pix (
+          collaborator_id, pix_type, pix_key, updated_at, updated_by
+        ) VALUES (?, ?, ?, ?, ?)
+      `,
+      args: [collaboratorId, pixType || '', pixKey || '', nowIso, userStr]
+    });
+    return { success: true };
+  } catch (err: any) {
+    console.warn('[Turso] Erro ao atualizar PIX do colaborador:', err);
+    return { success: false, error: err?.message || 'Falha ao atualizar PIX no Turso.' };
+  }
+}
+
+export async function fetchRdvLogsFromTurso(): Promise<RdvLogItem[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+  await initTursoRdvTables();
+  try {
+    const rs = await client.execute('SELECT * FROM rdv_logs ORDER BY timestamp DESC LIMIT 500');
+    const list: RdvLogItem[] = [];
+    for (const row of rs.rows) {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          if (parsed && parsed.id) {
+            list.push(parsed);
+            continue;
+          }
+        } catch (_) {}
+      }
+      list.push({
+        id: String(row.id),
+        timestamp: String(row.timestamp || ''),
+        user: String(row.user || ''),
+        action: String(row.action || ''),
+        description: String(row.description || ''),
+        rdvId: row.rdv_id ? String(row.rdv_id) : undefined,
+        numRdv: row.num_rdv ? String(row.num_rdv) : undefined
+      });
+    }
+    return list;
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar logs de RDV:', err);
+    return [];
+  }
+}
+
+export async function saveRdvLogToTurso(log: RdvLogItem): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !log) return;
+  await initTursoRdvTables();
+  try {
+    await client.execute({
+      sql: `
+        INSERT OR REPLACE INTO rdv_logs (
+          id, timestamp, user, action, description, rdv_id, num_rdv, raw_data
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        log.id,
+        log.timestamp || new Date().toISOString(),
+        log.user || 'Sistema',
+        log.action || '',
+        log.description || '',
+        log.rdvId || '',
+        log.numRdv || '',
+        JSON.stringify(log)
+      ]
+    });
+  } catch (err) {
+    console.warn('[Turso] Erro ao salvar log de RDV:', err);
+  }
+}
+
+export async function fetchRdvSugestoesFromTurso(): Promise<RdvSugestaoItem[]> {
+  const client = getTursoClient();
+  if (!client) return [];
+  await initTursoRdvTables();
+  try {
+    const rs = await client.execute('SELECT * FROM rdv_sugestoes ORDER BY created_at DESC');
+    const list: RdvSugestaoItem[] = [];
+    for (const row of rs.rows) {
+      if (row.raw_data) {
+        try {
+          const parsed = JSON.parse(String(row.raw_data));
+          if (parsed && parsed.id) {
+            list.push(parsed);
+            continue;
+          }
+        } catch (_) {}
+      }
+      list.push({
+        id: String(row.id),
+        author: String(row.author || row.collaborator_name || 'Anônimo'),
+        title: String(row.title || 'Sugestão'),
+        description: String(row.description || row.text || ''),
+        status: (row.status || 'Pendente') as any,
+        createdAt: String(row.created_at || '')
+      });
+    }
+    return list;
+  } catch (err) {
+    console.warn('[Turso] Erro ao buscar sugestões de RDV:', err);
+    return [];
+  }
+}
+
+export async function saveRdvSugestaoToTurso(sugestao: RdvSugestaoItem): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !sugestao) return;
+  await initTursoRdvTables();
+  try {
+    await client.execute({
+      sql: `
+        INSERT OR REPLACE INTO rdv_sugestoes (
+          id, author, title, description, status, created_at, raw_data
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        sugestao.id,
+        sugestao.author || 'Anônimo',
+        sugestao.title || '',
+        sugestao.description || '',
+        sugestao.status || 'Pendente',
+        sugestao.createdAt || new Date().toISOString(),
+        JSON.stringify(sugestao)
+      ]
+    });
+  } catch (err) {
+    console.warn('[Turso] Erro ao salvar sugestão de RDV:', err);
+  }
+}
+
+export async function deleteRdvSugestaoFromTurso(id: string): Promise<void> {
+  const client = getTursoClient();
+  if (!client || !id) return;
+  await initTursoRdvTables();
+  try {
+    await client.execute({
+      sql: 'DELETE FROM rdv_sugestoes WHERE id = ?',
+      args: [id]
+    });
+  } catch (err) {
+    console.warn('[Turso] Erro ao excluir sugestão de RDV:', err);
+  }
+}
+
 
 

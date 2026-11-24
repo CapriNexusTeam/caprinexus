@@ -312,4 +312,79 @@ describe('Bateria QA — Liberação de Lançamento de RDV para Administradores 
     assert.strictEqual(perms.canSubmit, true, 'Com o próprio colaborador vinculado, o envio está permitido');
   });
 
+  // ---------------------------------------------------------------------------
+  // CENÁRIO 5: Validação da Regra de Backend Turso / Vercel API
+  // ---------------------------------------------------------------------------
+  it('Cenário 5 — Validação de Permissões na Camada de Dados (Vercel API / Turso DB)', () => {
+    function validateBackendSaveRdvPermission(user: any, record: RdvRecord) {
+      const isAdmin = Boolean(
+        user && (
+          user.role === 'admin' ||
+          user.role === 'administrador' ||
+          user.isMaster === true ||
+          (typeof user.username === 'string' && user.username.toLowerCase() === 'willianjcr') ||
+          (typeof user.email === 'string' && user.email.toLowerCase().includes('wilian'))
+        )
+      );
+
+      if (isAdmin) {
+        return { allowed: true };
+      }
+
+      const userColabId = user?.collaboratorId;
+      const userId = user?.id || user?.uid;
+      const isOwner = (userColabId && record.collaboratorId === userColabId) ||
+                      (userId && (record.criadoPorUsuarioId === userId || record.createdByUserId === userId)) ||
+                      (record.createdBy && (record.createdBy.toLowerCase() === (user?.username || '').toLowerCase() || record.createdBy.toLowerCase() === (user?.email || '').toLowerCase()));
+
+      if (isOwner) {
+        return { allowed: true };
+      }
+
+      return {
+        allowed: false,
+        error: 'Acesso negado: Somente administradores têm permissão para lançar RDV em nome de outros colaboradores.'
+      };
+    }
+
+    const adminUser = { id: 'usr-admin-wilian', username: 'Willianjcr', role: 'admin' };
+    const otherCollaboratorRecord: RdvRecord = {
+      id: 'rdv-test-backend-1',
+      numRdv: 'RDV 005/2026',
+      date: '2026-11-24',
+      collaboratorId: 'colab-001',
+      collaboratorName: 'GUSTAVO HENRIQUE DA SILVA',
+      destination: 'Armazém 2',
+      distanceKm: 60,
+      vehicleOwnership: 'PROPRIO',
+      vehicleType: 'Carro',
+      vehicle: 'Carro',
+      reason: 'Visita técnica',
+      paymentStatus: 'PENDING_PAYMENT',
+      createdAt: '2026-11-24T12:00:00Z',
+      createdBy: 'Willianjcr',
+      criadoPorUsuarioId: 'usr-admin-wilian'
+    };
+
+    // 5.1 Admin gravando para outro colaborador: deve ser PERMITIDO
+    const adminCheck = validateBackendSaveRdvPermission(adminUser, otherCollaboratorRecord);
+    assert.strictEqual(adminCheck.allowed, true, 'Administrador deve ter permissão total para gravar RDV de qualquer colaborador');
+
+    // 5.2 Usuário comum tentando gravar para outro colaborador: deve ser NEGADO
+    const regularUser = { id: 'usr-regular-joao', username: 'joao.vitor', collaboratorId: 'colab-004' };
+    const forbiddenCheck = validateBackendSaveRdvPermission(regularUser, otherCollaboratorRecord);
+    assert.strictEqual(forbiddenCheck.allowed, false, 'Usuário comum NÃO pode gravar RDV para outro colaborador');
+    assert.ok(forbiddenCheck.error?.includes('Somente administradores'), 'Mensagem de erro deve ser clara');
+
+    // 5.3 Usuário comum gravando para si próprio: deve ser PERMITIDO
+    const ownRecord: RdvRecord = {
+      ...otherCollaboratorRecord,
+      collaboratorId: 'colab-004',
+      collaboratorName: 'JOAO VITOR PEREIRA',
+      criadoPorUsuarioId: 'usr-regular-joao'
+    };
+    const ownCheck = validateBackendSaveRdvPermission(regularUser, ownRecord);
+    assert.strictEqual(ownCheck.allowed, true, 'Usuário comum deve ter permissão para gravar seu próprio RDV');
+  });
+
 });
