@@ -497,18 +497,19 @@ export async function syncRdvToTurso(
         if (data.success) {
           return { success: true };
         }
+        return { success: false, error: data.error || 'Falha ao salvar RDV via API.' };
       } else {
         const errData = await res.json().catch(() => ({}));
-        if (errData.error) {
-          console.warn('[RDV API] Aviso da API Vercel:', errData.error);
-        }
+        const errMsg = errData.error || `Erro HTTP ${res.status} retornado pela API /api/rdv.`;
+        console.error('[RDV API] Erro ao gravar RDV:', errMsg);
+        return { success: false, error: errMsg };
       }
     }
-  } catch (apiErr) {
-    // Falha de rede ou ambiente sem servidor de API
+  } catch (apiErr: any) {
+    console.warn('[RDV API] Falha de rede ao acessar /api/rdv, tentando cliente direto Turso:', apiErr?.message || apiErr);
   }
 
-  // 2. Fallback direto para o cliente Turso (@libsql/client)
+  // 2. Fallback direto para o cliente Turso (@libsql/client) caso o endpoint /api/rdv esteja indisponível
   try {
     const directRes = await saveRdvToTurso(record, user);
     if (!directRes.success) {
@@ -519,7 +520,7 @@ export async function syncRdvToTurso(
     }
     return { success: true };
   } catch (err: any) {
-    console.warn('[RDV Turso] Falha ao gravar diretamente no Turso:', err);
+    console.error('[RDV Turso] Falha ao gravar diretamente no Turso:', err);
     return { success: false, error: err?.message || 'Falha ao sincronizar com banco Turso.' };
   }
 }
@@ -657,6 +658,8 @@ export const syncRdvRecordToTurso = syncRdvToTurso;
 export const deleteRdvRecordFromTurso = deleteRdvFromTursoService;
 export const updateCollaboratorPixInTurso = updateCollaboratorPixInTursoService;
 export const fetchRdvsFromTurso = fetchRdvsFromRemote;
+export const fetchRdvLogs = fetchRdvLogsFromTurso;
+export const fetchRdvSugestoes = fetchRdvSugestoesFromTurso;
 
 // ---------------------------------------------------------------------------
 // CONTROLE DE AUTORIZAÇÃO ADMINISTRATIVA PARA STATUS FINANCEIRO

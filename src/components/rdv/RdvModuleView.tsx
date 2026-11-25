@@ -51,6 +51,8 @@ import {
   deleteRdvRecordFromTurso,
   updateCollaboratorPixInTurso,
   fetchRdvsFromTurso,
+  fetchRdvLogs,
+  fetchRdvSugestoes,
   createInitialAuditEntry,
   createFieldEditAuditEntries,
   createPaymentStatusAuditEntry,
@@ -96,87 +98,66 @@ export const RdvModuleView: React.FC = () => {
     return [];
   }, [firestoreCollaborators]);
 
-  // 2. Base de Registros de Viagem (rdv_records)
-  const { 
-    data: firestoreRdvs,
-    loading: loadingRdvs,
-    error: errorRdvs,
-    deleteDoc: firestoreDeleteRdv 
-  } = useFirestoreCollection<RdvRecord>('rdv_records', {
-    orderByField: 'date',
-    orderDirection: 'desc'
-  });
-
+  // 2. Base de Registros de Viagem (Persistência Oficial: Turso libSQL + Vercel API)
   const [localRecords, setLocalRecords] = useState<RdvRecord[]>(() => loadLocalRdvRecords());
+  const [loadingRdvs, setLoadingRdvs] = useState(false);
 
-  // Carrega e sincroniza estado com Turso DB (Fonte de Verdade Oficial)
-  useEffect(() => {
-    let isMounted = true;
-    fetchRdvsFromTurso().then(remoteRecords => {
-      if (isMounted && Array.isArray(remoteRecords) && remoteRecords.length > 0) {
+  const refreshRdvs = useCallback(async () => {
+    setLoadingRdvs(true);
+    try {
+      const remoteRecords = await fetchRdvsFromTurso();
+      if (Array.isArray(remoteRecords)) {
         setLocalRecords(remoteRecords);
+        saveLocalRdvRecords(remoteRecords);
       }
-    }).catch(err => {
+    } catch (err) {
       console.warn('[RDV] Aviso ao consultar registros remotos no Turso:', err);
-    });
-
-    return () => {
-      isMounted = false;
-    };
+    } finally {
+      setLoadingRdvs(false);
+    }
   }, []);
 
-  // Sincroniza estado com Firestore quando disponível (sem sobrescrever se Firestore falhar)
   useEffect(() => {
-    if (!loadingRdvs && !errorRdvs && firestoreRdvs && firestoreRdvs.length > 0) {
-      setLocalRecords(firestoreRdvs);
-      saveLocalRdvRecords(firestoreRdvs);
-    }
-  }, [firestoreRdvs, loadingRdvs, errorRdvs]);
+    refreshRdvs();
+  }, [refreshRdvs]);
 
-  // 3. Base de Logs de Auditoria (rdv_logs)
-  const {
-    data: firestoreLogs,
-    loading: loadingLogs,
-    error: errorLogs
-  } = useFirestoreCollection<RdvLogItem>('rdv_logs', {
-    orderByField: 'timestamp',
-    orderDirection: 'desc'
-  });
-
+  // 3. Base de Logs de Auditoria (Turso libSQL)
   const [localLogs, setLocalLogs] = useState<RdvLogItem[]>(() => loadLocalRdvLogs());
 
-  useEffect(() => {
-    if (!loadingLogs && !errorLogs) {
-      setLocalLogs(firestoreLogs);
-      saveLocalRdvLogs(firestoreLogs);
-    } else if (firestoreLogs && firestoreLogs.length > 0) {
-      setLocalLogs(firestoreLogs);
-      saveLocalRdvLogs(firestoreLogs);
+  const refreshLogs = useCallback(async () => {
+    try {
+      const remoteLogs = await fetchRdvLogs();
+      if (Array.isArray(remoteLogs) && remoteLogs.length > 0) {
+        setLocalLogs(remoteLogs);
+        saveLocalRdvLogs(remoteLogs);
+      }
+    } catch (err) {
+      console.warn('[RDV] Aviso ao consultar logs no Turso:', err);
     }
-  }, [firestoreLogs, loadingLogs, errorLogs]);
+  }, []);
 
-  // 4. Base de Sugestões de Melhoria (rdv_sugestoes)
-  const { 
-    data: firestoreSugestoes,
-    loading: loadingSugestoes,
-    error: errorSugestoes,
-    deleteDoc: firestoreDeleteSugestao 
-  } = useFirestoreCollection<RdvSugestaoItem>('rdv_sugestoes', {
-    orderByField: 'createdAt',
-    orderDirection: 'desc'
-  });
+  useEffect(() => {
+    refreshLogs();
+  }, [refreshLogs]);
 
+  // 4. Base de Sugestões de Melhoria (Turso libSQL)
   const [localSugestoes, setLocalSugestoes] = useState<RdvSugestaoItem[]>(() => loadLocalRdvSugestoes());
 
-  useEffect(() => {
-    if (!loadingSugestoes && !errorSugestoes) {
-      setLocalSugestoes(firestoreSugestoes);
-      saveLocalRdvSugestoes(firestoreSugestoes);
-    } else if (firestoreSugestoes && firestoreSugestoes.length > 0) {
-      setLocalSugestoes(firestoreSugestoes);
-      saveLocalRdvSugestoes(firestoreSugestoes);
+  const refreshSugestoes = useCallback(async () => {
+    try {
+      const remoteSugestoes = await fetchRdvSugestoes();
+      if (Array.isArray(remoteSugestoes) && remoteSugestoes.length > 0) {
+        setLocalSugestoes(remoteSugestoes);
+        saveLocalRdvSugestoes(remoteSugestoes);
+      }
+    } catch (err) {
+      console.warn('[RDV] Aviso ao consultar sugestões no Turso:', err);
     }
-  }, [firestoreSugestoes, loadingSugestoes, errorSugestoes]);
+  }, []);
+
+  useEffect(() => {
+    refreshSugestoes();
+  }, [refreshSugestoes]);
 
   // Lista de veículos disponíveis consolidada (veículo próprio: Carro e Moto)
   const availableVehicles = useMemo(() => {
@@ -346,6 +327,7 @@ export const RdvModuleView: React.FC = () => {
 
       setIsFormModalOpen(false);
       setEditingRecord(null);
+      refreshRdvs().catch(() => {});
     } catch (err: any) {
       notify.error({
         title: 'Erro ao Salvar RDV',
@@ -412,6 +394,7 @@ export const RdvModuleView: React.FC = () => {
       if (selectedRecord?.id === updated.id) {
         setSelectedRecord(updated);
       }
+      refreshRdvs().catch(() => {});
     } catch (err: any) {
       notify.error({
         title: 'Erro na Operação',
@@ -440,9 +423,6 @@ export const RdvModuleView: React.FC = () => {
       if (!delRes.success) {
         throw new Error(delRes.error || 'Falha ao excluir RDV no servidor.');
       }
-      if (firestoreDeleteRdv) {
-        firestoreDeleteRdv(record.id).catch(() => {});
-      }
 
       setLocalRecords(prev => {
         const next = prev.filter(r => r.id !== record.id);
@@ -463,6 +443,7 @@ export const RdvModuleView: React.FC = () => {
 
       setIsActionModalOpen(false);
       setSelectedRecord(null);
+      refreshRdvs().catch(() => {});
     } catch (err: any) {
       notify.error({
         title: 'Erro ao Excluir RDV',
@@ -537,9 +518,6 @@ export const RdvModuleView: React.FC = () => {
       });
 
       await deleteRdvSugestaoFromFirestore(id);
-      if (firestoreDeleteSugestao) {
-        firestoreDeleteSugestao(id).catch(() => {});
-      }
 
       notify.success({
         title: 'Sugestão Excluída',

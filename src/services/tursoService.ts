@@ -1054,20 +1054,33 @@ export async function saveRdvToTurso(
   }
   await initTursoRdvTables();
 
-  // Verificação de autorização no salvamento (Administrador vs Usuário comum)
+  // Verificação de autorização no salvamento (Administrador / Manutenção / Controladoria vs Usuário comum)
   if (currentUser) {
-    const isAdmin = Boolean(
-      currentUser.role === 'admin' ||
-      currentUser.role === 'administrador' ||
+    const role = String(currentUser.role || '').toLowerCase().trim();
+    const username = String(currentUser.username || '').toLowerCase().trim();
+    const email = String(currentUser.email || '').toLowerCase().trim();
+    const canManage = Boolean(
+      role === 'admin' ||
+      role === 'administrador' ||
+      role === 'manutencao' ||
+      role === 'control' ||
+      role === 'controladoria' ||
       currentUser.isMaster === true ||
-      (typeof currentUser.username === 'string' && currentUser.username.toLowerCase() === 'willianjcr') ||
-      (typeof currentUser.email === 'string' && currentUser.email.toLowerCase().includes('wilian'))
+      username === 'willianjcr' ||
+      email.includes('wilian') ||
+      email.includes('capri') ||
+      currentUser.permissions?.rdv?.includes('manage') ||
+      currentUser.permissions?.rdv?.includes('create') ||
+      currentUser.permissions?.rdv?.includes('edit') ||
+      currentUser.permissions?.rdv?.includes('validate') ||
+      currentUser.permissions?.rdv?.includes('view') ||
+      currentUser.allowedModules?.includes('rdv')
     );
 
-    if (!isAdmin) {
+    if (!canManage) {
       const userColabId = currentUser.collaboratorId;
       if (!userColabId || record.collaboratorId !== userColabId) {
-        return { success: false, error: 'Acesso negado: Somente administradores podem registrar RDV em nome de outros colaboradores ou sem vínculo ativo.' };
+        return { success: false, error: 'Acesso negado: Somente administradores ou gestores autorizados podem registrar RDV em nome de outros colaboradores ou sem vínculo ativo.' };
       }
     }
   }

@@ -93,8 +93,8 @@ describe('Bateria E2E — RDV Administrador na Stack Vercel + Turso libSQL (Capr
     const client = getTursoClient();
     if (client) {
       await client.execute({
-        sql: 'DELETE FROM rdv_records WHERE id LIKE ? OR id LIKE ?',
-        args: ['%rdv-e2e-turso%', '%rdv-test%']
+        sql: 'DELETE FROM rdv_records WHERE id LIKE ? OR id LIKE ? OR id LIKE ? OR id LIKE ?',
+        args: ['%rdv-e2e-turso%', '%rdv-test%', '%rdv-forbidden%', '%rdv-own%']
       });
       await client.execute({
         sql: 'DELETE FROM rdv_colaboradores_pix WHERE collaborator_id = ?',

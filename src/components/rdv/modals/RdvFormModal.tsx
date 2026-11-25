@@ -32,7 +32,7 @@ import {
   addOrGetRdvMotivo,
   findCollaboratorForUser 
 } from '../services/rdvService';
-import { isMasterAdmin } from '../../../rbac';
+import { isMasterAdmin, hasPermission } from '../../../rbac';
 import { auth } from '../../../services/firebaseConfig';
 
 interface RdvFormModalProps {
@@ -59,14 +59,20 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
   const isEditing = Boolean(initialRecord);
   const hojeStr = getLocalDateStr();
 
-  // 1. Identificação de privilégios de Administrador
+  // 1. Identificação de privilégios de Administrador / Gestão Operacional
   const isAdmin = useMemo(() => {
     if (!currentUser) return false;
+    const role = String(currentUser.role || '').toLowerCase().trim();
     return Boolean(
-      currentUser.role === 'admin' ||
-      currentUser.role === 'administrador' ||
+      role === 'admin' ||
+      role === 'administrador' ||
+      role === 'manutencao' ||
+      role === 'control' ||
+      role === 'controladoria' ||
       currentUser.isMaster === true ||
-      isMasterAdmin(currentUser)
+      isMasterAdmin(currentUser) ||
+      hasPermission(currentUser, 'rdv', 'create') ||
+      hasPermission(currentUser, 'rdv', 'edit')
     );
   }, [currentUser]);
 
