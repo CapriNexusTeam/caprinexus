@@ -14,5 +14,11 @@ describe('Auditoria Completa de Tabelas no Turso libSQL', () => {
     expect(tableNames).toContain('rdv_logs');
     expect(tableNames).toContain('rdv_sugestoes');
     expect(tableNames).toContain('rdv_colaboradores_pix');
+
+    const countRes = await client.execute("SELECT count(*) as total FROM rdv_records;");
+    console.log('[AUDIT] Total de registros em rdv_records:', countRes.rows[0]?.total);
+
+    const logsRes = await client.execute("SELECT count(*) as total FROM rdv_logs;");
+    console.log('[AUDIT] Total de registros em rdv_logs:', logsRes.rows[0]?.total);
   });
 });

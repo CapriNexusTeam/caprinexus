@@ -9,7 +9,10 @@ import {
   Lightbulb, 
   History, 
   Plus, 
-  AlertCircle
+  AlertCircle,
+  CloudUpload,
+  RefreshCw,
+  Loader2
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -148,6 +151,58 @@ export const RdvModuleView: React.FC = () => {
       setLoadingRdvs(false);
     }
   }, [user, notify]);
+
+  const [unsyncedCount, setUnsyncedCount] = useState<number>(0);
+  const [isSyncingManual, setIsSyncingManual] = useState<boolean>(false);
+
+  const checkUnsyncedRecords = useCallback(() => {
+    try {
+      const local = loadLocalRdvRecords();
+      if (!local || local.length === 0) {
+        setUnsyncedCount(0);
+        return [];
+      }
+      const missing = local.filter(loc => loc?.id && !localRecords.some(rem => rem.id === loc.id));
+      setUnsyncedCount(missing.length);
+      return missing;
+    } catch (_) {
+      setUnsyncedCount(0);
+      return [];
+    }
+  }, [localRecords]);
+
+  useEffect(() => {
+    checkUnsyncedRecords();
+  }, [checkUnsyncedRecords]);
+
+  const handleManualSync = async () => {
+    if (isSyncingManual) return;
+    setIsSyncingManual(true);
+    try {
+      const local = loadLocalRdvRecords();
+      const syncResult = await syncLocalRdvsToRemote(local, localRecords, user);
+      if (syncResult.syncedCount > 0) {
+        notify.success({
+          title: 'Sincronização Concluída',
+          message: `${syncResult.syncedCount} lançamento(s) recuperado(s) e sincronizado(s) com sucesso!`
+        });
+        await refreshRdvs();
+      } else {
+        notify.info({
+          title: 'Sincronização',
+          message: 'Todos os lançamentos locais já estão sincronizados com o servidor.'
+        });
+        checkUnsyncedRecords();
+      }
+    } catch (err: any) {
+      notify.error({
+        title: 'Erro na Sincronização',
+        message: err?.message || 'Falha ao sincronizar dados com o servidor.'
+      });
+    } finally {
+      setIsSyncingManual(false);
+    }
+  };
 
   useEffect(() => {
     refreshRdvs();
@@ -615,6 +670,47 @@ export const RdvModuleView: React.FC = () => {
           icon={<Car size={26} className="text-white" />}
           backgroundImage="/manutencao_bg.jpg?v=1"
         />
+
+        {/* Banner de Sincronização Manual de Lançamentos Locais (quando houver dados pendentes) */}
+        {unsyncedCount > 0 && (
+          <div className="mt-4 p-4 rounded-2xl bg-teal-950/80 border border-teal-500/40 text-teal-100 backdrop-blur-md shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-400 shrink-0 mt-0.5">
+                <CloudUpload className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  <span>Lançamentos locais pendentes de envio</span>
+                  <span className="px-2 py-0.5 text-[11px] font-mono font-black bg-teal-500 text-slate-950 rounded-full">
+                    {unsyncedCount}
+                  </span>
+                </h4>
+                <p className="text-xs text-teal-200/80 mt-0.5">
+                  Detectamos {unsyncedCount} relatório(s) de viagem salvo(s) na memória deste navegador que ainda não estão gravados no servidor Turso.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleManualSync}
+              disabled={isSyncingManual}
+              className="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:bg-teal-700/50 text-slate-950 font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shrink-0"
+            >
+              {isSyncingManual ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Sincronizando com o Servidor...</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Sincronizar {unsyncedCount} Lançamento(s) com o Servidor</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* Abas do Módulo */}
         <div className="pt-2">

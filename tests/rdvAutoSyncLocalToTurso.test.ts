@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { syncLocalRdvsToRemote } from '../src/components/rdv/services/rdvService';
+import { syncLocalRdvsToRemote, loadStoredRdvRecords } from '../src/components/rdv/services/rdvService';
 import { getTursoClient } from '../src/services/tursoService';
 import { RdvRecord } from '../src/components/rdv/types/rdv';
 
@@ -93,5 +93,25 @@ describe('Auto-Sincronização de Lançamentos Locais para o Turso libSQL', () =
     });
 
     expect(result.syncedCount).toBe(0);
+  });
+
+  it('deve carregar e deduplicar registros locais de múltiplas chaves históricas do localStorage', () => {
+    const storageMap = new Map<string, string>();
+    const fakeLocalStorage = {
+      getItem: (k: string) => storageMap.get(k) || null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+      clear: () => storageMap.clear()
+    };
+    (globalThis as any).localStorage = fakeLocalStorage;
+
+    fakeLocalStorage.setItem('talos_rdv_records_v1', JSON.stringify([mockLocalRecord1]));
+    fakeLocalStorage.setItem('caprinexus_rdv_records', JSON.stringify([mockLocalRecord1, mockLocalRecord2]));
+
+    const records = loadStoredRdvRecords();
+
+    expect(records.length).toBe(2);
+    expect(records.some((r: any) => r.id === testId1)).toBe(true);
+    expect(records.some((r: any) => r.id === testId2)).toBe(true);
   });
 });

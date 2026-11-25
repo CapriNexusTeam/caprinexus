@@ -412,7 +412,8 @@ export function verifyRdvDeletionPassword(password: string): boolean {
 
 export function loadStoredRdvRecords(): RdvRecord[] {
   try {
-    if (typeof window !== 'undefined') {
+    const storage = typeof window !== 'undefined' ? window.localStorage : (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (storage) {
       const keys = [
         STORAGE_KEY_RDV_RECORDS,
         'talos_rdv_records',
@@ -420,12 +421,24 @@ export function loadStoredRdvRecords(): RdvRecord[] {
         'caprinexus_rdv_records',
         'rdv_records'
       ];
+      const map = new Map<string, RdvRecord>();
       for (const k of keys) {
-        const raw = localStorage.getItem(k);
+        const raw = storage.getItem(k);
         if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              for (const item of parsed) {
+                if (item && item.id && !map.has(item.id)) {
+                  map.set(item.id, item);
+                }
+              }
+            }
+          } catch (_) {}
         }
+      }
+      if (map.size > 0) {
+        return Array.from(map.values());
       }
     }
   } catch (_) {}
@@ -434,8 +447,9 @@ export function loadStoredRdvRecords(): RdvRecord[] {
 
 export function saveStoredRdvRecords(records: RdvRecord[]): void {
   try {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY_RDV_RECORDS, JSON.stringify(records));
+    const storage = typeof window !== 'undefined' ? window.localStorage : (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (storage) {
+      storage.setItem(STORAGE_KEY_RDV_RECORDS, JSON.stringify(records));
     }
   } catch (_) {}
 }
