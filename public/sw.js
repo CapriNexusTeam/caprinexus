@@ -1,6 +1,6 @@
 // public/sw.js - Service Worker oficial do CAPRI NEXUS PWA
 
-const CACHE_VERSION = 'BUILD-1795614899352';
+const CACHE_VERSION = 'BUILD-1795615702085';
 const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
@@ -57,8 +57,10 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. Não interceptar chamadas de desenvolvimento, rede local, checagem de versão, Firebase, Turso Cloud DB ou APIs externas
+  // 1. Não interceptar chamadas de API do backend Vercel (/api/* sempre network-only), chamadas locais, checagem de versão, Firebase, Turso Cloud DB ou APIs externas
   if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/api' ||
     url.hostname === 'localhost' ||
     url.hostname === '127.0.0.1' ||
     url.hostname.startsWith('10.') ||

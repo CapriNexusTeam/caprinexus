@@ -412,10 +412,21 @@ export function verifyRdvDeletionPassword(password: string): boolean {
 
 export function loadStoredRdvRecords(): RdvRecord[] {
   try {
-    const raw = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY_RDV_RECORDS) : null;
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+    if (typeof window !== 'undefined') {
+      const keys = [
+        STORAGE_KEY_RDV_RECORDS,
+        'talos_rdv_records',
+        'caprinexus_rdv_records_v1',
+        'caprinexus_rdv_records',
+        'rdv_records'
+      ];
+      for (const k of keys) {
+        const raw = localStorage.getItem(k);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      }
     }
   } catch (_) {}
   return [];
@@ -617,10 +628,20 @@ export async function fetchRdvsFromRemote(): Promise<RdvRecord[]> {
       const res = await fetch('/api/rdv');
       if (res.ok) {
         const data = await res.json();
-        if (data.success && Array.isArray(data.records)) {
-          if (data.records.length > 0) {
-            saveStoredRdvRecords(data.records);
-            return data.records;
+        const recordsList = Array.isArray(data.records)
+          ? data.records
+          : Array.isArray(data.data)
+          ? data.data
+          : Array.isArray(data.items)
+          ? data.items
+          : Array.isArray(data)
+          ? data
+          : null;
+
+        if (recordsList && (data.success !== false)) {
+          if (recordsList.length > 0) {
+            saveStoredRdvRecords(recordsList);
+            return recordsList;
           } else {
             const local = loadStoredRdvRecords();
             if (local.length > 0) return local;

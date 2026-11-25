@@ -223,34 +223,34 @@ export default async function handler(req: any, res: any) {
         return {
           ...baseRecord,
           id: String(row.id || baseRecord.id),
-          numRdv: String(row.num_rdv || baseRecord.numRdv || ''),
-          date: cleanDate,
-          collaboratorId: String(row.collaborator_id || baseRecord.collaboratorId || ''),
-          collaboratorName: String(row.collaborator_name || baseRecord.collaboratorName || ''),
-          collaboratorRole: String(row.collaborator_role || baseRecord.collaboratorRole || ''),
-          collaboratorDepartment: String(row.collaborator_department || baseRecord.collaboratorDepartment || ''),
-          destination: String(row.destination || baseRecord.destination || ''),
-          distanceKm: Number(row.distance_km ?? baseRecord.distanceKm ?? 0),
-          vehicleType: String(row.vehicle_type || baseRecord.vehicleType || 'Carro'),
+          numRdv: String(row.num_rdv || row.numRdv || baseRecord.numRdv || ''),
+          date: cleanDate || String(row.date || row.data || row.data_viagem || baseRecord.date || ''),
+          collaboratorId: String(row.collaborator_id || row.collaboratorId || row.colaborador_id || baseRecord.collaboratorId || ''),
+          collaboratorName: String(row.collaborator_name || row.collaboratorName || row.colaborador_nome || baseRecord.collaboratorName || ''),
+          collaboratorRole: String(row.collaborator_role || row.collaboratorRole || row.colaborador_cargo || baseRecord.collaboratorRole || ''),
+          collaboratorDepartment: String(row.collaborator_department || row.collaboratorDepartment || row.colaborador_departamento || baseRecord.collaboratorDepartment || ''),
+          destination: String(row.destination || row.destino || baseRecord.destination || ''),
+          distanceKm: Number(row.distance_km ?? row.distanceKm ?? row.km_total ?? row.distancia_km ?? baseRecord.distanceKm ?? 0),
+          vehicleType: String(row.vehicle_type || row.vehicleType || row.tipo_veiculo || baseRecord.vehicleType || 'Carro'),
           vehicleOwnership: 'PROPRIO',
-          vehicle: String(row.vehicle || baseRecord.vehicle || 'Carro'),
-          reason: String(row.reason || baseRecord.reason || ''),
-          notes: String(row.notes ?? baseRecord.notes ?? ''),
-          pixType: String(row.pix_type || baseRecord.pixType || 'CPF'),
-          pixKey: String(row.pix_key ?? baseRecord.pixKey ?? ''),
-          paymentStatus: String(row.payment_status || baseRecord.paymentStatus || 'PENDING_PAYMENT'),
-          createdAt: String(row.created_at || baseRecord.createdAt || ''),
-          createdBy: String(row.created_by || baseRecord.createdBy || ''),
-          criadoPorUsuarioId: String(row.criado_por_usuario_id || baseRecord.criadoPorUsuarioId || ''),
-          createdByUserId: String(row.created_by_user_id || baseRecord.createdByUserId || ''),
-          updatedAt: row.updated_at ? String(row.updated_at) : baseRecord.updatedAt,
-          updatedBy: row.updated_by ? String(row.updated_by) : baseRecord.updatedBy,
-          paidAt: row.paid_at ? String(row.paid_at) : baseRecord.paidAt,
-          paidBy: row.paid_by ? String(row.paid_by) : baseRecord.paidBy
+          vehicle: String(row.vehicle || row.veiculo || baseRecord.vehicle || 'Carro'),
+          reason: String(row.reason || row.motivo || baseRecord.reason || ''),
+          notes: String(row.notes ?? row.observacoes ?? baseRecord.notes ?? ''),
+          pixType: String(row.pix_type || row.pixType || row.tipo_pix || baseRecord.pixType || 'CPF'),
+          pixKey: String(row.pix_key ?? row.pixKey ?? row.chave_pix ?? baseRecord.pixKey ?? ''),
+          paymentStatus: String(row.payment_status || row.paymentStatus || row.status_pagamento || baseRecord.paymentStatus || 'PENDING_PAYMENT'),
+          createdAt: String(row.created_at || row.createdAt || baseRecord.createdAt || ''),
+          createdBy: String(row.created_by || row.createdBy || baseRecord.createdBy || ''),
+          criadoPorUsuarioId: String(row.criado_por_usuario_id || row.criadoPorUsuarioId || baseRecord.criadoPorUsuarioId || ''),
+          createdByUserId: String(row.created_by_user_id || row.createdByUserId || baseRecord.createdByUserId || ''),
+          updatedAt: row.updated_at ? String(row.updated_at) : (row.updatedAt ? String(row.updatedAt) : baseRecord.updatedAt),
+          updatedBy: row.updated_by ? String(row.updated_by) : (row.updatedBy ? String(row.updatedBy) : baseRecord.updatedBy),
+          paidAt: row.paid_at ? String(row.paid_at) : (row.paidAt ? String(row.paidAt) : baseRecord.paidAt),
+          paidBy: row.paid_by ? String(row.paid_by) : (row.paidBy ? String(row.paidBy) : baseRecord.paidBy)
         };
       });
 
-      return res.status(200).json({ success: true, records });
+      return res.status(200).json({ success: true, records, data: records, items: records });
     }
 
     // 2. DELETE — Exclusão de RDV

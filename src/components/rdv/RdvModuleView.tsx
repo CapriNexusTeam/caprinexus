@@ -110,8 +110,17 @@ export const RdvModuleView: React.FC = () => {
     try {
       const remoteRecords = await fetchRdvsFromTurso();
       if (Array.isArray(remoteRecords)) {
-        setLocalRecords(remoteRecords);
-        saveLocalRdvRecords(remoteRecords);
+        if (remoteRecords.length > 0) {
+          setLocalRecords(remoteRecords);
+          saveLocalRdvRecords(remoteRecords);
+        } else {
+          const local = loadLocalRdvRecords();
+          if (local.length > 0) {
+            setLocalRecords(local);
+          } else {
+            setLocalRecords([]);
+          }
+        }
       }
     } catch (err) {
       console.warn('[RDV] Aviso ao consultar registros remotos no Turso:', err);
