@@ -391,7 +391,71 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({ success: true, message: 'Chave PIX atualizada no Turso.' });
       }
 
-      // 3.4 Logs de Auditoria
+      // 3.4 Sincronização em Lote de Registros Locais (localStorage -> Turso)
+      if (action === 'sync_local_rdvs') {
+        const recordsToSync: any[] = Array.isArray(body.records) ? body.records : [];
+        if (recordsToSync.length === 0) {
+          return res.status(200).json({ success: true, count: 0, message: 'Nenhum registro para sincronizar.' });
+        }
+
+        const nowIso = new Date().toISOString();
+        const batchStatements = recordsToSync
+          .filter(r => r && r.id)
+          .map(r => {
+            const createdAt = r.createdAt || nowIso;
+            const updatedAt = r.updatedAt || nowIso;
+            const rawData = JSON.stringify({ ...r, createdAt, updatedAt });
+            return {
+              sql: `
+                INSERT OR REPLACE INTO rdv_records (
+                  id, num_rdv, date, collaborator_id, collaborator_name, collaborator_role,
+                  collaborator_department, destination, distance_km, vehicle_type, vehicle,
+                  reason, notes, pix_type, pix_key, payment_status, created_at, created_by,
+                  criado_por_usuario_id, created_by_user_id, updated_at, updated_by, paid_at, paid_by, raw_data
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `,
+              args: [
+                r.id,
+                r.numRdv || '',
+                r.date || '',
+                r.collaboratorId || '',
+                r.collaboratorName || '',
+                r.collaboratorRole || '',
+                r.collaboratorDepartment || '',
+                r.destination || '',
+                Number(r.distanceKm || 0),
+                r.vehicleType || 'Carro',
+                r.vehicle || '',
+                r.reason || '',
+                r.notes || '',
+                r.pixType || 'CPF',
+                r.pixKey || '',
+                r.paymentStatus || 'PENDING_PAYMENT',
+                createdAt,
+                r.createdBy || 'Sistema',
+                r.criadoPorUsuarioId || r.createdByUserId || (user?.id || ''),
+                r.createdByUserId || r.criadoPorUsuarioId || (user?.id || ''),
+                updatedAt,
+                r.updatedBy || '',
+                r.paidAt || '',
+                r.paidBy || '',
+                rawData
+              ]
+            };
+          });
+
+        if (batchStatements.length > 0) {
+          await client.batch(batchStatements);
+        }
+
+        return res.status(200).json({
+          success: true,
+          count: batchStatements.length,
+          message: `${batchStatements.length} registro(s) local(is) sincronizado(s) no Turso com sucesso.`
+        });
+      }
+
+      // 3.5 Logs de Auditoria
       if (action === 'save_log') {
         if (!log || !log.id) return res.status(400).json({ error: 'Dados de log ausentes.' });
 

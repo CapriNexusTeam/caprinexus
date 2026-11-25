@@ -672,6 +672,66 @@ export async function fetchRdvsFromRemote(): Promise<RdvRecord[]> {
 }
 
 /**
+ * Sincroniza lançamentos locais legados (retidos em localStorage) para o Turso libSQL.
+ * Preserva IDs, dados de colaborador, valores e evita duplicidade caso já existam no banco remoto.
+ */
+export async function syncLocalRdvsToRemote(
+  localRecords: RdvRecord[],
+  remoteRecords: RdvRecord[],
+  user?: any
+): Promise<{ syncedCount: number; errors: string[] }> {
+  const missingInRemote = (localRecords || []).filter(loc => 
+    loc && loc.id && !(remoteRecords || []).some(rem => rem && rem.id === loc.id)
+  );
+
+  if (missingInRemote.length === 0) {
+    return { syncedCount: 0, errors: [] };
+  }
+
+  // 1. Tenta envio em lote via API Vercel (/api/rdv)
+  try {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      const res = await fetch('/api/rdv', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'sync_local_rdvs',
+          records: missingInRemote,
+          user
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && typeof data.count === 'number') {
+          return { syncedCount: data.count, errors: [] };
+        }
+      }
+    }
+  } catch (err: any) {
+    console.warn('[RDV Sync] Aviso na sincronização em lote via API Vercel:', err?.message || err);
+  }
+
+  // 2. Fallback resiliente: sincronização individual via syncRdvToTurso
+  let syncedCount = 0;
+  const errors: string[] = [];
+
+  for (const record of missingInRemote) {
+    try {
+      const res = await syncRdvToTurso(record, user);
+      if (res.success) {
+        syncedCount++;
+      } else if (res.error) {
+        errors.push(res.error);
+      }
+    } catch (err: any) {
+      errors.push(err?.message || 'Erro ao sincronizar lançamento local.');
+    }
+  }
+
+  return { syncedCount, errors };
+}
+
+/**
  * Atualiza o PIX no cadastro oficial (Turso DB, cache local e persistência secundária segura).
  */
 export async function updateCollaboratorPixInTursoService(

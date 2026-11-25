@@ -1,7 +1,7 @@
 // src/components/rdv/RdvModuleView.tsx
 // Módulo Oficial RDV (Relatório de Viagem) do CAPRI NEXUS - Operações Manutenção
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { 
   Car, 
   LayoutDashboard, 
@@ -51,6 +51,7 @@ import {
   deleteRdvRecordFromTurso,
   updateCollaboratorPixInTurso,
   fetchRdvsFromTurso,
+  syncLocalRdvsToRemote,
   fetchRdvLogs,
   fetchRdvSugestoes,
   createInitialAuditEntry,
@@ -104,17 +105,36 @@ export const RdvModuleView: React.FC = () => {
   // 2. Base de Registros de Viagem (Persistência Oficial: Turso libSQL + Vercel API)
   const [localRecords, setLocalRecords] = useState<RdvRecord[]>(() => loadLocalRdvRecords());
   const [loadingRdvs, setLoadingRdvs] = useState(false);
+  const hasAutoSyncedRef = useRef(false);
 
   const refreshRdvs = useCallback(async () => {
     setLoadingRdvs(true);
     try {
-      const remoteRecords = await fetchRdvsFromTurso();
+      let remoteRecords = await fetchRdvsFromTurso();
+      const local = loadLocalRdvRecords();
+
+      // Sincronização automática na inicialização: envia lançamentos do localStorage que ainda não estão no Turso
+      if (!hasAutoSyncedRef.current && local.length > 0) {
+        hasAutoSyncedRef.current = true;
+        const missingInRemote = local.filter(loc => loc?.id && !remoteRecords.some(rem => rem.id === loc.id));
+        if (missingInRemote.length > 0) {
+          const syncResult = await syncLocalRdvsToRemote(local, remoteRecords, user);
+          if (syncResult.syncedCount > 0) {
+            notify.info({
+              title: 'Sincronização com o Servidor',
+              message: `${syncResult.syncedCount} lançamento(s) local(is) sincronizado(s) com o servidor.`
+            });
+            // Recarrega lista oficial atualizada do Turso
+            remoteRecords = await fetchRdvsFromTurso();
+          }
+        }
+      }
+
       if (Array.isArray(remoteRecords)) {
         if (remoteRecords.length > 0) {
           setLocalRecords(remoteRecords);
           saveLocalRdvRecords(remoteRecords);
         } else {
-          const local = loadLocalRdvRecords();
           if (local.length > 0) {
             setLocalRecords(local);
           } else {
@@ -127,7 +147,7 @@ export const RdvModuleView: React.FC = () => {
     } finally {
       setLoadingRdvs(false);
     }
-  }, []);
+  }, [user, notify]);
 
   useEffect(() => {
     refreshRdvs();
