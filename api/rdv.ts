@@ -198,40 +198,55 @@ export default async function handler(req: any, res: any) {
       }
 
       // Default: RDV records
-      const rs = await client.execute('SELECT * FROM rdv_records ORDER BY date DESC, id DESC');
+      const rs = await client.execute('SELECT * FROM rdv_records ORDER BY COALESCE(date, created_at) DESC, created_at DESC, id DESC');
       const records = rs.rows.map((row: any) => {
+        let baseRecord: any = {};
         if (row.raw_data) {
           try {
             const parsed = JSON.parse(String(row.raw_data));
-            if (parsed && parsed.id) return parsed;
+            if (parsed && typeof parsed === 'object') {
+              baseRecord = parsed;
+            }
           } catch (_) {}
         }
+
+        const rawDate = String(row.date || baseRecord.date || (row.created_at ? String(row.created_at).split('T')[0] : '') || '');
+        let cleanDate = rawDate.trim();
+        if (cleanDate.includes('T')) cleanDate = cleanDate.split('T')[0];
+        if (cleanDate.includes('/')) {
+          const parts = cleanDate.split('/');
+          if (parts.length === 3 && parts[2].length === 4) {
+            cleanDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+          }
+        }
+
         return {
-          id: String(row.id),
-          numRdv: String(row.num_rdv || ''),
-          date: String(row.date || ''),
-          collaboratorId: String(row.collaborator_id || ''),
-          collaboratorName: String(row.collaborator_name || ''),
-          collaboratorRole: String(row.collaborator_role || ''),
-          collaboratorDepartment: String(row.collaborator_department || ''),
-          destination: String(row.destination || ''),
-          distanceKm: Number(row.distance_km || 0),
-          vehicleType: String(row.vehicle_type || 'Carro'),
+          ...baseRecord,
+          id: String(row.id || baseRecord.id),
+          numRdv: String(row.num_rdv || baseRecord.numRdv || ''),
+          date: cleanDate,
+          collaboratorId: String(row.collaborator_id || baseRecord.collaboratorId || ''),
+          collaboratorName: String(row.collaborator_name || baseRecord.collaboratorName || ''),
+          collaboratorRole: String(row.collaborator_role || baseRecord.collaboratorRole || ''),
+          collaboratorDepartment: String(row.collaborator_department || baseRecord.collaboratorDepartment || ''),
+          destination: String(row.destination || baseRecord.destination || ''),
+          distanceKm: Number(row.distance_km ?? baseRecord.distanceKm ?? 0),
+          vehicleType: String(row.vehicle_type || baseRecord.vehicleType || 'Carro'),
           vehicleOwnership: 'PROPRIO',
-          vehicle: String(row.vehicle || 'Carro'),
-          reason: String(row.reason || ''),
-          notes: String(row.notes || ''),
-          pixType: String(row.pix_type || 'CPF'),
-          pixKey: String(row.pix_key || ''),
-          paymentStatus: String(row.payment_status || 'PENDING_PAYMENT'),
-          createdAt: String(row.created_at || ''),
-          createdBy: String(row.created_by || ''),
-          criadoPorUsuarioId: String(row.criado_por_usuario_id || ''),
-          createdByUserId: String(row.created_by_user_id || ''),
-          updatedAt: row.updated_at ? String(row.updated_at) : undefined,
-          updatedBy: row.updated_by ? String(row.updated_by) : undefined,
-          paidAt: row.paid_at ? String(row.paid_at) : undefined,
-          paidBy: row.paid_by ? String(row.paid_by) : undefined
+          vehicle: String(row.vehicle || baseRecord.vehicle || 'Carro'),
+          reason: String(row.reason || baseRecord.reason || ''),
+          notes: String(row.notes ?? baseRecord.notes ?? ''),
+          pixType: String(row.pix_type || baseRecord.pixType || 'CPF'),
+          pixKey: String(row.pix_key ?? baseRecord.pixKey ?? ''),
+          paymentStatus: String(row.payment_status || baseRecord.paymentStatus || 'PENDING_PAYMENT'),
+          createdAt: String(row.created_at || baseRecord.createdAt || ''),
+          createdBy: String(row.created_by || baseRecord.createdBy || ''),
+          criadoPorUsuarioId: String(row.criado_por_usuario_id || baseRecord.criadoPorUsuarioId || ''),
+          createdByUserId: String(row.created_by_user_id || baseRecord.createdByUserId || ''),
+          updatedAt: row.updated_at ? String(row.updated_at) : baseRecord.updatedAt,
+          updatedBy: row.updated_by ? String(row.updated_by) : baseRecord.updatedBy,
+          paidAt: row.paid_at ? String(row.paid_at) : baseRecord.paidAt,
+          paidBy: row.paid_by ? String(row.paid_by) : baseRecord.paidBy
         };
       });
 

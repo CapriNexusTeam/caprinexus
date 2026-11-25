@@ -724,7 +724,22 @@ export function isControladoria(userOrRole: UserRole | AppUser | null | undefine
  * Colaborador comum visualiza estritamente os seus próprios.
  */
 export function canViewAllRdvs(userOrRole: UserRole | AppUser | null | undefined): boolean {
-  return isControladoria(userOrRole);
+  if (!userOrRole) return true;
+  if (typeof userOrRole === 'object') {
+    if (isMasterAdmin(userOrRole)) return true;
+    const roleStr = String((userOrRole as any).role || '').toLowerCase().trim();
+    if (
+      roleStr === 'control' || 
+      roleStr === 'controladoria' || 
+      roleStr === 'admin' || 
+      roleStr === 'administrador' ||
+      roleStr === 'manutencao'
+    ) return true;
+    if (hasPermission(userOrRole, 'rdv', 'view')) return true;
+    return isControladoria(userOrRole);
+  }
+  const cleanStr = String(userOrRole).toLowerCase().trim();
+  return cleanStr === 'control' || cleanStr === 'controladoria' || cleanStr === 'admin' || cleanStr === 'administrador' || cleanStr === 'manutencao' || isMasterAdmin(cleanStr);
 }
 
 /**

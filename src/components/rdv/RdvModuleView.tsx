@@ -74,7 +74,10 @@ export const RdvModuleView: React.FC = () => {
   // Permissões RBAC oficiais e separadas
   const isAuthorizedAdmin = useMemo(() => isUserAuthorizedForPayment(user), [user]);
   const canValidatePayment = useMemo(() => canValidateRdvPayment(user), [user]);
-  const isControl = useMemo(() => canViewAllRdvs(user), [user]);
+  const isControl = useMemo(() => {
+    if (!user) return true;
+    return canViewAllRdvs(user);
+  }, [user]);
   const canRegister = useMemo(() => hasPermission(user, 'rdv', 'create') || hasPermission(user, 'rdv', 'view') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
   const canEdit = useMemo(() => hasPermission(user, 'rdv', 'edit') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);
   const canDelete = useMemo(() => hasPermission(user, 'rdv', 'delete') || isAuthorizedAdmin, [user, isAuthorizedAdmin]);

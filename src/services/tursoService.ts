@@ -973,67 +973,57 @@ export async function fetchRdvsFromTurso(): Promise<RdvRecord[]> {
   await initTursoRdvTables();
 
   try {
-    const rs = await client.execute('SELECT * FROM rdv_records ORDER BY date DESC, id DESC');
+    const rs = await client.execute('SELECT * FROM rdv_records ORDER BY COALESCE(date, created_at) DESC, created_at DESC, id DESC');
     const list: RdvRecord[] = [];
 
     for (const row of rs.rows) {
+      let baseRecord: any = {};
       if (row.raw_data) {
         try {
           const parsed = JSON.parse(String(row.raw_data));
-          if (parsed && parsed.id) {
-            list.push({
-              ...parsed,
-              id: String(row.id),
-              numRdv: String(row.num_rdv || parsed.numRdv || ''),
-              date: String(row.date || parsed.date || ''),
-              collaboratorId: String(row.collaborator_id || parsed.collaboratorId || ''),
-              collaboratorName: String(row.collaborator_name || parsed.collaboratorName || ''),
-              destination: String(row.destination || parsed.destination || ''),
-              distanceKm: Number(row.distance_km ?? parsed.distanceKm ?? 0),
-              vehicle: String(row.vehicle || parsed.vehicle || ''),
-              vehicleType: (row.vehicle_type || parsed.vehicleType || 'Carro') as any,
-              vehicleOwnership: (parsed.vehicleOwnership || 'PROPRIO') as any,
-              reason: String(row.reason || parsed.reason || ''),
-              notes: String(row.notes ?? parsed.notes ?? ''),
-              pixType: (row.pix_type || parsed.pixType || 'CPF') as any,
-              pixKey: String(row.pix_key ?? parsed.pixKey ?? ''),
-              paymentStatus: (row.payment_status || parsed.paymentStatus || 'PENDING_PAYMENT') as any,
-              createdAt: String(row.created_at || parsed.createdAt || ''),
-              createdBy: String(row.created_by || parsed.createdBy || ''),
-              criadoPorUsuarioId: String(row.criado_por_usuario_id || parsed.criadoPorUsuarioId || ''),
-              createdByUserId: String(row.created_by_user_id || parsed.createdByUserId || '')
-            });
-            continue;
+          if (parsed && typeof parsed === 'object') {
+            baseRecord = parsed;
           }
         } catch (_) {}
       }
 
+      const rawDate = String(row.date || baseRecord.date || (row.created_at ? String(row.created_at).split('T')[0] : '') || '');
+      let cleanDate = rawDate.trim();
+      if (cleanDate.includes('T')) cleanDate = cleanDate.split('T')[0];
+      if (cleanDate.includes('/')) {
+        const parts = cleanDate.split('/');
+        if (parts.length === 3 && parts[2].length === 4) {
+          cleanDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+      }
+
       list.push({
-        id: String(row.id),
-        numRdv: String(row.num_rdv || ''),
-        date: String(row.date || ''),
-        collaboratorId: String(row.collaborator_id || ''),
-        collaboratorName: String(row.collaborator_name || ''),
-        collaboratorRole: String(row.collaborator_role || ''),
-        collaboratorDepartment: String(row.collaborator_department || ''),
-        destination: String(row.destination || ''),
-        distanceKm: Number(row.distance_km || 0),
-        vehicleType: (row.vehicle_type || 'Carro') as any,
-        vehicleOwnership: 'PROPRIO',
-        vehicle: String(row.vehicle || 'Carro'),
-        reason: String(row.reason || ''),
-        notes: String(row.notes || ''),
-        pixType: (row.pix_type || 'CPF') as any,
-        pixKey: String(row.pix_key || ''),
-        paymentStatus: (row.payment_status || 'PENDING_PAYMENT') as any,
-        createdAt: String(row.created_at || new Date().toISOString()),
-        createdBy: String(row.created_by || 'Sistema'),
-        criadoPorUsuarioId: String(row.criado_por_usuario_id || ''),
-        createdByUserId: String(row.created_by_user_id || ''),
-        updatedAt: row.updated_at ? String(row.updated_at) : undefined,
-        updatedBy: row.updated_by ? String(row.updated_by) : undefined,
-        paidAt: row.paid_at ? String(row.paid_at) : undefined,
-        paidBy: row.paid_by ? String(row.paid_by) : undefined
+        ...baseRecord,
+        id: String(row.id || baseRecord.id),
+        numRdv: String(row.num_rdv || baseRecord.numRdv || ''),
+        date: cleanDate,
+        collaboratorId: String(row.collaborator_id || baseRecord.collaboratorId || ''),
+        collaboratorName: String(row.collaborator_name || baseRecord.collaboratorName || ''),
+        collaboratorRole: String(row.collaborator_role || baseRecord.collaboratorRole || ''),
+        collaboratorDepartment: String(row.collaborator_department || baseRecord.collaboratorDepartment || ''),
+        destination: String(row.destination || baseRecord.destination || ''),
+        distanceKm: Number(row.distance_km ?? baseRecord.distanceKm ?? 0),
+        vehicle: String(row.vehicle || baseRecord.vehicle || 'Carro'),
+        vehicleType: (row.vehicle_type || baseRecord.vehicleType || 'Carro') as any,
+        vehicleOwnership: (baseRecord.vehicleOwnership || 'PROPRIO') as any,
+        reason: String(row.reason || baseRecord.reason || ''),
+        notes: String(row.notes ?? baseRecord.notes ?? ''),
+        pixType: (row.pix_type || baseRecord.pixType || 'CPF') as any,
+        pixKey: String(row.pix_key ?? baseRecord.pixKey ?? ''),
+        paymentStatus: (row.payment_status || baseRecord.paymentStatus || 'PENDING_PAYMENT') as any,
+        createdAt: String(row.created_at || baseRecord.createdAt || ''),
+        createdBy: String(row.created_by || baseRecord.createdBy || ''),
+        criadoPorUsuarioId: String(row.criado_por_usuario_id || baseRecord.criadoPorUsuarioId || ''),
+        createdByUserId: String(row.created_by_user_id || baseRecord.createdByUserId || ''),
+        updatedAt: row.updated_at ? String(row.updated_at) : baseRecord.updatedAt,
+        updatedBy: row.updated_by ? String(row.updated_by) : baseRecord.updatedBy,
+        paidAt: row.paid_at ? String(row.paid_at) : baseRecord.paidAt,
+        paidBy: row.paid_by ? String(row.paid_by) : baseRecord.paidBy
       });
     }
 

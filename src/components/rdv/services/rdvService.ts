@@ -39,6 +39,58 @@ const FIRESTORE_COLLECTION_SUGESTOES = 'rdv_sugestoes';
 const FIRESTORE_COLLECTION_MOTIVOS = 'rdv_motivos';
 
 /**
+ * Normaliza qualquer formato de data (ISO com T, DD/MM/YYYY, YYYY-MM-DD, timestamp)
+ * para o formato padronizado YYYY-MM-DD sem disparar Invalid Date.
+ */
+export function normalizeRdvDate(dateInput?: any): string {
+  if (!dateInput) return '';
+  const s = String(dateInput).trim();
+  if (!s) return '';
+
+  // 1. ISO com T: ex: 2026-11-20T14:30:00.000Z
+  if (s.includes('T')) {
+    const part = s.split('T')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(part)) return part;
+  }
+
+  // 2. Formato brasileiro com barra: DD/MM/YYYY
+  if (s.includes('/')) {
+    const parts = s.split('/');
+    if (parts.length === 3) {
+      if (parts[2].length === 4) {
+        return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+      if (parts[0].length === 4) {
+        return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      }
+    }
+  }
+
+  // 3. Formato com hífen: YYYY-MM-DD ou DD-MM-YYYY
+  if (s.includes('-')) {
+    const parts = s.split('-');
+    if (parts.length === 3) {
+      if (parts[0].length === 4) {
+        return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      }
+      if (parts[2].length === 4) {
+        return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+    }
+  }
+
+  // 4. Fallback com Date parsing seguro
+  try {
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) {
+      return getLocalDateStr(d);
+    }
+  } catch (_) {}
+
+  return s;
+}
+
+/**
  * Retorna a data operacional atual no formato YYYY-MM-DD (fuso oficial de Brasília).
  */
 export function getLocalDateStr(date: Date = new Date()): string {
@@ -64,8 +116,8 @@ export function getLocalDateStr(date: Date = new Date()): string {
  */
 export function formatLocalDateBr(dateStr?: string): string {
   if (!dateStr) return '-';
-  const clean = dateStr.split('T')[0];
-  const parts = clean.split('-');
+  const norm = normalizeRdvDate(dateStr);
+  const parts = norm.split('-');
   if (parts.length === 3) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
@@ -566,8 +618,14 @@ export async function fetchRdvsFromRemote(): Promise<RdvRecord[]> {
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.records)) {
-          saveStoredRdvRecords(data.records);
-          return data.records;
+          if (data.records.length > 0) {
+            saveStoredRdvRecords(data.records);
+            return data.records;
+          } else {
+            const local = loadStoredRdvRecords();
+            if (local.length > 0) return local;
+            return [];
+          }
         }
       }
     }
@@ -577,8 +635,14 @@ export async function fetchRdvsFromRemote(): Promise<RdvRecord[]> {
   try {
     const records = await fetchTursoRdvs();
     if (Array.isArray(records)) {
-      saveStoredRdvRecords(records);
-      return records;
+      if (records.length > 0) {
+        saveStoredRdvRecords(records);
+        return records;
+      } else {
+        const local = loadStoredRdvRecords();
+        if (local.length > 0) return local;
+        return [];
+      }
     }
   } catch (_) {}
 
@@ -681,7 +745,8 @@ export function filterRdvRecords(records: RdvRecord[], filters: RdvFilterState):
   const anoAtual = agora.getFullYear();
   const mesAtual = String(agora.getMonth() + 1).padStart(2, '0');
   const inicioMesStr = `${anoAtual}-${mesAtual}-01`;
-  const fimMesStr = new Date(anoAtual, agora.getMonth() + 1, 0).toISOString().split('T')[0];
+  const fimMesDate = new Date(anoAtual, agora.getMonth() + 1, 0);
+  const fimMesStr = getLocalDateStr(fimMesDate);
 
   // Cálculo dos limites da semana atual (segunda a domingo)
   const diaSemana = agora.getDay();
@@ -694,18 +759,22 @@ export function filterRdvRecords(records: RdvRecord[], filters: RdvFilterState):
   const fimSemanaStr = getLocalDateStr(dataDomingo);
 
   return records.filter(r => {
-    // 1. Filtro de Período
-    if (filters.period === 'today') {
-      if (r.date !== hojeStr) return false;
-    } else if (filters.period === 'week') {
-      if (r.date < inicioSemanaStr || r.date > fimSemanaStr) return false;
-    } else if (filters.period === 'month') {
-      if (r.date < inicioMesStr || r.date > fimMesStr) return false;
-    } else if (filters.period === 'custom') {
-      if (filters.startDate && r.date < filters.startDate) return false;
-      if (filters.endDate && r.date > filters.endDate) return false;
+    const rawDate = r.date || (r.createdAt ? String(r.createdAt).split('T')[0] : '');
+    const rDate = normalizeRdvDate(rawDate);
+
+    // 1. Filtro de Período (Quando 'all' ou 'ALL', mantém 100% dos lançamentos históricos)
+    if (filters.period && filters.period !== 'all' && (filters.period as any) !== 'ALL') {
+      if (filters.period === 'today') {
+        if (rDate !== hojeStr) return false;
+      } else if (filters.period === 'week') {
+        if (rDate < inicioSemanaStr || rDate > fimSemanaStr) return false;
+      } else if (filters.period === 'month') {
+        if (rDate < inicioMesStr || rDate > fimMesStr) return false;
+      } else if (filters.period === 'custom') {
+        if (filters.startDate && rDate < normalizeRdvDate(filters.startDate)) return false;
+        if (filters.endDate && rDate > normalizeRdvDate(filters.endDate)) return false;
+      }
     }
-    // Note: if filters.period === 'all', passes period filter!
 
     // 2. Filtro de Colaborador
     if (filters.collaboratorId && filters.collaboratorId !== 'ALL') {
@@ -816,9 +885,11 @@ export function calculateRdvMetrics(filteredRecords: RdvRecord[]): RdvDashboardM
  */
 export function sortRdvRecordsDesc(records: RdvRecord[]): RdvRecord[] {
   return [...records].sort((a, b) => {
-    // 1. Data do deslocamento
-    if (a.date !== b.date) {
-      return b.date.localeCompare(a.date);
+    // 1. Data do deslocamento normalizada
+    const dateA = normalizeRdvDate(a.date || a.createdAt);
+    const dateB = normalizeRdvDate(b.date || b.createdAt);
+    if (dateA !== dateB) {
+      return dateB.localeCompare(dateA);
     }
     // 2. Data de criação ISO
     const cA = a.createdAt || '';

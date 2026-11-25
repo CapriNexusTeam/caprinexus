@@ -141,4 +141,70 @@ describe('Verificação Real de Gravação e Leitura — Turso libSQL', () => {
 
     expect(dbRes.rows.length).toBe(0);
   });
+
+  it('4. Normalização de datas e retenção de lançamentos de dias anteriores (filtro = all)', async () => {
+    const { normalizeRdvDate, filterRdvRecords, sortRdvRecordsDesc } = await import('../src/components/rdv/services/rdvService');
+
+    // Teste de normalização de formatos de datas diversas
+    expect(normalizeRdvDate('2026-11-20T14:30:00.000Z')).toBe('2026-11-20');
+    expect(normalizeRdvDate('15/11/2026')).toBe('2026-11-15');
+    expect(normalizeRdvDate('2026-11-10')).toBe('2026-11-10');
+    expect(normalizeRdvDate('01-10-2026')).toBe('2026-10-01');
+
+    // Múltiplos lançamentos históricos de dias/meses anteriores
+    const pastRecords: RdvRecord[] = [
+      {
+        id: 'rdv-past-1',
+        numRdv: 'RDV 001/2026',
+        date: '10/11/2026',
+        collaboratorId: 'colab-1',
+        collaboratorName: 'Técnico Anterior 1',
+        destination: 'Pátio Armazém',
+        distanceKm: 30,
+        vehicleOwnership: 'PROPRIO',
+        vehicleType: 'Carro',
+        vehicle: 'Carro',
+        reason: 'Atendimento',
+        paymentStatus: 'PAID'
+      },
+      {
+        id: 'rdv-past-2',
+        numRdv: 'RDV 002/2026',
+        date: '2026-10-05T08:00:00.000Z',
+        collaboratorId: 'colab-2',
+        collaboratorName: 'Técnico Anterior 2',
+        destination: 'Filial Sul',
+        distanceKm: 120,
+        vehicleOwnership: 'PROPRIO',
+        vehicleType: 'Carro',
+        vehicle: 'Carro',
+        reason: 'Manutenção',
+        paymentStatus: 'PENDING_PAYMENT'
+      },
+      {
+        id: 'rdv-past-3',
+        numRdv: 'RDV 003/2026',
+        date: '2026-11-24',
+        collaboratorId: 'colab-3',
+        collaboratorName: 'Técnico Anterior 3',
+        destination: 'Sede Central',
+        distanceKm: 45,
+        vehicleOwnership: 'PROPRIO',
+        vehicleType: 'Carro',
+        vehicle: 'Carro',
+        reason: 'Supervisão',
+        paymentStatus: 'PAID'
+      }
+    ];
+
+    // Com filtro "all", nenhum lançamento histórico deve ser descartado
+    const filteredAll = filterRdvRecords(pastRecords, { period: 'all', paymentStatus: 'ALL' });
+    expect(filteredAll.length).toBe(3);
+
+    // Ordenação decrescente: 2026-11-24 -> 2026-11-10 -> 2026-10-05
+    const sorted = sortRdvRecordsDesc(filteredAll);
+    expect(sorted[0].id).toBe('rdv-past-3'); // 2026-11-24
+    expect(sorted[1].id).toBe('rdv-past-1'); // 2026-11-10 (era 10/11/2026)
+    expect(sorted[2].id).toBe('rdv-past-2'); // 2026-10-05 (era ISO)
+  });
 });
