@@ -215,6 +215,21 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
     setActiveUser(StorageService.getActiveUser());
   };
 
+  // Sincronização automática em nuvem (Cloud Firestore) ao carregar o módulo
+  useEffect(() => {
+    let isMounted = true;
+    StorageService.syncWithCloud().then(result => {
+      if (isMounted) {
+        if (result.rdvs && result.rdvs.length > 0) setRdvs(result.rdvs);
+        if (result.expenses && result.expenses.length > 0) setExpenses(result.expenses);
+        if (result.mileage && result.mileage.length > 0) setMileage(result.mileage);
+      }
+    }).catch(err => {
+      console.warn('[DespesasViagem] Sincronização em nuvem indisponível:', err);
+    });
+    return () => { isMounted = false; };
+  }, []);
+
   // Sincroniza automaticamente a fila de auditoria caso relatórios/despesas sejam alterados em outra aba
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {

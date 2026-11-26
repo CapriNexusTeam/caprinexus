@@ -17,7 +17,12 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
       ? targetUser.email.toLowerCase().trim()
       : `${(targetUser.username || targetUser.id).toLowerCase().trim()}@caprinexus.local`;
 
-    const passToUse = (passText && passText.length >= 6) ? passText : 'CapriNexus@2026';
+    if (!passText || passText.length < 3) {
+      // Se não há credencial fornecida pelo operador, não tenta senhas padrão inseguras
+      return auth.currentUser?.uid || null;
+    }
+
+    const passToUse = passText;
 
     let fbUser = auth.currentUser;
     if (!fbUser || fbUser.email?.toLowerCase() !== rawEmail) {
@@ -25,25 +30,8 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
         const cred = await auth.signInWithEmailAndPassword(rawEmail, passToUse);
         fbUser = cred.user;
       } catch (err: any) {
-        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
-          try {
-            const cred = await auth.createUserWithEmailAndPassword(rawEmail, passToUse);
-            fbUser = cred.user;
-          } catch (createErr: any) {
-            if (createErr.code === 'auth/email-already-in-use') {
-              try {
-                const cred = await auth.signInWithEmailAndPassword(rawEmail, passToUse);
-                fbUser = cred.user;
-              } catch (_) {
-                if (passToUse !== 'CapriNexus@2026') {
-                  try {
-                    const fallbackCred = await auth.signInWithEmailAndPassword(rawEmail, 'CapriNexus@2026');
-                    fbUser = fallbackCred.user;
-                  } catch (__) {}
-                }
-              }
-            }
-          }
+        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
+          // Não cria usuário com senha fixa arbitrária; preserva fluxo oficial
         }
       }
     }

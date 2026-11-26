@@ -107,7 +107,7 @@ async function ensureTables(client: ReturnType<typeof createClient>) {
 }
 
 function checkCanManageRdv(user: any): boolean {
-  if (!user) return true;
+  if (!user) return false;
   const role = String(user.role || '').toLowerCase().trim();
   const username = String(user.username || '').toLowerCase().trim();
   const email = String(user.email || '').toLowerCase().trim();
@@ -119,8 +119,9 @@ function checkCanManageRdv(user: any): boolean {
     role === 'controladoria' ||
     user.isMaster === true ||
     username === 'willianjcr' ||
-    email.includes('wilian') ||
-    email.includes('capri') ||
+    username === 'pedro.silverio' ||
+    email.startsWith('wilian') ||
+    email.startsWith('pedro.silverio') ||
     user.permissions?.rdv?.includes('manage') ||
     user.permissions?.rdv?.includes('create') ||
     user.permissions?.rdv?.includes('edit') ||
@@ -141,7 +142,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,DELETE');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization'
   );
 
   if (req.method === 'OPTIONS') {
@@ -154,8 +155,6 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    await ensureTables(client);
-
     // 1. GET — Listagem de dados
     if (req.method === 'GET') {
       const { type = 'records' } = req.query || {};

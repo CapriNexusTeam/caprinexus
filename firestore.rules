@@ -30,7 +30,7 @@ service cloud.firestore {
         ] ||
         (userDocExists() && (
           getUserDoc().isMaster == true ||
-          ('username' in getUserDoc() && getUserDoc().username in ['Wilianjcr', 'wilianjcr', 'wilian', 'Wilian', 'admin', 'master'])
+          ('username' in getUserDoc() && getUserDoc().username in ['Wilianjcr', 'wilianjcr', 'wilian', 'Wilian', 'master'])
         )) ||
         (
           request.auth.token.email != null && (
@@ -41,9 +41,7 @@ service cloud.firestore {
               'admin@caprinexus.local',
               'admin@capricorniocoffees.com.br'
             ] ||
-            request.auth.token.email.matches('.*wilian.*') ||
-            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*') ||
-            request.auth.token.email.matches('.*[aA][dD][mM][iI][nN].*')
+            request.auth.token.email.matches('.*@capricorniocoffees\\.com\\.br$') && request.auth.token.email.matches('^wilian.*')
           )
         )
       );
@@ -59,7 +57,7 @@ service cloud.firestore {
           getUserDoc().role == 'admin' || 
           getUserDoc().role == 'administrador' || 
           getUserDoc().isMaster == true ||
-          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian'])
+          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian', 'pedro.silverio'])
         )) ||
         (
           request.auth.token.email != null && (
@@ -73,11 +71,7 @@ service cloud.firestore {
               'admin@caprinexus.local',
               'admin@capricorniocoffees.com.br',
               'administrador@caprinexus.local'
-            ] ||
-            request.auth.token.email.matches('.*wilian.*') ||
-            request.auth.token.email.matches('.*[wW][iI][lL][iI][aA][nN].*') ||
-            request.auth.token.email.matches('.*admin.*') ||
-            request.auth.token.email.matches('.*[aA][dD][mM][iI][nN].*')
+            ]
           )
         )
       );

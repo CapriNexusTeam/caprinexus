@@ -11,26 +11,94 @@ import { RdvRecord, RdvLogItem, RdvSugestaoItem } from '../components/rdv/types/
 const metaEnv = (import.meta as any).env || {};
 const RAW_TURSO_URL = metaEnv.VITE_TURSO_DATABASE_URL || 'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
 const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
-const TURSO_TOKEN = metaEnv.VITE_TURSO_AUTH_TOKEN || 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTA1OTg2NDUsImlkIjoiMDFhMGU3ZmQtM2IwMS03ZTAyLTk5YzQtZmUxZmU5M2FjNmE4Iiwia2lkIjoiOEJCeTk2QkpSUll1bjVtbFY2V0NWNGwydFlsV0xWTDJJNjBweng3SkdoZyIsInJpZCI6IjI4YzJiMmVjLTJkY2MtNDIzNy1hYjAzLTg1NGRjZjdmNjgxNyJ9.dAZSe7nsqnHog2iMV9d-XfHFSO0AtsbicmwXjZbFGIYUN-L_f9BcWeA_N46IhKMvzzDJWlwJ21penMtrAQgJBQ';
+// SEGURANÇA: Token do Turso nunca deve ficar hardcoded no bundle do cliente
+const TURSO_TOKEN = metaEnv.VITE_TURSO_AUTH_TOKEN || '';
 
-let tursoClient: ReturnType<typeof createClient> | null = null;
+export interface TursoClientFacade {
+  execute(query: { sql: string; args?: any[] } | string): Promise<{ rows: any[]; columns: string[]; rowsAffected: number }>;
+  batch(statements: Array<{ sql: string; args?: any[] } | string>): Promise<any[]>;
+}
 
-export function getTursoClient() {
-  if (!tursoClient && TURSO_URL && TURSO_TOKEN) {
-    try {
-      tursoClient = createClient({
-        url: TURSO_URL,
-        authToken: TURSO_TOKEN
-      });
-    } catch (e) {
-      console.warn('Erro ao inicializar cliente Turso:', e);
+let tursoClientFacade: TursoClientFacade | null = null;
+
+export function getTursoClient(): TursoClientFacade {
+  if (tursoClientFacade) return tursoClientFacade;
+
+  const directClient = (TURSO_URL && TURSO_TOKEN)
+    ? createClient({ url: TURSO_URL, authToken: TURSO_TOKEN })
+    : null;
+
+  tursoClientFacade = {
+    async execute(query: { sql: string; args?: any[] } | string) {
+      const sql = typeof query === 'string' ? query : query.sql;
+      const args = typeof query === 'string' ? [] : (query.args || []);
+
+      // 1. Tenta rota serverless segura (sem expor credenciais no navegador)
+      try {
+        const res = await fetch('/api/turso', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'execute', sql, args })
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success) {
+            return {
+              rows: json.rows || [],
+              columns: json.columns || [],
+              rowsAffected: json.rowsAffected || 0
+            };
+          }
+        }
+      } catch (apiErr) {
+        // Fallback local se directClient estiver disponível
+      }
+
+      if (directClient) {
+        const r = await directClient.execute(query as any);
+        return {
+          rows: r.rows as any[],
+          columns: r.columns as any[],
+          rowsAffected: r.rowsAffected || 0
+        };
+      }
+
+      return { rows: [], columns: [], rowsAffected: 0 };
+    },
+
+    async batch(statements: Array<{ sql: string; args?: any[] } | string>) {
+      const normalized = statements.map(s => typeof s === 'string' ? { sql: s, args: [] } : s);
+
+      try {
+        const res = await fetch('/api/turso', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'batch', statements: normalized })
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success) {
+            return json.results || [];
+          }
+        }
+      } catch (apiErr) {
+        // Fallback
+      }
+
+      if (directClient) {
+        return await directClient.batch(statements as any);
+      }
+
+      return [];
     }
-  }
-  return tursoClient;
+  };
+
+  return tursoClientFacade;
 }
 
 export function isTursoConfigured(): boolean {
-  return Boolean(TURSO_URL && TURSO_TOKEN);
+  // Operações agora são mediadas com segurança pela rota /api/turso na Vercel
+  return true;
 }
 
 export async function fetchProductionEntriesFromTurso(): Promise<ProductionEntry[]> {

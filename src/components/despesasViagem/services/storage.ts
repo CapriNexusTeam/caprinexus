@@ -105,6 +105,16 @@ export const StorageService = {
     } catch (e) {
       console.error('Error saving RDVs:', e);
     }
+    // Sincronização assíncrona oficial no Cloud Firestore
+    if (db && typeof db.collection === 'function') {
+      try {
+        rdvs.forEach(rdv => {
+          if (rdv && rdv.id) {
+            db.collection('despesas_viagem_rdvs').doc(rdv.id).set(rdv, { merge: true }).catch(() => {});
+          }
+        });
+      } catch (_) {}
+    }
   },
 
   getExpenses(): Expense[] {
@@ -147,6 +157,17 @@ export const StorageService = {
       });
 
       localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(leanExpenses));
+
+      // Sincronização assíncrona oficial no Cloud Firestore
+      if (db && typeof db.collection === 'function') {
+        try {
+          leanExpenses.forEach(exp => {
+            if (exp && exp.id) {
+              db.collection('despesas_viagem_expenses').doc(exp.id).set(exp, { merge: true }).catch(() => {});
+            }
+          });
+        } catch (_) {}
+      }
     } catch (e) {
       console.error('Error saving expenses:', e);
       try {
@@ -190,8 +211,110 @@ export const StorageService = {
   saveMileage(records: MileageRecord[]): void {
     try {
       localStorage.setItem(STORAGE_KEYS.MILEAGE, JSON.stringify(records));
+      if (db && typeof db.collection === 'function') {
+        records.forEach(m => {
+          if (m && m.id) {
+            db.collection('despesas_viagem_mileage').doc(m.id).set(m, { merge: true }).catch(() => {});
+          }
+        });
+      }
     } catch (e) {
       console.error('Error saving mileage:', e);
+    }
+  },
+
+  /**
+   * Sincronização bidirecional em tempo real com o Cloud Firestore:
+   * 1. Baixa relatórios e despesas da nuvem;
+   * 2. Identifica lançamentos locais do navegador que ainda não estão na nuvem e sobe automaticamente;
+   * 3. Atualiza o cache local sem perda de dados.
+   */
+  async syncWithCloud(): Promise<{ rdvs: RDVReport[]; expenses: Expense[]; mileage: MileageRecord[] }> {
+    try {
+      if (!db || typeof db.collection !== 'function') {
+        return { rdvs: this.getRDVs(), expenses: this.getExpenses(), mileage: this.getMileage() };
+      }
+
+      // 1. Busca dados da nuvem
+      const [rdvSnap, expSnap, milSnap] = await Promise.all([
+        db.collection('despesas_viagem_rdvs').get().catch(() => null),
+        db.collection('despesas_viagem_expenses').get().catch(() => null),
+        db.collection('despesas_viagem_mileage').get().catch(() => null)
+      ]);
+
+      const cloudRdvs: RDVReport[] = [];
+      const cloudExpenses: Expense[] = [];
+      const cloudMileage: MileageRecord[] = [];
+
+      if (rdvSnap && !rdvSnap.empty) {
+        rdvSnap.forEach(d => {
+          const item = d.data() as RDVReport;
+          if (item && item.id) cloudRdvs.push({ ...item, id: d.id });
+        });
+      }
+
+      if (expSnap && !expSnap.empty) {
+        expSnap.forEach(d => {
+          const item = d.data() as Expense;
+          if (item && item.id) cloudExpenses.push({ ...item, id: d.id });
+        });
+      }
+
+      if (milSnap && !milSnap.empty) {
+        milSnap.forEach(d => {
+          const item = d.data() as MileageRecord;
+          if (item && item.id) cloudMileage.push({ ...item, id: d.id });
+        });
+      }
+
+      // 2. Compara com locais e sobe pendências para a nuvem
+      const localRdvs = this.getRDVs();
+      const localExpenses = this.getExpenses();
+      const localMileage = this.getMileage();
+
+      const cloudRdvIds = new Set(cloudRdvs.map(r => r.id));
+      const pendingUploadRdvs = localRdvs.filter(r => r && r.id && !cloudRdvIds.has(r.id) && !r.id.startsWith('rdv-mock-'));
+
+      for (const rdv of pendingUploadRdvs) {
+        await db.collection('despesas_viagem_rdvs').doc(rdv.id).set(rdv, { merge: true }).catch(() => {});
+        cloudRdvs.push(rdv);
+      }
+
+      const cloudExpIds = new Set(cloudExpenses.map(e => e.id));
+      const pendingUploadExp = localExpenses.filter(e => e && e.id && !cloudExpIds.has(e.id) && !e.id.startsWith('exp-mock-'));
+
+      for (const exp of pendingUploadExp) {
+        await db.collection('despesas_viagem_expenses').doc(exp.id).set(exp, { merge: true }).catch(() => {});
+        cloudExpenses.push(exp);
+      }
+
+      const cloudMilIds = new Set(cloudMileage.map(m => m.id));
+      const pendingUploadMil = localMileage.filter(m => m && m.id && !cloudMilIds.has(m.id) && !m.id.startsWith('mil-mock-'));
+
+      for (const mil of pendingUploadMil) {
+        await db.collection('despesas_viagem_mileage').doc(mil.id).set(mil, { merge: true }).catch(() => {});
+        cloudMileage.push(mil);
+      }
+
+      // 3. Atualiza cache local se a nuvem tiver dados reais
+      if (cloudRdvs.length > 0) {
+        localStorage.setItem(STORAGE_KEYS.RDVS, JSON.stringify(cloudRdvs));
+      }
+      if (cloudExpenses.length > 0) {
+        localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(cloudExpenses));
+      }
+      if (cloudMileage.length > 0) {
+        localStorage.setItem(STORAGE_KEYS.MILEAGE, JSON.stringify(cloudMileage));
+      }
+
+      return {
+        rdvs: cloudRdvs.length > 0 ? cloudRdvs : localRdvs,
+        expenses: cloudExpenses.length > 0 ? cloudExpenses : localExpenses,
+        mileage: cloudMileage.length > 0 ? cloudMileage : localMileage
+      };
+    } catch (err) {
+      console.warn('[StorageService] Falha na sincronização com Cloud Firestore:', err);
+      return { rdvs: this.getRDVs(), expenses: this.getExpenses(), mileage: this.getMileage() };
     }
   },
 
