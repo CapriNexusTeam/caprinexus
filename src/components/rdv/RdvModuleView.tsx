@@ -12,7 +12,9 @@ import {
   AlertCircle,
   CloudUpload,
   RefreshCw,
-  Loader2
+  Loader2,
+  Database,
+  Search
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -60,7 +62,8 @@ import {
   createInitialAuditEntry,
   createFieldEditAuditEntries,
   createPaymentStatusAuditEntry,
-  verifyRdvDeletionPassword
+  verifyRdvDeletionPassword,
+  scanAllBrowserStorageForRdvs
 } from './services/rdvService';
 
 import { RdvDashboardTab } from './tabs/RdvDashboardTab';
@@ -70,6 +73,7 @@ import { RdvLogTab } from './tabs/RdvLogTab';
 
 import { RdvFormModal } from './modals/RdvFormModal';
 import { RdvActionModal } from './modals/RdvActionModal';
+import { RdvDiagnosticModal } from './modals/RdvDiagnosticModal';
 
 export const RdvModuleView: React.FC = () => {
   const { user } = useAuth();
@@ -154,15 +158,27 @@ export const RdvModuleView: React.FC = () => {
 
   const [unsyncedCount, setUnsyncedCount] = useState<number>(0);
   const [isSyncingManual, setIsSyncingManual] = useState<boolean>(false);
+  const [isDiagnosticModalOpen, setIsDiagnosticModalOpen] = useState<boolean>(false);
 
-  const checkUnsyncedRecords = useCallback(() => {
+  const checkUnsyncedRecords = useCallback(async () => {
     try {
       const local = loadLocalRdvRecords();
-      if (!local || local.length === 0) {
+      let allDetected = [...local];
+      try {
+        const scan = await scanAllBrowserStorageForRdvs();
+        if (scan.records.length > 0) {
+          const map = new Map<string, RdvRecord>();
+          allDetected.forEach(r => map.set(r.id, r));
+          scan.records.forEach(r => map.set(r.id, r));
+          allDetected = Array.from(map.values());
+        }
+      } catch (_) {}
+
+      if (allDetected.length === 0) {
         setUnsyncedCount(0);
         return [];
       }
-      const missing = local.filter(loc => loc?.id && !localRecords.some(rem => rem.id === loc.id));
+      const missing = allDetected.filter(loc => loc?.id && !localRecords.some(rem => rem.id === loc.id));
       setUnsyncedCount(missing.length);
       return missing;
     } catch (_) {
@@ -179,7 +195,8 @@ export const RdvModuleView: React.FC = () => {
     if (isSyncingManual) return;
     setIsSyncingManual(true);
     try {
-      const local = loadLocalRdvRecords();
+      const scan = await scanAllBrowserStorageForRdvs();
+      const local = scan.records.length > 0 ? scan.records : loadLocalRdvRecords();
       const syncResult = await syncLocalRdvsToRemote(local, localRecords, user);
       if (syncResult.syncedCount > 0) {
         notify.success({
@@ -292,13 +309,18 @@ export const RdvModuleView: React.FC = () => {
   const scopedLocalRecords = useMemo(() => {
     if (isControl) return localRecords;
     return localRecords.filter(r => {
+      if (!user) return true;
       if (userColabId && r.collaboratorId === userColabId) return true;
       if (r.createdBy && (r.createdBy.toLowerCase() === userEmail || r.createdBy.toLowerCase() === userUsername)) return true;
+      if (r.criadoPorUsuarioId && (r.criadoPorUsuarioId === user?.id || r.criadoPorUsuarioId === (user as any)?.uid)) return true;
+      if (r.createdByUserId && (r.createdByUserId === user?.id || r.createdByUserId === (user as any)?.uid)) return true;
       if ((r as any).collaboratorEmail && (r as any).collaboratorEmail.toLowerCase() === userEmail) return true;
       if (userColab && r.collaboratorName && r.collaboratorName.toLowerCase() === userColab.name.toLowerCase()) return true;
+      // Usuários com permissão no módulo RDV visualizam os registros
+      if (canRegister || canEdit || canDelete || isAuthorizedAdmin) return true;
       return false;
     });
-  }, [localRecords, isControl, userColabId, userColab, userEmail, userUsername]);
+  }, [localRecords, isControl, user, userColabId, userColab, userEmail, userUsername, canRegister, canEdit, canDelete, isAuthorizedAdmin]);
 
   // Registros filtrados e métricas calculadas sobre fonte única da verdade
   const filteredRecords = useMemo(() => {
@@ -691,35 +713,60 @@ export const RdvModuleView: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleManualSync}
-              disabled={isSyncingManual}
-              className="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:bg-teal-700/50 text-slate-950 font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed shrink-0"
-            >
-              {isSyncingManual ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Sincronizando com o Servidor...</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Sincronizar {unsyncedCount} Lançamento(s) com o Servidor</span>
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsDiagnosticModalOpen(true)}
+                className="px-3.5 py-2.5 rounded-xl bg-teal-900/80 hover:bg-teal-800 border border-teal-400/30 text-teal-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Ver Diagnóstico</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleManualSync}
+                disabled={isSyncingManual}
+                className="px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 disabled:bg-teal-700/50 text-slate-950 font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {isSyncingManual ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Sincronizando com o Servidor...</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4" />
+                    <span>Sincronizar {unsyncedCount} Lançamento(s) com o Servidor</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         )}
 
-        {/* Abas do Módulo */}
-        <div className="pt-2">
-          <ModuleTabs
-            tabs={tabs}
-            activeTab={activeTab}
-            onChange={(tabId) => setActiveTab(tabId as any)}
-            themeColor="teal"
-          />
+        {/* Barra de Abas do Módulo e Ferramentas */}
+        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex-1">
+            <ModuleTabs
+              tabs={tabs}
+              activeTab={activeTab}
+              onChange={(tabId) => setActiveTab(tabId as any)}
+              themeColor="teal"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsDiagnosticModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-teal-300 hover:text-teal-200 text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+              title="Diagnóstico de Armazenamento e Resgate de Dados Locais"
+            >
+              <Database className="w-3.5 h-3.5 text-teal-400" />
+              <span>Diagnóstico e Resgate Local</span>
+            </button>
+          </div>
         </div>
 
         {/* Conteúdo Dinâmico das Abas */}
@@ -833,6 +880,14 @@ export const RdvModuleView: React.FC = () => {
         }}
         onTogglePayment={handleTogglePayment}
         onDelete={handleDeleteRdvWithPassword}
+      />
+
+      {/* Modal de Diagnóstico de Armazenamento e Resgate Local */}
+      <RdvDiagnosticModal
+        isOpen={isDiagnosticModalOpen}
+        onClose={() => setIsDiagnosticModalOpen(false)}
+        currentUser={user}
+        onSyncCompleted={refreshRdvs}
       />
 
     </div>

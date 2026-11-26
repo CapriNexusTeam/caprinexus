@@ -160,6 +160,16 @@ export default async function handler(req: any, res: any) {
     if (req.method === 'GET') {
       const { type = 'records' } = req.query || {};
 
+      if (type === 'stats' || req.query?.action === 'stats') {
+        const countRes = await client.execute("SELECT count(*) as total FROM rdv_records;");
+        const total = Number(countRes.rows[0]?.total || 0);
+        return res.status(200).json({
+          success: true,
+          tursoOnline: true,
+          totalRecordsInTurso: total
+        });
+      }
+
       if (type === 'logs') {
         const rs = await client.execute('SELECT * FROM rdv_logs ORDER BY timestamp DESC LIMIT 500');
         const logs = rs.rows.map((row: any) => {
@@ -391,20 +401,34 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({ success: true, message: 'Chave PIX atualizada no Turso.' });
       }
 
+      // 3.3 Status e Estatísticas Rápidas do Banco Turso
+      if (action === 'get_stats') {
+        const countRes = await client.execute("SELECT count(*) as total FROM rdv_records;");
+        const total = Number(countRes.rows[0]?.total || 0);
+        return res.status(200).json({
+          success: true,
+          tursoOnline: true,
+          totalRecordsInTurso: total
+        });
+      }
+
       // 3.4 Sincronização em Lote de Registros Locais (localStorage -> Turso)
       if (action === 'sync_local_rdvs') {
-        const recordsToSync: any[] = Array.isArray(body.records) ? body.records : [];
-        if (recordsToSync.length === 0) {
-          return res.status(200).json({ success: true, count: 0, message: 'Nenhum registro para sincronizar.' });
+        const rawRecords: any[] = Array.isArray(body.records) ? body.records : [];
+        if (rawRecords.length === 0) {
+          return res.status(200).json({ success: true, count: 0, errors: [], message: 'Nenhum registro para sincronizar.' });
         }
 
         const nowIso = new Date().toISOString();
-        const batchStatements = recordsToSync
-          .filter(r => r && r.id)
-          .map(r => {
-            const createdAt = r.createdAt || nowIso;
-            const updatedAt = r.updatedAt || nowIso;
-            const rawData = JSON.stringify({ ...r, createdAt, updatedAt });
+        const batchStatements = rawRecords
+          .filter(r => r && typeof r === 'object')
+          .map((r, index) => {
+            const id = String(r.id || r._id || r.id_rdv || `rdv-sync-${Date.now()}-${index}-${Math.random().toString(36).substring(2, 6)}`);
+            const createdAt = r.createdAt || r.created_at || nowIso;
+            const updatedAt = r.updatedAt || r.updated_at || nowIso;
+            const distance = Number(r.distanceKm ?? r.distance_km ?? r.kmTotal ?? r.km_total ?? r.km ?? r.kmRodado ?? r.quilometragem ?? 0);
+            const rawData = JSON.stringify({ ...r, id, createdAt, updatedAt, distanceKm: distance });
+
             return {
               sql: `
                 INSERT OR REPLACE INTO rdv_records (
@@ -415,44 +439,70 @@ export default async function handler(req: any, res: any) {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               `,
               args: [
-                r.id,
-                r.numRdv || '',
-                r.date || '',
-                r.collaboratorId || '',
-                r.collaboratorName || '',
-                r.collaboratorRole || '',
-                r.collaboratorDepartment || '',
-                r.destination || '',
-                Number(r.distanceKm || 0),
-                r.vehicleType || 'Carro',
-                r.vehicle || '',
-                r.reason || '',
-                r.notes || '',
-                r.pixType || 'CPF',
-                r.pixKey || '',
-                r.paymentStatus || 'PENDING_PAYMENT',
+                id,
+                r.numRdv || r.num_rdv || r.numeroRdv || '',
+                r.date || r.data || r.data_viagem || '',
+                r.collaboratorId || r.collaborator_id || '',
+                r.collaboratorName || r.collaborator_name || r.colaboradorNome || r.colaborador || r.motorista || 'Colaborador',
+                r.collaboratorRole || r.collaborator_role || r.colaborador_cargo || '',
+                r.collaboratorDepartment || r.collaborator_department || r.colaborador_departamento || '',
+                r.destination || r.destino || r.cidade || 'Destino',
+                isNaN(distance) ? 0 : distance,
+                r.vehicleType || r.vehicle_type || 'Carro',
+                r.vehicle || r.veiculo || 'Carro',
+                r.reason || r.motivo || 'Viagem técnica',
+                r.notes || r.observacoes || '',
+                r.pixType || r.pix_type || 'CPF',
+                r.pixKey || r.pix_key || '',
+                r.paymentStatus || r.payment_status || 'PENDING_PAYMENT',
                 createdAt,
-                r.createdBy || 'Sistema',
+                r.createdBy || r.created_by || 'Sistema',
                 r.criadoPorUsuarioId || r.createdByUserId || (user?.id || ''),
                 r.createdByUserId || r.criadoPorUsuarioId || (user?.id || ''),
                 updatedAt,
-                r.updatedBy || '',
-                r.paidAt || '',
-                r.paidBy || '',
+                r.updatedBy || r.updated_by || '',
+                r.paidAt || r.paid_at || '',
+                r.paidBy || r.paid_by || '',
                 rawData
               ]
             };
           });
 
-        if (batchStatements.length > 0) {
-          await client.batch(batchStatements);
+        if (batchStatements.length === 0) {
+          return res.status(200).json({ success: true, count: 0, errors: [], message: 'Nenhum registro válido identificado.' });
         }
 
-        return res.status(200).json({
-          success: true,
-          count: batchStatements.length,
-          message: `${batchStatements.length} registro(s) local(is) sincronizado(s) no Turso com sucesso.`
-        });
+        // Tenta batch primeiro para alto desempenho
+        try {
+          await client.batch(batchStatements);
+          return res.status(200).json({
+            success: true,
+            count: batchStatements.length,
+            errors: [],
+            message: `${batchStatements.length} registro(s) sincronizado(s) no Turso com sucesso.`
+          });
+        } catch (batchErr: any) {
+          console.warn('[API RDV] Falha no envio em lote, processando inserção individual resiliente:', batchErr?.message);
+          let successCount = 0;
+          const errorsList: string[] = [];
+
+          for (const stmt of batchStatements) {
+            try {
+              await client.execute(stmt);
+              successCount++;
+            } catch (singleErr: any) {
+              errorsList.push(`Falha no registro ${stmt.args[0]}: ${singleErr?.message || singleErr}`);
+            }
+          }
+
+          return res.status(200).json({
+            success: successCount > 0,
+            count: successCount,
+            totalRequested: batchStatements.length,
+            errors: errorsList,
+            message: `${successCount} de ${batchStatements.length} registro(s) sincronizado(s) no Turso.`
+          });
+        }
       }
 
       // 3.5 Logs de Auditoria

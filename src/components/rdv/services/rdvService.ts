@@ -419,7 +419,11 @@ export function loadStoredRdvRecords(): RdvRecord[] {
         'talos_rdv_records',
         'caprinexus_rdv_records_v1',
         'caprinexus_rdv_records',
-        'rdv_records'
+        'rdv_records',
+        'rdvs',
+        'rdv',
+        'relatorios_viagem',
+        'despesas_viagem_rdv'
       ];
       const map = new Map<string, RdvRecord>();
       for (const k of keys) {
@@ -427,11 +431,10 @@ export function loadStoredRdvRecords(): RdvRecord[] {
         if (raw) {
           try {
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-              for (const item of parsed) {
-                if (item && item.id && !map.has(item.id)) {
-                  map.set(item.id, item);
-                }
+            const items = extractRdvsFromParsedJson(parsed, k);
+            for (const item of items) {
+              if (item && item.id && !map.has(item.id)) {
+                map.set(item.id, item);
               }
             }
           } catch (_) {}
@@ -452,6 +455,376 @@ export function saveStoredRdvRecords(records: RdvRecord[]): void {
       storage.setItem(STORAGE_KEY_RDV_RECORDS, JSON.stringify(records));
     }
   } catch (_) {}
+}
+
+export interface StorageInspectionEntry {
+  source: 'localStorage' | 'sessionStorage' | 'IndexedDB';
+  key: string;
+  dbName?: string;
+  storeName?: string;
+  itemCount: number;
+  sample?: any;
+}
+
+export interface StorageScanResult {
+  records: RdvRecord[];
+  inspectedEntries: StorageInspectionEntry[];
+  totalKeysScanned: number;
+  totalRdvsFound: number;
+  errors: string[];
+}
+
+export function isPotentialRdvObject(obj: any): boolean {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+
+  // 1. Identificadores explícitos de RDV
+  if ('numRdv' in obj || 'num_rdv' in obj || 'numeroRdv' in obj || 'numero_rdv' in obj) return true;
+
+  // 2. Quilometragem / Distância
+  const hasKm = (
+    'distanceKm' in obj ||
+    'distance_km' in obj ||
+    'kmTotal' in obj ||
+    'km_total' in obj ||
+    'km' in obj ||
+    'kmRodado' in obj ||
+    'quilometragem' in obj ||
+    'distancia' in obj
+  );
+
+  // 3. Colaborador ou Destino
+  const hasColabOrDest = (
+    'collaboratorName' in obj ||
+    'collaborator_name' in obj ||
+    'colaboradorNome' in obj ||
+    'colaborador_nome' in obj ||
+    'colaborador' in obj ||
+    'motorista' in obj ||
+    'destination' in obj ||
+    'destino' in obj ||
+    'cidade' in obj ||
+    'trecho' in obj
+  );
+
+  // 4. Veículo ou Motivo
+  const hasVehicleOrReason = (
+    'vehicle' in obj ||
+    'veiculo' in obj ||
+    'vehicleType' in obj ||
+    'tipo_veiculo' in obj ||
+    'reason' in obj ||
+    'motivo' in obj ||
+    'justificativa' in obj
+  );
+
+  if (hasKm && (hasColabOrDest || hasVehicleOrReason)) {
+    // Evita falsos positivos com Ordens de Serviço gerais
+    if ('os_numero' in obj && !('numRdv' in obj)) return false;
+    return true;
+  }
+
+  // 5. Data de viagem com destino ou colaborador
+  const hasDate = 'data_viagem' in obj || 'dataViagem' in obj || ('date' in obj && 'destination' in obj);
+  if (hasDate && hasColabOrDest) return true;
+
+  return false;
+}
+
+export function normalizeLegacyRdvObject(raw: any, sourceTag?: string): RdvRecord {
+  const distance = Number(raw.distanceKm ?? raw.distance_km ?? raw.kmTotal ?? raw.km_total ?? raw.km ?? raw.kmRodado ?? raw.quilometragem ?? 0);
+  const nowIso = new Date().toISOString();
+  const dateStr = normalizeRdvDate(raw.date || raw.data || raw.data_viagem || raw.dataViagem || raw.createdAt || raw.created_at || getLocalDateStr());
+  const id = String(raw.id || raw._id || raw.id_rdv || `rdv-recup-${dateStr || Date.now()}-${Math.random().toString(36).substring(2, 7)}`);
+
+  return {
+    id,
+    numRdv: String(raw.numRdv || raw.num_rdv || raw.numeroRdv || raw.numero_rdv || ''),
+    date: dateStr,
+    collaboratorId: String(raw.collaboratorId || raw.collaborator_id || raw.colaborador_id || raw.colaboradorId || ''),
+    collaboratorName: String(raw.collaboratorName || raw.collaborator_name || raw.colaboradorNome || raw.colaborador_nome || raw.colaborador || raw.motorista || raw.nome || 'Colaborador'),
+    collaboratorRole: String(raw.collaboratorRole || raw.collaborator_role || raw.colaborador_cargo || raw.cargo || ''),
+    collaboratorDepartment: String(raw.collaboratorDepartment || raw.collaborator_department || raw.colaborador_departamento || raw.departamento || ''),
+    destination: String(raw.destination || raw.destino || raw.cidade || raw.trecho || 'Destino'),
+    distanceKm: isNaN(distance) ? 0 : distance,
+    vehicleType: (raw.vehicleType === 'Moto' || raw.vehicle_type === 'Moto' || raw.tipo_veiculo === 'Moto' || String(raw.vehicle || raw.veiculo || '').toLowerCase().includes('moto')) ? 'Moto' : 'Carro',
+    vehicleOwnership: 'PROPRIO',
+    vehicle: String(raw.vehicle || raw.veiculo || raw.vehicleType || 'Carro'),
+    reason: String(raw.reason || raw.motivo || raw.justificativa || 'Viagem técnica'),
+    notes: String(raw.notes ?? raw.observacoes ?? raw.obs ?? ''),
+    pixType: String(raw.pixType || raw.pix_type || raw.tipo_pix || 'CPF'),
+    pixKey: String(raw.pixKey ?? raw.pix_key ?? raw.chave_pix ?? ''),
+    paymentStatus: (raw.paymentStatus || raw.payment_status || raw.status_pagamento || 'PENDING_PAYMENT') as RdvPaymentStatus,
+    createdAt: String(raw.createdAt || raw.created_at || nowIso),
+    createdBy: String(raw.createdBy || raw.created_by || raw.criadoPor || 'Sistema'),
+    criadoPorUsuarioId: raw.criadoPorUsuarioId ? String(raw.criadoPorUsuarioId) : undefined,
+    createdByUserId: raw.createdByUserId ? String(raw.createdByUserId) : undefined,
+    updatedAt: raw.updatedAt ? String(raw.updatedAt) : nowIso,
+    updatedBy: raw.updatedBy ? String(raw.updatedBy) : undefined,
+    paidAt: raw.paidAt ? String(raw.paidAt) : undefined,
+    paidBy: raw.paidBy ? String(raw.paidBy) : undefined
+  };
+}
+
+export function extractRdvsFromParsedJson(parsed: any, sourceKey: string): RdvRecord[] {
+  const list: RdvRecord[] = [];
+  if (!parsed) return list;
+
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      if (isPotentialRdvObject(item)) {
+        list.push(normalizeLegacyRdvObject(item, sourceKey));
+      }
+    }
+  } else if (typeof parsed === 'object') {
+    if (isPotentialRdvObject(parsed)) {
+      list.push(normalizeLegacyRdvObject(parsed, sourceKey));
+    }
+    const arrayProps = ['records', 'data', 'items', 'list', 'rdvs', 'rdv', 'viagens', 'relatorios', 'registros'];
+    for (const prop of arrayProps) {
+      if (Array.isArray((parsed as any)[prop])) {
+        for (const item of (parsed as any)[prop]) {
+          if (isPotentialRdvObject(item)) {
+            list.push(normalizeLegacyRdvObject(item, `${sourceKey}.${prop}`));
+          }
+        }
+      }
+    }
+  }
+
+  return list;
+}
+
+export async function scanAllBrowserStorageForRdvs(): Promise<StorageScanResult> {
+  const errors: string[] = [];
+  const inspectedEntries: StorageInspectionEntry[] = [];
+  const recordsMap = new Map<string, RdvRecord>();
+  let totalKeysScanned = 0;
+
+  // 1. Escanear window.localStorage
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const ls = window.localStorage;
+      totalKeysScanned += ls.length;
+      for (let i = 0; i < ls.length; i++) {
+        const key = ls.key(i);
+        if (!key) continue;
+        try {
+          const raw = ls.getItem(key);
+          if (raw && (raw.startsWith('[') || raw.startsWith('{'))) {
+            const parsed = JSON.parse(raw);
+            const found = extractRdvsFromParsedJson(parsed, key);
+            if (found.length > 0) {
+              inspectedEntries.push({
+                source: 'localStorage',
+                key,
+                itemCount: found.length,
+                sample: found[0]
+              });
+              for (const r of found) {
+                if (!recordsMap.has(r.id)) recordsMap.set(r.id, r);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (err: any) {
+    errors.push(`Erro ao escanear localStorage: ${err?.message || err}`);
+  }
+
+  // 2. Escanear window.sessionStorage
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const ss = window.sessionStorage;
+      totalKeysScanned += ss.length;
+      for (let i = 0; i < ss.length; i++) {
+        const key = ss.key(i);
+        if (!key) continue;
+        try {
+          const raw = ss.getItem(key);
+          if (raw && (raw.startsWith('[') || raw.startsWith('{'))) {
+            const parsed = JSON.parse(raw);
+            const found = extractRdvsFromParsedJson(parsed, key);
+            if (found.length > 0) {
+              inspectedEntries.push({
+                source: 'sessionStorage',
+                key,
+                itemCount: found.length,
+                sample: found[0]
+              });
+              for (const r of found) {
+                if (!recordsMap.has(r.id)) recordsMap.set(r.id, r);
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  } catch (err: any) {
+    errors.push(`Erro ao escanear sessionStorage: ${err?.message || err}`);
+  }
+
+  // 3. Escanear IndexedDB
+  try {
+    if (typeof window !== 'undefined' && window.indexedDB) {
+      const candidateDbs = new Set<string>([
+        'caprinexus',
+        'capri-nexus',
+        'talos',
+        'keyval-store',
+        'localforage',
+        'rdv_db',
+        'rdv',
+        'caprinexus_db'
+      ]);
+
+      if (typeof (window.indexedDB as any).databases === 'function') {
+        try {
+          const dbs = await (window.indexedDB as any).databases();
+          if (Array.isArray(dbs)) {
+            for (const d of dbs) {
+              if (d && d.name) candidateDbs.add(d.name);
+            }
+          }
+        } catch (_) {}
+      }
+
+      for (const dbName of Array.from(candidateDbs)) {
+        try {
+          await new Promise<void>((resolve) => {
+            const req = window.indexedDB.open(dbName);
+            const timer = setTimeout(() => resolve(), 1500); // timeout defensivo de 1.5s por DB
+
+            req.onerror = () => { clearTimeout(timer); resolve(); };
+            req.onblocked = () => { clearTimeout(timer); resolve(); };
+            req.onsuccess = () => {
+              clearTimeout(timer);
+              const db = req.result;
+              try {
+                const storeNames = Array.from(db.objectStoreNames);
+                if (storeNames.length === 0) {
+                  db.close();
+                  resolve();
+                  return;
+                }
+                let pending = storeNames.length;
+                for (const storeName of storeNames) {
+                  try {
+                    const tx = db.transaction(storeName, 'readonly');
+                    const store = tx.objectStore(storeName);
+                    const getReq = store.getAll();
+                    getReq.onsuccess = () => {
+                      try {
+                        const items = getReq.result || [];
+                        const foundInStore: RdvRecord[] = [];
+                        for (const it of items) {
+                          if (isPotentialRdvObject(it)) {
+                            foundInStore.push(normalizeLegacyRdvObject(it, `IndexedDB:${dbName}/${storeName}`));
+                          }
+                        }
+                        if (foundInStore.length > 0) {
+                          inspectedEntries.push({
+                            source: 'IndexedDB',
+                            key: `${dbName}/${storeName}`,
+                            dbName,
+                            storeName,
+                            itemCount: foundInStore.length,
+                            sample: foundInStore[0]
+                          });
+                          for (const r of foundInStore) {
+                            if (!recordsMap.has(r.id)) recordsMap.set(r.id, r);
+                          }
+                        }
+                      } catch (_) {}
+                      pending--;
+                      if (pending <= 0) {
+                        db.close();
+                        resolve();
+                      }
+                    };
+                    getReq.onerror = () => {
+                      pending--;
+                      if (pending <= 0) {
+                        db.close();
+                        resolve();
+                      }
+                    };
+                  } catch (_) {
+                    pending--;
+                    if (pending <= 0) {
+                      db.close();
+                      resolve();
+                    }
+                  }
+                }
+              } catch (_) {
+                db.close();
+                resolve();
+              }
+            };
+          });
+        } catch (dbErr: any) {
+          errors.push(`Aviso IndexedDB (${dbName}): ${dbErr?.message || dbErr}`);
+        }
+      }
+    }
+  } catch (idbErr: any) {
+    errors.push(`Erro geral IndexedDB: ${idbErr?.message || idbErr}`);
+  }
+
+  const allFoundRecords = Array.from(recordsMap.values());
+  return {
+    records: allFoundRecords,
+    inspectedEntries,
+    totalKeysScanned,
+    totalRdvsFound: allFoundRecords.length,
+    errors
+  };
+}
+
+export function exportLocalRdvsAsJsonFile(records: RdvRecord[]): void {
+  try {
+    const jsonString = JSON.stringify(records, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const today = new Date().toISOString().split('T')[0];
+    link.href = url;
+    link.download = `backup-rdv-caprinexus-${today}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } catch (err: any) {
+    throw new Error(`Falha ao exportar backup JSON: ${err?.message || err}`);
+  }
+}
+
+export function parseRdvJsonBackup(jsonString: string): RdvRecord[] {
+  try {
+    const parsed = JSON.parse(jsonString);
+    return extractRdvsFromParsedJson(parsed, 'BackupUpload');
+  } catch (err: any) {
+    throw new Error(`Arquivo JSON inválido: ${err?.message || err}`);
+  }
+}
+
+export async function getTursoRdvStats(): Promise<{ success: boolean; totalRecordsInTurso: number; error?: string }> {
+  try {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      const res = await fetch('/api/rdv?action=stats');
+      if (res.ok) {
+        const data = await res.json();
+        return {
+          success: true,
+          totalRecordsInTurso: typeof data.totalRecordsInTurso === 'number' ? data.totalRecordsInTurso : 0
+        };
+      }
+    }
+  } catch (err: any) {
+    return { success: false, totalRecordsInTurso: 0, error: err?.message || 'Falha ao consultar servidor' };
+  }
+  return { success: false, totalRecordsInTurso: 0 };
 }
 
 export function loadStoredRdvLogs(): RdvLogItem[] {
