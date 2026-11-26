@@ -527,7 +527,33 @@ export function isPotentialRdvObject(obj: any): boolean {
   const hasDate = 'data_viagem' in obj || 'dataViagem' in obj || ('date' in obj && 'destination' in obj);
   if (hasDate && hasColabOrDest) return true;
 
+  // 6. Menção a Wilian / Willian em conjunto com qualquer dado operacional ou de viagem
+  try {
+    const rawStr = JSON.stringify(obj).toLowerCase();
+    const mentionsWilian = rawStr.includes('wilian') || rawStr.includes('willian');
+    if (mentionsWilian && (hasKm || hasColabOrDest || hasVehicleOrReason || hasDate || rawStr.includes('viagem') || rawStr.includes('rdv') || rawStr.includes('km'))) {
+      return true;
+    }
+  } catch (_) {}
+
   return false;
+}
+
+export function isWilianRelatedRdv(record: any): boolean {
+  if (!record) return false;
+  try {
+    const str = (
+      String(record.collaboratorName || '') + ' ' +
+      String(record.createdBy || '') + ' ' +
+      String(record.criadoPorUsuarioId || '') + ' ' +
+      String(record.destination || '') + ' ' +
+      String(record.reason || '') + ' ' +
+      JSON.stringify(record)
+    ).toLowerCase();
+    return str.includes('wilian') || str.includes('willian');
+  } catch (_) {
+    return false;
+  }
 }
 
 export function normalizeLegacyRdvObject(raw: any, sourceTag?: string): RdvRecord {

@@ -1,7 +1,7 @@
 // src/components/rdv/modals/RdvDiagnosticModal.tsx
 // Modal de Diagnóstico e Resgate Completo de Lançamentos Locais de RDV (localStorage, sessionStorage, IndexedDB -> Turso)
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   X,
   Database,
@@ -27,7 +27,8 @@ import {
   exportLocalRdvsAsJsonFile,
   parseRdvJsonBackup,
   getTursoRdvStats,
-  formatLocalDateBr
+  formatLocalDateBr,
+  isWilianRelatedRdv
 } from '../services/rdvService';
 
 interface RdvDiagnosticModalProps {
@@ -49,6 +50,7 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
   const [tursoCount, setTursoCount] = useState<number | null>(null);
   const [tursoStatus, setTursoStatus] = useState<'checking' | 'online' | 'error'>('checking');
   const [tursoError, setTursoError] = useState<string | null>(null);
+  const [filterOnlyWilian, setFilterOnlyWilian] = useState<boolean>(false);
   const [syncFeedback, setSyncFeedback] = useState<{
     type: 'success' | 'error' | 'info';
     message: string;
@@ -56,6 +58,18 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const wilianCount = useMemo(() => {
+    return (scanResult?.records || []).filter(isWilianRelatedRdv).length;
+  }, [scanResult]);
+
+  const displayedRecords = useMemo(() => {
+    if (!scanResult) return [];
+    if (filterOnlyWilian) {
+      return scanResult.records.filter(isWilianRelatedRdv);
+    }
+    return scanResult.records;
+  }, [scanResult, filterOnlyWilian]);
 
   // Executa o escaneamento do navegador e a consulta de estatísticas do Turso
   const runDiagnostics = useCallback(async () => {
@@ -230,13 +244,18 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <span>Diagnóstico e Resgate de Dados Locais</span>
+                <span>Escanear Lançamentos Locais (Resgate Wilian)</span>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-teal-300 border border-teal-500/20">
                   RDV Caprinexus
                 </span>
+                {wilianCount > 0 && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    {wilianCount} do Wilian
+                  </span>
+                )}
               </h3>
               <p className="text-xs text-slate-400">
-                Auditoria de armazenamento do navegador (localStorage, sessionStorage, IndexedDB) e envio ao Turso.
+                Auditoria universal do navegador (localStorage, sessionStorage, IndexedDB) com identificação prioritária de dados do Wilian.
               </p>
             </div>
           </div>
@@ -304,6 +323,24 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
             </div>
 
           </div>
+
+          {/* Alerta de Lançamentos do Wilian Detectados */}
+          {wilianCount > 0 && (
+            <div className="p-4 rounded-xl bg-amber-950/70 border border-amber-500/50 text-amber-200 flex items-start gap-3 shadow-lg animate-in fade-in slide-in-from-top-2">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1 flex-1">
+                <p className="font-bold text-sm text-white flex items-center gap-2">
+                  <span>Lançamentos do Wilian localizados no navegador!</span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-[11px]">
+                    {wilianCount} registro(s)
+                  </span>
+                </p>
+                <p className="text-amber-200/90">
+                  Encontramos registros de viagens associados ao Wilian no armazenamento local deste dispositivo. Clique em "Sincronizar Todos Agora com o Servidor" para persistir no banco Turso.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Feedback de Sincronização / Alertas */}
           {syncFeedback && (
@@ -395,12 +432,37 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
           {/* Pré-visualização dos Lançamentos Detectados */}
           {scanResult && scanResult.records.length > 0 && (
             <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center justify-between">
-                <span>Pré-visualização dos Registros Prontos para Envio ({scanResult.records.length})</span>
-                <span className="text-[11px] text-teal-400 font-normal">Normalizados para o padrão oficial Turso</span>
-              </h4>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                  <span>Pré-visualização dos Registros Prontos para Envio ({displayedRecords.length})</span>
+                  <span className="text-[11px] text-teal-400 font-normal">Normalizados para Turso</span>
+                </h4>
 
-              <div className="border border-slate-800 rounded-xl overflow-hidden max-h-48 overflow-y-auto">
+                {wilianCount > 0 && (
+                  <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setFilterOnlyWilian(false)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        !filterOnlyWilian ? 'bg-teal-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Todos ({scanResult.records.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilterOnlyWilian(true)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        filterOnlyWilian ? 'bg-amber-500 text-slate-950 font-bold' : 'text-amber-300 hover:text-amber-200'
+                      }`}
+                    >
+                      Apenas Wilian ({wilianCount})
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="border border-slate-800 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
                 <table className="w-full text-left text-xs text-slate-300">
                   <thead className="bg-slate-950/60 text-slate-400 font-semibold sticky top-0 border-b border-slate-800">
                     <tr>
@@ -410,19 +472,32 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
                       <th className="p-2">Destino</th>
                       <th className="p-2 text-right">Km</th>
                       <th className="p-2">Veículo</th>
+                      <th className="p-2">Vínculo</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-mono">
-                    {scanResult.records.map((r, i) => (
-                      <tr key={i} className="hover:bg-slate-800/30">
-                        <td className="p-2 text-slate-300">{formatLocalDateBr(r.date)}</td>
-                        <td className="p-2 text-teal-300 font-bold">{r.numRdv || 'Sem número'}</td>
-                        <td className="p-2 text-slate-200 truncate max-w-[150px]">{r.collaboratorName}</td>
-                        <td className="p-2 text-slate-300 truncate max-w-[150px]">{r.destination}</td>
-                        <td className="p-2 text-right text-emerald-400 font-black">{r.distanceKm} km</td>
-                        <td className="p-2 text-slate-400">{r.vehicleType || r.vehicle}</td>
-                      </tr>
-                    ))}
+                    {displayedRecords.map((r, i) => {
+                      const isWil = isWilianRelatedRdv(r);
+                      return (
+                        <tr key={i} className={`hover:bg-slate-800/30 ${isWil ? 'bg-amber-950/20' : ''}`}>
+                          <td className="p-2 text-slate-300">{formatLocalDateBr(r.date)}</td>
+                          <td className="p-2 text-teal-300 font-bold">{r.numRdv || 'Sem número'}</td>
+                          <td className="p-2 text-slate-200 truncate max-w-[150px]">{r.collaboratorName}</td>
+                          <td className="p-2 text-slate-300 truncate max-w-[150px]">{r.destination}</td>
+                          <td className="p-2 text-right text-emerald-400 font-black">{r.distanceKm} km</td>
+                          <td className="p-2 text-slate-400">{r.vehicleType || r.vehicle}</td>
+                          <td className="p-2">
+                            {isWil ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                                Wilian
+                              </span>
+                            ) : (
+                              <span className="text-slate-500 text-[10px]">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -465,7 +540,7 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
             />
           </div>
 
-          {/* Botão Primário: Forçar Envio para Turso */}
+          {/* Botão Primário: Sincronizar Todos Agora com o Servidor */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -476,12 +551,12 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
               {isSyncing ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Enviando para o Turso...</span>
+                  <span>Sincronizando com o Turso...</span>
                 </>
               ) : (
                 <>
                   <CloudUpload className="w-4 h-4" />
-                  <span>Forçar Envio de Todos ({scanResult?.records.length || 0}) para o Servidor</span>
+                  <span>Sincronizar Todos Agora com o Servidor ({scanResult?.records.length || 0})</span>
                 </>
               )}
             </button>

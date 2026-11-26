@@ -307,7 +307,10 @@ export const RdvModuleView: React.FC = () => {
 
   // Escopo de registros: Controladoria visualiza tudo; Colaborador comum somente seus próprios registros
   const scopedLocalRecords = useMemo(() => {
-    if (isControl) return localRecords;
+    // Administradores, Controladoria, Manutenção e visualizadores gerais de RDV têm acesso total
+    if (isControl || canRegister || canEdit || canDelete || isAuthorizedAdmin || canViewAllRdvs(user)) {
+      return localRecords;
+    }
     return localRecords.filter(r => {
       if (!user) return true;
       if (userColabId && r.collaboratorId === userColabId) return true;
@@ -316,8 +319,6 @@ export const RdvModuleView: React.FC = () => {
       if (r.createdByUserId && (r.createdByUserId === user?.id || r.createdByUserId === (user as any)?.uid)) return true;
       if ((r as any).collaboratorEmail && (r as any).collaboratorEmail.toLowerCase() === userEmail) return true;
       if (userColab && r.collaboratorName && r.collaboratorName.toLowerCase() === userColab.name.toLowerCase()) return true;
-      // Usuários com permissão no módulo RDV visualizam os registros
-      if (canRegister || canEdit || canDelete || isAuthorizedAdmin) return true;
       return false;
     });
   }, [localRecords, isControl, user, userColabId, userColab, userEmail, userUsername, canRegister, canEdit, canDelete, isAuthorizedAdmin]);
@@ -760,11 +761,11 @@ export const RdvModuleView: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsDiagnosticModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-teal-300 hover:text-teal-200 text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-              title="Diagnóstico de Armazenamento e Resgate de Dados Locais"
+              className="px-3.5 py-2 rounded-xl bg-teal-950/90 hover:bg-teal-900 border border-teal-500/50 text-teal-200 hover:text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer animate-in fade-in"
+              title="Escanear e resgatar lançamentos locais do Wilian para o Turso"
             >
               <Database className="w-3.5 h-3.5 text-teal-400" />
-              <span>Diagnóstico e Resgate Local</span>
+              <span>Escanear Lançamentos Locais (Resgate Wilian)</span>
             </button>
           </div>
         </div>
