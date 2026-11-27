@@ -136,6 +136,10 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
 
   // Cálculo da maior etapa que o usuário tem permissão para acessar
   useEffect(() => {
+    if (checklistEmEdicaoId) {
+      setEtapaAtingidaMax(5);
+      return;
+    }
     let maxPermitido: EtapaPortariaId = 1;
     if (isEtapa1Valida) maxPermitido = 2;
     if (isEtapa1Valida && isEtapa2Valida) maxPermitido = 3;
@@ -143,7 +147,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
     if (isEtapa1Valida && isEtapa2Valida && isEtapa3Valida && isEtapa4Valida) maxPermitido = 5;
 
     setEtapaAtingidaMax(prev => Math.max(prev, maxPermitido) as EtapaPortariaId);
-  }, [isEtapa1Valida, isEtapa2Valida, isEtapa3Valida, isEtapa4Valida]);
+  }, [checklistEmEdicaoId, isEtapa1Valida, isEtapa2Valida, isEtapa3Valida, isEtapa4Valida]);
 
   // Persistência de rascunho em localStorage
   useEffect(() => {

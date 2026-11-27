@@ -150,8 +150,8 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     return [];
   }, [user, isAdmin, isPortariaRole, isBalancaRole, isArmazemRole, isQualidadeRole, isLogisticaRole, userRole]);
 
-  const canChecklists = allowedChecklists.length > 0;
-  const acessoRestrito: PerfilAcessoChecklist | undefined = allowedChecklists.length === 1 ? allowedChecklists[0] : undefined;
+  const canChecklists = isAdmin || allowedChecklists.length > 0;
+  const acessoRestrito: PerfilAcessoChecklist | undefined = !isAdmin && allowedChecklists.length === 1 ? allowedChecklists[0] : undefined;
 
   const currentUserName = user?.username || user?.email?.split('@')[0] || (
     isPortariaRole ? 'Portaria CapriFlow' :
@@ -599,17 +599,24 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     });
   };
 
-  const handleSalvarChecklist = (registro: RegistroChecklistAcesso) => {
+  const handleSalvarChecklist = async (registro: RegistroChecklistAcesso) => {
     const isEdicao = checklists.some(c => c.id === registro.id);
+
+    try {
+      await salvarChecklistFirestore(registro);
+    } catch (err: any) {
+      const errMsg = err?.message || 'Erro de permissão ou conexão ao salvar o checklist no banco de dados.';
+      console.error('Erro ao persistir checklist no servidor:', err);
+      alert(`Não foi possível salvar as alterações do checklist:\n\n${errMsg}`);
+      return;
+    }
+
     setChecklists(prev => {
       const existe = prev.some(c => c.id === registro.id);
       if (existe) {
         return prev.map(c => c.id === registro.id ? registro : c);
       }
       return [registro, ...prev];
-    });
-    salvarChecklistFirestore(registro).catch(err => {
-      console.warn('Erro ao salvar checklist no Firestore:', err);
     });
 
     const vAlvo = veiculos.find(v => v.id === registro.veiculoId || (registro.placa && v.placa.toUpperCase() === registro.placa.toUpperCase()));
@@ -622,6 +629,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     let proximaEtapaAutomatica: StatusEtapaPatio | null = null;
     let veiculoPlacaNotif = registro.placa || 'Veículo';
 
+    const veiculosAtualizadosParaSalvar: VeiculoPatio[] = [];
     setVeiculos(prev =>
       prev.map(v => {
         const isMatch = v.id === registro.veiculoId || (registro.placa && v.placa.toUpperCase() === registro.placa.toUpperCase());
@@ -697,21 +705,24 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
           auditoriaHistorico: historicoAtualizado
         };
 
-        salvarVeiculoFirestore(veiculoAtualizado).catch(err => {
-          console.warn('Erro ao sincronizar status do veículo no Firestore:', err);
-        });
-
+        veiculosAtualizadosParaSalvar.push(veiculoAtualizado);
         return veiculoAtualizado;
       })
     );
 
+    for (const vUpd of veiculosAtualizadosParaSalvar) {
+      await salvarVeiculoFirestore(vUpd).catch(err => {
+        console.warn('Erro ao sincronizar status do veículo no servidor:', err);
+      });
+    }
+
     if (proximaEtapaAutomatica) {
       alert(`Checklist de ${registro.acesso.toUpperCase()} concluído com sucesso!\n\nO veículo ${veiculoPlacaNotif} avançou automaticamente para a próxima etapa: ${proximaEtapaAutomatica}.`);
     } else {
-      alert(isEdicao ? 'Checklist atualizado com sucesso!' : 'Checklist salvo e sincronizado na nuvem com sucesso!');
+      alert(isEdicao ? 'Checklist atualizado e salvo com sucesso!' : 'Checklist salvo e sincronizado na nuvem com sucesso!');
     }
 
-    // Retorna automaticamente para o Pátio conforme solicitado
+    // Retorna automaticamente para o Pátio após confirmação de persistência
     setVeiculoPreSelecionado(null);
     setActiveTab('patio');
   };
@@ -802,6 +813,11 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
     const target: PerfilAcessoChecklist = mapaEtapas[chave] || 'portaria';
 
+    if (!isAdmin && !allowedChecklists.includes(target)) {
+      alert(`Acesso negado: seu perfil não possui permissão para abrir ou editar o checklist do setor "${target.toUpperCase()}".`);
+      return;
+    }
+
     setAcessoChecklist(target);
     setVeiculoPreSelecionado(veiculo);
     setActiveTab('checklists');
@@ -862,11 +878,12 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   }, [canPatio, canChecklists, canDoc, allowedChecklists, isPortariaRole, isBalancaRole, isQualidadeRole, isAdmin, isLogisticaRole, pendentesSugestoesCount, localLogs.length]);
 
   useEffect(() => {
+    if (!user) return;
     const idsValidos = tabsConfig.map(t => t.id);
     if (!idsValidos.includes(activeTab)) {
       setActiveTab(idsValidos[0] as any);
     }
-  }, [tabsConfig, activeTab]);
+  }, [tabsConfig, activeTab, user]);
 
   const renderContent = () => (
     <>

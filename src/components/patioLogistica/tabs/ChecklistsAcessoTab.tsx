@@ -49,7 +49,7 @@ interface ChecklistsAcessoTabProps {
   checklistsSalvos: RegistroChecklistAcesso[];
   acessoAtivo: PerfilAcessoChecklist;
   onSelecionarAcesso: (acesso: PerfilAcessoChecklist) => void;
-  onSalvarChecklist: (registro: RegistroChecklistAcesso) => void;
+  onSalvarChecklist: (registro: RegistroChecklistAcesso) => void | Promise<void>;
   veiculoPreSelecionado?: VeiculoPatio | null;
   apenasAcesso?: PerfilAcessoChecklist;
   allowedAcessos?: PerfilAcessoChecklist[];
@@ -235,36 +235,47 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   // Mensagem de validação
   const [erroValidacao, setErroValidacao] = useState<string>('');
 
-  // Sincronização em tempo real quando um veículo for pré-selecionado na fila do Pátio
+  // Sincronização controlada quando um veículo for pré-selecionado na fila do Pátio
+  // Evita que atualizações em tempo real de checklistsSalvos sobrescrevam edições em andamento
+  const preSelectionKeyRef = useRef<string>('');
   useEffect(() => {
-    if (veiculoPreSelecionado) {
-      setVeiculoId(veiculoPreSelecionado.id);
-      setPlacaManual(veiculoPreSelecionado.placa);
-      setMotoristaManual(veiculoPreSelecionado.motorista);
+    if (!veiculoPreSelecionado) {
+      preSelectionKeyRef.current = '';
+      return;
+    }
 
-      const checklistExistente = checklistsSalvos.find(
-        c => (c.veiculoId === veiculoPreSelecionado.id || c.placa === veiculoPreSelecionado.placa) && c.acesso === acessoEfetivo
-      );
-      if (checklistExistente) {
-        setChecklistEmEdicaoId(checklistExistente.id);
-        setResponsavel(checklistExistente.responsavel || 'Operador Local');
-        setRespostas(checklistExistente.respostas || {});
-        setObservacaoGeral(checklistExistente.observacaoGeral || '');
-        const fotosIniciais = [...(checklistExistente.fotos || [])];
-        if (veiculoPreSelecionado.fotos) {
-          veiculoPreSelecionado.fotos.forEach(fv => {
-            if (!fotosIniciais.some(fi => fi.id === fv.id)) {
-              fotosIniciais.push(fv);
-            }
-          });
-        }
-        setFotosLocais(fotosIniciais);
-      } else {
-        setChecklistEmEdicaoId(null);
-        setRespostas({});
-        setObservacaoGeral('');
-        setFotosLocais(veiculoPreSelecionado.fotos || []);
+    const currentKey = `${veiculoPreSelecionado.id}_${acessoEfetivo}`;
+    if (preSelectionKeyRef.current === currentKey) {
+      return;
+    }
+    preSelectionKeyRef.current = currentKey;
+
+    setVeiculoId(veiculoPreSelecionado.id);
+    setPlacaManual(veiculoPreSelecionado.placa);
+    setMotoristaManual(veiculoPreSelecionado.motorista);
+
+    const checklistExistente = checklistsSalvos.find(
+      c => (c.veiculoId === veiculoPreSelecionado.id || c.placa === veiculoPreSelecionado.placa) && c.acesso === acessoEfetivo
+    );
+    if (checklistExistente) {
+      setChecklistEmEdicaoId(checklistExistente.id);
+      setResponsavel(checklistExistente.responsavel?.trim() || 'Operador Local');
+      setRespostas(checklistExistente.respostas || {});
+      setObservacaoGeral(checklistExistente.observacaoGeral || '');
+      const fotosIniciais = [...(checklistExistente.fotos || [])];
+      if (veiculoPreSelecionado.fotos) {
+        veiculoPreSelecionado.fotos.forEach(fv => {
+          if (!fotosIniciais.some(fi => fi.id === fv.id)) {
+            fotosIniciais.push(fv);
+          }
+        });
       }
+      setFotosLocais(fotosIniciais);
+    } else {
+      setChecklistEmEdicaoId(null);
+      setRespostas({});
+      setObservacaoGeral('');
+      setFotosLocais(veiculoPreSelecionado.fotos || []);
     }
   }, [veiculoPreSelecionado, acessoEfetivo, checklistsSalvos]);
 
@@ -645,7 +656,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   }, [itensExibidos, respostas]);
 
   // Salvar checklist
-  const handleSalvar = (e: React.FormEvent) => {
+  const handleSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     setErroValidacao('');
 
@@ -693,18 +704,22 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       criadoEm: checklistEmEdicaoId ? (checklistsSalvos.find(c => c.id === checklistEmEdicaoId)?.criadoEm || agora.toISOString()) : agora.toISOString()
     };
 
-    onSalvarChecklist(registro);
+    try {
+      await onSalvarChecklist(registro);
 
-    // Limpar campos
-    setChecklistEmEdicaoId(null);
-    setRespostas({});
-    setObservacaoGeral('');
-    setFotosLocais([]);
-    setErroValidacao('');
-    if (acessoEfetivo === 'portaria') {
-      setVeiculoId('');
-      setPlacaManual('');
-      setMotoristaManual('');
+      // Limpar campos somente após confirmação do salvamento
+      setChecklistEmEdicaoId(null);
+      setRespostas({});
+      setObservacaoGeral('');
+      setFotosLocais([]);
+      setErroValidacao('');
+      if (acessoEfetivo === 'portaria') {
+        setVeiculoId('');
+        setPlacaManual('');
+        setMotoristaManual('');
+      }
+    } catch (err: any) {
+      setErroValidacao(err?.message || 'Erro ao salvar checklist. Tente novamente.');
     }
   };
 
@@ -778,7 +793,10 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               <button
                 key={acesso.id}
                 type="button"
-                onClick={() => onSelecionarAcesso(acesso.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelecionarAcesso(acesso.id);
+                }}
                 className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
                   isAtivo
                     ? 'border-teal-500 bg-teal-600 text-white shadow-md ring-2 ring-teal-500/30'

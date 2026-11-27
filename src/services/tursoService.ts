@@ -1,4 +1,5 @@
 import { createClient } from '@libsql/client/web';
+import { auth } from './firebaseConfig';
 import { ProductionEntry } from '../types';
 import {
   DocumentacaoEmbarque,
@@ -21,6 +22,20 @@ export interface TursoClientFacade {
 
 let tursoClientFacade: TursoClientFacade | null = null;
 
+async function getTursoAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const currentUser = auth.currentUser;
+    if (currentUser) {
+      const token = await currentUser.getIdToken();
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+    }
+  } catch (_) {}
+  return headers;
+}
+
 export function getTursoClient(): TursoClientFacade {
   if (tursoClientFacade) return tursoClientFacade;
 
@@ -35,11 +50,16 @@ export function getTursoClient(): TursoClientFacade {
 
       // 1. Tenta rota serverless segura (sem expor credenciais no navegador)
       try {
+        const headers = await getTursoAuthHeaders();
         const res = await fetch('/api/turso', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ action: 'execute', sql, args })
         });
+        if (res.status === 401 || res.status === 403) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.error || 'Acesso negado (403): Permissão insuficiente para esta operação.');
+        }
         if (res.ok) {
           const json = await res.json();
           if (json.success) {
@@ -50,7 +70,10 @@ export function getTursoClient(): TursoClientFacade {
             };
           }
         }
-      } catch (apiErr) {
+      } catch (apiErr: any) {
+        if (apiErr?.message?.includes('403') || apiErr?.message?.includes('Acesso negado')) {
+          throw apiErr;
+        }
         // Fallback local se directClient estiver disponível
       }
 
@@ -70,18 +93,26 @@ export function getTursoClient(): TursoClientFacade {
       const normalized = statements.map(s => typeof s === 'string' ? { sql: s, args: [] } : s);
 
       try {
+        const headers = await getTursoAuthHeaders();
         const res = await fetch('/api/turso', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ action: 'batch', statements: normalized })
         });
+        if (res.status === 401 || res.status === 403) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.error || 'Acesso negado (403): Permissão insuficiente para esta operação.');
+        }
         if (res.ok) {
           const json = await res.json();
           if (json.success) {
             return json.results || [];
           }
         }
-      } catch (apiErr) {
+      } catch (apiErr: any) {
+        if (apiErr?.message?.includes('403') || apiErr?.message?.includes('Acesso negado')) {
+          throw apiErr;
+        }
         // Fallback
       }
 
