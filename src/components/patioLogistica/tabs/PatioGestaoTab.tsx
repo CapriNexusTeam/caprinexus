@@ -489,7 +489,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
               placeholder="Buscar por placa, motorista, transportadora ou doca..."
               value={busca}
               onChange={e => setBusca(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111A] text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
           </div>
 
@@ -497,7 +497,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
             <select
               value={filtroOperacao}
               onChange={e => setFiltroOperacao(e.target.value)}
-              className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111A] text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
             >
               <option value="todos">Todas as Operações</option>
               <option value="Recebimento Próprio">Recebimento Próprio</option>
@@ -514,7 +514,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                 if (val === 'ativos') setFiltroPill('todos');
                 if (val === 'finalizados') setFiltroPill('finalizados');
               }}
-              className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B111A] text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
             >
               <option value="ativos">Apenas Ativos no Pátio</option>
               <option value="bloqueados">Somente Bloqueados</option>
@@ -572,7 +572,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
               className={`px-3.5 py-2 rounded-xl text-sm font-semibold transition-all inline-flex items-center gap-2 cursor-pointer shrink-0 ${
                 isAtivo
                   ? 'bg-[#4a2434] text-white border border-[#753b52] shadow-xs'
-                  : 'bg-slate-100 dark:bg-[#151720]/80 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
+                  : 'bg-slate-100 dark:bg-[#151720] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
               <span>{item.label}</span>

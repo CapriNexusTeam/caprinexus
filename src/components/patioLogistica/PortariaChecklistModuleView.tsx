@@ -259,10 +259,6 @@ export const PortariaChecklistModuleView: React.FC = () => {
         {/* 1. HERO OPERACIONAL: BOTÃO "NOVA ENTRADA NO PÁTIO" COM DESTAQUE MÁXIMO E MÉTRICAS */}
         <section aria-label="Ação Principal da Portaria" className="relative">
           <div className="bg-[#111926] border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl relative overflow-hidden">
-            {/* Halo sutil de iluminação */}
-            <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-            <div className="absolute bottom-0 left-0 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />
-
             <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
               
               {/* BOTÃO PRINCIPAL COM ANIMAÇÃO PULSANTE E BRILHO SUAVE */}
@@ -274,7 +270,7 @@ export const PortariaChecklistModuleView: React.FC = () => {
                   className="animate-portaria-pulse w-full group relative overflow-hidden rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black shadow-2xl shadow-emerald-950/60 border-2 border-emerald-300/80 cursor-pointer transition-transform active:scale-[0.98] flex items-center justify-between gap-3.5 sm:gap-4 text-left"
                 >
                   <div className="flex items-center gap-3.5 sm:gap-4">
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/30 shadow-inner group-hover:scale-105 transition-transform">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-emerald-700 flex items-center justify-center shrink-0 border border-emerald-400/50 shadow-inner group-hover:scale-105 transition-transform">
                       <Truck size={28} className="text-white drop-shadow-sm" />
                     </div>
                     <div>
@@ -301,7 +297,7 @@ export const PortariaChecklistModuleView: React.FC = () => {
               {/* PAINEL COMPACTO DE STATUS E PENDÊNCIAS OPERACIONAIS */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 w-full lg:w-auto">
                 {/* Card 1: Caminhões na Portaria */}
-                <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/60 flex flex-col justify-between">
+                <div className="p-3 sm:p-3.5 rounded-2xl bg-[#0B111A] border border-slate-800 flex flex-col justify-between">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-300">Fila Portaria</span>
                     <Truck size={15} className="text-teal-400" />
@@ -313,7 +309,7 @@ export const PortariaChecklistModuleView: React.FC = () => {
                 </div>
 
                 {/* Card 2: Checklists Realizados Hoje */}
-                <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/60 flex flex-col justify-between">
+                <div className="p-3 sm:p-3.5 rounded-2xl bg-[#0B111A] border border-slate-800 flex flex-col justify-between">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-300">Hoje</span>
                     <CheckCircle2 size={15} className="text-emerald-400" />
@@ -325,7 +321,7 @@ export const PortariaChecklistModuleView: React.FC = () => {
                 </div>
 
                 {/* Card 3: Bloqueios / Pendências Ativas */}
-                <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/60 flex flex-col justify-between">
+                <div className="p-3 sm:p-3.5 rounded-2xl bg-[#0B111A] border border-slate-800 flex flex-col justify-between">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-300">Bloqueios</span>
                     <AlertTriangle size={15} className={bloqueiosAtivosCount > 0 ? 'text-rose-400' : 'text-slate-400'} />

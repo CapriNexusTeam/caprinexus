@@ -305,10 +305,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
       {/* =========================================================================
           CABEÇALHO PROFISSIONAL E MODERNO DA PORTARIA
           ========================================================================= */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-teal-950/80 border border-teal-500/30 rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
-        {/* Glow de fundo suave */}
-        <div className="absolute top-0 right-0 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-
+      <div className="bg-[#111926] border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">

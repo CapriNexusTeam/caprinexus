@@ -932,7 +932,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           )}
 
           {/* Vínculo de Veículo e Responsável */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-[#0B111A] border border-slate-200 dark:border-slate-800">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
                 Vincular Veículo do Pátio
@@ -1222,7 +1222,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           </div>
 
           {/* Galeria Geral de Evidências do Setor (Balança, Armazém, Qualidade, Logística) */}
-          <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 space-y-3">
+          <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B111A] space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
