@@ -80,13 +80,13 @@ interface PatioLogisticaModuleViewProps {
 export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> = ({ embedMode }) => {
   const { user } = useAuth();
   const userRole = user?.role;
-  const isPortariaRole = userRole === 'portaria' || (user?.username?.toLowerCase().includes('portaria') && userRole !== 'admin') || (user?.email?.toLowerCase().includes('portaria') && userRole !== 'admin');
-  const isBalancaRole = userRole === 'balanca';
-  const isArmazemRole = userRole === 'armazem';
-  const isLogisticaRole = userRole === 'logistica';
-  const isQualidadeRole = userRole === 'qualidade';
-
   const isAdmin = isAdminOrMaster(user);
+  const isPortariaRole = !isAdmin && (userRole === 'portaria' || Boolean(user?.username?.toLowerCase().includes('portaria')) || Boolean(user?.email?.toLowerCase().includes('portaria')));
+  const isBalancaRole = !isAdmin && userRole === 'balanca';
+  const isArmazemRole = !isAdmin && userRole === 'armazem';
+  const isLogisticaRole = !isAdmin && userRole === 'logistica';
+  const isQualidadeRole = !isAdmin && userRole === 'qualidade';
+
   const hasMacro = isAdmin || isLogisticaRole;
 
   // Permissões granulares de abas
@@ -1048,7 +1048,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
                 }}
                 onSalvarChecklist={handleSalvarChecklist}
                 veiculoPreSelecionado={checklistModalAberto.veiculo}
-                apenasAcesso={checklistModalAberto.acesso}
+                apenasAcesso={isAdmin ? undefined : checklistModalAberto.acesso}
                 allowedAcessos={allowedChecklists}
                 onAdicionarVeiculo={handleAdicionarVeiculo}
                 motoristasHistorico={motoristas}
