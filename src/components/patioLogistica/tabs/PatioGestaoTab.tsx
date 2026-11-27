@@ -881,12 +881,18 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, veiculo.status)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (onNavegarParaChecklist) {
+                          onNavegarParaChecklist(veiculo, veiculo.status);
+                        }
+                      }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs transition cursor-pointer"
                       title={`Abrir checklist da etapa atual (${veiculo.status})`}
                     >
-                      <ClipboardCheck size={14} />
-                      Abrir Checklist
+                      <ClipboardCheck size={14} className="pointer-events-none" />
+                      <span className="pointer-events-none">Abrir Checklist</span>
                     </button>
                   </div>
                 </div>

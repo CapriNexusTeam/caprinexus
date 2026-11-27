@@ -7,7 +7,8 @@ import {
   BookOpen,
   ArrowRightLeft,
   Lightbulb,
-  Lock
+  Lock,
+  X
 } from 'lucide-react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
@@ -15,6 +16,11 @@ import { ModuleTabs } from '../ModuleTabs';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission, isAdminOrMaster } from '../../rbac';
+import {
+  fetchPatioChecklistsFromTurso,
+  savePatioChecklistToTurso,
+  savePatioVeiculoToTurso
+} from '../../services/tursoService';
 import { ModuloSugestoesTab } from '../common/moduleExtras/ModuloSugestoesTab';
 import { ModuloLogsTab } from '../common/moduleExtras/ModuloLogsTab';
 import { ModuloSugestao, ModuloLog, ModuloLogAcao } from '../common/moduleExtras/types';
@@ -406,6 +412,8 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   }, [acessoRestrito, acessoChecklist]);
 
   const [veiculoPreSelecionado, setVeiculoPreSelecionado] = useState<VeiculoPatio | null>(null);
+  const [checklistModalAberto, setChecklistModalAberto] = useState<{ veiculo: VeiculoPatio; acesso: PerfilAcessoChecklist } | null>(null);
+  const [isLoadingChecklistModal, setIsLoadingChecklistModal] = useState(false);
 
   // Estado dos Veículos no Pátio (LocalStorage)
   const [veiculos, setVeiculos] = useState<VeiculoPatio[]>(() => {
@@ -601,12 +609,16 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   const handleSalvarChecklist = async (registro: RegistroChecklistAcesso) => {
     const isEdicao = checklists.some(c => c.id === registro.id);
+    const registroComTimestamp = {
+      ...registro,
+      atualizadoEm: new Date().toISOString()
+    };
 
     try {
-      await salvarChecklistFirestore(registro);
+      await savePatioChecklistToTurso(registroComTimestamp);
     } catch (err: any) {
-      const errMsg = err?.message || 'Erro de permissão ou conexão ao salvar o checklist no banco de dados.';
-      console.error('Erro ao persistir checklist no servidor:', err);
+      const errMsg = err?.message || 'Erro de permissão ou conexão ao salvar o checklist no banco Turso.';
+      console.error('Erro ao persistir checklist no Turso:', err);
       alert(`Não foi possível salvar as alterações do checklist:\n\n${errMsg}`);
       return;
     }
@@ -711,18 +723,19 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     );
 
     for (const vUpd of veiculosAtualizadosParaSalvar) {
-      await salvarVeiculoFirestore(vUpd).catch(err => {
-        console.warn('Erro ao sincronizar status do veículo no servidor:', err);
+      await savePatioVeiculoToTurso(vUpd).catch(err => {
+        console.warn('Erro ao sincronizar status do veículo no Turso:', err);
       });
     }
 
     if (proximaEtapaAutomatica) {
       alert(`Checklist de ${registro.acesso.toUpperCase()} concluído com sucesso!\n\nO veículo ${veiculoPlacaNotif} avançou automaticamente para a próxima etapa: ${proximaEtapaAutomatica}.`);
     } else {
-      alert(isEdicao ? 'Checklist atualizado e salvo com sucesso!' : 'Checklist salvo e sincronizado na nuvem com sucesso!');
+      alert(isEdicao ? 'Checklist atualizado e salvo com sucesso no Turso!' : 'Checklist salvo e sincronizado no Turso com sucesso!');
     }
 
-    // Retorna automaticamente para o Pátio após confirmação de persistência
+    // Fecha o modal e mantém o Pátio Inteiro atualizado
+    setChecklistModalAberto(null);
     setVeiculoPreSelecionado(null);
     setActiveTab('patio');
   };
@@ -794,7 +807,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     );
   }, [user, isAdmin, isLogisticaRole, canDoc, documentos]);
 
-  const handleNavegarParaChecklist = (veiculo: VeiculoPatio, etapaNome?: string) => {
+  const handleNavegarParaChecklist = async (veiculo: VeiculoPatio, etapaNome?: string) => {
     const mapaEtapas: Record<string, PerfilAcessoChecklist> = {
       portaria: 'portaria',
       balanca: 'balanca',
@@ -820,7 +833,19 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
     setAcessoChecklist(target);
     setVeiculoPreSelecionado(veiculo);
-    setActiveTab('checklists');
+    setChecklistModalAberto({ veiculo, acesso: target });
+    setIsLoadingChecklistModal(true);
+
+    try {
+      const remotos = await fetchPatioChecklistsFromTurso();
+      if (Array.isArray(remotos) && remotos.length > 0) {
+        setChecklists(remotos);
+      }
+    } catch (err) {
+      console.warn('[PatioLogistica] Aviso ao buscar checklists atualizados no Turso:', err);
+    } finally {
+      setIsLoadingChecklistModal(false);
+    }
   };
 
   const tabsConfig = useMemo(() => {
@@ -960,6 +985,71 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
           />
         )}
       </div>
+
+      {/* Modal Compartilhado de Checklist (Abertura direta a partir do Pátio Inteiro com dados do Turso) */}
+      {checklistModalAberto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => {
+            setChecklistModalAberto(null);
+            setVeiculoPreSelecionado(null);
+          }}
+        >
+          <div
+            className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 shrink-0">
+                  <ClipboardCheck size={20} />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                    Checklist de {checklistModalAberto.acesso.toUpperCase()} — {checklistModalAberto.veiculo.placa}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {checklistModalAberto.veiculo.motorista} · Etapa: {checklistModalAberto.veiculo.status}
+                    {isLoadingChecklistModal ? ' · Sincronizando Turso...' : ''}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setChecklistModalAberto(null);
+                  setVeiculoPreSelecionado(null);
+                }}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+                aria-label="Fechar Checklist"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
+              <ChecklistsAcessoTab
+                veiculos={veiculos}
+                checklistsSalvos={checklists}
+                acessoAtivo={checklistModalAberto.acesso}
+                onSelecionarAcesso={(novoAcesso) => {
+                  if (isAdmin || allowedChecklists.includes(novoAcesso)) {
+                    setChecklistModalAberto(prev => prev ? { ...prev, acesso: novoAcesso } : null);
+                  }
+                }}
+                onSalvarChecklist={handleSalvarChecklist}
+                veiculoPreSelecionado={checklistModalAberto.veiculo}
+                apenasAcesso={checklistModalAberto.acesso}
+                allowedAcessos={allowedChecklists}
+                onAdicionarVeiculo={handleAdicionarVeiculo}
+                motoristasHistorico={motoristas}
+                onRegistrarMotorista={handleRegistrarMotorista}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 

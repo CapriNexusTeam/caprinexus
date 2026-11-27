@@ -57,8 +57,14 @@ test('Auditoria, Bugs A/B e RBAC Backend/Frontend — Operação Balança e Chec
 
     assert.match(
       viewContent,
-      /const\s+handleSalvarChecklist\s*=\s*async\s*\(registro:\s*RegistroChecklistAcesso\)\s*=>\s*\{[\s\S]*?await\s+salvarChecklistFirestore\(registro\);/,
-      'handleSalvarChecklist deve aguardar persistência real no banco antes de confirmar sucesso'
+      /const\s+handleSalvarChecklist\s*=\s*async\s*\(registro:\s*RegistroChecklistAcesso\)\s*=>\s*\{[\s\S]*?await\s+savePatioChecklistToTurso\(registroComTimestamp\);/,
+      'handleSalvarChecklist deve aguardar persistência real no Turso antes de confirmar sucesso'
+    );
+
+    assert.match(
+      viewContent,
+      /checklistModalAberto\s*&&[\s\S]*?<ChecklistsAcessoTab/,
+      'PatioLogisticaModuleView deve renderizar modal compartilhado ChecklistsAcessoTab sobre a aba Pátio Inteiro'
     );
 
     assert.match(
