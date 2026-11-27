@@ -7,6 +7,7 @@ export interface ModuleBannerProps {
   icon: React.ReactNode;
   themeColor: 'rose' | 'amber' | 'emerald' | 'blue' | 'indigo' | 'violet' | 'teal' | 'orange' | 'cyan' | 'slate';
   backgroundImage?: string;
+  solidBackground?: boolean;
   actions?: React.ReactNode;
   onBack?: () => void;
   className?: string;
@@ -102,15 +103,16 @@ export const ModuleBanner: React.FC<ModuleBannerProps> = ({
   icon, 
   themeColor, 
   backgroundImage,
+  solidBackground = false,
   actions,
   onBack,
   className = ''
 }) => {
   const color = colorMaps[themeColor] || colorMaps.slate;
-  const bgImg = backgroundImage || color.defaultImg;
+  const bgImg = solidBackground ? '' : (backgroundImage || color.defaultImg);
 
   return (
-    <div className={`relative text-white min-h-[140px] p-5 sm:p-6 lg:p-7 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col justify-center mb-6 shrink-0 ${className}`}>
+    <div className={`relative text-white min-h-[140px] p-5 sm:p-6 lg:p-7 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col justify-center mb-6 shrink-0 ${solidBackground ? 'bg-[#111926]' : ''} ${className}`}>
       {/* Thematic Atmospheric Background Image */}
       {bgImg && (
         <div className="absolute inset-0 z-0 pointer-events-none">
@@ -127,7 +129,9 @@ export const ModuleBanner: React.FC<ModuleBannerProps> = ({
       )}
 
       {/* Decorative Glow Blob */}
-      <div className={`absolute right-0 top-0 w-96 h-96 ${color.bg} rounded-full blur-3xl pointer-events-none -mr-20 -mt-20`}></div>
+      {!solidBackground && (
+        <div className={`absolute right-0 top-0 w-96 h-96 ${color.bg} rounded-full blur-3xl pointer-events-none -mr-20 -mt-20`}></div>
+      )}
 
       {/* Content Area */}
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6">

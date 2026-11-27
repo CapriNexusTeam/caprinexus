@@ -245,31 +245,20 @@ export const PortariaChecklistModuleView: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen">
-      {/* Background Homologado do Módulo (35% Opacidade Homologado) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img
-          src="/movimentacao_carga_bg.jpg?v=1"
-          alt=""
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65" />
-        <div className="absolute inset-0 bg-radial from-teal-500/5 via-transparent to-slate-950/70" />
-      </div>
-
-      <ModuleContainer className="relative z-10 space-y-5">
+    <div className="min-h-screen bg-[#0B111A]">
+      <ModuleContainer className="space-y-5">
         <ModuleBanner
           title="Checklist da Portaria"
           subtitle="Painel operacional único para inspeção de veículos, lacres e registro de entradas no pátio."
           badgeText="Caprinexus Portaria"
           icon={<ClipboardCheck size={24} />}
           themeColor="teal"
-          backgroundImage="/movimentacao_carga_bg.jpg?v=1"
+          solidBackground
         />
 
         {/* 1. HERO OPERACIONAL: BOTÃO "NOVA ENTRADA NO PÁTIO" COM DESTAQUE MÁXIMO E MÉTRICAS */}
         <section aria-label="Ação Principal da Portaria" className="relative">
-          <div className="bg-slate-900/90 dark:bg-slate-900/95 border-2 border-emerald-500/40 rounded-3xl p-4 sm:p-6 shadow-2xl backdrop-blur-xl relative overflow-hidden">
+          <div className="bg-[#111926] border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl relative overflow-hidden">
             {/* Halo sutil de iluminação */}
             <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
             <div className="absolute bottom-0 left-0 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20" />

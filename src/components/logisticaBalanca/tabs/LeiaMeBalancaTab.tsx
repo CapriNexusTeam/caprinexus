@@ -15,7 +15,7 @@ import {
 
 export const LeiaMeBalancaTab: React.FC = () => {
   return (
-    <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-6 sm:p-8 shadow-lg max-w-4xl mx-auto space-y-6 text-slate-800 dark:text-slate-200">
+    <div className="bg-white dark:bg-[#111926] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-lg max-w-4xl mx-auto space-y-6 text-slate-800 dark:text-slate-200">
       <div className="flex items-center gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
           <BookOpen className="w-6 h-6" />

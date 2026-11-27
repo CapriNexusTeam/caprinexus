@@ -1067,27 +1067,16 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   }
 
   return (
-    <div className="relative min-h-screen">
-      {/* Background Exclusivo do Módulo (35% Opacidade Homologado) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img
-          src="/movimentacao_carga_bg.jpg?v=1"
-          alt="Controle de Pátio e Logística"
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className="absolute inset-0 bg-radial from-teal-500/5 via-transparent to-slate-950/70"></div>
-      </div>
-
-      <ModuleContainer className="relative z-10">
-        {/* Module Banner Oficial */}
+    <div className="min-h-screen bg-[#0B111A]">
+      <ModuleContainer>
+        {/* Module Banner Oficial (Fundo Sólido Limpo) */}
         <ModuleBanner
           title="Pátio e Logística (CapriFlow)"
           subtitle="Gerenciamento individual de pátio, fila ao vivo de caminhões, checklists por setor e documentação de embarque."
           badgeText="CapriFlow Integrado"
           icon={<Truck size={24} />}
           themeColor="teal"
-          backgroundImage="/movimentacao_carga_bg.jpg?v=1"
+          solidBackground
         />
 
         {/* Breadcrumb Contextual */}

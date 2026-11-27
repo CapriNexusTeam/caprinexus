@@ -536,8 +536,8 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
         </button>
       </div>
 
-      {/* Barra de Abas / Filtros por Etapa (Padrão Homologado CapriFlow) */}
-      <div className="bg-slate-900/60 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-2.5 shadow-xs flex items-center gap-2 overflow-x-auto scrollbar-thin">
+      {/* Barra de Abas / Filtros por Etapa (Padrão Sólido Limpo) */}
+      <div className="bg-[#111926] border border-slate-800 rounded-2xl p-2.5 shadow-xs flex items-center gap-2 overflow-x-auto scrollbar-thin">
         <button
           type="button"
           onClick={() => {
@@ -547,7 +547,7 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
           className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer shrink-0 ${
             filtroPill === 'todos' && filtroStatus !== 'bloqueados'
               ? 'bg-[#4a2434] text-white border border-[#753b52] shadow-xs'
-              : 'bg-slate-100 dark:bg-[#151720]/80 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
+              : 'bg-slate-100 dark:bg-[#151720] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
           Pátio inteiro

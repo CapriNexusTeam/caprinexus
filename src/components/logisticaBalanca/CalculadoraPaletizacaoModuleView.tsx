@@ -227,31 +227,20 @@ export const CalculadoraPaletizacaoModuleView: React.FC = () => {
   }, [localSugestoes]);
 
   return (
-    <div className="relative min-h-screen">
-      {/* Background Exclusivo do Módulo (35% Opacidade Homologado) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src="/logistica_balanca_bg.jpg?v=1" 
-          alt="Operações Balança • Calculadora de Paletização" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className="absolute inset-0 bg-radial from-indigo-500/5 via-transparent to-slate-950/70"></div>
-      </div>
-
-      <ModuleContainer className="relative z-10">
-        {/* Top Banner do Módulo Homologado */}
+    <div className="min-h-screen bg-[#0B111A]">
+      <ModuleContainer>
+        {/* Top Banner do Módulo (Fundo Sólido Limpo) */}
         <ModuleBanner
           title="OPERAÇÕES BALANÇA • CALCULADORA DE PALETIZAÇÃO"
           subtitle="Cálculo e simulação inteligente de cubagem, peso, lastro e arranjo de paletização de café."
           badgeText="Calculadora Operacional"
           icon={<Box size={24} />}
           themeColor="indigo"
-          backgroundImage="/logistica_balanca_bg.jpg?v=1"
+          solidBackground
         />
 
-        {/* Sub-Navegação Interna Padronizada (Padrão Fila de Maquinação) */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md p-2 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        {/* Sub-Navegação Interna Padronizada */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-[#111926] p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Sub-Aba 1: Calculadora */}
             <button
