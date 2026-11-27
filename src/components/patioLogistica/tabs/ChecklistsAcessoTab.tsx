@@ -250,9 +250,9 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     }
     preSelectionKeyRef.current = currentKey;
 
-    setVeiculoId(veiculoPreSelecionado.id);
-    setPlacaManual(veiculoPreSelecionado.placa);
-    setMotoristaManual(veiculoPreSelecionado.motorista);
+    setVeiculoId(veiculoPreSelecionado.id || '');
+    setPlacaManual(veiculoPreSelecionado.placa || '');
+    setMotoristaManual(veiculoPreSelecionado.motorista || '');
 
     const checklistExistente = checklistsSalvos.find(
       c => (c.veiculoId === veiculoPreSelecionado.id || c.placa === veiculoPreSelecionado.placa) && c.acesso === acessoEfetivo
@@ -1408,10 +1408,10 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                   </button>
 
                   <span className="text-xs text-slate-400">
-                    {reg.fotos.length} foto(s) anexada(s)
+                    {(reg.fotos || []).length} foto(s) anexada(s)
                   </span>
 
-                  {reg.fotos.length > 0 && (
+                  {Array.isArray(reg.fotos) && reg.fotos.length > 0 && (
                     <div className="flex items-center -space-x-2">
                       {reg.fotos.slice(0, 3).map((f, i) => (
                         <button

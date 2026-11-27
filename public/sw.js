@@ -1,6 +1,6 @@
 // public/sw.js - Service Worker oficial do CAPRI NEXUS PWA
 
-const CACHE_VERSION = 'BUILD-1795790263070';
+const CACHE_VERSION = 'BUILD-1795791409871';
 const CACHE_NAME = `caprinexus-pwa-v${CACHE_VERSION}`;
 
 const STATIC_ASSETS = [
@@ -68,6 +68,7 @@ self.addEventListener('fetch', (event) => {
     url.hostname.startsWith('172.') ||
     url.port === '3000' ||
     url.pathname.startsWith('/version.json') ||
+    url.pathname.endsWith('/sw.js') ||
     url.pathname.startsWith('/@vite') ||
     url.pathname.startsWith('/@fs') ||
     url.pathname.startsWith('/@id') ||
