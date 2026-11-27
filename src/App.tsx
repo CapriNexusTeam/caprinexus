@@ -12,7 +12,7 @@ import LoginView from './components/LoginView';
 import { Spinner, NotificationContainer, Button } from './components/ui';
 import EditTicketModal from './components/EditTicketModal';
 import ErrorBoundary from './components/ErrorBoundary';
-import { hasPermission, isMasterAdmin, ROLE_DISPLAY_NAMES, requestModuleAccess, getDefaultRouteForUser, getDefaultViewForUser } from './rbac';
+import { hasPermission, isAdminOrMaster, ROLE_DISPLAY_NAMES, requestModuleAccess, getDefaultRouteForUser, getDefaultViewForUser } from './rbac';
 import { ShieldAlert, UserPlus, CheckCircle2 } from 'lucide-react';
 import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
 import { lazyRetry } from './utils/lazyRetry';
@@ -67,7 +67,7 @@ const ProtectedRoute: React.FC<{ requiredView: string; children: React.ReactNode
   const [solicitado, setSolicitado] = React.useState(false);
 
   if (!user) return null;
-  if (user.role === 'admin' || isMasterAdmin(user)) {
+  if (isAdminOrMaster(user)) {
     return <>{children}</>;
   }
   if (requiredView !== 'welcome' && !hasPermission(user, requiredView as any)) {

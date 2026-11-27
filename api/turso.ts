@@ -61,6 +61,7 @@ async function verifyRequestUser(req: any): Promise<VerifiedUserAuth | null> {
     const email = String(fbUser.email || '').toLowerCase();
 
     let role = '';
+    let username = '';
     let isMaster = false;
     let permissions: Record<string, any> = {};
     let allowedModules: string[] = [];
@@ -73,6 +74,11 @@ async function verifyRequestUser(req: any): Promise<VerifiedUserAuth | null> {
       const docJson: any = await docRes.json();
       const fields = docJson?.fields || {};
       role = String(parseFirestoreValue(fields.role) || '').toLowerCase().trim();
+      username = String(parseFirestoreValue(fields.username) || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
       isMaster = Boolean(parseFirestoreValue(fields.isMaster));
       permissions = parseFirestoreValue(fields.permissions) || {};
       allowedModules = Array.isArray(parseFirestoreValue(fields.allowedModules))
@@ -80,10 +86,22 @@ async function verifyRequestUser(req: any): Promise<VerifiedUserAuth | null> {
         : [];
     }
 
+    const ADMIN_ROLES = new Set([
+      'admin',
+      'adm',
+      'adm master',
+      'admin master',
+      'administrador',
+      'super_admin',
+      'superadmin',
+      'super admin',
+      'master'
+    ]);
+
     const isAdmin =
-      role === 'admin' ||
-      role === 'administrador' ||
+      ADMIN_ROLES.has(role) ||
       isMaster ||
+      ['wilianjcr', 'wilian', 'pedro.silverio', 'sergioti', 'admin', 'administrador'].includes(username) ||
       [
         'wilian@capricorniocoffees.com.br',
         'wilianjcr@caprinexus.local',

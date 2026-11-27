@@ -6,6 +6,7 @@ import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
 import { sessionRestoreService } from '../services/sessionRestoreService';
 import { convertAllowedModulesToPermissions, getOperationalModules } from '../services/userAccessService';
+import { isAdminOrMaster } from '../rbac';
 
 /**
  * Garante sessão autenticada real no Firebase Auth para prover request.auth
@@ -64,9 +65,7 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
 
       // Sincroniza espelho seguro de sessão em users/{fbUser.uid} sem violar firestore.rules
       const userDocRef = db.collection('users').doc(fbUser.uid);
-      const isSelfAdmin =
-        targetUser.role === 'admin' ||
-        Boolean((targetUser as any).isMaster);
+      const isSelfAdmin = isAdminOrMaster(targetUser);
 
       if (isSelfAdmin) {
         const mirrorPayload = {
@@ -620,7 +619,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (pass === 'fonsecac137' || pass === PEDRO_ADMIN_PASS || pass === '123' || pass === 'CapriNexus@2026') {
         setUser(PEDRO_ADMIN_USER);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(PEDRO_ADMIN_USER));
-        await syncFirebaseAuthSession(PEDRO_ADMIN_USER, pass);
+        const uid = await syncFirebaseAuthSession(PEDRO_ADMIN_USER, pass);
+        if (!uid && pass !== PEDRO_ADMIN_PASS) {
+          await syncFirebaseAuthSession(PEDRO_ADMIN_USER, PEDRO_ADMIN_PASS);
+        }
         return;
       } else {
         throw new Error('Usuário ou senha inválidos.');

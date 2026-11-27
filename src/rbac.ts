@@ -531,7 +531,7 @@ export const hasPermission = (
 
   // 2. Fallback resiliente para string de UserRole isolada
   const role = userOrRole as UserRole;
-  if (role === 'admin') return true;
+  if (isAdminOrMaster(role)) return true;
   if (role === 'portaria' && viewOrModule === 'patio_gestao') return false;
   if (viewOrModule === 'notifications' || viewOrModule === 'welcome') return true;
 
@@ -563,7 +563,7 @@ export function getDefaultRouteForUser(userOrRole: AppUser | UserRole | null | u
 
   const role = typeof userOrRole === 'object' && userOrRole ? userOrRole.role : (userOrRole as UserRole);
   const username = typeof userOrRole === 'object' && userOrRole ? (userOrRole.username || userOrRole.email || '') : '';
-  if (role === 'admin') {
+  if (isAdminOrMaster(userOrRole)) {
     return '/user_management';
   }
 
@@ -648,6 +648,76 @@ export function getDefaultRouteForUser(userOrRole: AppUser | UserRole | null | u
 export function getDefaultViewForUser(userOrRole: AppUser | UserRole | null | undefined): View {
   const route = getDefaultRouteForUser(userOrRole);
   return route.replace('/', '') as View;
+}
+
+/**
+ * Normaliza texto removendo acentos, espaços extras e convertendo para minúsculas.
+ */
+function normalizeIdentityText(value: unknown): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const ADMIN_ROLE_VARIANTS = new Set([
+  'admin',
+  'adm',
+  'adm master',
+  'admin master',
+  'administrador',
+  'super_admin',
+  'superadmin',
+  'super admin',
+  'master'
+]);
+
+/**
+ * Verificação centralizada e normalizada (case-insensitive, sem acentos, com trim)
+ * para perfis Administrador e ADM Master (incluindo pedro.silvério, wilianjcr, sergioti).
+ */
+export function isAdminOrMaster(userOrIdent?: any): boolean {
+  if (!userOrIdent) return false;
+
+  if (typeof userOrIdent === 'string') {
+    const clean = normalizeIdentityText(userOrIdent);
+    return (
+      ADMIN_ROLE_VARIANTS.has(clean) ||
+      clean === 'wilianjcr' ||
+      clean === 'wilian' ||
+      clean === 'pedro.silverio' ||
+      clean === 'sergioti' ||
+      clean === 'master_wilian_admin' ||
+      clean === 'user_pedro_silverio' ||
+      clean === 'user_sergio_ti' ||
+      clean.startsWith('wilianjcr@') ||
+      clean.startsWith('pedro.silverio@') ||
+      clean === 'wilian@capricorniocoffees.com.br' ||
+      clean === 'pedro.silverio@capricorniocoffees.com.br'
+    );
+  }
+
+  const role = normalizeIdentityText(userOrIdent.role);
+  const id = normalizeIdentityText(userOrIdent.id);
+  const username = normalizeIdentityText(userOrIdent.username);
+  const email = normalizeIdentityText(userOrIdent.email);
+
+  return (
+    ADMIN_ROLE_VARIANTS.has(role) ||
+    Boolean(userOrIdent.isMaster) ||
+    isMasterAdmin(userOrIdent) ||
+    id === 'master_wilian_admin' ||
+    id === 'user_pedro_silverio' ||
+    id === 'user_sergio_ti' ||
+    username === 'pedro.silverio' ||
+    username === 'wilianjcr' ||
+    username === 'sergioti' ||
+    email.startsWith('pedro.silverio@') ||
+    email.startsWith('wilianjcr@') ||
+    email === 'wilian@capricorniocoffees.com.br' ||
+    email === 'pedro.silverio@capricorniocoffees.com.br'
+  );
 }
 
 /**

@@ -8,7 +8,7 @@ import {
   getPermissionNodes, 
   normalizeNavigationId 
 } from '../constants/navigationConfig';
-import { ROLE_DEFAULT_PERMISSIONS, isMasterAdmin } from '../rbac';
+import { ROLE_DEFAULT_PERMISSIONS, isMasterAdmin, isAdminOrMaster } from '../rbac';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import { db, auth, firebaseConfig } from './firebaseConfig';
@@ -270,7 +270,7 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
   }
 
   const isMaster = isMasterAdmin(user);
-  const isAdmin = user.role === 'admin' || isMaster;
+  const isAdmin = isAdminOrMaster(user);
 
   // Administrador possui acesso irrestrito a todos os nós de permissão e capacidades
   if (isAdmin) {

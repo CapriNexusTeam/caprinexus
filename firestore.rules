@@ -54,10 +54,9 @@ service cloud.firestore {
         request.auth.token.role == 'administrador' ||
         isMasterAdmin() ||
         (userDocExists() && (
-          getUserDoc().role == 'admin' || 
-          getUserDoc().role == 'administrador' || 
+          getUserDoc().role in ['admin', 'ADMIN', 'adm', 'ADM', 'adm master', 'ADM MASTER', 'admin master', 'ADMIN MASTER', 'administrador', 'ADMINISTRADOR', 'super_admin', 'SUPER_ADMIN', 'master', 'MASTER'] ||
           getUserDoc().isMaster == true ||
-          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian', 'pedro.silverio'])
+          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian', 'pedro.silverio', 'pedro.silvério'])
         )) ||
         (
           request.auth.token.email != null && (

@@ -14,7 +14,7 @@ import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useAuth } from '../../context/AuthContext';
-import { hasPermission, isMasterAdmin } from '../../rbac';
+import { hasPermission, isAdminOrMaster } from '../../rbac';
 import { ModuloSugestoesTab } from '../common/moduleExtras/ModuloSugestoesTab';
 import { ModuloLogsTab } from '../common/moduleExtras/ModuloLogsTab';
 import { ModuloSugestao, ModuloLog, ModuloLogAcao } from '../common/moduleExtras/types';
@@ -79,7 +79,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   const isLogisticaRole = userRole === 'logistica';
   const isQualidadeRole = userRole === 'qualidade';
 
-  const isAdmin = user?.role === 'admin' || isMasterAdmin(user);
+  const isAdmin = isAdminOrMaster(user);
   const hasMacro = isAdmin || isLogisticaRole;
 
   // Permissões granulares de abas

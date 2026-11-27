@@ -10,11 +10,11 @@ test('Liberação Total de Administrador e Abertura de Todos os Checklists (Capr
     const filePath = path.join(rootDir, 'src/components/patioLogistica/PatioLogisticaModuleView.tsx');
     const content = fs.readFileSync(filePath, 'utf8');
 
-    // 1.1 isAdmin deve incluir isMasterAdmin
+    // 1.1 isAdmin deve usar isAdminOrMaster(user)
     assert.match(
       content,
-      /const\s+isAdmin\s*=\s*user\?\.role\s*===\s*['"]admin['"]\s*\|\|\s*isMasterAdmin\(user\)/,
-      'isAdmin deve contemplar role === admin e isMasterAdmin'
+      /const\s+isAdmin\s*=\s*isAdminOrMaster\(user\)/,
+      'isAdmin deve utilizar isAdminOrMaster(user)'
     );
 
     // 1.2 if (isAdmin) deve vir ANTES de if (user?.useCustomPermissions) em allowedChecklists
@@ -80,8 +80,8 @@ test('Liberação Total de Administrador e Abertura de Todos os Checklists (Capr
 
     assert.match(
       content,
-      /if\s*\(user\.role\s*===\s*['"]admin['"]\s*\|\|\s*isMasterAdmin\(user\)\)\s*\{\s*return\s*<>\{children\}<\/>;\s*\}/,
-      'ProtectedRoute deve liberar acesso irrestrito para admin'
+      /if\s*\(isAdminOrMaster\(user\)\)\s*\{\s*return\s*<>\{children\}<\/>;\s*\}/,
+      'ProtectedRoute deve liberar acesso irrestrito via isAdminOrMaster'
     );
 
     for (const rota of [

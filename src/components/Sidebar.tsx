@@ -13,7 +13,7 @@ import { systemSyncService } from '../services/systemSyncService';
 import { flushPendingRegistrosOperacionais, REGISTRO_OPERACIONAL_OUTBOX_KEY } from './produtividadeOperacional/services/registroOperacionalService';
 import { MercadoInternoService } from './classificacao/mercadoInterno/mercadoInternoService';
 import { UserRole, View, AppUser } from '../types';
-import { hasPermission, isMasterAdmin, ROLE_DISPLAY_NAMES } from '../rbac';
+import { hasPermission, isAdminOrMaster, ROLE_DISPLAY_NAMES } from '../rbac';
 import { requestModuleAccess } from '../services/userAccessService';
 import { useUI } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
@@ -95,12 +95,12 @@ const NavItem: React.FC<NavItemProps> = ({
         aria-disabled={isRestricted || undefined}
         title={isRestricted ? 'Sem acesso — clique para ver a informação de permissão' : undefined}
         className={`w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-[11px] font-medium transition-all outline-none ${paddingRightClass} ${isRestricted
-            ? 'text-slate-400 dark:text-slate-500 bg-slate-100/40 dark:bg-slate-900/40 hover:bg-amber-50/70 dark:hover:bg-amber-950/20 border border-dashed border-slate-300/70 dark:border-slate-700/70 cursor-not-allowed'
-            : isActive
-              ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold cursor-pointer'
-              : isHighlighted
-                ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs cursor-pointer'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
+          ? 'text-slate-400 dark:text-slate-500 bg-slate-100/40 dark:bg-slate-900/40 hover:bg-amber-50/70 dark:hover:bg-amber-950/20 border border-dashed border-slate-300/70 dark:border-slate-700/70 cursor-not-allowed'
+          : isActive
+            ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold cursor-pointer'
+            : isHighlighted
+              ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs cursor-pointer'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
           } ${isHighlighted && isActive && !isRestricted ? 'ring-2 ring-indigo-500/80 shadow-xs' : ''}`}
       >
         <span className="shrink-0 pointer-events-none">{icon}</span>
@@ -201,8 +201,8 @@ const NavItem: React.FC<NavItemProps> = ({
             title={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
             aria-label={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
             className={`p-1 rounded-md transition-all cursor-pointer ${isFavorite
-                ? 'opacity-100 text-amber-500 hover:text-amber-600 dark:text-amber-400 hover:scale-110'
-                : 'opacity-0 group-hover/nav:opacity-100 text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:scale-110'
+              ? 'opacity-100 text-amber-500 hover:text-amber-600 dark:text-amber-400 hover:scale-110'
+              : 'opacity-0 group-hover/nav:opacity-100 text-slate-400 dark:text-slate-500 hover:text-amber-500 dark:hover:text-amber-400 hover:scale-110'
               }`}
           >
             <Bookmark
@@ -325,10 +325,10 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
         type="button"
         onClick={onToggle}
         className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider cursor-pointer select-none group ${isOpen
-            ? `${style.activeBg} ${style.activeText} shadow-2xs border border-transparent`
-            : hasActiveChild
-              ? `${style.activeText} bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60`
-              : `text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-transparent`
+          ? `${style.activeBg} ${style.activeText} shadow-2xs border border-transparent`
+          : hasActiveChild
+            ? `${style.activeText} bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60`
+            : `text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 border border-transparent`
           }`}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -714,10 +714,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     return item?.group || null;
   }, [view, itensEmRevisao]);
 
-  const isAdminUser =
-    userRole === 'admin' ||
-    userOrRole === 'admin' ||
-    (typeof userOrRole === 'object' && userOrRole !== null && (userOrRole.role === 'admin' || isMasterAdmin(userOrRole)));
+  const isAdminUser = isAdminOrMaster(userOrRole);
 
   const isPortariaUser = !isAdminUser && (
     userRole === 'portaria' ||
@@ -1146,8 +1143,8 @@ const Sidebar: React.FC<SidebarProps> = ({
             hasActiveChild={view === 'em_revisao' || itensEmRevisao.some(item => item.viewKey === view)}
             badge={
               <span className={`inline-flex items-center gap-1 text-[9px] font-semibold px-2 py-0.5 rounded-full border ${itensEmRevisao.length > 0
-                  ? 'text-amber-800 dark:text-amber-200 bg-amber-200/70 dark:bg-amber-900/60 border-amber-400/50 animate-pulse'
-                  : 'text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700'
+                ? 'text-amber-800 dark:text-amber-200 bg-amber-200/70 dark:bg-amber-900/60 border-amber-400/50 animate-pulse'
+                : 'text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700'
                 }`}>
                 <Wrench size={10} />
                 {itensEmRevisao.length}
@@ -1163,8 +1160,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                   setView('em_revisao');
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[11px] font-bold tracking-wider uppercase transition-all shadow-xs ${view === 'em_revisao'
-                    ? 'bg-amber-500 text-slate-950 font-bold shadow-amber-500/25 ring-2 ring-amber-400/40'
-                    : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                  ? 'bg-amber-500 text-slate-950 font-bold shadow-amber-500/25 ring-2 ring-amber-400/40'
+                  : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30'
                   }`}
               >
                 <span className="flex items-center gap-2">
@@ -1424,8 +1421,8 @@ const Sidebar: React.FC<SidebarProps> = ({
               title={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
               aria-label={isPinned ? "Desafixar barra lateral" : "Fixar barra lateral no sistema"}
               className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer border ${isPinned
-                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-2xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 border-slate-200 dark:border-slate-700/80'
+                ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500 shadow-2xs'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 border-slate-200 dark:border-slate-700/80'
                 }`}
             >
               <Pin
