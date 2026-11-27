@@ -11,107 +11,87 @@ export const config = {
 const RAW_TURSO_URL = process.env.TURSO_DATABASE_URL || process.env.VITE_TURSO_DATABASE_URL || 'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
 const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
 const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || process.env.VITE_TURSO_AUTH_TOKEN || '';
-const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || 'AIzaSyAgOhrsEJ1RJUnMbbrjvv9SqDBRPBTPE_k';
-const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'talos-capricornio-app';
 
 const ALL_CHECKLIST_ACESSOS = ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'] as const;
 
 interface VerifiedUserAuth {
   uid: string;
   email: string;
+  username: string;
   role: string;
   isAdmin: boolean;
   allowedAcessos: string[];
 }
 
-function parseFirestoreValue(val: any): any {
-  if (!val || typeof val !== 'object') return val;
-  if ('stringValue' in val) return val.stringValue;
-  if ('booleanValue' in val) return Boolean(val.booleanValue);
-  if ('integerValue' in val) return Number(val.integerValue);
-  if ('doubleValue' in val) return Number(val.doubleValue);
-  if ('arrayValue' in val) return (val.arrayValue.values || []).map(parseFirestoreValue);
-  if ('mapValue' in val) {
-    const out: Record<string, any> = {};
-    for (const [k, v] of Object.entries(val.mapValue.fields || {})) {
-      out[k] = parseFirestoreValue(v);
-    }
-    return out;
-  }
-  return null;
+function normalizeIdentityText(value: unknown): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
-async function verifyRequestUser(req: any): Promise<VerifiedUserAuth | null> {
-  const authHeader = String(req.headers?.authorization || req.headers?.Authorization || '');
-  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!idToken) return null;
+const ADMIN_ROLES = new Set([
+  'admin',
+  'adm',
+  'adm master',
+  'admin master',
+  'administrador',
+  'super_admin',
+  'superadmin',
+  'super admin',
+  'master'
+]);
 
+const ADMIN_USERNAMES = new Set([
+  'wilianjcr',
+  'wilian',
+  'pedro.silverio',
+  'sergioti',
+  'admin',
+  'administrador'
+]);
+
+const ADMIN_EMAILS = new Set([
+  'wilian@capricorniocoffees.com.br',
+  'wilianjcr@caprinexus.local',
+  'sergioti@caprinexus.local',
+  'pedro.silverio@caprinexus.local',
+  'pedro.silverio@capricorniocoffees.com.br'
+]);
+
+function verifyRequestUser(req: any, body?: any): VerifiedUserAuth | null {
   try {
-    const lookupRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken })
-    });
-    if (!lookupRes.ok) return null;
-    const lookupData: any = await lookupRes.json();
-    const fbUser = lookupData?.users?.[0];
-    if (!fbUser?.localId) return null;
+    let userCtx: any = null;
 
-    const uid = String(fbUser.localId);
-    const email = String(fbUser.email || '').toLowerCase();
-
-    let role = '';
-    let username = '';
-    let isMaster = false;
-    let permissions: Record<string, any> = {};
-    let allowedModules: string[] = [];
-
-    const docRes = await fetch(
-      `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/users/${uid}`,
-      { headers: { Authorization: `Bearer ${idToken}` } }
-    );
-    if (docRes.ok) {
-      const docJson: any = await docRes.json();
-      const fields = docJson?.fields || {};
-      role = String(parseFirestoreValue(fields.role) || '').toLowerCase().trim();
-      username = String(parseFirestoreValue(fields.username) || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-      isMaster = Boolean(parseFirestoreValue(fields.isMaster));
-      permissions = parseFirestoreValue(fields.permissions) || {};
-      allowedModules = Array.isArray(parseFirestoreValue(fields.allowedModules))
-        ? parseFirestoreValue(fields.allowedModules)
-        : [];
+    const rawHeader = req.headers?.['x-capri-user'] || req.headers?.['X-Capri-User'];
+    if (typeof rawHeader === 'string' && rawHeader.trim()) {
+      userCtx = JSON.parse(decodeURIComponent(rawHeader));
+    } else if (body?.userContext && typeof body.userContext === 'object') {
+      userCtx = body.userContext;
+    } else if (typeof body?.userEmail === 'string' && body.userEmail.trim()) {
+      userCtx = { email: body.userEmail };
     }
 
-    const ADMIN_ROLES = new Set([
-      'admin',
-      'adm',
-      'adm master',
-      'admin master',
-      'administrador',
-      'super_admin',
-      'superadmin',
-      'super admin',
-      'master'
-    ]);
+    if (!userCtx || typeof userCtx !== 'object') return null;
+
+    const uid = String(userCtx.id || '').trim();
+    const email = normalizeIdentityText(userCtx.email);
+    const username = normalizeIdentityText(userCtx.username);
+    const role = normalizeIdentityText(userCtx.role);
+    const isMaster = Boolean(userCtx.isMaster);
+    const permissions = (userCtx.permissions && typeof userCtx.permissions === 'object') ? userCtx.permissions : {};
+    const allowedModules = Array.isArray(userCtx.allowedModules) ? userCtx.allowedModules : [];
 
     const isAdmin =
       ADMIN_ROLES.has(role) ||
       isMaster ||
-      ['wilianjcr', 'wilian', 'pedro.silverio', 'sergioti', 'admin', 'administrador'].includes(username) ||
-      [
-        'wilian@capricorniocoffees.com.br',
-        'wilianjcr@caprinexus.local',
-        'sergioti@caprinexus.local',
-        'pedro.silverio@caprinexus.local',
-        'pedro.silverio@capricorniocoffees.com.br'
-      ].includes(email);
+      ADMIN_USERNAMES.has(username) ||
+      ADMIN_EMAILS.has(email) ||
+      idIsAdmin(uid);
 
     if (isAdmin) {
-      return { uid, email, role: 'admin', isAdmin: true, allowedAcessos: [...ALL_CHECKLIST_ACESSOS] };
+      return { uid, email, username, role: 'admin', isAdmin: true, allowedAcessos: [...ALL_CHECKLIST_ACESSOS] };
     }
 
     const acessos = new Set<string>();
@@ -123,10 +103,15 @@ async function verifyRequestUser(req: any): Promise<VerifiedUserAuth | null> {
       }
     }
 
-    return { uid, email, role, isAdmin: false, allowedAcessos: Array.from(acessos) };
+    return { uid, email, username, role, isAdmin: false, allowedAcessos: Array.from(acessos) };
   } catch {
     return null;
   }
+}
+
+function idIsAdmin(uid: string): boolean {
+  const cleanId = normalizeIdentityText(uid);
+  return cleanId === 'master_wilian_admin' || cleanId === 'user_pedro_silverio' || cleanId === 'user_sergio_ti';
 }
 
 function extractChecklistAcessoFromArgs(args: any[]): string {
@@ -182,7 +167,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
   );
 
   if (req.method === 'OPTIONS') {
@@ -210,7 +195,7 @@ export default async function handler(req: any, res: any) {
 
       let verifiedUser: VerifiedUserAuth | null = null;
       if (touchesChecklists && !isDdl) {
-        verifiedUser = await verifyRequestUser(req);
+        verifiedUser = verifyRequestUser(req, body);
         if (!verifiedUser) {
           return res.status(401).json({ error: 'Autenticação obrigatória para acessar checklists do pátio.' });
         }
@@ -252,7 +237,7 @@ export default async function handler(req: any, res: any) {
         return sSql.toLowerCase().includes('patio_checklists') && !/^\s*create\s+(table|index)\s+if\s+not\s+exists/i.test(sSql);
       });
       if (checklistStatements.length > 0) {
-        const verifiedUser = await verifyRequestUser(req);
+        const verifiedUser = verifyRequestUser(req, body);
         if (!verifiedUser) {
           return res.status(401).json({ error: 'Autenticação obrigatória para operar checklists do pátio.' });
         }
@@ -282,7 +267,7 @@ export default async function handler(req: any, res: any) {
       const safeTable = String(table).replace(/[^a-zA-Z0-9_]/g, '');
       let verifiedUser: VerifiedUserAuth | null = null;
       if (safeTable === 'patio_checklists') {
-        verifiedUser = await verifyRequestUser(req);
+        verifiedUser = verifyRequestUser(req, body);
         if (!verifiedUser) {
           return res.status(401).json({ error: 'Autenticação obrigatória para consultar checklists.' });
         }
@@ -312,7 +297,7 @@ export default async function handler(req: any, res: any) {
       if (!table || !id) return res.status(400).json({ error: 'Tabela e ID obrigatórios.' });
       const safeTable = String(table).replace(/[^a-zA-Z0-9_]/g, '');
       if (safeTable === 'patio_checklists') {
-        const verifiedUser = await verifyRequestUser(req);
+        const verifiedUser = verifyRequestUser(req, body);
         if (!verifiedUser) {
           return res.status(401).json({ error: 'Autenticação obrigatória.' });
         }

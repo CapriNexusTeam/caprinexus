@@ -1,5 +1,4 @@
 import { createClient } from '@libsql/client/web';
-import { auth } from './firebaseConfig';
 import { ProductionEntry } from '../types';
 import {
   DocumentacaoEmbarque,
@@ -22,14 +21,23 @@ export interface TursoClientFacade {
 
 let tursoClientFacade: TursoClientFacade | null = null;
 
-async function getTursoAuthHeaders(): Promise<Record<string, string>> {
+function getTursoAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
-    const currentUser = auth.currentUser;
-    if (currentUser) {
-      const token = await currentUser.getIdToken();
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+    if (typeof window !== 'undefined') {
+      const rawUser = localStorage.getItem('talos_auth_user_v2');
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        const sessionPayload = {
+          id: parsed?.id || '',
+          username: parsed?.username || '',
+          email: parsed?.email || '',
+          role: parsed?.role || '',
+          isMaster: Boolean(parsed?.isMaster),
+          permissions: parsed?.permissions || {},
+          allowedModules: Array.isArray(parsed?.allowedModules) ? parsed.allowedModules : []
+        };
+        headers['X-Capri-User'] = encodeURIComponent(JSON.stringify(sessionPayload));
       }
     }
   } catch (_) {}
@@ -50,7 +58,7 @@ export function getTursoClient(): TursoClientFacade {
 
       // 1. Tenta rota serverless segura (sem expor credenciais no navegador)
       try {
-        const headers = await getTursoAuthHeaders();
+        const headers = getTursoAuthHeaders();
         const res = await fetch('/api/turso', {
           method: 'POST',
           headers,
@@ -93,7 +101,7 @@ export function getTursoClient(): TursoClientFacade {
       const normalized = statements.map(s => typeof s === 'string' ? { sql: s, args: [] } : s);
 
       try {
-        const headers = await getTursoAuthHeaders();
+        const headers = getTursoAuthHeaders();
         const res = await fetch('/api/turso', {
           method: 'POST',
           headers,

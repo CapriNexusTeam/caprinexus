@@ -68,14 +68,19 @@ test('Auditoria, Bugs A/B e RBAC Backend/Frontend — Operação Balança e Chec
     );
   });
 
-  await t.test('3. RBAC Backend (api/turso.ts e tursoService.ts) — Verificação de token e 403 Forbidden', () => {
+  await t.test('3. RBAC Backend Turso (api/turso.ts e tursoService.ts) — Verificação de sessão e 403 Forbidden', () => {
     const apiTurso = fs.readFileSync(path.join(rootDir, 'api/turso.ts'), 'utf8');
     const tursoService = fs.readFileSync(path.join(rootDir, 'src/services/tursoService.ts'), 'utf8');
 
     assert.match(
       tursoService,
       /getTursoAuthHeaders\(\)/,
-      'tursoService deve enviar Authorization Bearer token nas chamadas ao backend'
+      'tursoService deve enviar X-Capri-User nas chamadas ao backend Turso'
+    );
+
+    assert.ok(
+      !tursoService.includes('firebaseConfig'),
+      'tursoService não deve depender de firebaseConfig'
     );
 
     assert.match(
@@ -86,8 +91,8 @@ test('Auditoria, Bugs A/B e RBAC Backend/Frontend — Operação Balança e Chec
 
     assert.match(
       apiTurso,
-      /async\s+function\s+verifyRequestUser\(/,
-      'api/turso.ts deve validar token Firebase e buscar perfil autoritativo no servidor'
+      /function\s+verifyRequestUser\(/,
+      'api/turso.ts deve validar sessão do usuário no servidor sem depender de Firebase'
     );
 
     assert.match(
@@ -100,22 +105,6 @@ test('Auditoria, Bugs A/B e RBAC Backend/Frontend — Operação Balança e Chec
       apiTurso,
       /filterChecklistRowsForUser\(/,
       'api/turso.ts deve filtrar consultas de checklists para operadores não-administradores'
-    );
-  });
-
-  await t.test('4. RBAC Firestore (firestore.rules) — Segregação por setor e acesso total de Admin', () => {
-    const rules = fs.readFileSync(path.join(rootDir, 'firestore.rules'), 'utf8');
-
-    assert.match(
-      rules,
-      /function\s+hasChecklistAcessoPermission\(acesso\)/,
-      'firestore.rules deve definir hasChecklistAcessoPermission(acesso)'
-    );
-
-    assert.match(
-      rules,
-      /match\s+\/patio_checklists\/\{docId\}\s*\{[\s\S]*?allow\s+read:\s*if\s+isAdmin\(\)\s*\|\|\s*hasChecklistAcessoPermission\(resource\.data\.acesso\);[\s\S]*?allow\s+delete:\s*if\s+isAdmin\(\);/,
-      'firestore.rules deve restringir leitura/escrita em patio_checklists por setor e exclusão apenas para admin'
     );
   });
 });

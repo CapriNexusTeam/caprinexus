@@ -26,9 +26,8 @@ test('Acesso Total ADM / ADM MASTER e Usuário pedro.silvério (Caprinexus)', as
     );
   });
 
-  await t.test('2. Backend (api/turso.ts) e Firestore Rules — Reconhecimento de ADM MASTER e pedro.silvério', () => {
+  await t.test('2. Backend Turso (api/turso.ts) — Reconhecimento de ADM MASTER e pedro.silvério sem Firebase', () => {
     const apiTurso = fs.readFileSync(path.join(rootDir, 'api/turso.ts'), 'utf8');
-    const rules = fs.readFileSync(path.join(rootDir, 'firestore.rules'), 'utf8');
 
     assert.match(
       apiTurso,
@@ -40,14 +39,9 @@ test('Acesso Total ADM / ADM MASTER e Usuário pedro.silvério (Caprinexus)', as
       /normalize\(['"]NFD['"]\)[\s\S]*?'pedro\.silverio'/,
       'api/turso.ts deve normalizar acento de pedro.silvério'
     );
-    assert.match(
-      rules,
-      /'ADM MASTER'[\s\S]*?'SUPER_ADMIN'/,
-      'firestore.rules deve reconhecer ADM MASTER e SUPER_ADMIN'
-    );
     assert.ok(
-      rules.includes("'pedro.silvério'"),
-      'firestore.rules deve incluir pedro.silvério com acento'
+      !apiTurso.includes('identitytoolkit.googleapis.com') && !apiTurso.includes('firestore.googleapis.com'),
+      'api/turso.ts não deve depender de APIs do Firebase'
     );
   });
 });

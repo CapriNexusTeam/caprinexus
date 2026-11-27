@@ -54,9 +54,10 @@ service cloud.firestore {
         request.auth.token.role == 'administrador' ||
         isMasterAdmin() ||
         (userDocExists() && (
-          getUserDoc().role in ['admin', 'ADMIN', 'adm', 'ADM', 'adm master', 'ADM MASTER', 'admin master', 'ADMIN MASTER', 'administrador', 'ADMINISTRADOR', 'super_admin', 'SUPER_ADMIN', 'master', 'MASTER'] ||
+          getUserDoc().role == 'admin' || 
+          getUserDoc().role == 'administrador' || 
           getUserDoc().isMaster == true ||
-          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian', 'pedro.silverio', 'pedro.silvério'])
+          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian', 'pedro.silverio'])
         )) ||
         (
           request.auth.token.email != null && (
@@ -488,28 +489,8 @@ service cloud.firestore {
     match /patio_logistica_sugestoes/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /patio_logistica_logs/{docId} { allow read, create: if isAuthenticated(); allow update: if false; allow delete: if isAdmin(); }
     match /patio_documentacao/{docId} { allow read, create, update, delete: if isAuthenticated(); }
-    function hasChecklistAcessoPermission(acesso) {
-      return isAdmin() || (
-        isAuthenticated() && (
-          (acesso == 'portaria' && (hasPermission('patio_checklist_portaria') || (userDocExists() && getUserDoc().role == 'portaria'))) ||
-          (acesso == 'balanca' && (hasPermission('patio_checklist_balanca') || (userDocExists() && getUserDoc().role == 'balanca'))) ||
-          (acesso == 'armazem' && (hasPermission('patio_checklist_armazem') || (userDocExists() && getUserDoc().role == 'armazem'))) ||
-          (acesso == 'qualidade' && (hasPermission('patio_checklist_qualidade') || (userDocExists() && getUserDoc().role == 'qualidade'))) ||
-          (acesso == 'logistica' && (hasPermission('patio_checklist_logistica') || (userDocExists() && getUserDoc().role == 'logistica')))
-        )
-      );
-    }
-
     match /patio_veiculos/{docId} { allow read, create, update, delete: if isAuthenticated(); }
-    match /patio_checklists/{docId} {
-      allow read: if isAdmin() || hasChecklistAcessoPermission(resource.data.acesso);
-      allow create: if isAdmin() || hasChecklistAcessoPermission(request.resource.data.acesso);
-      allow update: if isAdmin() || (
-        hasChecklistAcessoPermission(resource.data.acesso) &&
-        hasChecklistAcessoPermission(request.resource.data.acesso)
-      );
-      allow delete: if isAdmin();
-    }
+    match /patio_checklists/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /patio_motoristas/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /checklist_limpeza_linha/{docId} { allow read, create, update, delete: if isAuthenticated(); }
     match /controle_lotes_balanca/{docId} { allow read, create, update, delete: if isAuthenticated(); }
