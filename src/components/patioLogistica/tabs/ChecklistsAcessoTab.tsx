@@ -779,16 +779,16 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                 key={acesso.id}
                 type="button"
                 onClick={() => onSelecionarAcesso(acesso.id)}
-                className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
+                className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden ${
                   isAtivo
                     ? 'border-teal-500 bg-teal-600 text-white shadow-md ring-2 ring-teal-500/30'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-teal-300 dark:hover:border-slate-700'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <Icon size={22} className={isAtivo ? 'text-white' : 'text-teal-600 dark:text-teal-400'} />
+                <div className="flex items-center justify-between pointer-events-none">
+                  <Icon size={22} className={`pointer-events-none ${isAtivo ? 'text-white' : 'text-teal-600 dark:text-teal-400'}`} />
                   <span
-                    className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                    className={`pointer-events-none text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                       isAtivo ? 'bg-teal-700 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
                     }`}
                   >
@@ -796,14 +796,14 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                   </span>
                 </div>
 
-                <h4 className={`mt-3 text-sm font-black tracking-tight ${isAtivo ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                <h4 className={`mt-3 text-sm font-black tracking-tight pointer-events-none ${isAtivo ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                   {acesso.label}
                 </h4>
-                <p className={`text-[11px] mt-0.5 truncate ${isAtivo ? 'text-teal-100' : 'text-slate-400'}`}>
+                <p className={`text-[11px] mt-0.5 truncate pointer-events-none ${isAtivo ? 'text-teal-100' : 'text-slate-400'}`}>
                   {acesso.setor}
                 </p>
 
-                <div className="mt-3 pt-2.5 border-t border-slate-100/20 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold">
+                <div className="mt-3 pt-2.5 border-t border-slate-100/20 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold pointer-events-none">
                   <span className={isAtivo ? 'text-teal-100' : 'text-teal-600 dark:text-teal-400'}>
                     Abrir Checklist
                   </span>

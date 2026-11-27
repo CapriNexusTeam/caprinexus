@@ -14,7 +14,7 @@ import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs } from '../ModuleTabs';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useAuth } from '../../context/AuthContext';
-import { hasPermission } from '../../rbac';
+import { hasPermission, isMasterAdmin } from '../../rbac';
 import { ModuloSugestoesTab } from '../common/moduleExtras/ModuloSugestoesTab';
 import { ModuloLogsTab } from '../common/moduleExtras/ModuloLogsTab';
 import { ModuloSugestao, ModuloLog, ModuloLogAcao } from '../common/moduleExtras/types';
@@ -79,7 +79,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   const isLogisticaRole = userRole === 'logistica';
   const isQualidadeRole = userRole === 'qualidade';
 
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' || isMasterAdmin(user);
   const hasMacro = isAdmin || isLogisticaRole;
 
   // Permissões granulares de abas
@@ -96,7 +96,12 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   // Checklists com permissão concedida
   const allowedChecklists = useMemo<PerfilAcessoChecklist[]>(() => {
-    // 1. Respeita estritamente permissões customizadas concedidas individualmente pelo Admin
+    // 1. Administradores têm acesso pleno e irrestrito a todos os checklists
+    if (isAdmin) {
+      return ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'];
+    }
+
+    // 2. Respeita estritamente permissões customizadas concedidas individualmente pelo Admin
     if (user?.useCustomPermissions) {
       const list: PerfilAcessoChecklist[] = [];
       const perms = user.permissions || {};
@@ -111,7 +116,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       return list;
     }
 
-    // 2. Regra estrita por papel padrão: cada setor acessa única e exclusivamente seu respectivo checklist
+    // 3. Regra estrita por papel padrão: cada setor acessa única e exclusivamente seu respectivo checklist
     if (isPortariaRole) {
       return ['portaria'];
     }
@@ -126,11 +131,6 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     }
     if (isLogisticaRole) {
       return ['logistica'];
-    }
-
-    // 3. Administradores têm acesso pleno a todos os checklists
-    if (isAdmin) {
-      return ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'];
     }
 
     // 4. Checagem granular complementar
@@ -352,7 +352,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   const [acessoChecklist, setAcessoChecklist] = useState<PerfilAcessoChecklist>(() => {
     // 1. Checa parâmetro de rota ou sessão direta
-    const param = searchParams.get('acesso') || sessionStorage.getItem('capri_target_checklist_acesso');
+    const param = searchParams.get('acesso') || searchParams.get('cargo') || sessionStorage.getItem('capri_target_checklist_acesso');
     if (param) {
       const clean = param.toLowerCase().replace('patio_checklist_', '').trim();
       const valid: PerfilAcessoChecklist = clean === 'operacao' ? 'armazem' : clean as any;
@@ -376,7 +376,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   useEffect(() => {
     const searchString = searchParams.toString();
     const tabParam = searchParams.get('tab');
-    const acessoParam = searchParams.get('acesso') || sessionStorage.getItem('capri_target_checklist_acesso');
+    const acessoParam = searchParams.get('acesso') || searchParams.get('cargo') || sessionStorage.getItem('capri_target_checklist_acesso');
 
     if (handledSearchParamsRef.current !== searchString || acessoParam) {
       handledSearchParamsRef.current = searchString;
@@ -397,7 +397,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         }
       }
     }
-  }, [searchParams, allowedChecklists]);
+  }, [searchParams, allowedChecklists, isAdmin]);
 
   useEffect(() => {
     if (acessoRestrito && acessoChecklist !== acessoRestrito) {
