@@ -56,6 +56,7 @@ import {
   formatBrDate
 } from '../../../utils/permissionNormalizer';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
+import { provisionFirebaseAuthUser } from '../../../services/userAccessService';
 
 export interface ChecklistDefinition {
   id: string;
@@ -323,7 +324,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         setCargo('');
         setStatus('Ativo');
         setRole(initRole);
-        setPassword('000');
+        setPassword('000000');
         setIsForceReset(true);
 
         const def = getInitialPermissionsForRole(initRole);
@@ -362,7 +363,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   };
 
   const handleSetTemporaryPassword = () => {
-    setPassword('000');
+    setPassword('000000');
     setIsForceReset(true);
   };
 
@@ -611,8 +612,8 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
       alert('Senha é obrigatória para novos usuários.');
       return;
     }
-    if (password && password !== '000' && password !== '0000' && password.length < 4) {
-      alert('A senha deve ter no mínimo 4 caracteres (ou 000 para temporária).');
+    if (password && password !== '000' && password !== '0000' && password !== '000000' && password.length < 6) {
+      alert('A senha deve ter no mínimo 6 caracteres (ou 000000 para temporária).');
       return;
     }
 
@@ -645,7 +646,13 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
     try {
       const cleanUsername = username.trim();
       const targetEmail = user?.email || (cleanUsername.toLowerCase().replace(/\s+/g, '.') + '@caprinexus.local');
-      const isTemp = password === '000' || password === '0000' || isForceReset;
+      const isTemp = password === '000' || password === '0000' || password === '000000' || isForceReset;
+
+      if (!user) {
+        // Novo usuário criado pelo modal: provisiona no Firebase Auth com instância secundária
+        const provPass = password && password.length >= 6 ? password : '000000';
+        await provisionFirebaseAuthUser(targetEmail, provPass);
+      }
 
       // Governança RDV e Despesas de Viagem: sincroniza rdvAccess respeitando módulo e subabas
       const rdvActions = normalizeModuleActions(permissions['rdv']);
@@ -985,9 +992,9 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         value={password}
                         onChange={(e) => {
                           setPassword(e.target.value);
-                          if (e.target.value !== '000' && e.target.value !== '0000') setIsForceReset(false);
+                          if (e.target.value !== '000' && e.target.value !== '0000' && e.target.value !== '000000') setIsForceReset(false);
                         }}
-                        placeholder={user ? '••••••••' : 'Defina uma senha ou use 000'}
+                        placeholder={user ? '••••••••' : 'Mínimo 6 caracteres, ex: 000000'}
                         className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-mono"
                       />
                       <Lock size={15} className="absolute right-3 top-2.5 text-slate-500" />
@@ -999,9 +1006,9 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
                         className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
                       >
                         <KeyRound size={12} />
-                        Definir "000" (Exige troca no login)
+                        Definir "000000" (Exige troca no login)
                       </button>
-                      {(password === '000' || password === '0000' || isForceReset) && (
+                      {(password === '000' || password === '0000' || password === '000000' || isForceReset) && (
                         <span className="text-[10px] text-amber-300 font-semibold animate-pulse">
                           Exigirá nova senha no próximo login
                         </span>

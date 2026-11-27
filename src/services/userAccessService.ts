@@ -9,7 +9,9 @@ import {
   normalizeNavigationId 
 } from '../constants/navigationConfig';
 import { ROLE_DEFAULT_PERMISSIONS, isMasterAdmin } from '../rbac';
-import { db, auth } from './firebaseConfig';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/auth';
+import { db, auth, firebaseConfig } from './firebaseConfig';
 import { systemSyncService } from './systemSyncService';
 
 export interface EffectiveAccessResult {
@@ -26,7 +28,42 @@ export interface EffectiveAccessResult {
 export const USERS_STORAGE_KEY = 'talos_registered_accounts_v2';
 export const AUTH_STORAGE_KEY = 'talos_auth_user_v2';
 export const USERS_CACHE_KEY = 'talos_users_cache';
-export const DEFAULT_TEMPORARY_PASSWORD = '0000';
+export const DEFAULT_TEMPORARY_PASSWORD = '000000';
+
+/**
+ * Provisiona um usuário no Firebase Auth utilizando uma instância secundária temporária,
+ * impedindo que o Administrador logado atualmente seja desconectado.
+ */
+export async function provisionFirebaseAuthUser(
+  email: string,
+  pass: string = DEFAULT_TEMPORARY_PASSWORD
+): Promise<{ success: boolean; uid?: string; error?: string }> {
+  const cleanEmail = email.trim().toLowerCase();
+  const safePass = pass && pass.length >= 6 ? pass : (DEFAULT_TEMPORARY_PASSWORD || '000000');
+  const tempAppName = `AdminUserProvisioner_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  let tempApp: firebase.app.App | null = null;
+
+  try {
+    tempApp = firebase.initializeApp(firebaseConfig, tempAppName);
+    const cred = await tempApp.auth().createUserWithEmailAndPassword(cleanEmail, safePass);
+    const uid = cred.user?.uid;
+    await tempApp.auth().signOut().catch(() => {});
+    return { success: true, uid };
+  } catch (err: any) {
+    const code = err?.code || '';
+    if (code === 'auth/email-already-in-use') {
+      return { success: true };
+    }
+    console.error('[provisionFirebaseAuthUser] Erro ao provisionar usuário no Firebase Auth:', err);
+    return { success: false, error: err?.message || code };
+  } finally {
+    if (tempApp) {
+      try {
+        await tempApp.delete();
+      } catch (_) {}
+    }
+  }
+}
 
 /**
  * Conjunto de rotas e identificadores utilitários/globais que NUNCA são módulos operacionais configuráveis.
@@ -758,7 +795,7 @@ export async function permanentlyDeleteUserAccount(
 }
 
 /**
- * Redefine a senha do usuário para a senha padrão oficial '0000' (quatro zeros)
+ * Redefine a senha do usuário para a senha padrão oficial '000000' (seis zeros)
  * e ativa forcePasswordChange = true, obrigando a criação de nova senha no próximo login.
  */
 export async function resetUserPasswordToDefault(
@@ -814,14 +851,15 @@ export async function resetUserPasswordToDefault(
 
   return {
     success: true,
-    message: 'Senha redefinida com sucesso para 0000. O usuário deverá criar uma nova senha no próximo acesso.',
+    message: `Senha redefinida com sucesso para ${DEFAULT_TEMPORARY_PASSWORD}. O usuário deverá criar uma nova senha no próximo acesso.`,
     temporaryPassword: DEFAULT_TEMPORARY_PASSWORD
   };
 }
 
 /**
  * Criação simplificada de novo usuário contendo apenas NOME e LOGIN (Item 20).
- * Status inicial: PENDENTE. Senha inicial: 0000 com forcePasswordChange = true.
+ * Status inicial: PENDENTE. Senha inicial: 000000 com forcePasswordChange = true.
+ * Provisiona no Firebase Auth utilizando instância secundária sem deslogar o admin.
  */
 export async function createNewUserAccount(
   nome: string,
@@ -837,11 +875,15 @@ export async function createNewUserAccount(
     throw new Error('O login deve ter pelo menos 3 caracteres.');
   }
 
-  const newId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const generatedEmail = `${cleanLogin.toLowerCase()}@caprinexus.local`;
+  const fallbackId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  // 1. Provisiona no Firebase Auth com instância secundária temporária
+  const authProvision = await provisionFirebaseAuthUser(generatedEmail, DEFAULT_TEMPORARY_PASSWORD);
+  const targetId = authProvision.uid || fallbackId;
 
   const newUser: AppUser = {
-    id: newId,
+    id: targetId,
     name: cleanNome,
     username: cleanLogin,
     email: generatedEmail,
@@ -856,13 +898,14 @@ export async function createNewUserAccount(
     updatedAt: new Date().toISOString()
   } as any;
 
-  // 1. Grava no Firestore
-  await db.collection('users').doc(newId).set({
+  // 2. Grava no Firestore
+  await db.collection('users').doc(targetId).set({
     ...newUser,
-    password: DEFAULT_TEMPORARY_PASSWORD
+    password: DEFAULT_TEMPORARY_PASSWORD,
+    senha: DEFAULT_TEMPORARY_PASSWORD
   });
 
-  // 2. Grava na persistência local
+  // 3. Grava na persistência local
   try {
     const raw = localStorage.getItem(USERS_STORAGE_KEY);
     const accounts = raw ? JSON.parse(raw) : [];
@@ -873,9 +916,9 @@ export async function createNewUserAccount(
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
   } catch (_) {}
 
-  // 3. Broadcast
+  // 4. Broadcast
   try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_created', { userId: newId, user: newUser });
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_created', { userId: targetId, user: newUser });
   } catch (_) {}
 
   if (typeof window !== 'undefined') {
@@ -885,7 +928,7 @@ export async function createNewUserAccount(
   return {
     success: true,
     user: newUser,
-    message: `Usuário ${cleanLogin} cadastrado com sucesso com status Pendente. Senha inicial: 0000.`
+    message: `Usuário ${cleanLogin} cadastrado com sucesso com status Pendente. Senha inicial: ${DEFAULT_TEMPORARY_PASSWORD}.`
   };
 }
 

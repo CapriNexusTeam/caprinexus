@@ -280,8 +280,8 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     setModalConfirm({
       isOpen: true,
       title: 'Redefinir Senha do Usuário',
-      description: `Deseja redefinir a senha do usuário ${u.name || u.username} (@${u.username}) para a senha provisória padrão 0000?\n\nO usuário será obrigado a cadastrar uma nova senha definitiva no primeiro acesso.`,
-      confirmText: 'Redefinir para 0000',
+      description: `Deseja redefinir a senha do usuário ${u.name || u.username} (@${u.username}) para a senha provisória padrão 000000?\n\nO usuário será obrigado a cadastrar uma nova senha definitiva no primeiro acesso.`,
+      confirmText: 'Redefinir para 000000',
       confirmColor: 'amber',
       onConfirm: async () => {
         try {

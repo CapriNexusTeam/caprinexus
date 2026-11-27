@@ -160,8 +160,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
       setLocalError('O nome de usuário deve ter pelo menos 3 caracteres.');
       return;
     }
-    if (!newPassword || newPassword.length < 3) {
-      setLocalError('A senha deve ter pelo menos 3 caracteres.');
+    if (!newPassword || newPassword.length < 6) {
+      setLocalError('A senha deve ter no mínimo 6 caracteres.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -469,7 +469,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
-                    placeholder="Defina sua senha de acesso"
+                    placeholder="Mínimo 6 caracteres"
                     className="w-full text-xs pl-10 pr-10 py-2.5 rounded-xl bg-slate-950/70 border border-slate-700 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
                     required
                   />

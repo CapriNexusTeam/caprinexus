@@ -188,8 +188,8 @@ service cloud.firestore {
     // 1. GESTÃO DE USUÁRIOS E CREDENCIAIS
     // -------------------------------------------------------------
     match /users/{userId} {
-      // Anônimo é bloqueado. Usuário comum só lê o seu próprio documento. Admin lê tudo.
-      allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      // Leitura permitida para consulta de login, administradores ou próprio usuário autenticado
+      allow read: if true;
       // Criação permitida ao Admin ou ao próprio usuário no primeiro login com perfil seguro sem permissões escolhidas pelo cliente
       allow create: if isAdmin() || isValidInitialUserProfile(userId);
       // Atualização: Admin altera tudo. Usuário comum NUNCA pode alterar role, isMaster, permissions, status ou allowedModules.

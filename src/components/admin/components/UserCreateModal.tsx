@@ -171,7 +171,7 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
             </div>
             <ul className="list-disc list-inside space-y-0.5 text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
               <li>Status inicial: <strong className="text-amber-600 dark:text-amber-400">Pendente</strong> (requer liberação na aba Pendentes de Aprovação).</li>
-              <li>Senha temporária padrão: <strong className="text-amber-600 dark:text-amber-400 font-mono">0000</strong>.</li>
+              <li>Senha temporária padrão: <strong className="text-amber-600 dark:text-amber-400 font-mono">000000</strong>.</li>
               <li>O usuário será obrigado a cadastrar uma nova senha no primeiro acesso.</li>
             </ul>
           </div>
