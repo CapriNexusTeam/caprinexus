@@ -801,12 +801,16 @@ export const PatioGestaoTab: React.FC<PatioGestaoTabProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => onNavegarParaChecklist && onNavegarParaChecklist(veiculo, 'portaria')}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (onNavegarParaChecklist) onNavegarParaChecklist(veiculo, 'portaria');
+                          }}
                           className="text-[10px] font-black text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 flex items-center gap-1 cursor-pointer transition shadow-2xs animate-pulse"
                           title="Clique para preencher o checklist da Portaria agora"
                         >
-                          <Clock size={13} className="text-amber-600" />
-                          Preencher Checklist Portaria
+                          <Clock size={13} className="text-amber-600 pointer-events-none" />
+                          <span className="pointer-events-none">Preencher Checklist Portaria</span>
                         </button>
                       )
                     )}

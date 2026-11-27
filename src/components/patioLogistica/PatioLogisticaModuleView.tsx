@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
   Truck,
@@ -172,7 +173,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     try {
       const searchParamsObj = new URLSearchParams(window.location.search);
       const tabParam = searchParamsObj.get('tab');
-      if (tabParam === 'checklists') return 'checklists';
+      if (tabParam === 'checklists' || tabParam === 'checklist') return 'checklists';
       if (tabParam === 'documentacao') return 'documentacao';
       if (tabParam === 'regras') return 'regras';
       if (tabParam === 'sugestoes') return 'sugestoes';
@@ -387,7 +388,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
     if (handledSearchParamsRef.current !== searchString || acessoParam) {
       handledSearchParamsRef.current = searchString;
 
-      if (tabParam === 'checklists') {
+      if (tabParam === 'checklists' || tabParam === 'checklist') {
         setActiveTab('checklists');
       }
 
@@ -824,7 +825,14 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       .replace(/[\u0300-\u036f]/g, '')
       .trim();
 
-    const target: PerfilAcessoChecklist = mapaEtapas[chave] || 'portaria';
+    let target: PerfilAcessoChecklist = mapaEtapas[chave] || 'portaria';
+    if (!mapaEtapas[chave]) {
+      if (chave.includes('balanca')) target = 'balanca';
+      else if (chave.includes('armazem')) target = 'armazem';
+      else if (chave.includes('qualidade')) target = 'qualidade';
+      else if (chave.includes('logistica') || chave.includes('liberacao') || chave.includes('finalizado')) target = 'logistica';
+      else target = 'portaria';
+    }
 
     if (!isAdmin && !allowedChecklists.includes(target)) {
       alert(`Acesso negado: seu perfil não possui permissão para abrir ou editar o checklist do setor "${target.toUpperCase()}".`);
@@ -986,10 +994,10 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
         )}
       </div>
 
-      {/* Modal Compartilhado de Checklist (Abertura direta a partir do Pátio Inteiro com dados do Turso) */}
-      {checklistModalAberto && (
+      {/* Modal Compartilhado de Checklist (Portal no document.body para garantir abertura acima de qualquer z-index) */}
+      {checklistModalAberto && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150"
           onClick={() => {
             setChecklistModalAberto(null);
             setVeiculoPreSelecionado(null);
@@ -1048,7 +1056,8 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
