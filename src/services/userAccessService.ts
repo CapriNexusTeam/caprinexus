@@ -2,11 +2,11 @@
 // Serviço central, oficial e canônico para gestão de usuários, autorização (effectiveAccess),
 // mutations de permissão com read-after-write, exclusão definitiva e sincronização cross-device.
 
-import { AppUser, UserRole, UserPermissions, PermissionAction } from '../types';
-import { 
-  NAVIGATION_CONFIG, 
-  getPermissionNodes, 
-  normalizeNavigationId 
+import { AppUser, UserRole, UserPermissions } from '../types';
+import {
+  NAVIGATION_CONFIG,
+  getPermissionNodes,
+  normalizeNavigationId
 } from '../constants/navigationConfig';
 import { ROLE_DEFAULT_PERMISSIONS, isMasterAdmin, isAdminOrMaster } from '../rbac';
 import firebase from 'firebase/compat/app';
@@ -47,7 +47,7 @@ export async function provisionFirebaseAuthUser(
     tempApp = firebase.initializeApp(firebaseConfig, tempAppName);
     const cred = await tempApp.auth().createUserWithEmailAndPassword(cleanEmail, safePass);
     const uid = cred.user?.uid;
-    await tempApp.auth().signOut().catch(() => {});
+    await tempApp.auth().signOut().catch(() => { });
     return { success: true, uid };
   } catch (err: any) {
     const code = err?.code || '';
@@ -60,7 +60,7 @@ export async function provisionFirebaseAuthUser(
     if (tempApp) {
       try {
         await tempApp.delete();
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 }
@@ -142,7 +142,7 @@ export function convertAllowedModulesToPermissions(
   }
 
   // Se tem qualquer almoxarifado filho, garante acesso ao portal pai 'almoxarifado'
-  const hasAnyAlmox = 
+  const hasAnyAlmox =
     allowedModules.includes('almoxarifado') ||
     allowedModules.includes('almoxarifado_armazem') ||
     allowedModules.includes('almoxarifado_embalagem') ||
@@ -349,7 +349,7 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
 
   // Regra do portal Almoxarifado:
   // Se possuir acesso a qualquer um dos três almoxarifados filhos, o portal pai está liberado
-  const hasChildAlmox = 
+  const hasChildAlmox =
     allowed.includes('almoxarifado_armazem') ||
     allowed.includes('almoxarifado_embalagem') ||
     allowed.includes('almoxarifado_administrativo');
@@ -444,819 +444,743 @@ export async function saveUserAccess(
     updatedAt: new Date().toISOString()
   };
 
-  // 1. Grava no documento primário do Firestore
+  // 1. Grava permissões via endpoint seguro /api/user-access (Firebase Admin SDK) com Firebase ID Token
   if (extraUpdates?.username) {
     const cleanU = extraUpdates.username.trim().replace(/\s+/g, '.');
     payload.username = cleanU;
     payload.usernameLower = cleanU.toLowerCase();
   }
 
-  const primaryDocRef = db.collection('users').doc(userId);
-  await primaryDocRef.set(payload, { merge: true });
-  try {
-    // Sobrescreve explicitamente o mapa de permissions e allowedModules para evitar que o Firestore mescle chaves desmarcadas
-    await primaryDocRef.update({
-      permissions: granularPermissions,
-      allowedModules: normalizedModules,
-      specialCapabilities: normalizedCapabilities,
-      useCustomPermissions: true,
-      rdvAccess: payload.rdvAccess,
-      updatedAt: payload.updatedAt
-    });
-  } catch (_) {}
-
-  // 2. Coleta e sincroniza todos os documentos vinculados (espelhos por sourceDocId, por username e por email)
-  let broadcastUsername = extraUpdates?.username || payload.username || '';
-  let broadcastEmail = extraUpdates?.email || payload.email || '';
-  try {
-    const primarySnap = await primaryDocRef.get();
-    const primaryData = primarySnap.exists ? (primarySnap.data() as any) : null;
-    const targetUsername = (primaryData?.username || extraUpdates?.username || '').toLowerCase().trim();
-    const targetEmail = (primaryData?.email || extraUpdates?.email || '').toLowerCase().trim();
-    const parentDocId = primaryData?.sourceDocId;
-    if (targetUsername && !broadcastUsername) broadcastUsername = targetUsername;
-    if (targetEmail && !broadcastEmail) broadcastEmail = targetEmail;
-
-    const relatedDocRefs = new Map<string, any>();
-
-    if (parentDocId && parentDocId !== userId) {
-      relatedDocRefs.set(parentDocId, db.collection('users').doc(parentDocId));
-    }
-
-    // Busca por sourceDocId == userId
-    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-    mirrorSnaps.forEach(s => {
-      if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
-    });
-
-    // Se houver parentDocId, busca outros espelhos que apontam para o mesmo pai
-    if (parentDocId) {
-      const siblingSnaps = await db.collection('users').where('sourceDocId', '==', parentDocId).get();
-      siblingSnaps.forEach(s => {
-        if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
-      });
-    }
-
-    // Busca por username (com proteção estrita contra contaminação cruzada de contas com e-mails distintos)
-    if (targetUsername) {
-      const uSnaps = await db.collection('users').where('username', '==', targetUsername).get();
-      uSnaps.forEach(s => {
-        if (s.id !== userId) {
-          const sData = s.data() as any;
-          if (targetEmail && sData?.email && sData.email.toLowerCase().trim() !== targetEmail) {
-            return; // Bloqueia contaminação cruzada entre contas com e-mails diferentes
-          }
-          relatedDocRefs.set(s.id, s.ref);
-        }
-      });
-    }
-
-    // Busca por email
-    if (targetEmail) {
-      const eSnaps = await db.collection('users').where('email', '==', targetEmail).get();
-      eSnaps.forEach(s => {
-        if (s.id !== userId) relatedDocRefs.set(s.id, s.ref);
-      });
-    }
-
-    // Atualiza cada documento vinculado individualmente para garantir integridade e sobrescrita limpa
-    for (const [, docRef] of relatedDocRefs) {
-      try {
-        await docRef.set(payload, { merge: true });
-        await docRef.update({
-          permissions: granularPermissions,
-          allowedModules: normalizedModules,
-          specialCapabilities: normalizedCapabilities,
-          useCustomPermissions: true,
-          rdvAccess: payload.rdvAccess,
-          updatedAt: payload.updatedAt
-        });
-      } catch (err) {
-        console.warn('[UserAccessService] Aviso ao atualizar documento vinculado:', docRef.path, err);
-      }
-    }
-  } catch (err) {
-    console.warn('[UserAccessService] Falha ao atualizar documentos vinculados:', err);
+  const fbUser = auth.currentUser;
+  if (!fbUser) {
+    throw new Error('Sessão de autenticação Firebase não encontrada. Faça login novamente para salvar permissões.');
   }
 
-  // 3. READ-AFTER-WRITE OBRIGATÓRIO: Busca novamente o usuário no Firestore para conferência real
-  let readBackUser: AppUser | null = null;
-  let readBackConfirmed = false;
+  const idToken = await fbUser.getIdToken(true);
+  const apiRes = await fetch('/api/user-access', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`
+    },
+    body: JSON.stringify({
+      targetUserId: userId,
+      allowedModules: normalizedModules,
+      specialCapabilities: normalizedCapabilities,
+      permissions: granularPermissions,
+      rdvAccess: payload.rdvAccess
+    })
+  });
 
-  try {
-    const freshSnap = await primaryDocRef.get();
-    if (freshSnap.exists) {
-      const freshData = freshSnap.data() as any;
-      const freshAllowed = Array.isArray(freshData.allowedModules) 
-        ? freshData.allowedModules 
-        : Object.keys(freshData.permissions || {});
-      // Confirma que os módulos salvos constam no registro retornado
-      const hasAll = normalizedModules.every(m => freshAllowed.includes(m) || freshAllowed.includes(normalizeNavigationId(m)));
-      if (hasAll) {
-        readBackConfirmed = true;
-      }
-      readBackUser = {
+  const apiJson = await apiRes.json().catch(() => ({}));
+  if (!apiRes.ok || !apiJson?.success) {
+    throw new Error(apiJson?.error || `Falha ao salvar permissões no servidor (HTTP ${apiRes.status}).`);
+  }
+
+  const readBackUser: AppUser | null = apiJson.user
+    ? ({
+        ...apiJson.user,
         id: userId,
-        ...freshData,
         allowedModules: normalizedModules,
         specialCapabilities: normalizedCapabilities,
         permissions: granularPermissions,
         useCustomPermissions: true
-      } as AppUser;
-    }
-  } catch (err) {
-    console.warn('[UserAccessService] Read-after-write aviso:', err);
-  }
+      } as AppUser)
+    : null;
+  const readBackConfirmed = Boolean(readBackUser);
 
-  // 4. Invalida e sincroniza o armazenamento local (localStorage)
-  try {
-    const rawAccounts = localStorage.getItem(USERS_STORAGE_KEY);
-    if (rawAccounts) {
-      const accounts = JSON.parse(rawAccounts);
-      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
-      if (idx !== -1) {
-        accounts[idx].user = {
-          ...accounts[idx].user,
-          ...payload
-        };
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+  const broadcastUsername = readBackUser?.username || extraUpdates?.username || payload.username || '';
+  const broadcastEmail = readBackUser?.email || extraUpdates?.email || payload.email || '';
+
+    // 4. Invalida e sincroniza o armazenamento local (localStorage)
+    try {
+      const rawAccounts = localStorage.getItem(USERS_STORAGE_KEY);
+      if (rawAccounts) {
+        const accounts = JSON.parse(rawAccounts);
+        const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+        if (idx !== -1) {
+          accounts[idx].user = {
+            ...accounts[idx].user,
+            ...payload
+          };
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+        }
       }
-    }
-  } catch (_) {}
+    } catch (_) { }
 
-  // 5. Se o usuário atual logado neste cliente for o alterado, atualiza imediatamente talos_auth_user_v2
-  try {
-    const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (rawAuth) {
-      const authUser = JSON.parse(rawAuth);
-      if (authUser.id === userId) {
-        const mergedAuth = { ...authUser, ...payload };
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(mergedAuth));
+    // 5. Se o usuário atual logado neste cliente for o alterado, atualiza imediatamente talos_auth_user_v2
+    try {
+      const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (rawAuth) {
+        const authUser = JSON.parse(rawAuth);
+        if (authUser.id === userId) {
+          const mergedAuth = { ...authUser, ...payload };
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(mergedAuth));
+        }
       }
-    }
-  } catch (_) {}
+    } catch (_) { }
 
-  // 6. Broadcast reativo cross-device e cross-session
-  try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', {
-      userId,
-      username: broadcastUsername,
-      email: broadcastEmail,
-      allowedModules: normalizedModules,
-      specialCapabilities: normalizedCapabilities,
-      permissions: granularPermissions,
-      useCustomPermissions: true,
-      updatedAt: payload.updatedAt,
-      updates: payload
-    });
-  } catch (_) {}
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
-      detail: { 
-        userId, 
-        allowedModules: normalizedModules, 
+    // 6. Broadcast reativo cross-device e cross-session
+    try {
+      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', {
+        userId,
+        username: broadcastUsername,
+        email: broadcastEmail,
+        allowedModules: normalizedModules,
         specialCapabilities: normalizedCapabilities,
         permissions: granularPermissions,
         useCustomPermissions: true,
-        updates: payload 
-      }
-    }));
-  }
+        updatedAt: payload.updatedAt,
+        updates: payload
+      });
+    } catch (_) { }
 
-  return {
-    success: true,
-    user: readBackUser || ({ id: userId, ...payload } as AppUser),
-    readBackConfirmed,
-    message: 'Permissões atualizadas e confirmadas com sucesso.'
-  };
-}
-
-/**
- * Exclusão definitiva de um usuário com limpeza de todos os documentos espelhos no Firestore,
- * credenciais e caches locais (localStorage), garantindo que o usuário jamais reapareça.
- */
-export async function permanentlyDeleteUserAccount(
-  userId: string,
-  currentUser?: AppUser | null
-): Promise<{ success: boolean; message: string }> {
-  if (!userId) {
-    throw new Error('ID do usuário não fornecido.');
-  }
-
-  // Proteção do Usuário Master e Administradores Críticos
-  if (isMasterAdmin(userId) || userId === 'master_wilian_admin' || userId === 'user_sergio_ti' || userId === 'user_pedro_silverio') {
-    throw new Error('Operação negada: Contas administrativas mestres não podem ser excluídas.');
-  }
-
-  // 0. Garante que o administrador atual esteja conectado no Firebase Auth para cumprir as regras de segurança
-  const adminUser = currentUser || (() => {
-    try {
-      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      return raw ? JSON.parse(raw) as AppUser : null;
-    } catch {
-      return null;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+        detail: {
+          userId,
+          allowedModules: normalizedModules,
+          specialCapabilities: normalizedCapabilities,
+          permissions: granularPermissions,
+          useCustomPermissions: true,
+          updates: payload
+        }
+      }));
     }
-  })();
 
-  if (adminUser) {
+    return {
+      success: true,
+      user: readBackUser || ({ id: userId, ...payload } as AppUser),
+      readBackConfirmed,
+      message: 'Permissões atualizadas e confirmadas com sucesso.'
+    };
+  }
+
+  /**
+   * Exclusão definitiva de um usuário com limpeza de todos os documentos espelhos no Firestore,
+   * credenciais e caches locais (localStorage), garantindo que o usuário jamais reapareça.
+   */
+  export async function permanentlyDeleteUserAccount(
+    userId: string,
+    currentUser?: AppUser | null
+  ): Promise<{ success: boolean; message: string }> {
+    if (!userId) {
+      throw new Error('ID do usuário não fornecido.');
+    }
+
+    // Proteção do Usuário Master e Administradores Críticos
+    if (isMasterAdmin(userId) || userId === 'master_wilian_admin' || userId === 'user_sergio_ti' || userId === 'user_pedro_silverio') {
+      throw new Error('Operação negada: Contas administrativas mestres não podem ser excluídas.');
+    }
+
+    // 0. Garante que o administrador atual esteja conectado no Firebase Auth para cumprir as regras de segurança
+    const adminUser = currentUser || (() => {
+      try {
+        const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+        return raw ? JSON.parse(raw) as AppUser : null;
+      } catch {
+        return null;
+      }
+    })();
+
+    if (adminUser) {
+      try {
+        const adminEmail = (adminUser.email || '').toLowerCase().trim();
+        const currentAuthEmail = (auth.currentUser?.email || '').toLowerCase().trim();
+        if (!auth.currentUser || (adminEmail && currentAuthEmail !== adminEmail)) {
+          const rawEmail = adminEmail && adminEmail.includes('@')
+            ? adminEmail
+            : `${(adminUser.username || adminUser.id).toLowerCase().trim()}@caprinexus.local`;
+          const passToUse = (adminUser as any).password || (adminUser as any).senha || (isMasterAdmin(adminUser) ? '3Amcfrenadacg' : 'CapriNexus@2026');
+          try {
+            await auth.signInWithEmailAndPassword(rawEmail, passToUse);
+          } catch {
+            await auth.signInWithEmailAndPassword(rawEmail, 'CapriNexus@2026').catch(() => { });
+          }
+        }
+      } catch (authErr) {
+        console.warn('[UserAccessService] Aviso ao sincronizar sessão de administrador antes de exclusão:', authErr);
+      }
+    }
+
+    // 1. Localiza dados para cruzamento de espelhos
+    let userEmail = '';
+    let username = '';
+    let primaryDocExists = false;
     try {
-      const adminEmail = (adminUser.email || '').toLowerCase().trim();
-      const currentAuthEmail = (auth.currentUser?.email || '').toLowerCase().trim();
-      if (!auth.currentUser || (adminEmail && currentAuthEmail !== adminEmail)) {
-        const rawEmail = adminEmail && adminEmail.includes('@')
-          ? adminEmail
-          : `${(adminUser.username || adminUser.id).toLowerCase().trim()}@caprinexus.local`;
-        const passToUse = (adminUser as any).password || (adminUser as any).senha || (isMasterAdmin(adminUser) ? '3Amcfrenadacg' : 'CapriNexus@2026');
-        try {
-          await auth.signInWithEmailAndPassword(rawEmail, passToUse);
-        } catch {
-          await auth.signInWithEmailAndPassword(rawEmail, 'CapriNexus@2026').catch(() => {});
+      const primarySnap = await db.collection('users').doc(userId).get();
+      if (primarySnap.exists) {
+        primaryDocExists = true;
+        const d = primarySnap.data();
+        userEmail = (d?.email || '').toLowerCase().trim();
+        username = (d?.username || '').toLowerCase().trim();
+      }
+    } catch (readErr: any) {
+      console.warn('[UserAccessService] Aviso ao consultar documento no Firestore:', readErr);
+    }
+
+    // 2. Exclusão de todos os documentos principais e espelhos no Firestore
+    try {
+      // a. Documento principal (exclui no Firestore se existir ou garante que não exista)
+      try {
+        await db.collection('users').doc(userId).delete();
+      } catch (docErr: any) {
+        if (!primaryDocExists) {
+          console.warn('[UserAccessService] Documento principal já não existia no Firestore.');
+        } else {
+          throw docErr;
         }
       }
-    } catch (authErr) {
-      console.warn('[UserAccessService] Aviso ao sincronizar sessão de administrador antes de exclusão:', authErr);
-    }
-  }
 
-  // 1. Localiza dados para cruzamento de espelhos
-  let userEmail = '';
-  let username = '';
-  let primaryDocExists = false;
-  try {
-    const primarySnap = await db.collection('users').doc(userId).get();
-    if (primarySnap.exists) {
-      primaryDocExists = true;
-      const d = primarySnap.data();
-      userEmail = (d?.email || '').toLowerCase().trim();
-      username = (d?.username || '').toLowerCase().trim();
-    }
-  } catch (readErr: any) {
-    console.warn('[UserAccessService] Aviso ao consultar documento no Firestore:', readErr);
-  }
-
-  // 2. Exclusão de todos os documentos principais e espelhos no Firestore
-  try {
-    // a. Documento principal (exclui no Firestore se existir ou garante que não exista)
-    try {
-      await db.collection('users').doc(userId).delete();
-    } catch (docErr: any) {
-      if (!primaryDocExists) {
-        console.warn('[UserAccessService] Documento principal já não existia no Firestore.');
-      } else {
-        throw docErr;
+      // b. Documentos espelhos vinculados por sourceDocId
+      try {
+        const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+        if (!mirrorSnaps.empty) {
+          const batch = db.batch();
+          mirrorSnaps.docs.forEach(docSnap => batch.delete(docSnap.ref));
+          await batch.commit();
+        }
+      } catch (mirrorErr) {
+        console.warn('[UserAccessService] Aviso ao limpar espelhos por sourceDocId:', mirrorErr);
       }
+
+      // c. Documentos com mesmo e-mail institucional
+      if (userEmail && userEmail.includes('@')) {
+        try {
+          const emailSnaps = await db.collection('users').where('email', '==', userEmail).get();
+          if (!emailSnaps.empty) {
+            const batch = db.batch();
+            emailSnaps.docs.forEach(docSnap => {
+              if (docSnap.id !== 'master_wilian_admin' && docSnap.id !== 'user_sergio_ti' && docSnap.id !== 'user_pedro_silverio') {
+                batch.delete(docSnap.ref);
+              }
+            });
+            await batch.commit();
+          }
+        } catch (emailErr) {
+          console.warn('[UserAccessService] Aviso ao limpar espelhos por e-mail:', emailErr);
+        }
+      }
+    } catch (err: any) {
+      console.error('[UserAccessService] Erro ao deletar documentos no Firestore:', err);
+      throw new Error('Falha ao excluir usuário do banco de dados: ' + (err?.message || 'Erro de permissão'));
     }
 
-    // b. Documentos espelhos vinculados por sourceDocId
+    // 3. READ-AFTER-DELETE: Confirma ausência definitiva do documento
+    try {
+      const verifySnap = await db.collection('users').doc(userId).get();
+      if (verifySnap.exists) {
+        throw new Error('Falha de consistência: O documento do usuário ainda permaneceu após exclusão.');
+      }
+    } catch (err: any) {
+      if (err?.message?.includes('Falha de consistência')) throw err;
+    }
+
+    // 4. Limpeza rigorosa em todos os caches locais (localStorage)
+    try {
+      const raw = localStorage.getItem(USERS_STORAGE_KEY);
+      if (raw) {
+        const accounts = JSON.parse(raw);
+        if (Array.isArray(accounts)) {
+          const remaining = accounts.filter((a: any) =>
+            a.user?.id !== userId &&
+            (!userEmail || a.user?.email?.toLowerCase().trim() !== userEmail) &&
+            (!username || a.user?.username?.toLowerCase().trim() !== username)
+          );
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(remaining));
+        }
+      }
+    } catch (_) { }
+
+    try {
+      const rawCache = localStorage.getItem(USERS_CACHE_KEY);
+      if (rawCache) {
+        const list = JSON.parse(rawCache);
+        if (Array.isArray(list)) {
+          const remaining = list.filter((u: any) => u.id !== userId);
+          localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(remaining));
+        }
+      }
+    } catch (_) { }
+
+    // 5. Broadcast de exclusão em tempo real
+    try {
+      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_deleted', { userId });
+    } catch (_) { }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('capri_user_deleted', { detail: { userId } }));
+    }
+
+    return {
+      success: true,
+      message: 'Usuário excluído definitivamente com sucesso.'
+    };
+  }
+
+  /**
+   * Redefine a senha do usuário para a senha padrão oficial '000000' (seis zeros)
+   * e ativa forcePasswordChange = true, obrigando a criação de nova senha no próximo login.
+   */
+  export async function resetUserPasswordToDefault(
+    userId: string,
+    adminName: string = 'Administrador'
+  ): Promise<{ success: boolean; message: string; temporaryPassword: string }> {
+    if (!userId) {
+      throw new Error('ID do usuário não fornecido.');
+    }
+
+    if (isMasterAdmin(userId)) {
+      throw new Error('Operação negada: A senha do Administrador Master não pode ser redefinida por este fluxo.');
+    }
+
+    const updates = {
+      password: DEFAULT_TEMPORARY_PASSWORD,
+      senha: DEFAULT_TEMPORARY_PASSWORD,
+      forcePasswordChange: true,
+      updatedAt: new Date().toISOString()
+    };
+
+    // 1. Grava no Firestore
+    await db.collection('users').doc(userId).set(updates, { merge: true });
+
+    // 2. Atualiza nos espelhos
     try {
       const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
       if (!mirrorSnaps.empty) {
         const batch = db.batch();
-        mirrorSnaps.docs.forEach(docSnap => batch.delete(docSnap.ref));
+        mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
         await batch.commit();
       }
-    } catch (mirrorErr) {
-      console.warn('[UserAccessService] Aviso ao limpar espelhos por sourceDocId:', mirrorErr);
-    }
+    } catch (_) { }
 
-    // c. Documentos com mesmo e-mail institucional
-    if (userEmail && userEmail.includes('@')) {
-      try {
-        const emailSnaps = await db.collection('users').where('email', '==', userEmail).get();
-        if (!emailSnaps.empty) {
-          const batch = db.batch();
-          emailSnaps.docs.forEach(docSnap => {
-            if (docSnap.id !== 'master_wilian_admin' && docSnap.id !== 'user_sergio_ti' && docSnap.id !== 'user_pedro_silverio') {
-              batch.delete(docSnap.ref);
-            }
-          });
-          await batch.commit();
+    // 3. Atualiza na persistência local
+    try {
+      const raw = localStorage.getItem(USERS_STORAGE_KEY);
+      if (raw) {
+        const accounts = JSON.parse(raw);
+        const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+        if (idx !== -1) {
+          accounts[idx].passwordHash = DEFAULT_TEMPORARY_PASSWORD;
+          accounts[idx].user.forcePasswordChange = true;
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
         }
-      } catch (emailErr) {
-        console.warn('[UserAccessService] Aviso ao limpar espelhos por e-mail:', emailErr);
       }
-    }
-  } catch (err: any) {
-    console.error('[UserAccessService] Erro ao deletar documentos no Firestore:', err);
-    throw new Error('Falha ao excluir usuário do banco de dados: ' + (err?.message || 'Erro de permissão'));
-  }
+    } catch (_) { }
 
-  // 3. READ-AFTER-DELETE: Confirma ausência definitiva do documento
-  try {
-    const verifySnap = await db.collection('users').doc(userId).get();
-    if (verifySnap.exists) {
-      throw new Error('Falha de consistência: O documento do usuário ainda permaneceu após exclusão.');
-    }
-  } catch (err: any) {
-    if (err?.message?.includes('Falha de consistência')) throw err;
-  }
+    // 4. Broadcast
+    try {
+      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_password_reset', { userId, forcePasswordChange: true });
+    } catch (_) { }
 
-  // 4. Limpeza rigorosa em todos os caches locais (localStorage)
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (raw) {
-      const accounts = JSON.parse(raw);
-      if (Array.isArray(accounts)) {
-        const remaining = accounts.filter((a: any) => 
-          a.user?.id !== userId &&
-          (!userEmail || a.user?.email?.toLowerCase().trim() !== userEmail) &&
-          (!username || a.user?.username?.toLowerCase().trim() !== username)
-        );
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(remaining));
-      }
-    }
-  } catch (_) {}
-
-  try {
-    const rawCache = localStorage.getItem(USERS_CACHE_KEY);
-    if (rawCache) {
-      const list = JSON.parse(rawCache);
-      if (Array.isArray(list)) {
-        const remaining = list.filter((u: any) => u.id !== userId);
-        localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(remaining));
-      }
-    }
-  } catch (_) {}
-
-  // 5. Broadcast de exclusão em tempo real
-  try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_deleted', { userId });
-  } catch (_) {}
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('capri_user_deleted', { detail: { userId } }));
-  }
-
-  return {
-    success: true,
-    message: 'Usuário excluído definitivamente com sucesso.'
-  };
-}
-
-/**
- * Redefine a senha do usuário para a senha padrão oficial '000000' (seis zeros)
- * e ativa forcePasswordChange = true, obrigando a criação de nova senha no próximo login.
- */
-export async function resetUserPasswordToDefault(
-  userId: string,
-  adminName: string = 'Administrador'
-): Promise<{ success: boolean; message: string; temporaryPassword: string }> {
-  if (!userId) {
-    throw new Error('ID do usuário não fornecido.');
-  }
-
-  if (isMasterAdmin(userId)) {
-    throw new Error('Operação negada: A senha do Administrador Master não pode ser redefinida por este fluxo.');
-  }
-
-  const updates = {
-    password: DEFAULT_TEMPORARY_PASSWORD,
-    senha: DEFAULT_TEMPORARY_PASSWORD,
-    forcePasswordChange: true,
-    updatedAt: new Date().toISOString()
-  };
-
-  // 1. Grava no Firestore
-  await db.collection('users').doc(userId).set(updates, { merge: true });
-
-  // 2. Atualiza nos espelhos
-  try {
-    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-    if (!mirrorSnaps.empty) {
-      const batch = db.batch();
-      mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
-      await batch.commit();
-    }
-  } catch (_) {}
-
-  // 3. Atualiza na persistência local
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (raw) {
-      const accounts = JSON.parse(raw);
-      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
-      if (idx !== -1) {
-        accounts[idx].passwordHash = DEFAULT_TEMPORARY_PASSWORD;
-        accounts[idx].user.forcePasswordChange = true;
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
-      }
-    }
-  } catch (_) {}
-
-  // 4. Broadcast
-  try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_password_reset', { userId, forcePasswordChange: true });
-  } catch (_) {}
-
-  return {
-    success: true,
-    message: `Senha redefinida com sucesso para ${DEFAULT_TEMPORARY_PASSWORD}. O usuário deverá criar uma nova senha no próximo acesso.`,
-    temporaryPassword: DEFAULT_TEMPORARY_PASSWORD
-  };
-}
-
-/**
- * Criação simplificada de novo usuário contendo apenas NOME e LOGIN (Item 20).
- * Status inicial: PENDENTE. Senha inicial: 000000 com forcePasswordChange = true.
- * Provisiona no Firebase Auth utilizando instância secundária sem deslogar o admin.
- */
-export async function createNewUserAccount(
-  nome: string,
-  login: string
-): Promise<{ success: boolean; user: AppUser; message: string }> {
-  const cleanNome = nome.trim();
-  const cleanLogin = login.trim().replace(/\s+/g, '.');
-
-  if (!cleanNome || cleanNome.length < 2) {
-    throw new Error('Informe o nome completo do usuário.');
-  }
-  if (!cleanLogin || cleanLogin.length < 3) {
-    throw new Error('O login deve ter pelo menos 3 caracteres.');
-  }
-
-  const generatedEmail = `${cleanLogin.toLowerCase()}@caprinexus.local`;
-  const fallbackId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-  // 1. Provisiona no Firebase Auth com instância secundária temporária
-  const authProvision = await provisionFirebaseAuthUser(generatedEmail, DEFAULT_TEMPORARY_PASSWORD);
-  const targetId = authProvision.uid || fallbackId;
-
-  const newUser: AppUser = {
-    id: targetId,
-    name: cleanNome,
-    username: cleanLogin,
-    email: generatedEmail,
-    role: 'requester',
-    status: 'Pendente',
-    forcePasswordChange: true,
-    useCustomPermissions: true,
-    allowedModules: [],
-    specialCapabilities: [],
-    permissions: {},
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  } as any;
-
-  // 2. Grava no Firestore
-  await db.collection('users').doc(targetId).set({
-    ...newUser,
-    password: DEFAULT_TEMPORARY_PASSWORD,
-    senha: DEFAULT_TEMPORARY_PASSWORD
-  });
-
-  // 3. Grava na persistência local
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    const accounts = raw ? JSON.parse(raw) : [];
-    accounts.push({
-      user: newUser,
-      passwordHash: DEFAULT_TEMPORARY_PASSWORD
-    });
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
-  } catch (_) {}
-
-  // 4. Broadcast
-  try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_created', { userId: targetId, user: newUser });
-  } catch (_) {}
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('capri_user_created', { detail: { user: newUser } }));
-  }
-
-  return {
-    success: true,
-    user: newUser,
-    message: `Usuário ${cleanLogin} cadastrado com sucesso com status Pendente. Senha inicial: ${DEFAULT_TEMPORARY_PASSWORD}.`
-  };
-}
-
-/**
- * Aprova um usuário pendente, alterando status para 'Ativo' e atribuindo módulos iniciais.
- */
-export async function approvePendingUser(
-  userId: string,
-  allowedModules: string[] = []
-): Promise<UserAccessMutationResult> {
-  return saveUserAccess(userId, allowedModules, [], { status: 'Ativo' });
-}
-
-/**
- * Alterna status entre 'Ativo' e 'Inativo'.
- */
-export async function toggleUserStatus(
-  userId: string,
-  currentStatus: string = 'Ativo'
-): Promise<{ success: boolean; newStatus: string }> {
-  if (isMasterAdmin(userId)) {
-    throw new Error('Operação negada: O status do Administrador Master não pode ser inativado.');
-  }
-
-  const nextStatus = currentStatus === 'Ativo' ? 'Inativo' : 'Ativo';
-  const updates = { status: nextStatus, updatedAt: new Date().toISOString() };
-
-  await db.collection('users').doc(userId).set(updates, { merge: true });
-
-  try {
-    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-    if (!mirrorSnaps.empty) {
-      const batch = db.batch();
-      mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
-      await batch.commit();
-    }
-  } catch (_) {}
-
-  try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    if (raw) {
-      const accounts = JSON.parse(raw);
-      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
-      if (idx !== -1) {
-        accounts[idx].user.status = nextStatus;
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
-      }
-    }
-  } catch (_) {}
-
-  try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_status_toggled', { userId, status: nextStatus });
-  } catch (_) {}
-
-  return { success: true, newStatus: nextStatus };
-}
-
-export interface ModuleAccessRequestItem {
-  moduleKey: string;
-  moduleLabel: string;
-  requestedAt: string;
-  status: 'PENDENTE' | 'APROVADO' | 'REJEITADO';
-}
-
-/**
- * Registra a solicitação de acesso a um módulo/aba pelo próprio usuário diretamente na interface.
- */
-export async function requestModuleAccess(
-  userId: string,
-  moduleKey: string,
-  moduleLabel?: string,
-  user?: Partial<AppUser> | null
-): Promise<{ success: boolean; message: string }> {
-  if (!userId || !moduleKey) {
-    throw new Error('Identificador do usuário ou módulo não informado.');
-  }
-
-  const normalizedModule = normalizeNavigationId(moduleKey);
-  const resolvedLabel = (moduleLabel && moduleLabel !== moduleKey) 
-    ? moduleLabel 
-    : getModuleLabel(normalizedModule);
-  const now = new Date().toISOString();
-
-  // 1. Busca solicitações atuais do usuário
-  let currentRequested: ModuleAccessRequestItem[] = [];
-  try {
-    const userDocRef = db.collection('users').doc(userId);
-    const snap = await userDocRef.get();
-    if (snap.exists) {
-      const data = snap.data();
-      currentRequested = Array.isArray(data?.requestedModules) ? data.requestedModules : [];
-    }
-  } catch (err) {
-    console.warn('[UserAccessService] Erro ao ler solicitações de acesso existentes:', err);
-  }
-
-  // 2. Verifica se já existe pendência para o módulo
-  const alreadyPending = currentRequested.some(
-    r => (r.moduleKey === normalizedModule || r.moduleKey === moduleKey) && r.status === 'PENDENTE'
-  );
-
-  if (alreadyPending) {
     return {
       success: true,
-      message: `A solicitação de liberação para "${resolvedLabel}" já foi enviada e está aguardando aprovação.`
+      message: `Senha redefinida com sucesso para ${DEFAULT_TEMPORARY_PASSWORD}. O usuário deverá criar uma nova senha no próximo acesso.`,
+      temporaryPassword: DEFAULT_TEMPORARY_PASSWORD
     };
   }
 
-  const updatedRequests: ModuleAccessRequestItem[] = [
-    ...currentRequested.filter(r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey),
-    {
-      moduleKey: normalizedModule,
-      moduleLabel: resolvedLabel,
-      requestedAt: now,
-      status: 'PENDENTE'
+  /**
+   * Criação simplificada de novo usuário contendo apenas NOME e LOGIN (Item 20).
+   * Status inicial: PENDENTE. Senha inicial: 000000 com forcePasswordChange = true.
+   * Provisiona no Firebase Auth utilizando instância secundária sem deslogar o admin.
+   */
+  export async function createNewUserAccount(
+    nome: string,
+    login: string
+  ): Promise<{ success: boolean; user: AppUser; message: string }> {
+    const cleanNome = nome.trim();
+    const cleanLogin = login.trim().replace(/\s+/g, '.');
+
+    if (!cleanNome || cleanNome.length < 2) {
+      throw new Error('Informe o nome completo do usuário.');
     }
-  ];
-
-  const payload: any = {
-    requestedModules: updatedRequests,
-    hasPendingAccessRequest: true,
-    updatedAt: now
-  };
-
-  if (user?.name) payload.name = user.name;
-  if (user?.username) payload.username = user.username;
-  if (user?.email) payload.email = user.email;
-
-  // Persistência resiliente de solicitação:
-  // 1. Grava no documento da sessão auth.currentUser.uid para total conformidade com as regras de segurança
-  const currentAuthUid = auth.currentUser?.uid;
-  if (currentAuthUid) {
-    try {
-      await db.collection('users').doc(currentAuthUid).set(payload, { merge: true });
-    } catch (authErr) {
-      console.warn('[UserAccessService] Gravação em users/{authUid} avisou:', authErr);
+    if (!cleanLogin || cleanLogin.length < 3) {
+      throw new Error('O login deve ter pelo menos 3 caracteres.');
     }
-  }
 
-  // 2. Tenta gravar também no documento primário original caso o ID seja diferente
-  if (!currentAuthUid || currentAuthUid !== userId) {
-    try {
-      await db.collection('users').doc(userId).set(payload, { merge: true });
-    } catch (userErr) {
-      console.warn('[UserAccessService] Gravação em users/{userId} tolerada para perfil restrito:', userErr);
-    }
-  }
+    const generatedEmail = `${cleanLogin.toLowerCase()}@caprinexus.local`;
+    const fallbackId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  // 3. Atualiza cache local de usuários (USERS_STORAGE_KEY)
-  try {
-    const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
-    if (rawUsers) {
-      const accounts = JSON.parse(rawUsers);
-      let changed = false;
-      accounts.forEach((acc: any) => {
-        if (acc.user && (acc.user.id === userId || acc.user.username === user?.username)) {
-          acc.user.requestedModules = updatedRequests;
-          acc.user.hasPendingAccessRequest = true;
-          changed = true;
-        }
-      });
-      if (changed) {
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
-      }
-    }
-  } catch (_) {}
+    // 1. Provisiona no Firebase Auth com instância secundária temporária
+    const authProvision = await provisionFirebaseAuthUser(generatedEmail, DEFAULT_TEMPORARY_PASSWORD);
+    const targetId = authProvision.uid || fallbackId;
 
-  // 4. Atualiza cache local da sessão (AUTH_STORAGE_KEY)
-  try {
-    const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (rawAuth) {
-      const authUser = JSON.parse(rawAuth);
-      authUser.requestedModules = updatedRequests;
-      authUser.hasPendingAccessRequest = true;
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
-    }
-  } catch (_) {}
+    const newUser: AppUser = {
+      id: targetId,
+      name: cleanNome,
+      username: cleanLogin,
+      email: generatedEmail,
+      role: 'requester',
+      status: 'Pendente',
+      forcePasswordChange: true,
+      useCustomPermissions: true,
+      allowedModules: [],
+      specialCapabilities: [],
+      permissions: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    } as any;
 
-  // Notifica o sistema em tempo real para sincronização com administradores
-  try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_requested', {
-      userId,
-      moduleKey: normalizedModule,
-      moduleLabel: resolvedLabel,
-      username: user?.username || ''
+    // 2. Grava no Firestore
+    await db.collection('users').doc(targetId).set({
+      ...newUser,
+      password: DEFAULT_TEMPORARY_PASSWORD,
+      senha: DEFAULT_TEMPORARY_PASSWORD
     });
-  } catch (_) {}
 
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
-      detail: { userId, requestedModules: updatedRequests, hasPendingAccessRequest: true }
-    }));
-  }
-
-  return {
-    success: true,
-    message: `Solicitação de liberação para "${resolvedLabel}" enviada com sucesso aos administradores.`
-  };
-}
-
-/**
- * Aprova a solicitação de acesso a um módulo específico para o usuário.
- * Ao aprovar, concede o módulo e remove a pendência da fila.
- */
-export async function approveModuleAccessRequest(
-  userId: string,
-  moduleKey: string
-): Promise<UserAccessMutationResult> {
-  const normalizedModule = normalizeNavigationId(moduleKey);
-
-  const userDocRef = db.collection('users').doc(userId);
-  const snap = await userDocRef.get();
-  if (!snap.exists) {
-    throw new Error('Usuário não encontrado para aprovação de módulo.');
-  }
-
-  const data = snap.data() as any;
-  const currentModules: string[] = Array.isArray(data.allowedModules) ? data.allowedModules : Object.keys(data.permissions || {});
-  const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
-
-  const newAllowedModules = Array.from(new Set([...currentModules, normalizedModule]));
-  // Remove da lista de pendências (some da aba após aprovação)
-  const updatedRequests = currentRequests.filter(
-    r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey
-  );
-
-  const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
-
-  return saveUserAccess(
-    userId,
-    newAllowedModules,
-    data.specialCapabilities || [],
-    {
-      requestedModules: updatedRequests,
-      hasPendingAccessRequest: hasRemainingPending,
-      status: data.status === 'Inativo' ? 'Inativo' : 'Ativo'
-    }
-  );
-}
-
-/**
- * Rejeita a solicitação de acesso a um módulo.
- * Remove a solicitação para que saia da fila e permita o usuário solicitar novamente no futuro.
- */
-export async function rejectModuleAccessRequest(
-  userId: string,
-  moduleKey: string
-): Promise<{ success: boolean; message: string }> {
-  const normalizedModule = normalizeNavigationId(moduleKey);
-  const userDocRef = db.collection('users').doc(userId);
-  const snap = await userDocRef.get();
-  if (!snap.exists) {
-    throw new Error('Usuário não encontrado.');
-  }
-
-  const data = snap.data() as any;
-  const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
-
-  // Remove a solicitação recusada da lista para que suma e possa ser pedida novamente
-  const updatedRequests = currentRequests.filter(
-    r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey
-  );
-
-  const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
-  const now = new Date().toISOString();
-  const updates = {
-    requestedModules: updatedRequests,
-    hasPendingAccessRequest: hasRemainingPending,
-    updatedAt: now
-  };
-
-  await userDocRef.set(updates, { merge: true });
-
-  // Espelhos
-  try {
-    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-    if (!mirrorSnaps.empty) {
-      const batch = db.batch();
-      mirrorSnaps.docs.forEach(docSnap => {
-        batch.set(docSnap.ref, updates, { merge: true });
+    // 3. Grava na persistência local
+    try {
+      const raw = localStorage.getItem(USERS_STORAGE_KEY);
+      const accounts = raw ? JSON.parse(raw) : [];
+      accounts.push({
+        user: newUser,
+        passwordHash: DEFAULT_TEMPORARY_PASSWORD
       });
-      await batch.commit();
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+    } catch (_) { }
+
+    // 4. Broadcast
+    try {
+      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_created', { userId: targetId, user: newUser });
+    } catch (_) { }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('capri_user_created', { detail: { user: newUser } }));
     }
-  } catch (err) {
-    console.warn('[UserAccessService] Falha ao sincronizar espelhos na recusa:', err);
+
+    return {
+      success: true,
+      user: newUser,
+      message: `Usuário ${cleanLogin} cadastrado com sucesso com status Pendente. Senha inicial: ${DEFAULT_TEMPORARY_PASSWORD}.`
+    };
   }
 
-  // LocalStorage USERS_STORAGE_KEY
-  try {
-    const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
-    if (rawUsers) {
-      const accounts = JSON.parse(rawUsers);
-      const idx = accounts.findIndex((a: any) => a.user?.id === userId);
-      if (idx !== -1) {
-        accounts[idx].user.requestedModules = updatedRequests;
-        accounts[idx].user.hasPendingAccessRequest = hasRemainingPending;
-        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+  /**
+   * Aprova um usuário pendente, alterando status para 'Ativo' e atribuindo módulos iniciais.
+   */
+  export async function approvePendingUser(
+    userId: string,
+    allowedModules: string[] = []
+  ): Promise<UserAccessMutationResult> {
+    return saveUserAccess(userId, allowedModules, [], { status: 'Ativo' });
+  }
+
+  /**
+   * Alterna status entre 'Ativo' e 'Inativo'.
+   */
+  export async function toggleUserStatus(
+    userId: string,
+    currentStatus: string = 'Ativo'
+  ): Promise<{ success: boolean; newStatus: string }> {
+    if (isMasterAdmin(userId)) {
+      throw new Error('Operação negada: O status do Administrador Master não pode ser inativado.');
+    }
+
+    const nextStatus = currentStatus === 'Ativo' ? 'Inativo' : 'Ativo';
+    const updates = { status: nextStatus, updatedAt: new Date().toISOString() };
+
+    await db.collection('users').doc(userId).set(updates, { merge: true });
+
+    try {
+      const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+      if (!mirrorSnaps.empty) {
+        const batch = db.batch();
+        mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
+        await batch.commit();
+      }
+    } catch (_) { }
+
+    try {
+      const raw = localStorage.getItem(USERS_STORAGE_KEY);
+      if (raw) {
+        const accounts = JSON.parse(raw);
+        const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+        if (idx !== -1) {
+          accounts[idx].user.status = nextStatus;
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+        }
+      }
+    } catch (_) { }
+
+    try {
+      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_status_toggled', { userId, status: nextStatus });
+    } catch (_) { }
+
+    return { success: true, newStatus: nextStatus };
+  }
+
+  export interface ModuleAccessRequestItem {
+    moduleKey: string;
+    moduleLabel: string;
+    requestedAt: string;
+    status: 'PENDENTE' | 'APROVADO' | 'REJEITADO';
+  }
+
+  /**
+   * Registra a solicitação de acesso a um módulo/aba pelo próprio usuário diretamente na interface.
+   */
+  export async function requestModuleAccess(
+    userId: string,
+    moduleKey: string,
+    moduleLabel?: string,
+    user?: Partial<AppUser> | null
+  ): Promise<{ success: boolean; message: string }> {
+    if (!userId || !moduleKey) {
+      throw new Error('Identificador do usuário ou módulo não informado.');
+    }
+
+    const normalizedModule = normalizeNavigationId(moduleKey);
+    const resolvedLabel = (moduleLabel && moduleLabel !== moduleKey)
+      ? moduleLabel
+      : getModuleLabel(normalizedModule);
+    const now = new Date().toISOString();
+
+    // 1. Busca solicitações atuais do usuário
+    let currentRequested: ModuleAccessRequestItem[] = [];
+    try {
+      const userDocRef = db.collection('users').doc(userId);
+      const snap = await userDocRef.get();
+      if (snap.exists) {
+        const data = snap.data();
+        currentRequested = Array.isArray(data?.requestedModules) ? data.requestedModules : [];
+      }
+    } catch (err) {
+      console.warn('[UserAccessService] Erro ao ler solicitações de acesso existentes:', err);
+    }
+
+    // 2. Verifica se já existe pendência para o módulo
+    const alreadyPending = currentRequested.some(
+      r => (r.moduleKey === normalizedModule || r.moduleKey === moduleKey) && r.status === 'PENDENTE'
+    );
+
+    if (alreadyPending) {
+      return {
+        success: true,
+        message: `A solicitação de liberação para "${resolvedLabel}" já foi enviada e está aguardando aprovação.`
+      };
+    }
+
+    const updatedRequests: ModuleAccessRequestItem[] = [
+      ...currentRequested.filter(r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey),
+      {
+        moduleKey: normalizedModule,
+        moduleLabel: resolvedLabel,
+        requestedAt: now,
+        status: 'PENDENTE'
+      }
+    ];
+
+    const payload: any = {
+      requestedModules: updatedRequests,
+      hasPendingAccessRequest: true,
+      updatedAt: now
+    };
+
+    if (user?.name) payload.name = user.name;
+    if (user?.username) payload.username = user.username;
+    if (user?.email) payload.email = user.email;
+
+    // Persistência resiliente de solicitação:
+    // 1. Grava no documento da sessão auth.currentUser.uid para total conformidade com as regras de segurança
+    const currentAuthUid = auth.currentUser?.uid;
+    if (currentAuthUid) {
+      try {
+        await db.collection('users').doc(currentAuthUid).set(payload, { merge: true });
+      } catch (authErr) {
+        console.warn('[UserAccessService] Gravação em users/{authUid} avisou:', authErr);
       }
     }
-  } catch (_) {}
 
-  // LocalStorage AUTH_STORAGE_KEY
-  try {
-    const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (rawAuth) {
-      const authUser = JSON.parse(rawAuth);
-      if (authUser.id === userId || authUser.username === data.username) {
+    // 2. Tenta gravar também no documento primário original caso o ID seja diferente
+    if (!currentAuthUid || currentAuthUid !== userId) {
+      try {
+        await db.collection('users').doc(userId).set(payload, { merge: true });
+      } catch (userErr) {
+        console.warn('[UserAccessService] Gravação em users/{userId} tolerada para perfil restrito:', userErr);
+      }
+    }
+
+    // 3. Atualiza cache local de usuários (USERS_STORAGE_KEY)
+    try {
+      const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
+      if (rawUsers) {
+        const accounts = JSON.parse(rawUsers);
+        let changed = false;
+        accounts.forEach((acc: any) => {
+          if (acc.user && (acc.user.id === userId || acc.user.username === user?.username)) {
+            acc.user.requestedModules = updatedRequests;
+            acc.user.hasPendingAccessRequest = true;
+            changed = true;
+          }
+        });
+        if (changed) {
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+        }
+      }
+    } catch (_) { }
+
+    // 4. Atualiza cache local da sessão (AUTH_STORAGE_KEY)
+    try {
+      const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (rawAuth) {
+        const authUser = JSON.parse(rawAuth);
         authUser.requestedModules = updatedRequests;
-        authUser.hasPendingAccessRequest = hasRemainingPending;
+        authUser.hasPendingAccessRequest = true;
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
       }
+    } catch (_) { }
+
+    // Notifica o sistema em tempo real para sincronização com administradores
+    try {
+      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_requested', {
+        userId,
+        moduleKey: normalizedModule,
+        moduleLabel: resolvedLabel,
+        username: user?.username || ''
+      });
+    } catch (_) { }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+        detail: { userId, requestedModules: updatedRequests, hasPendingAccessRequest: true }
+      }));
     }
-  } catch (_) {}
 
-  // Notifica via systemSyncService
-  try {
-    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_rejected', {
-      userId,
-      moduleKey: normalizedModule,
-      username: data.username
-    });
-  } catch (_) {}
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
-      detail: { userId, requestedModules: updatedRequests, hasPendingAccessRequest: hasRemainingPending }
-    }));
+    return {
+      success: true,
+      message: `Solicitação de liberação para "${resolvedLabel}" enviada com sucesso aos administradores.`
+    };
   }
 
-  return { success: true, message: 'Solicitação de acesso recusada com sucesso.' };
-}
+  /**
+   * Aprova a solicitação de acesso a um módulo específico para o usuário.
+   * Ao aprovar, concede o módulo e remove a pendência da fila.
+   */
+  export async function approveModuleAccessRequest(
+    userId: string,
+    moduleKey: string
+  ): Promise<UserAccessMutationResult> {
+    const normalizedModule = normalizeNavigationId(moduleKey);
+
+    const userDocRef = db.collection('users').doc(userId);
+    const snap = await userDocRef.get();
+    if (!snap.exists) {
+      throw new Error('Usuário não encontrado para aprovação de módulo.');
+    }
+
+    const data = snap.data() as any;
+    const currentModules: string[] = Array.isArray(data.allowedModules) ? data.allowedModules : Object.keys(data.permissions || {});
+    const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
+
+    const newAllowedModules = Array.from(new Set([...currentModules, normalizedModule]));
+    // Remove da lista de pendências (some da aba após aprovação)
+    const updatedRequests = currentRequests.filter(
+      r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey
+    );
+
+    const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
+
+    return saveUserAccess(
+      userId,
+      newAllowedModules,
+      data.specialCapabilities || [],
+      {
+        requestedModules: updatedRequests,
+        hasPendingAccessRequest: hasRemainingPending,
+        status: data.status === 'Inativo' ? 'Inativo' : 'Ativo'
+      }
+    );
+  }
+
+  /**
+   * Rejeita a solicitação de acesso a um módulo.
+   * Remove a solicitação para que saia da fila e permita o usuário solicitar novamente no futuro.
+   */
+  export async function rejectModuleAccessRequest(
+    userId: string,
+    moduleKey: string
+  ): Promise<{ success: boolean; message: string }> {
+    const normalizedModule = normalizeNavigationId(moduleKey);
+    const userDocRef = db.collection('users').doc(userId);
+    const snap = await userDocRef.get();
+    if (!snap.exists) {
+      throw new Error('Usuário não encontrado.');
+    }
+
+    const data = snap.data() as any;
+    const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
+
+    // Remove a solicitação recusada da lista para que suma e possa ser pedida novamente
+    const updatedRequests = currentRequests.filter(
+      r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey
+    );
+
+    const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
+    const now = new Date().toISOString();
+    const updates = {
+      requestedModules: updatedRequests,
+      hasPendingAccessRequest: hasRemainingPending,
+      updatedAt: now
+    };
+
+    await userDocRef.set(updates, { merge: true });
+
+    // Espelhos
+    try {
+      const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
+      if (!mirrorSnaps.empty) {
+        const batch = db.batch();
+        mirrorSnaps.docs.forEach(docSnap => {
+          batch.set(docSnap.ref, updates, { merge: true });
+        });
+        await batch.commit();
+      }
+    } catch (err) {
+      console.warn('[UserAccessService] Falha ao sincronizar espelhos na recusa:', err);
+    }
+
+    // LocalStorage USERS_STORAGE_KEY
+    try {
+      const rawUsers = localStorage.getItem(USERS_STORAGE_KEY);
+      if (rawUsers) {
+        const accounts = JSON.parse(rawUsers);
+        const idx = accounts.findIndex((a: any) => a.user?.id === userId);
+        if (idx !== -1) {
+          accounts[idx].user.requestedModules = updatedRequests;
+          accounts[idx].user.hasPendingAccessRequest = hasRemainingPending;
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+        }
+      }
+    } catch (_) { }
+
+    // LocalStorage AUTH_STORAGE_KEY
+    try {
+      const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (rawAuth) {
+        const authUser = JSON.parse(rawAuth);
+        if (authUser.id === userId || authUser.username === data.username) {
+          authUser.requestedModules = updatedRequests;
+          authUser.hasPendingAccessRequest = hasRemainingPending;
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
+        }
+      }
+    } catch (_) { }
+
+    // Notifica via systemSyncService
+    try {
+      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_rejected', {
+        userId,
+        moduleKey: normalizedModule,
+        username: data.username
+      });
+    } catch (_) { }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+        detail: { userId, requestedModules: updatedRequests, hasPendingAccessRequest: hasRemainingPending }
+      }));
+    }
+
+    return { success: true, message: 'Solicitação de acesso recusada com sucesso.' };
+  }
