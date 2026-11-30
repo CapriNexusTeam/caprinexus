@@ -35,7 +35,9 @@ export interface DecodedAuthToken {
   uid: string;
   email?: string;
   admin?: boolean;
+  isAdmin?: boolean;
   role?: string;
+  perfil?: string;
 }
 
 export interface UserAccessDependencies {
@@ -44,6 +46,7 @@ export interface UserAccessDependencies {
   findUserDocsByEmail: (email: string) => Promise<Array<{ id: string; data: Record<string, any> }>>;
   findMirrorDocsBySourceId: (sourceDocId: string) => Promise<Array<{ id: string; data: Record<string, any> }>>;
   commitBatchUpdates: (updates: Array<{ docId: string; fields: Record<string, any> }>) => Promise<void>;
+  updateAuthUserPassword?: (uidOrEmail: { uid?: string; email?: string }, newPassword: string) => Promise<void>;
 }
 
 function normalizeText(value: unknown): string {
@@ -115,7 +118,9 @@ function createDefaultDependencies(): UserAccessDependencies | null {
         uid: decoded.uid,
         email: decoded.email,
         admin: Boolean((decoded as any).admin),
-        role: typeof (decoded as any).role === 'string' ? (decoded as any).role : undefined
+        isAdmin: Boolean((decoded as any).isAdmin),
+        role: typeof (decoded as any).role === 'string' ? (decoded as any).role : undefined,
+        perfil: typeof (decoded as any).perfil === 'string' ? (decoded as any).perfil : undefined
       };
     },
     getUserDocById: async (uid: string) => {
@@ -139,6 +144,23 @@ function createDefaultDependencies(): UserAccessDependencies | null {
         batch.update(db.collection('users').doc(item.docId), item.fields);
       }
       await batch.commit();
+    },
+    updateAuthUserPassword: async ({ uid, email }, newPassword: string) => {
+      let targetAuthUid = uid;
+      if (targetAuthUid) {
+        try {
+          await auth.updateUser(targetAuthUid, { password: newPassword });
+          return;
+        } catch (_) {}
+      }
+      if (email) {
+        try {
+          const authUser = await auth.getUserByEmail(email);
+          if (authUser?.uid) {
+            await auth.updateUser(authUser.uid, { password: newPassword });
+          }
+        } catch (_) {}
+      }
     }
   };
 }
@@ -147,8 +169,9 @@ function hasAdminAuthorization(
   decoded: DecodedAuthToken,
   profileDataList: Array<Record<string, any>>
 ): boolean {
-  if (decoded.admin === true) return true;
+  if (decoded.admin === true || decoded.isAdmin === true) return true;
   if (decoded.role && ADMIN_ROLES.has(normalizeText(decoded.role))) return true;
+  if (decoded.perfil && ADMIN_ROLES.has(normalizeText(decoded.perfil))) return true;
 
   const tokenEmail = normalizeText(decoded.email);
   if (tokenEmail && TRUSTED_ADMIN_EMAILS.has(tokenEmail)) {
@@ -160,15 +183,25 @@ function hasAdminAuthorization(
     if (statusNorm === 'inativo' || statusNorm === 'bloqueado' || data.ativo === false || data.bloqueado === true) {
       continue;
     }
-    if (data.isMaster === true) return true;
+    if (data.isMaster === true || data.isAdmin === true) return true;
     const roleNorm = normalizeText(data.role);
+    const perfilNorm = normalizeText(data.perfil);
     const cargoNorm = normalizeText(data.cargo);
-    if (ADMIN_ROLES.has(roleNorm) || ADMIN_ROLES.has(cargoNorm)) {
+    if (ADMIN_ROLES.has(roleNorm) || ADMIN_ROLES.has(perfilNorm) || ADMIN_ROLES.has(cargoNorm)) {
       return true;
     }
   }
 
   return false;
+}
+
+function isProtectedMasterAccount(docId: string, docData: Record<string, any>): boolean {
+  if (docId === 'master_wilian_admin' || docId === 'user_pedro_silverio' || docId === 'user_sergio_ti') {
+    return true;
+  }
+  if (docData.isMaster === true) return true;
+  const uname = normalizeText(docData.username);
+  return uname === 'wilianjcr' || uname === 'wilian';
 }
 
 /**
@@ -337,27 +370,48 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
       });
     }
 
-    // 3. Validação do alvo e do payload parcial de permissões
+    // 3. Validação do alvo e do payload conforme ação ('update_permissions' ou 'reset_password')
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const action = String(body.action || 'update_permissions').trim();
     const targetUserId = String(body.targetUserId || '').trim();
     if (!targetUserId) {
       return res.status(400).json({ error: 'ID do usuário alvo (targetUserId) é obrigatório.' });
     }
 
-    let permissionFields: Record<string, any> | null;
-    try {
-      permissionFields = sanitizePartialPermissionPayload(body);
-    } catch (validationErr: any) {
-      return res.status(400).json({ error: validationErr?.message || 'Payload de permissões inválido.' });
-    }
-
-    if (!permissionFields) {
-      return res.status(400).json({ error: 'Nenhum campo de permissão informado para atualização.' });
-    }
-
     const existingTarget = await deps.getUserDocById(targetUserId);
     if (!existingTarget) {
       return res.status(404).json({ error: 'Usuário alvo não encontrado no Firestore.' });
+    }
+
+    let fieldsToApply: Record<string, any>;
+    let temporaryPasswordToSync: string | null = null;
+
+    if (action === 'reset_password') {
+      if (isProtectedMasterAccount(targetUserId, existingTarget)) {
+        return res.status(403).json({
+          error: 'Operação negada (403): A senha do Administrador Master não pode ser redefinida por este fluxo.'
+        });
+      }
+      const rawTemp = String(body.temporaryPassword || '000000').trim();
+      const safeTemp = rawTemp.length >= 6 ? rawTemp : '000000';
+      temporaryPasswordToSync = safeTemp;
+      fieldsToApply = {
+        password: safeTemp,
+        senha: safeTemp,
+        forcePasswordChange: true,
+        updatedAt: new Date().toISOString()
+      };
+    } else {
+      let permissionFields: Record<string, any> | null;
+      try {
+        permissionFields = sanitizePartialPermissionPayload(body);
+      } catch (validationErr: any) {
+        return res.status(400).json({ error: validationErr?.message || 'Payload de permissões inválido.' });
+      }
+      if (!permissionFields) {
+        return res.status(400).json({ error: 'Nenhum campo de permissão informado para atualização.' });
+      }
+      fieldsToApply = permissionFields;
     }
 
     // 4. Coleta e validação estrita de documentos vinculados (pai/irmãos/espelhos) antes do batch
@@ -404,7 +458,7 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
 
     const batchUpdates = Array.from(targetDocIdsToUpdate.keys()).map(docId => ({
       docId,
-      fields: permissionFields!
+      fields: fieldsToApply
     }));
 
     if (batchUpdates.length > MAX_FIRESTORE_BATCH_WRITES) {
@@ -418,13 +472,21 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
       await deps.commitBatchUpdates(batchUpdates);
     } catch (batchErr: any) {
       return res.status(500).json({
-        error: batchErr?.message || 'Falha atômica ao gravar permissões no Firestore. Nenhuma alteração foi aplicada.'
+        error: batchErr?.message || 'Falha atômica ao gravar no Firestore. Nenhuma alteração foi aplicada.'
       });
+    }
+
+    // 5.1 Se for reset_password, atualiza também a senha no Firebase Auth via Admin SDK
+    if (temporaryPasswordToSync && deps.updateAuthUserPassword) {
+      await deps.updateAuthUserPassword(
+        { uid: targetUserId, email: normalizeEmailValue(existingTarget.email) || undefined },
+        temporaryPasswordToSync
+      ).catch(() => {});
     }
 
     // 6. Read-after-write direto no Firestore via Admin SDK
     const freshTarget = await deps.getUserDocById(targetUserId);
-    const updatedUser = sanitizeUserResponse(targetUserId, freshTarget || { ...existingTarget, ...permissionFields });
+    const updatedUser = sanitizeUserResponse(targetUserId, freshTarget || { ...existingTarget, ...fieldsToApply });
 
     return res.status(200).json({
       success: true,

@@ -734,25 +734,30 @@ export async function saveUserAccess(
       throw new Error('Operação negada: A senha do Administrador Master não pode ser redefinida por este fluxo.');
     }
 
-    const updates = {
-      password: DEFAULT_TEMPORARY_PASSWORD,
-      senha: DEFAULT_TEMPORARY_PASSWORD,
-      forcePasswordChange: true,
-      updatedAt: new Date().toISOString()
-    };
+    // 1. Executa reset via endpoint seguro /api/user-access (Firebase Admin SDK + Auth Admin)
+    const fbUser = auth.currentUser;
+    if (!fbUser) {
+      throw new Error('Sessão de autenticação Firebase não encontrada. Faça login novamente para redefinir senhas.');
+    }
 
-    // 1. Grava no Firestore
-    await db.collection('users').doc(userId).set(updates, { merge: true });
+    const idToken = await fbUser.getIdToken(true);
+    const apiRes = await fetch('/api/user-access', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`
+      },
+      body: JSON.stringify({
+        action: 'reset_password',
+        targetUserId: userId,
+        temporaryPassword: DEFAULT_TEMPORARY_PASSWORD
+      })
+    });
 
-    // 2. Atualiza nos espelhos
-    try {
-      const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-      if (!mirrorSnaps.empty) {
-        const batch = db.batch();
-        mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
-        await batch.commit();
-      }
-    } catch (_) { }
+    const apiJson = await apiRes.json().catch(() => ({}));
+    if (!apiRes.ok || !apiJson?.success) {
+      throw new Error(apiJson?.error || `Falha ao redefinir senha no servidor (HTTP ${apiRes.status}).`);
+    }
 
     // 3. Atualiza na persistência local
     try {

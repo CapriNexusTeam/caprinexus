@@ -50,14 +50,17 @@ service cloud.firestore {
     function isAdmin() {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
-        request.auth.token.role == 'admin' ||
-        request.auth.token.role == 'administrador' ||
+        request.auth.token.isAdmin == true ||
+        request.auth.token.role in ['admin', 'administrador', 'adm', 'adm master', 'super_admin'] ||
+        request.auth.token.perfil in ['admin', 'administrador', 'adm', 'adm master'] ||
         isMasterAdmin() ||
         (userDocExists() && (
-          getUserDoc().role == 'admin' || 
-          getUserDoc().role == 'administrador' || 
+          getUserDoc().role in ['admin', 'administrador', 'adm', 'adm master', 'super_admin'] ||
+          getUserDoc().perfil in ['admin', 'administrador', 'adm', 'adm master'] ||
           getUserDoc().isMaster == true ||
-          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian', 'pedro.silverio'])
+          getUserDoc().isAdmin == true ||
+          ('cargo' in getUserDoc() && getUserDoc().cargo in ['ADM MASTER', 'adm master', 'Administrador', 'Administrador de Sistemas & Revisão']) ||
+          ('username' in getUserDoc() && getUserDoc().username in ['admin', 'administrador', 'Wilianjcr', 'wilianjcr', 'wilian', 'pedro.silverio', 'pedro.silvério', 'sergioti', 'SergioTI'])
         )) ||
         (
           request.auth.token.email != null && (

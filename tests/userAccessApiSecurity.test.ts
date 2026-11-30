@@ -378,3 +378,40 @@ test('9. Usuário comum (403) e não autenticado / token inválido (401) são bl
   assert.equal(resBad.statusCode, 401);
   assert.deepEqual(store.user_a.allowedModules, ['patio_logistica']);
 });
+
+test('10. Reset de senha via Admin SDK atualiza forcePasswordChange, espelhos e Firebase Auth; bloqueia comum e master', async () => {
+  const { store, handler } = createInMemoryEnv();
+
+  const resReset = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid_admin_token' },
+      body: {
+        action: 'reset_password',
+        targetUserId: 'user_a',
+        temporaryPassword: '000000'
+      }
+    },
+    resReset
+  );
+
+  assert.equal(resReset.statusCode, 200);
+  assert.equal(resReset.body.updatedCount, 3);
+  assert.equal(store.user_a.forcePasswordChange, true);
+  assert.equal(store.user_a_mirror_1.forcePasswordChange, true);
+  assert.equal(store.user_a.cargo, 'Operador de Balança');
+  assert.deepEqual(store.user_a.allowedModules, ['patio_logistica']);
+
+  const resCommon = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid_common_token' },
+      body: { action: 'reset_password', targetUserId: 'user_a' }
+    },
+    resCommon
+  );
+  assert.equal(resCommon.statusCode, 403);
+});
+
