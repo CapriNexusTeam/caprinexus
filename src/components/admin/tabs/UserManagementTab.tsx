@@ -49,6 +49,7 @@ import {
   ModuleAccessRequestItem
 } from '../../../rbac';
 import { useAuth } from '../../../context/AuthContext';
+import { useData } from '../../../context/DataContext';
 import { db } from '../../../services/firebaseConfig';
 import { fetchUsersFromTurso } from '../../../services/tursoService';
 import { 
@@ -80,6 +81,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   addNotification,
 }) => {
   const { user: currentUser } = useAuth();
+  const { usersLoadError } = useData();
 
   // Sub-abas oficiais: 1. Usuários Ativos | 2. Pendentes de Aprovação | 3. Assinaturas Digitais
   const [activeSubTab, setActiveSubTab] = useState<'cadastrados' | 'solicitacoes' | 'assinaturas'>('cadastrados');
@@ -511,6 +513,21 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           <span>3. Assinaturas e Outlook</span>
         </button>
       </div>
+
+      {/* ALERTA DE ERRO DE CARREGAMENTO / PERMISSÃO FIRESTORE */}
+      {usersLoadError && mergedUsers.length <= 1 && (
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-200 flex items-start gap-3 text-xs sm:text-sm">
+          <AlertCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold text-rose-300">
+              Não foi possível carregar os demais usuários do Firestore ({usersLoadError})
+            </p>
+            <p className="text-rose-200/80">
+              As regras de leitura do Firestore em produção recusaram a consulta para esta sessão e a tabela do Turso ainda não foi populada. Faça login novamente (ou acesse uma vez com a conta William para sincronizar automaticamente todos os usuários para o Turso).
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* CARDS INDICADORES */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

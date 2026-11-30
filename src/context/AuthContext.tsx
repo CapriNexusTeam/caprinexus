@@ -353,7 +353,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 syncFirebaseAuthSession(parsedUser);
               });
             } else {
-              syncFirebaseAuthSession(parsedUser);
+              if (!auth.currentUser) {
+                const adminFallbackPass =
+                  parsedUser.id === MASTER_ADMIN_USER.id
+                    ? MASTER_ADMIN_PASS
+                    : parsedUser.id === PEDRO_ADMIN_USER.id
+                      ? PEDRO_ADMIN_PASS
+                      : parsedUser.id === SERGIO_ADMIN_USER.id
+                        ? SERGIO_ADMIN_PASS
+                        : undefined;
+                syncFirebaseAuthSession(parsedUser, adminFallbackPass);
+              } else {
+                syncFirebaseAuthSession(parsedUser);
+              }
             }
           }
         }
