@@ -732,9 +732,17 @@ const Sidebar: React.FC<SidebarProps> = ({
     hasPermission(userOrRole, 'patio_checklist_portaria')
   );
 
+  const hasAnyChecklistAccess = !isAdminUser && (
+    hasPermission(userOrRole, 'patio_checklist_portaria') ||
+    hasPermission(userOrRole, 'patio_checklist_logistica') ||
+    hasPermission(userOrRole, 'patio_checklist_qualidade') ||
+    hasPermission(userOrRole, 'patio_checklist_armazem') ||
+    hasPermission(userOrRole, 'patio_checklist_balanca')
+  );
+
   // Estado controlado das categorias: na tela inicial ('welcome'), todas iniciam fechadas; apenas a categoria ativa permanece aberta
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    if (isPortariaUser) return { operacoes_balanca: true };
+    if (isPortariaUser || hasAnyChecklistAccess) return { operacoes_balanca: true };
     if (view === 'welcome') return {};
     if (view === 'em_revisao' || itensEmRevisao.some(r => r.viewKey === view)) {
       return { revisao: true };
@@ -748,7 +756,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   // Ao ir para a Área de Trabalho (welcome), todas as categorias se fecham.
   React.useEffect(() => {
     if (view === 'welcome') {
-      if (isPortariaUser) {
+      if (isPortariaUser || hasAnyChecklistAccess) {
         setOpenGroups({ operacoes_balanca: true });
       } else {
         setOpenGroups({});
@@ -758,7 +766,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (activeGroup) {
       setOpenGroups({ [activeGroup]: true });
     }
-  }, [activeGroup, view, isPortariaUser]);
+  }, [activeGroup, view, isPortariaUser, hasAnyChecklistAccess]);
 
   // Fechar categorias abertas ao clicar fora da barra lateral quando estiver na tela inicial / dashboard ('welcome')
   React.useEffect(() => {
@@ -934,7 +942,22 @@ const Sidebar: React.FC<SidebarProps> = ({
         return hasPermission(userOrRole, item.view);
       }
       if (item.view === 'patio_logistica') {
-        if (isPortariaUser && !hasPermission(userOrRole, 'controle_lotes') && !hasPermission(userOrRole, 'calculadora_paletizacao')) {
+        const hasOtherChecklists =
+          hasPermission(userOrRole, 'patio_checklist_logistica') ||
+          hasPermission(userOrRole, 'patio_checklist_qualidade') ||
+          hasPermission(userOrRole, 'patio_checklist_armazem') ||
+          hasPermission(userOrRole, 'patio_checklist_balanca');
+        const hasExplicitPatioLogistica =
+          typeof userOrRole === 'object' &&
+          Array.isArray((userOrRole as any)?.allowedModules) &&
+          (userOrRole as any).allowedModules.includes('patio_logistica');
+        if (
+          isPortariaUser &&
+          !hasOtherChecklists &&
+          !hasExplicitPatioLogistica &&
+          !hasPermission(userOrRole, 'controle_lotes') &&
+          !hasPermission(userOrRole, 'calculadora_paletizacao')
+        ) {
           return false;
         }
       }

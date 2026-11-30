@@ -220,20 +220,36 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
   const modulesSet = new Set<string>();
   const capsSet = new Set<string>();
 
-  // 1. Módulos explícitos em `allowedModules`
-  const hasExplicitAllowedModules = Array.isArray((user as any).allowedModules);
+  // 1. Módulos explícitos em `allowedModules` (suporta array ou string JSON)
+  let rawAllowedModules: unknown = (user as any).allowedModules;
+  if (typeof rawAllowedModules === 'string') {
+    try {
+      rawAllowedModules = JSON.parse(rawAllowedModules);
+    } catch {
+      rawAllowedModules = [];
+    }
+  }
+  const hasExplicitAllowedModules = Array.isArray(rawAllowedModules);
   if (hasExplicitAllowedModules) {
-    (user as any).allowedModules.forEach((m: string) => {
+    (rawAllowedModules as unknown[]).forEach((m: unknown) => {
       if (typeof m === 'string' && m.trim()) {
         modulesSet.add(normalizeNavigationId(m));
       }
     });
   }
 
-  // 2. Capacidades explícitas em `specialCapabilities`
-  const hasExplicitSpecialCapabilities = Array.isArray((user as any).specialCapabilities);
+  // 2. Capacidades explícitas em `specialCapabilities` (suporta array ou string JSON)
+  let rawSpecialCaps: unknown = (user as any).specialCapabilities;
+  if (typeof rawSpecialCaps === 'string') {
+    try {
+      rawSpecialCaps = JSON.parse(rawSpecialCaps);
+    } catch {
+      rawSpecialCaps = [];
+    }
+  }
+  const hasExplicitSpecialCapabilities = Array.isArray(rawSpecialCaps);
   if (hasExplicitSpecialCapabilities) {
-    (user as any).specialCapabilities.forEach((c: string) => {
+    (rawSpecialCaps as unknown[]).forEach((c: unknown) => {
       if (typeof c === 'string' && c.trim()) {
         capsSet.add(c.trim());
       }

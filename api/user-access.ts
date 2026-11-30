@@ -230,7 +230,21 @@ function mapTursoRowToUser(row: any) {
   } catch (_) {}
 
   const parseJson = (val: unknown, fallback: any) => {
-    try { return JSON.parse(String(val || '')); } catch { return fallback; }
+    let cur: any = val;
+    for (let i = 0; i < 2; i++) {
+      if (typeof cur !== 'string') break;
+      const trimmed = cur.trim();
+      if (!trimmed) return fallback;
+      try {
+        cur = JSON.parse(trimmed);
+      } catch {
+        return fallback;
+      }
+    }
+    if (Array.isArray(fallback)) {
+      return Array.isArray(cur) ? cur : fallback;
+    }
+    return cur && typeof cur === 'object' && !Array.isArray(cur) ? cur : fallback;
   };
 
   delete rawExtra.password;

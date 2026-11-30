@@ -744,3 +744,61 @@ test('delete_user e método DELETE removem usuário no Turso e protegem conta ma
   assert.equal(resDeleteMaster.statusCode, 403);
   assert.equal(rows.has('master_wilian_admin'), true);
 });
+
+test('CHECKLISTS DE ACESSO: parse seguro de JSON string em allowedModules e preservação dos 5 slugs', async () => {
+  const { rows, executor } = createInMemoryTursoEnv();
+  const checklistSlugs = [
+    'patio_checklist_portaria',
+    'patio_checklist_logistica',
+    'patio_checklist_qualidade',
+    'patio_checklist_armazem',
+    'patio_checklist_balanca'
+  ];
+
+  // Simula allowed_modules salvo como JSON duplamente serializado no Turso
+  rows.set('user_checklists_str', {
+    id: 'user_checklists_str',
+    username: 'testechecks',
+    email: 'testechecks@caprinexus.local',
+    name: 'Teste Checks',
+    display_name: 'Teste Checks',
+    role: 'requester',
+    status: 'Ativo',
+    password_plain: '123456',
+    force_password_change: 0,
+    use_custom_permissions: 1,
+    allowed_modules: JSON.stringify(JSON.stringify(checklistSlugs)),
+    special_capabilities: '[]',
+    permissions: '{}',
+    rdv_access: '{}',
+    raw_data: JSON.stringify({ id: 'user_checklists_str', username: 'testechecks', status: 'Ativo' }),
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z'
+  });
+
+  const handler = createUserAccessHandler(() => executor);
+  const resLogin = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: {},
+      body: { action: 'login_verify', identifier: 'testechecks', password: '123456' }
+    },
+    resLogin
+  );
+  assert.equal(resLogin.statusCode, 200);
+  assert.equal(resLogin.body.success, true);
+  assert.deepEqual(resLogin.body.user.allowedModules, checklistSlugs);
+
+  const access = effectiveAccess({
+    id: 'user_checklists_str',
+    username: 'testechecks',
+    role: 'requester',
+    status: 'Ativo',
+    useCustomPermissions: true,
+    allowedModules: JSON.stringify(checklistSlugs) as any
+  } as any);
+  for (const slug of checklistSlugs) {
+    assert.equal(access.hasAccess(slug), true);
+  }
+});
