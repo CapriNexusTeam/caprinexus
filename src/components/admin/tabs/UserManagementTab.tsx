@@ -49,9 +49,7 @@ import {
   ModuleAccessRequestItem
 } from '../../../rbac';
 import { useAuth } from '../../../context/AuthContext';
-import { useData } from '../../../context/DataContext';
 import { db } from '../../../services/firebaseConfig';
-import { fetchUsersFromTurso } from '../../../services/tursoService';
 import { 
   getUserSignature, 
   saveUserSignature, 
@@ -81,7 +79,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   addNotification,
 }) => {
   const { user: currentUser } = useAuth();
-  const { usersLoadError } = useData();
 
   // Sub-abas oficiais: 1. Usuários Ativos | 2. Pendentes de Aprovação | 3. Assinaturas Digitais
   const [activeSubTab, setActiveSubTab] = useState<'cadastrados' | 'solicitacoes' | 'assinaturas'>('cadastrados');
@@ -162,65 +159,20 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
            u.status === 'Pendente';
   }, []);
 
-  // Cache local sincronizado do Turso para refletir permissões salvas imediatamente e após reload
-  const [tursoUsersOverride, setTursoUsersOverride] = useState<Record<string, AppUser>>({});
-
-  useEffect(() => {
-    let active = true;
-    fetchUsersFromTurso().then(tursoList => {
-      if (!active || !Array.isArray(tursoList) || tursoList.length === 0) return;
-      const nextMap: Record<string, AppUser> = {};
-      tursoList.forEach((tu: any) => {
-        if (tu?.id) nextMap[String(tu.id)] = tu as AppUser;
-        if (tu?.username) nextMap[`uname:${String(tu.username).toLowerCase().trim()}`] = tu as AppUser;
-      });
-      setTursoUsersOverride(nextMap);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
-
-  const mergedUsers = useMemo(() => {
-    const byId = new Map<string, AppUser>();
-    users.forEach(u => {
-      const unameKey = u.username ? `uname:${u.username.toLowerCase().trim()}` : '';
-      const tursoMatch = tursoUsersOverride[u.id] || (unameKey ? tursoUsersOverride[unameKey] : undefined);
-      if (tursoMatch) {
-        byId.set(u.id, {
-          ...u,
-          ...tursoMatch,
-          id: u.id
-        });
-      } else {
-        byId.set(u.id, u);
-      }
-    });
-    Object.entries(tursoUsersOverride).forEach(([key, tu]) => {
-      if (!key.startsWith('uname:') && tu?.id && !byId.has(tu.id)) {
-        const existsByUsername = Array.from(byId.values()).some(
-          existing => existing.username && tu.username && existing.username.toLowerCase().trim() === tu.username.toLowerCase().trim()
-        );
-        if (!existsByUsername) {
-          byId.set(tu.id, tu);
-        }
-      }
-    });
-    return Array.from(byId.values());
-  }, [users, tursoUsersOverride]);
-
   // Separação de Cadastrados (Ativos/Inativos)
   const registeredUsers = useMemo(() => {
-    return mergedUsers.filter(u => !isPendingUser(u));
-  }, [mergedUsers, isPendingUser]);
+    return users.filter(u => !isPendingUser(u));
+  }, [users, isPendingUser]);
 
   // Novos usuários cadastrados aguardando liberação de primeiro acesso
   const pendingNewUsers = useMemo(() => {
-    return mergedUsers.filter(u => isPendingUser(u));
-  }, [mergedUsers, isPendingUser]);
+    return users.filter(u => isPendingUser(u));
+  }, [users, isPendingUser]);
 
   // Solicitações individuais de módulos feitas por usuários (via F6 ou atalho)
   const pendingModuleRequests = useMemo(() => {
     const list: { user: AppUser; request: ModuleAccessRequestItem }[] = [];
-    mergedUsers.forEach(u => {
+    users.forEach(u => {
       if (Array.isArray(u.requestedModules)) {
         u.requestedModules
           .filter(r => r.status === 'PENDENTE')
@@ -230,7 +182,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       }
     });
     return list;
-  }, [mergedUsers]);
+  }, [users]);
 
   // Total de pendências consolidado (novos cadastros + solicitações de módulos)
   const totalPendingCount = pendingNewUsers.length + pendingModuleRequests.length;
@@ -239,7 +191,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     const seen = new Set<string>();
     const result: AppUser[] = [];
 
-    mergedUsers.forEach(u => {
+    users.forEach(u => {
       const isPending = isPendingUser(u);
       const hasModuleRequest = Array.isArray(u.requestedModules) && u.requestedModules.some(r => r.status === 'PENDENTE');
       if (!isPending && !hasModuleRequest) return;
@@ -250,7 +202,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     });
 
     return result;
-  }, [mergedUsers, isPendingUser]);
+  }, [users, isPendingUser]);
 
   // Lista Filtrada e Ordenada
   const filteredUsers = useMemo(() => {
@@ -333,12 +285,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       confirmColor: 'amber',
       onConfirm: async () => {
         try {
-          const result = await resetUserPasswordToDefault(u.id, currentUser?.name || 'Administrador', u);
-          setTursoUsersOverride(prev => ({
-            ...prev,
-            [u.id]: { ...u, forcePasswordChange: true },
-            ...(u.username ? { [`uname:${u.username.toLowerCase().replace(/^@+/, '').trim()}`]: { ...u, forcePasswordChange: true } } : {})
-          }));
+          const result = await resetUserPasswordToDefault(u.id, currentUser?.name || 'Administrador');
           addNotification?.(result.message, 'success', undefined, `user-pwd-reset:${u.id}`);
           logAction?.('USER_PASSWORD_RESET', { targetUserId: u.id, username: u.username });
         } catch (err: any) {
@@ -362,12 +309,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       confirmColor: nextStatus === 'Inativo' ? 'rose' : 'amber',
       onConfirm: async () => {
         try {
-          await toggleUserStatus(u.id, u.status, u);
-          setTursoUsersOverride(prev => ({
-            ...prev,
-            [u.id]: { ...u, status: nextStatus },
-            ...(u.username ? { [`uname:${u.username.toLowerCase().replace(/^@+/, '').trim()}`]: { ...u, status: nextStatus } } : {})
-          }));
+          await toggleUserStatus(u.id, u.status);
           addNotification?.(`Usuário ${u.username} agora está ${nextStatus}.`, 'success', undefined, `user-status:${u.id}`);
           logAction?.('USER_STATUS_TOGGLED', { targetUserId: u.id, newStatus: nextStatus });
         } catch (err: any) {
@@ -513,21 +455,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
           <span>3. Assinaturas e Outlook</span>
         </button>
       </div>
-
-      {/* ALERTA DE ERRO DE CARREGAMENTO / PERMISSÃO FIRESTORE */}
-      {usersLoadError && mergedUsers.length <= 1 && (
-        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-200 flex items-start gap-3 text-xs sm:text-sm">
-          <AlertCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="font-bold text-rose-300">
-              Não foi possível carregar os demais usuários do Firestore ({usersLoadError})
-            </p>
-            <p className="text-rose-200/80">
-              As regras de leitura do Firestore em produção recusaram a consulta para esta sessão e a tabela do Turso ainda não foi populada. Faça login novamente (ou acesse uma vez com a conta William para sincronizar automaticamente todos os usuários para o Turso).
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* CARDS INDICADORES */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1102,15 +1029,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         allUsers={registeredUsers}
         onSaved={updated => {
           setSelectedUser(updated);
-          if (updated?.id) {
-            setTursoUsersOverride(prev => {
-              const next = { ...prev, [updated.id]: updated };
-              if (updated.username) {
-                next[`uname:${updated.username.toLowerCase().trim()}`] = updated;
-              }
-              return next;
-            });
-          }
         }}
         addNotification={addNotification}
       />

@@ -56,11 +56,7 @@ import {
   formatBrDate
 } from '../../../utils/permissionNormalizer';
 import { useFirestoreCollection } from '../../../hooks/useFirestoreCollection';
-import {
-  provisionFirebaseAuthUser,
-  normalizeLoginUsername,
-  normalizeTemporaryPassword
-} from '../../../services/userAccessService';
+import { provisionFirebaseAuthUser } from '../../../services/userAccessService';
 
 export interface ChecklistDefinition {
   id: string;
@@ -648,18 +644,14 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
   const executeSave = async () => {
     setIsSaving(true);
     try {
-      const cleanUsername = normalizeLoginUsername(username);
-      const targetEmail = (user?.email || `${cleanUsername}@caprinexus.local`).trim().toLowerCase();
+      const cleanUsername = username.trim();
+      const targetEmail = user?.email || (cleanUsername.toLowerCase().replace(/\s+/g, '.') + '@caprinexus.local');
       const isTemp = password === '000' || password === '0000' || password === '000000' || isForceReset;
-      const normalizedPassword = password ? normalizeTemporaryPassword(password) : undefined;
 
       if (!user) {
-        // Novo usuário criado pelo modal: provisiona no Firebase Auth com instância secundária e reporta erro real se falhar
-        const provPass = normalizedPassword && normalizedPassword.length >= 6 ? normalizedPassword : '000000';
-        const provResult = await provisionFirebaseAuthUser(targetEmail, provPass);
-        if (!provResult.success) {
-          throw new Error(`Falha ao provisionar conta de autenticação: ${provResult.error || 'erro desconhecido'}`);
-        }
+        // Novo usuário criado pelo modal: provisiona no Firebase Auth com instância secundária
+        const provPass = password && password.length >= 6 ? password : '000000';
+        await provisionFirebaseAuthUser(targetEmail, provPass);
       }
 
       // Governança RDV e Despesas de Viagem: sincroniza rdvAccess respeitando módulo e subabas
@@ -691,7 +683,7 @@ export const UserEditModal: React.FC<UserEditModalProps> = ({
         collaboratorId: selectedColabId || undefined,
         department: department.trim() || undefined,
         cargo: cargo.trim() || undefined,
-        password: normalizedPassword,
+        password: password || undefined,
         forcePasswordChange: isTemp,
         useCustomPermissions: true,
         permissions: normalizeUserPermissions(permissions),

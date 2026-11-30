@@ -866,11 +866,7 @@ export const saveSystemBackupRecord = async (record: SystemBackupRecord): Promis
 
 
 // --- User Management ---
-export const getUsersSubscription = (
-    callback: (users: AppUser[]) => void,
-    limitCount?: number,
-    onError?: (error: any) => void
-) => {
+export const getUsersSubscription = (callback: (users: AppUser[]) => void, limitCount?: number) => {
     // Fix: Use v8 firestore query syntax
     // Consulta sem orderBy('email') para garantir que usuários sem campo de e-mail não sejam omitidos pelo Firestore
     let q: any = db.collection('users');
@@ -987,7 +983,6 @@ export const getUsersSubscription = (
         callback(finalUsers);
     }, (error: any) => {
         console.warn("Users subscription offline:", error?.message || error);
-        onError?.(error);
     });
 };
 

@@ -252,15 +252,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
         user.id,
         allowedArray,
         capsArray,
-        {
-          useCustomPermissions: true,
-          username: user.username,
-          email: user.email,
-          name: user.name,
-          displayName: user.displayName,
-          role: user.role,
-          status: user.status
-        }
+        { useCustomPermissions: true }
       );
 
       setSaveStatus({ type: 'success', message: result.message });

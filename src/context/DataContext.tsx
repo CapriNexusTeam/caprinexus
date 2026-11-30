@@ -6,12 +6,9 @@ import { Ticket, Asset, AppUser, AuditLog, InventoryItem, MaintenancePlan, Proje
 import { PAGE_SIZE } from '../constants';
 import { useAuth } from './AuthContext';
 import { getSafeDate } from '../utils';
-import { auth } from '../services/firebaseConfig';
-import { fetchUsersFromTurso, syncUsersSnapshotToTurso } from '../services/tursoService';
 
 interface DataContextType {
   dataLoading: boolean;
-  usersLoadError: string | null;
   tickets: Ticket[];
   capricornioAssets: Asset[]; // New state for test view assets
   users: AppUser[];
@@ -62,8 +59,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [capricornioAssets, setCapricornioAssets] = useState<Asset[]>([]);
   
   const [users, setUsers] = useState<AppUser[]>([]);
-  const [usersLoadError, setUsersLoadError] = useState<string | null>(null);
-  const [firebaseAuthUid, setFirebaseAuthUid] = useState<string | null>(() => auth.currentUser?.uid || null);
   const [userLimit, setUserLimit] = useState(200);
   const [hasMoreUsers, setHasMoreUsers] = useState(false);
   
@@ -100,13 +95,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   
   const userRole = user?.role;
   const userEmail = user?.email;
-
-  useEffect(() => {
-    const unsubAuth = auth.onAuthStateChanged(fbUser => {
-      setFirebaseAuthUid(fbUser?.uid || null);
-    });
-    return () => unsubAuth();
-  }, []);
 
   useEffect(() => {
     if (!user || !userRole || !userEmail) {
@@ -155,27 +143,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRecycledItems([]);
 
     // Inscrição de usuários para todo o sistema (seleção central de colaboradores e operadores)
-    setUsersLoadError(null);
-    unsubs.push(firebaseService.getUsersSubscription(d => {
-      setUsersLoadError(null);
-      setUsers(d);
-      setHasMoreUsers(d.length >= userLimit);
-      if (userRole === 'admin' && d.length > 1) {
-        syncUsersSnapshotToTurso(d).catch(() => {});
-      }
+    unsubs.push(firebaseService.getUsersSubscription(d => { 
+      setUsers(d); 
+      setHasMoreUsers(d.length >= userLimit); 
       markBatchLoaded();
-    }, userLimit, async (err: any) => {
-      const msg = err?.message || 'Falha ao consultar lista de usuários no Firestore.';
-      setUsersLoadError(msg);
-      if (userRole === 'admin') {
-        const tursoUsers = await fetchUsersFromTurso().catch(() => []);
-        if (Array.isArray(tursoUsers) && tursoUsers.length > 0) {
-          setUsers(tursoUsers as AppUser[]);
-          setUsersLoadError(null);
-        }
-      }
-      markBatchLoaded();
-    }));
+    }, userLimit));
 
     if (userRole === 'admin') {
       unsubs.push(firebaseService.getAuditLogsSubscription(d => { setAuditLogs(d); setHasMoreAuditLogs(d.length >= auditLogLimit); }, auditLogLimit));
@@ -190,7 +162,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearTimeout(safetyTimer);
       unsubs.forEach(unsub => unsub());
     };
-  }, [user?.id, userRole, userEmail, firebaseAuthUid, ticketLimit, userLimit, auditLogLimit, inventoryLimit, maintenancePlanLimit]);
+  }, [user?.id, userRole, userEmail, ticketLimit, userLimit, auditLogLimit, inventoryLimit, maintenancePlanLimit]);
   
   const logAction = useCallback((action: string, details?: Record<string, any>) => {
     if (userEmail && userRole) {
@@ -259,7 +231,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const value = {
     dataLoading,
-    usersLoadError,
     tickets,
     capricornioAssets,
     users,

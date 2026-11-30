@@ -5,8 +5,7 @@ import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
 import { sessionRestoreService } from '../services/sessionRestoreService';
-import { convertAllowedModulesToPermissions, getOperationalModules, normalizeUsername } from '../services/userAccessService';
-import { verifyUserLoginInTurso, upsertUserInTurso } from '../services/tursoService';
+import { convertAllowedModulesToPermissions, getOperationalModules } from '../services/userAccessService';
 import { isAdminOrMaster } from '../rbac';
 
 /**
@@ -38,7 +37,7 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
           // Provisiona automaticamente no Firebase Auth para usuários com perfil já validado
           try {
             const newCred = await auth.createUserWithEmailAndPassword(
-              rawEmail,
+              rawEmail, 
               normalizedPass.length >= 6 ? normalizedPass : '000000'
             );
             fbUser = newCred.user;
@@ -47,7 +46,7 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
               try {
                 const retryCred = await auth.signInWithEmailAndPassword(rawEmail, '000000');
                 fbUser = retryCred.user;
-              } catch (_) { }
+              } catch (_) {}
             }
           }
         }
@@ -55,8 +54,8 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
     }
 
     if (fbUser && fbUser.uid) {
-      const normalizedMods = Array.isArray(targetUser.allowedModules)
-        ? targetUser.allowedModules
+      const normalizedMods = Array.isArray(targetUser.allowedModules) 
+        ? targetUser.allowedModules 
         : Object.keys(targetUser.permissions || {});
       const normalizedCaps = targetUser.specialCapabilities || [];
       const resolvedPerms = convertAllowedModulesToPermissions(
@@ -84,7 +83,7 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
           permissions: resolvedPerms,
           updatedAt: (targetUser as any).updatedAt || new Date().toISOString()
         };
-        await userDocRef.set(mirrorPayload, { merge: true }).catch(() => { });
+        await userDocRef.set(mirrorPayload, { merge: true }).catch(() => {});
       } else {
         const existingMirror = await userDocRef.get().catch(() => null);
         const resolvedName = targetUser.name || targetUser.displayName || targetUser.username;
@@ -104,7 +103,7 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
             useCustomPermissions: true,
             forcePasswordChange: Boolean(targetUser.forcePasswordChange),
             updatedAt: new Date().toISOString()
-          }, { merge: true }).catch(() => { });
+          }, { merge: true }).catch(() => {});
         } else {
           await userDocRef.update({
             sourceDocId: targetUser.id,
@@ -115,7 +114,7 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
             status: resolvedStatus,
             forcePasswordChange: Boolean(targetUser.forcePasswordChange),
             updatedAt: new Date().toISOString()
-          }).catch(() => { });
+          }).catch(() => {});
         }
       }
       return fbUser.uid;
@@ -217,7 +216,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const parsed: StoredAccount[] = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch (_) { }
+    } catch (_) {}
     return [
       {
         user: MASTER_ADMIN_USER,
@@ -237,7 +236,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const saveStoredAccounts = useCallback((accounts: StoredAccount[]) => {
     try {
       localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
-    } catch (_) { }
+    } catch (_) {}
   }, []);
 
   // Garante persistência do Administrador no Firestore
@@ -262,8 +261,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const initAuth = async () => {
       // 1. Garante que os administradores mestres estejam no catálogo com credenciais oficiais
       let accounts = getStoredAccounts();
-      accounts = accounts.filter(a =>
-        a.user.email?.toLowerCase() !== MASTER_ADMIN_EMAIL.toLowerCase() &&
+      accounts = accounts.filter(a => 
+        a.user.email?.toLowerCase() !== MASTER_ADMIN_EMAIL.toLowerCase() && 
         a.user.username?.toLowerCase() !== 'wilian' &&
         a.user.username?.toLowerCase() !== 'wilianjcr' &&
         a.user.email?.toLowerCase() !== SERGIO_ADMIN_EMAIL.toLowerCase() &&
@@ -312,8 +311,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   if (data) {
                     setUser(prev => {
                       if (!prev) return null;
-                      const newAllowed = Array.isArray(data.allowedModules)
-                        ? data.allowedModules
+                      const newAllowed = Array.isArray(data.allowedModules) 
+                        ? data.allowedModules 
                         : (data.permissions ? Object.keys(data.permissions) : (Array.isArray((prev as any).allowedModules) ? (prev as any).allowedModules : []));
                       const newCaps = data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities;
                       const resolvedPerms = convertAllowedModulesToPermissions(
@@ -353,19 +352,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 syncFirebaseAuthSession(parsedUser);
               });
             } else {
-              if (!auth.currentUser) {
-                const adminFallbackPass =
-                  parsedUser.id === MASTER_ADMIN_USER.id
-                    ? MASTER_ADMIN_PASS
-                    : parsedUser.id === PEDRO_ADMIN_USER.id
-                      ? PEDRO_ADMIN_PASS
-                      : parsedUser.id === SERGIO_ADMIN_USER.id
-                        ? SERGIO_ADMIN_PASS
-                        : undefined;
-                syncFirebaseAuthSession(parsedUser, adminFallbackPass);
-              } else {
-                syncFirebaseAuthSession(parsedUser);
-              }
+              syncFirebaseAuthSession(parsedUser);
             }
           }
         }
@@ -391,17 +378,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(prev => {
         if (!prev) return null;
         // Se localmente já foi concluída a troca de senha, não permite que o snapshot remoto reative forcePasswordChange
-        const resolvedForceChange = prev.forcePasswordChange === false
-          ? false
+        const resolvedForceChange = prev.forcePasswordChange === false 
+          ? false 
           : (data.forcePasswordChange !== undefined ? Boolean(data.forcePasswordChange) : prev.forcePasswordChange);
 
         const newAllowedModules = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
         const newSpecialCapabilities = data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities;
-        const resolvedPermissions = data.permissions !== undefined
-          ? data.permissions
-          : (Array.isArray(newAllowedModules)
-            ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities || [])
-            : prev.permissions);
+        const resolvedPermissions = data.permissions !== undefined 
+          ? data.permissions 
+          : (Array.isArray(newAllowedModules) 
+              ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities || [])
+              : prev.permissions);
 
         const isMismatchedUsername = Boolean(
           data.username &&
@@ -432,7 +419,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         try {
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
-        } catch (_) { }
+        } catch (_) {}
         return updated;
       });
 
@@ -456,7 +443,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('[AuthContext] Snapshot listener offline ou sem conectividade:', err);
       });
       unsubs.push(unsubMain);
-    } catch (_) { }
+    } catch (_) {}
 
     // 2. Listener Firestore no documento espelho de autenticação (re-anexa quando Auth terminar)
     let unsubMirror: (() => void) | null = null;
@@ -474,8 +461,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 applyUserData(data, snap.id);
               }
             }
-          }, () => { });
-        } catch (_) { }
+          }, () => {});
+        } catch (_) {}
       }
     };
     attachMirrorListener(auth.currentUser?.uid);
@@ -500,10 +487,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const myUsername = (user?.username || '').toLowerCase().trim();
         const myEmail = (user?.email || '').toLowerCase().trim();
 
-        const isMe = !pUserId ||
-          pUserId === myId ||
-          pUserId === myUid ||
-          (pUsername && myUsername && pUsername === myUsername) ||
+        const isMe = !pUserId || 
+          pUserId === myId || 
+          pUserId === myUid || 
+          (pUsername && myUsername && pUsername === myUsername) || 
           (pEmail && myEmail && pEmail === myEmail);
 
         if (isMe) {
@@ -520,7 +507,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   applyUserData(data, snap.id);
                 }
               }
-            }).catch(() => { });
+            }).catch(() => {});
           }
         }
       }
@@ -547,7 +534,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (fresh && fresh.id === currentUserId) {
               setUser(fresh);
             }
-          } catch (_) { }
+          } catch (_) {}
         }
       };
       window.addEventListener('storage', handleStorageChange);
@@ -570,7 +557,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               applyUserData(data, snap.id);
             }
           }
-        }).catch(() => { });
+        }).catch(() => {});
       };
 
       window.addEventListener('focus', handleRevalidateSession);
@@ -604,13 +591,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (savedRedirect) {
         sessionStorage.setItem('redirect_after_login', savedRedirect);
       }
-    } catch (_) { }
-    const cleanId = normalizeUsername(identifier);
+    } catch (_) {}
+    const cleanId = identifier.trim().toLowerCase();
 
     // 1. Validação Especial do Administrador Mestre (Wilian / Wilianjcr)
     if (
-      cleanId === 'wilianjcr' ||
-      cleanId === 'wilian' ||
+      cleanId === 'wilianjcr' || 
+      cleanId === 'wilian' || 
       cleanId === MASTER_ADMIN_EMAIL.toLowerCase()
     ) {
       if (pass === MASTER_ADMIN_PASS || pass === '123') {
@@ -661,70 +648,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let foundExistingUserInDbOrAuth = false;
     let wrongPasswordDetected = false;
 
-    // 3.0 Fonte Oficial Unificada (Turso Cloud DB): consulta e valida antes de acusar "Usuário não cadastrado"
-    try {
-      const tursoCheck = await verifyUserLoginInTurso(cleanId, pass);
-      if (tursoCheck.networkError) {
-        hadNetworkOrServerFailure = true;
-      }
-      if (tursoCheck.found) {
-        foundExistingUserInDbOrAuth = true;
-        if (tursoCheck.statusBlocked) {
-          throw new Error('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
-        }
-        if (!tursoCheck.passwordMatch) {
-          wrongPasswordDetected = true;
-          throw new Error('Usuário ou senha inválidos.');
-        }
-        if (tursoCheck.user) {
-          const tUser = tursoCheck.user;
-          const isMustChange = pass === '000' || pass === '0000' || pass === '000000' || Boolean(tUser.forcePasswordChange);
-          const loggedUser: AppUser = {
-            id: tUser.id,
-            name: tUser.name || tUser.displayName || tUser.username || cleanId,
-            displayName: tUser.displayName || tUser.name || tUser.username || cleanId,
-            username: (tUser.username || cleanId).toLowerCase(),
-            email: tUser.email || `${cleanId}@caprinexus.local`,
-            role: (tUser.role as UserRole) || 'requester',
-            specialty: tUser.specialty || '',
-            cargo: tUser.cargo || '',
-            status: tUser.status || 'Ativo',
-            useCustomPermissions: tUser.useCustomPermissions !== undefined ? Boolean(tUser.useCustomPermissions) : true,
-            permissions: tUser.permissions || {},
-            allowedModules: Array.isArray(tUser.allowedModules) ? tUser.allowedModules : undefined,
-            specialCapabilities: Array.isArray(tUser.specialCapabilities) ? tUser.specialCapabilities : undefined,
-            rdvAccess: tUser.rdvAccess,
-            forcePasswordChange: isMustChange,
-            favoriteAssets: tUser.favoriteAssets || []
-          };
-
-          setForcePasswordChange(isMustChange);
-          setUser(loggedUser);
-          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
-
-          // Auto-provisiona/sincroniza Firebase Auth em segundo plano sem bloquear o login
-          syncFirebaseAuthSession(loggedUser, pass).catch(() => { });
-
-          const accounts = getStoredAccounts();
-          const existingIdx = accounts.findIndex(a =>
-            a.user.username?.toLowerCase() === loggedUser.username.toLowerCase() ||
-            a.user.email?.toLowerCase() === loggedUser.email.toLowerCase() ||
-            a.user.id === loggedUser.id
-          );
-          if (existingIdx !== -1) {
-            accounts[existingIdx] = { user: loggedUser, passwordHash: pass };
-          } else {
-            accounts.push({ user: loggedUser, passwordHash: pass });
-          }
-          saveStoredAccounts(accounts);
-          return;
-        }
-      }
-    } catch (tursoErr: any) {
-      if (tursoErr?.message === 'Usuário ou senha inválidos.') throw tursoErr;
-      if (tursoErr?.message?.includes('inativo') || tursoErr?.message?.includes('pendente') || tursoErr?.message?.includes('aguardando liberação')) throw tursoErr;
-    }
-
     // 3. Otimização da Consulta: Busca direta no Firestore por username ou email limitado a 1 registro
     const fetchFirestoreUserSnap = async () => {
       let snap = await db.collection('users')
@@ -750,7 +673,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       // Timeout de segurança de 3.5s para evitar que o Firestore segure o login indefinidamente
-      const timeoutPromise = new Promise<null>((_, reject) =>
+      const timeoutPromise = new Promise<null>((_, reject) => 
         setTimeout(() => reject(new Error('FIRESTORE_TIMEOUT')), 3500)
       );
 
@@ -761,7 +684,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const docData = snap.docs[0].data();
         const savedPass = docData.password;
         const savedSenha = docData.senha;
-        const isPassMatch =
+        const isPassMatch = 
           (savedPass && (pass === savedPass || ((savedPass === '000' || savedPass === '0000' || savedPass === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
           (savedSenha && (pass === savedSenha || ((savedSenha === '000' || savedSenha === '0000' || savedSenha === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
           (!savedPass && !savedSenha && (pass === '123' || pass === '000' || pass === '0000' || pass === '000000')) ||
@@ -808,13 +731,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(loggedUser);
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
           await syncFirebaseAuthSession(loggedUser, pass);
-          // Auto-reparo: garante espelho atualizado no Turso para logins futuros
-          upsertUserInTurso({ ...loggedUser, password: pass }).catch(() => { });
 
           // Atualiza catálogo local para manter sincronizado
           const accounts = getStoredAccounts();
-          const existingIdx = accounts.findIndex(a =>
-            a.user.username?.toLowerCase() === cleanId ||
+          const existingIdx = accounts.findIndex(a => 
+            a.user.username?.toLowerCase() === cleanId || 
             a.user.email?.toLowerCase() === cleanId ||
             a.user.id === snap.docs[0].id
           );
@@ -842,18 +763,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const candidateEmails = cleanId.includes('@')
       ? [cleanId]
       : [
-        `${cleanId}@caprinexus.local`,
-        `${cleanId}@capricorniocoffees.com.br`,
-        `${cleanId}@capricornio.local`
-      ];
+          `${cleanId}@caprinexus.local`,
+          `${cleanId}@capricorniocoffees.com.br`,
+          `${cleanId}@capricornio.local`
+        ];
 
     let fbUser: any = null;
 
     for (const candidateEmail of candidateEmails) {
       if (fbUser) break;
 
-      const passCandidates = pass && pass.length >= 6
-        ? [pass, 'Fizial052026', 'CapriNexus@2026', '000000']
+      const passCandidates = pass && pass.length >= 6 
+        ? [pass, 'Fizial052026', 'CapriNexus@2026', '000000'] 
         : ['000000', 'CapriNexus@2026', 'Fizial052026'];
 
       for (const candidatePass of passCandidates) {
@@ -904,7 +825,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // Auto-reparo: Se o usuário existe no Auth mas não tem documento em users/{fbUser.uid}
         if (!docData) {
           console.warn(`[AuthContext] Auto-reparo ativado: usuário autenticado no Auth (${fbUser.email} / ${fbUser.uid}) sem perfil em users/${fbUser.uid}. Buscando registro pré-existente...`);
-
+          
           let existingProfileSnap = await db.collection('users')
             .where('username', '==', cleanId.split('@')[0])
             .limit(1)
@@ -970,7 +891,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 specialCapabilities: srcData.specialCapabilities || docData.specialCapabilities
               };
             }
-          } catch (_) { }
+          } catch (_) {}
         }
 
         // Bloqueia acesso de usuário com status pendente de aprovação ou inativo
@@ -979,13 +900,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const isPending = st === 'pending' || st === 'pendente' || st === 'aguardando_liberacao';
 
         if (isBlockedOrInactive || isPending) {
-          await auth.signOut().catch(() => { });
+          await auth.signOut().catch(() => {});
           throw new Error('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
         }
 
         const savedPass = docData.password;
         const savedSenha = docData.senha;
-        const isMatch =
+        const isMatch = 
           (savedPass && (pass === savedPass || ((savedPass === '000' || savedPass === '0000' || savedPass === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
           (savedSenha && (pass === savedSenha || ((savedSenha === '000' || savedSenha === '0000' || savedSenha === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
           (!savedPass && !savedSenha && (pass === '000' || pass === '0000' || pass === '000000' || pass.length >= 6)) ||
@@ -993,7 +914,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (!isMatch) {
           wrongPasswordDetected = true;
-          await auth.signOut().catch(() => { });
+          await auth.signOut().catch(() => {});
           throw new Error('Usuário ou senha inválidos.');
         }
 
@@ -1028,8 +949,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         setUser(loggedUser);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
-        // Auto-reparo: garante espelho atualizado no Turso para logins futuros
-        upsertUserInTurso({ ...loggedUser, password: pass }).catch(() => { });
 
         const accounts = getStoredAccounts();
         const existingIdx = accounts.findIndex(a =>
@@ -1056,8 +975,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // 5. Verificação no catálogo de contas locais (contingência offline)
     const accounts = getStoredAccounts();
-    const account = accounts.find(a =>
-      a.user.username?.toLowerCase() === cleanId ||
+    const account = accounts.find(a => 
+      a.user.username?.toLowerCase() === cleanId || 
       a.user.email?.toLowerCase() === cleanId
     );
 
@@ -1069,7 +988,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
       }
 
-      const isLocalMatch = account.passwordHash === pass ||
+      const isLocalMatch = account.passwordHash === pass || 
         ((account.passwordHash === '000' || account.passwordHash === '0000' || account.passwordHash === '000000') && (pass === '000' || pass === '0000' || pass === '000000'));
       if (!isLocalMatch) {
         throw new Error('Usuário ou senha inválidos.');
@@ -1113,8 +1032,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const accounts = getStoredAccounts();
-    const jaExiste = accounts.some(a =>
-      a.user.username?.toLowerCase() === cleanUser ||
+    const jaExiste = accounts.some(a => 
+      a.user.username?.toLowerCase() === cleanUser || 
       a.user.email?.toLowerCase() === `${cleanUser}@caprinexus.local` ||
       a.user.email?.toLowerCase() === `${cleanUser}@capricorniocoffees.com.br`
     );
@@ -1139,7 +1058,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (cred.user?.uid) {
             targetUid = cred.user.uid;
           }
-        } catch (_) { }
+        } catch (_) {}
       }
     }
 
@@ -1170,7 +1089,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Salva no Firestore com timeout resiliente
     const saveToFirestorePromise = db.collection('users').doc(targetUid).set(profilePayload, { merge: true });
-    const timeoutPromise = new Promise<void>((_, reject) =>
+    const timeoutPromise = new Promise<void>((_, reject) => 
       setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 3500)
     );
 
@@ -1181,7 +1100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Garante que o solicitante deslogue do Firebase Auth e NÃO seja conectado automaticamente
-    await auth.signOut().catch(() => { });
+    await auth.signOut().catch(() => {});
 
     // Salva no catálogo local como pendente de contingência
     accounts.push({
@@ -1191,7 +1110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     saveStoredAccounts(accounts);
 
     // Notifica administradores em tempo real via canal de sincronização
-    systemSyncService.publishSystemUpdate('CONFIG', 'users', { userId: targetUid }).catch(() => { });
+    systemSyncService.publishSystemUpdate('CONFIG', 'users', { userId: targetUid }).catch(() => {});
   }, [getStoredAccounts, saveStoredAccounts]);
 
   // Logout Oficial Seguro
@@ -1210,8 +1129,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionRestoreService.clearUnsavedDraft();
       sessionStorage.clear();
       systemSyncService.invalidateAppCaches('logout');
-      auth.signOut().catch(() => { });
-    } catch (_) { }
+      auth.signOut().catch(() => {});
+    } catch (_) {}
 
     // 3. Reset do estado em memória
     setUser(null);
@@ -1221,7 +1140,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 4. Notifica subsistemas sobre o logout
     try {
       window.dispatchEvent(new CustomEvent('capri_nexus_logout'));
-    } catch (_) { }
+    } catch (_) {}
 
     // 5. Redireciona para tela inicial de boas-vindas
     window.location.hash = '#/welcome';
@@ -1262,29 +1181,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       if (auth.currentUser) {
         if (newPass.length >= 6) {
-          await auth.currentUser.updatePassword(newPass).catch(() => { });
+          await auth.currentUser.updatePassword(newPass).catch(() => {});
         }
         await db.collection('users').doc(auth.currentUser.uid).set({
           forcePasswordChange: false,
           updatedAt: new Date().toISOString()
-        }, { merge: true }).catch(() => { });
+        }, { merge: true }).catch(() => {});
       }
-    } catch (_) { }
+    } catch (_) {}
 
-    // 3. Atualização no Turso e no Firestore com timeout resiliente
-    upsertUserInTurso({
-      ...updatedUser,
-      password: newPass,
-      forcePasswordChange: false
-    }).catch(() => { });
-
+    // 3. Atualização no Firestore com timeout resiliente
     try {
       const updateFirestorePromise = db.collection('users').doc(user.id).update({
         password: newPass,
         senha: newPass,
         forcePasswordChange: false
       });
-      const timeoutPromise = new Promise<void>((_, reject) =>
+      const timeoutPromise = new Promise<void>((_, reject) => 
         setTimeout(() => reject(new Error('FIRESTORE_UPDATE_TIMEOUT')), 3500)
       );
       await Promise.race([updateFirestorePromise, timeoutPromise]);
@@ -1298,11 +1211,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const toggleAssetFavorite = useCallback(async (assetId: string) => {
     if (!user) return;
     const isAdding = !(user.favoriteAssets || []).includes(assetId);
-
-    const updatedFavorites = isAdding
+    
+    const updatedFavorites = isAdding 
       ? [...(user.favoriteAssets || []), assetId]
       : (user.favoriteAssets || []).filter(id => id !== assetId);
-
+    
     const updatedUser = { ...user, favoriteAssets: updatedFavorites };
     setUser(updatedUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
