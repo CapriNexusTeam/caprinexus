@@ -55,3 +55,17 @@ test('api/turso.ts suporta fetch_users e cargo ADM MASTER; saveUserAccess não t
   assert.match(serviceContent, /upsertUserInTurso\(/);
 });
 
+test('DataContext reinscreve usuários após onAuthStateChanged e sincroniza snapshot para Turso (sync_users_snapshot)', () => {
+  const dataContextPath = path.resolve(process.cwd(), 'src/context/DataContext.tsx');
+  const dcContent = fs.readFileSync(dataContextPath, 'utf-8');
+  assert.match(dcContent, /onAuthStateChanged/);
+  assert.match(dcContent, /firebaseAuthUid/);
+  assert.match(dcContent, /syncUsersSnapshotToTurso/);
+
+  const apiPath = path.resolve(process.cwd(), 'api/turso.ts');
+  const apiContent = fs.readFileSync(apiPath, 'utf-8');
+  assert.match(apiContent, /action === 'sync_users_snapshot'/);
+  assert.match(apiContent, /INSERT OR IGNORE INTO capri_users/);
+});
+
+

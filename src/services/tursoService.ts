@@ -1508,6 +1508,20 @@ export async function fetchUsersFromTurso(): Promise<any[]> {
   }
 }
 
+export async function syncUsersSnapshotToTurso(users: any[]): Promise<void> {
+  if (!Array.isArray(users) || users.length === 0) return;
+  try {
+    await fetch('/api/turso', {
+      method: 'POST',
+      headers: getTursoAuthHeaders(),
+      body: JSON.stringify({
+        action: 'sync_users_snapshot',
+        payload: { users }
+      })
+    });
+  } catch (_) {}
+}
+
 export async function verifyUserLoginInTurso(
   identity: string,
   password: string

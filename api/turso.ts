@@ -726,6 +726,70 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({ success: true, users });
     }
 
+    // 9. Espelhamento seguro em lote (INSERT OR IGNORE) de usuários existentes sem alterar IDs, senhas ou permissões já salvas
+    if (action === 'sync_users_snapshot') {
+      const verifiedUser = verifyRequestUser(req, body);
+      if (!verifiedUser || !verifiedUser.isAdmin) {
+        return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem sincronizar usuários.' });
+      }
+      const list = Array.isArray(payload?.users) ? payload.users : [];
+      if (list.length === 0) {
+        return res.status(200).json({ success: true, inserted: 0 });
+      }
+      await ensureUsersTable(client);
+      const nowIso = new Date().toISOString();
+      let inserted = 0;
+
+      for (const u of list) {
+        if (!u || !u.id) continue;
+        const cleanU = normalizeUsernameValue(u.username || u.email?.split('@')[0] || u.id);
+        if (!cleanU) continue;
+        const cleanEmail = String(u.email || `${cleanU}@caprinexus.local`).trim().toLowerCase();
+        const allowedMods = Array.isArray(u.allowedModules) ? u.allowedModules : [];
+        const specialCaps = Array.isArray(u.specialCapabilities) ? u.specialCapabilities : [];
+        const perms = (u.permissions && typeof u.permissions === 'object') ? u.permissions : {};
+        const rdvAcc = (u.rdvAccess && typeof u.rdvAccess === 'object') ? u.rdvAccess : {};
+        const safeRaw = { ...u, id: String(u.id), username: cleanU, email: cleanEmail };
+        delete safeRaw.password;
+        delete safeRaw.senha;
+
+        try {
+          const r = await client.execute({
+            sql: `
+              INSERT OR IGNORE INTO capri_users (
+                id, username, email, name, display_name, role, status,
+                password_plain, force_password_change, use_custom_permissions,
+                allowed_modules, special_capabilities, permissions, rdv_access,
+                raw_data, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `,
+            args: [
+              String(u.id),
+              cleanU,
+              cleanEmail,
+              String(u.name || cleanU),
+              String(u.displayName || u.name || cleanU),
+              String(u.role || 'requester'),
+              String(u.status || 'Ativo'),
+              String(u.password || u.senha || '000000'),
+              u.forcePasswordChange ? 1 : 0,
+              u.useCustomPermissions !== undefined ? (u.useCustomPermissions ? 1 : 0) : 1,
+              JSON.stringify(allowedMods),
+              JSON.stringify(specialCaps),
+              JSON.stringify(perms),
+              JSON.stringify(rdvAcc),
+              JSON.stringify(safeRaw),
+              String(u.createdAt || nowIso),
+              String(u.updatedAt || nowIso)
+            ]
+          });
+          if (r.rowsAffected > 0) inserted++;
+        } catch (_) {}
+      }
+
+      return res.status(200).json({ success: true, inserted });
+    }
+
     return res.status(400).json({ error: `Ação "${action}" não reconhecida.` });
   } catch (err: any) {
     console.error('[API Turso] Erro de execução SQL:', err);

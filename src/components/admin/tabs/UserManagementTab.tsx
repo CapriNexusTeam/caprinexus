@@ -237,7 +237,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     const seen = new Set<string>();
     const result: AppUser[] = [];
 
-    users.forEach(u => {
+    mergedUsers.forEach(u => {
       const isPending = isPendingUser(u);
       const hasModuleRequest = Array.isArray(u.requestedModules) && u.requestedModules.some(r => r.status === 'PENDENTE');
       if (!isPending && !hasModuleRequest) return;
@@ -248,7 +248,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     });
 
     return result;
-  }, [users, isPendingUser]);
+  }, [mergedUsers, isPendingUser]);
 
   // Lista Filtrada e Ordenada
   const filteredUsers = useMemo(() => {
