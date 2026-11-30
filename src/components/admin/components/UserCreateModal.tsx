@@ -33,7 +33,7 @@ export const UserCreateModal: React.FC<UserCreateModalProps> = ({
     if (isSavingRef.current || isSaving) return;
 
     const cleanNome = nome.trim();
-    const cleanLogin = login.trim().replace(/\s+/g, '.');
+    const cleanLogin = login.trim().toLowerCase().replace(/\s+/g, '.');
 
     if (!cleanNome || cleanNome.length < 2) {
       setError('Por favor, informe o nome completo do colaborador.');

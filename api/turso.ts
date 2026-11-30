@@ -145,6 +145,63 @@ function filterChecklistRowsForUser(rows: any[], allowedAcessos: string[]): any[
   });
 }
 
+function normalizeUsernameValue(value: unknown): string {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '.');
+}
+
+function normalizeTempPassword(value: unknown): string {
+  const raw = String(value ?? '');
+  if (raw === '000' || raw === '0000' || raw === '000000') {
+    return '000000';
+  }
+  return raw;
+}
+
+function isTemporaryPasswordValue(value: unknown): boolean {
+  const raw = String(value ?? '');
+  return raw === '000' || raw === '0000' || raw === '000000';
+}
+
+function isPasswordEquivalent(savedPass: unknown, inputPass: unknown): boolean {
+  const saved = String(savedPass ?? '');
+  const input = String(inputPass ?? '');
+  if (!input) return false;
+  if (saved && input === saved) return true;
+  if (saved && isTemporaryPasswordValue(saved) && isTemporaryPasswordValue(input)) return true;
+  if (!saved && isTemporaryPasswordValue(input)) return true;
+  return false;
+}
+
+async function ensureUsersTable(client: ReturnType<typeof createClient>) {
+  await client.execute({
+    sql: `
+      CREATE TABLE IF NOT EXISTS capri_users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        email TEXT,
+        name TEXT,
+        display_name TEXT,
+        role TEXT DEFAULT 'requester',
+        status TEXT DEFAULT 'Ativo',
+        password_plain TEXT,
+        force_password_change INTEGER DEFAULT 0,
+        use_custom_permissions INTEGER DEFAULT 1,
+        allowed_modules TEXT DEFAULT '[]',
+        special_capabilities TEXT DEFAULT '[]',
+        permissions TEXT DEFAULT '{}',
+        rdv_access TEXT DEFAULT '{}',
+        raw_data TEXT,
+        created_at TEXT,
+        updated_at TEXT
+      )
+    `,
+    args: []
+  });
+}
+
 let tursoClient: ReturnType<typeof createClient> | null = null;
 
 function getClient() {
@@ -310,6 +367,297 @@ export default async function handler(req: any, res: any) {
         args: [String(id)]
       });
       return res.status(200).json({ success: true, deletedId: id });
+    }
+
+    // 5. Upsert seguro de perfil de usuário no Turso (Fonte Oficial Unificada)
+    if (action === 'upsert_user') {
+      const verifiedUser = verifyRequestUser(req, body);
+      const userData = payload && typeof payload === 'object' ? payload : null;
+      if (!userData) {
+        return res.status(400).json({ error: 'Dados do usuário obrigatórios para upsert_user.' });
+      }
+      const targetId = String(userData.id || id || '').trim();
+      const isSelfUpdate = Boolean(verifiedUser && targetId && verifiedUser.uid === targetId);
+      if (!verifiedUser || (!verifiedUser.isAdmin && !isSelfUpdate)) {
+        return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem cadastrar ou alterar perfis de usuários.' });
+      }
+
+      await ensureUsersTable(client);
+
+      const cleanUsername = normalizeUsernameValue(userData.username || userData.email?.split('@')[0] || targetId);
+      if (!cleanUsername) {
+        return res.status(400).json({ error: 'Username obrigatório.' });
+      }
+      const cleanEmail = String(userData.email || `${cleanUsername}@caprinexus.local`).trim().toLowerCase();
+      const nowIso = new Date().toISOString();
+
+      // Busca registro existente por id ou username para preservar senha/campos caso não enviados
+      const existingRs = await client.execute({
+        sql: 'SELECT * FROM capri_users WHERE id = ? OR LOWER(TRIM(username)) = ? LIMIT 1',
+        args: [targetId || cleanUsername, cleanUsername]
+      });
+      const existingRow: any = existingRs.rows?.[0] || null;
+      const resolvedId = String(targetId || existingRow?.id || `user_${Date.now()}`);
+
+      const incomingPassword = userData.password !== undefined ? userData.password : userData.senha;
+      const resolvedPassword = incomingPassword !== undefined && incomingPassword !== ''
+        ? normalizeTempPassword(incomingPassword)
+        : (existingRow?.password_plain ? String(existingRow.password_plain) : '000000');
+
+      const forcePwdChange = userData.forcePasswordChange !== undefined
+        ? (userData.forcePasswordChange ? 1 : 0)
+        : (isTemporaryPasswordValue(resolvedPassword) ? 1 : Number(existingRow?.force_password_change || 0));
+
+      const allowedModules = Array.isArray(userData.allowedModules)
+        ? userData.allowedModules
+        : (existingRow?.allowed_modules ? JSON.parse(String(existingRow.allowed_modules)) : []);
+      const specialCapabilities = Array.isArray(userData.specialCapabilities)
+        ? userData.specialCapabilities
+        : (existingRow?.special_capabilities ? JSON.parse(String(existingRow.special_capabilities)) : []);
+      const permissions = (userData.permissions && typeof userData.permissions === 'object')
+        ? userData.permissions
+        : (existingRow?.permissions ? JSON.parse(String(existingRow.permissions)) : {});
+      const rdvAccess = (userData.rdvAccess && typeof userData.rdvAccess === 'object')
+        ? userData.rdvAccess
+        : (existingRow?.rdv_access ? JSON.parse(String(existingRow.rdv_access)) : {});
+
+      const safeRawData = {
+        ...(existingRow?.raw_data ? JSON.parse(String(existingRow.raw_data)) : {}),
+        ...userData,
+        id: resolvedId,
+        username: cleanUsername,
+        email: cleanEmail,
+        allowedModules,
+        specialCapabilities,
+        permissions,
+        rdvAccess,
+        forcePasswordChange: Boolean(forcePwdChange),
+        updatedAt: nowIso
+      };
+      delete safeRawData.password;
+      delete safeRawData.senha;
+
+      // Se havia registro com mesmo username e outro ID, remove o conflito antigo para manter unicidade
+      if (existingRow && String(existingRow.id) !== resolvedId) {
+        await client.execute({
+          sql: 'DELETE FROM capri_users WHERE id = ?',
+          args: [String(existingRow.id)]
+        });
+      }
+
+      await client.execute({
+        sql: `
+          INSERT INTO capri_users (
+            id, username, email, name, display_name, role, status,
+            password_plain, force_password_change, use_custom_permissions,
+            allowed_modules, special_capabilities, permissions, rdv_access,
+            raw_data, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            username = excluded.username,
+            email = excluded.email,
+            name = excluded.name,
+            display_name = excluded.display_name,
+            role = excluded.role,
+            status = excluded.status,
+            password_plain = excluded.password_plain,
+            force_password_change = excluded.force_password_change,
+            use_custom_permissions = excluded.use_custom_permissions,
+            allowed_modules = excluded.allowed_modules,
+            special_capabilities = excluded.special_capabilities,
+            permissions = excluded.permissions,
+            rdv_access = excluded.rdv_access,
+            raw_data = excluded.raw_data,
+            updated_at = excluded.updated_at
+        `,
+        args: [
+          resolvedId,
+          cleanUsername,
+          cleanEmail,
+          String(userData.name || existingRow?.name || cleanUsername),
+          String(userData.displayName || userData.name || existingRow?.display_name || cleanUsername),
+          String(userData.role || existingRow?.role || 'requester'),
+          String(userData.status || existingRow?.status || 'Ativo'),
+          resolvedPassword,
+          forcePwdChange,
+          userData.useCustomPermissions !== undefined ? (userData.useCustomPermissions ? 1 : 0) : 1,
+          JSON.stringify(allowedModules),
+          JSON.stringify(specialCapabilities),
+          JSON.stringify(permissions),
+          JSON.stringify(rdvAccess),
+          JSON.stringify(safeRawData),
+          String(existingRow?.created_at || userData.createdAt || nowIso),
+          nowIso
+        ]
+      });
+
+      return res.status(200).json({ success: true, id: resolvedId, username: cleanUsername });
+    }
+
+    // 6. Redefinição administrativa de senha no Turso
+    if (action === 'reset_user_password') {
+      const verifiedUser = verifyRequestUser(req, body);
+      if (!verifiedUser || !verifiedUser.isAdmin) {
+        return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem redefinir senhas.' });
+      }
+      const targetId = String(id || payload?.id || '').trim();
+      const cleanUsername = normalizeUsernameValue(payload?.username || '');
+      if (!targetId && !cleanUsername) {
+        return res.status(400).json({ error: 'ID ou username do usuário obrigatório.' });
+      }
+
+      await ensureUsersTable(client);
+
+      const newPass = normalizeTempPassword(payload?.temporaryPassword || '000000');
+      const nowIso = new Date().toISOString();
+
+      const rs = await client.execute({
+        sql: 'SELECT id FROM capri_users WHERE id = ? OR LOWER(TRIM(username)) = ? LIMIT 1',
+        args: [targetId || cleanUsername, cleanUsername || targetId.toLowerCase()]
+      });
+
+      if (rs.rows && rs.rows.length > 0) {
+        const foundId = String(rs.rows[0].id);
+        await client.execute({
+          sql: `
+            UPDATE capri_users
+            SET password_plain = ?, force_password_change = 1, updated_at = ?
+            WHERE id = ?
+          `,
+          args: [newPass, nowIso, foundId]
+        });
+        return res.status(200).json({ success: true, id: foundId, temporaryPassword: newPass });
+      }
+
+      // Se o usuário ainda não existia no Turso (apenas no Firestore legado), cria o espelho se houver payload
+      if (payload?.user && typeof payload.user === 'object') {
+        const u = payload.user;
+        const uName = normalizeUsernameValue(u.username || u.email?.split('@')[0] || targetId);
+        const uEmail = String(u.email || `${uName}@caprinexus.local`).trim().toLowerCase();
+        await client.execute({
+          sql: `
+            INSERT OR REPLACE INTO capri_users (
+              id, username, email, name, display_name, role, status,
+              password_plain, force_password_change, use_custom_permissions,
+              allowed_modules, special_capabilities, permissions, rdv_access,
+              raw_data, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          args: [
+            String(u.id || targetId),
+            uName,
+            uEmail,
+            String(u.name || uName),
+            String(u.displayName || u.name || uName),
+            String(u.role || 'requester'),
+            String(u.status || 'Ativo'),
+            newPass,
+            JSON.stringify(Array.isArray(u.allowedModules) ? u.allowedModules : []),
+            JSON.stringify(Array.isArray(u.specialCapabilities) ? u.specialCapabilities : []),
+            JSON.stringify(u.permissions || {}),
+            JSON.stringify(u.rdvAccess || {}),
+            JSON.stringify({ ...u, username: uName, email: uEmail, forcePasswordChange: true, updatedAt: nowIso }),
+            String(u.createdAt || nowIso),
+            nowIso
+          ]
+        });
+        return res.status(200).json({ success: true, id: String(u.id || targetId), temporaryPassword: newPass });
+      }
+
+      return res.status(200).json({ success: true, notFoundInTurso: true, temporaryPassword: newPass });
+    }
+
+    // 7. Verificação oficial de login no Turso (antes de acusar "Usuário não cadastrado")
+    if (action === 'verify_user_login') {
+      const identity = String(body?.identity || '').trim().toLowerCase();
+      const dottedIdentity = identity.replace(/\s+/g, '.');
+      const passwordInput = String(body?.password || '');
+
+      if (!identity) {
+        return res.status(400).json({ error: 'Identidade obrigatória.' });
+      }
+
+      await ensureUsersTable(client);
+
+      const rs = await client.execute({
+        sql: `
+          SELECT * FROM capri_users
+          WHERE LOWER(TRIM(username)) = ?
+             OR LOWER(TRIM(username)) = ?
+             OR LOWER(TRIM(email)) = ?
+          LIMIT 1
+        `,
+        args: [identity, dottedIdentity, identity]
+      });
+
+      if (!rs.rows || rs.rows.length === 0) {
+        return res.status(200).json({ success: true, found: false });
+      }
+
+      const row: any = rs.rows[0];
+      const st = String(row.status || '').toLowerCase().trim();
+      const isBlockedOrInactive = st === 'inativo' || st === 'bloqueado';
+      const isPending = st === 'pending' || st === 'pendente' || st === 'aguardando_liberacao';
+
+      if (isBlockedOrInactive || isPending) {
+        return res.status(200).json({
+          success: true,
+          found: true,
+          statusBlocked: true,
+          status: row.status || 'Inativo'
+        });
+      }
+
+      const passwordMatch = isPasswordEquivalent(row.password_plain, passwordInput);
+      if (!passwordMatch) {
+        return res.status(200).json({
+          success: true,
+          found: true,
+          passwordMatch: false
+        });
+      }
+
+      let rawExtra: any = {};
+      try {
+        if (row.raw_data) rawExtra = JSON.parse(String(row.raw_data));
+      } catch (_) {}
+
+      const allowedModules = (() => {
+        try { return JSON.parse(String(row.allowed_modules || '[]')); } catch { return []; }
+      })();
+      const specialCapabilities = (() => {
+        try { return JSON.parse(String(row.special_capabilities || '[]')); } catch { return []; }
+      })();
+      const permissions = (() => {
+        try { return JSON.parse(String(row.permissions || '{}')); } catch { return {}; }
+      })();
+      const rdvAccess = (() => {
+        try { return JSON.parse(String(row.rdv_access || '{}')); } catch { return {}; }
+      })();
+
+      const isMustChange = isTemporaryPasswordValue(passwordInput) || Boolean(Number(row.force_password_change));
+
+      return res.status(200).json({
+        success: true,
+        found: true,
+        passwordMatch: true,
+        user: {
+          ...rawExtra,
+          id: String(row.id),
+          username: String(row.username),
+          email: String(row.email || `${row.username}@caprinexus.local`),
+          name: String(row.name || row.username),
+          displayName: String(row.display_name || row.name || row.username),
+          role: String(row.role || 'requester'),
+          status: String(row.status || 'Ativo'),
+          useCustomPermissions: Boolean(Number(row.use_custom_permissions ?? 1)),
+          allowedModules: Array.isArray(allowedModules) ? allowedModules : [],
+          specialCapabilities: Array.isArray(specialCapabilities) ? specialCapabilities : [],
+          permissions: (permissions && typeof permissions === 'object') ? permissions : {},
+          rdvAccess: (rdvAccess && typeof rdvAccess === 'object') ? rdvAccess : {},
+          forcePasswordChange: isMustChange
+        }
+      });
     }
 
     return res.status(400).json({ error: `Ação "${action}" não reconhecida.` });

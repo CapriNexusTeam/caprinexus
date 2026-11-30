@@ -1415,5 +1415,117 @@ export async function deleteRdvSugestaoFromTurso(id: string): Promise<void> {
   }
 }
 
+// --- USUÁRIOS E AUTENTICAÇÃO UNIFICADA (TURSO CLOUD DB) ---
+
+export interface TursoUserLoginVerificationResult {
+  found: boolean;
+  passwordMatch?: boolean;
+  statusBlocked?: boolean;
+  status?: string;
+  user?: any;
+  networkError?: boolean;
+}
+
+export async function upsertUserInTurso(userData: Record<string, any>): Promise<{ success: boolean; skipped?: boolean; id?: string }> {
+  try {
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers: getTursoAuthHeaders(),
+      body: JSON.stringify({
+        action: 'upsert_user',
+        id: userData.id,
+        payload: userData
+      })
+    });
+    if (res.status === 404) {
+      return { success: false, skipped: true };
+    }
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json?.success) {
+      throw new Error(json?.error || `Falha ao sincronizar usuário no Turso (HTTP ${res.status}).`);
+    }
+    return { success: true, id: json.id };
+  } catch (err: any) {
+    if (err?.name === 'TypeError' || String(err?.message || '').includes('Failed to fetch')) {
+      return { success: false, skipped: true };
+    }
+    throw err;
+  }
+}
+
+export async function resetUserPasswordInTurso(
+  userId: string,
+  temporaryPassword: string = '000000',
+  userSnapshot?: Record<string, any>
+): Promise<{ success: boolean; skipped?: boolean }> {
+  try {
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers: getTursoAuthHeaders(),
+      body: JSON.stringify({
+        action: 'reset_user_password',
+        id: userId,
+        payload: {
+          id: userId,
+          username: userSnapshot?.username,
+          temporaryPassword,
+          user: userSnapshot
+        }
+      })
+    });
+    if (res.status === 404) {
+      return { success: false, skipped: true };
+    }
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json?.success) {
+      throw new Error(json?.error || `Falha ao redefinir senha no Turso (HTTP ${res.status}).`);
+    }
+    return { success: true };
+  } catch (err: any) {
+    if (err?.name === 'TypeError' || String(err?.message || '').includes('Failed to fetch')) {
+      return { success: false, skipped: true };
+    }
+    throw err;
+  }
+}
+
+export async function verifyUserLoginInTurso(
+  identity: string,
+  password: string
+): Promise<TursoUserLoginVerificationResult> {
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'verify_user_login',
+        identity: identity.trim().toLowerCase(),
+        password
+      }),
+      signal: controller?.signal
+    });
+    if (timeoutId) clearTimeout(timeoutId);
+    if (!res.ok) {
+      return { found: false, networkError: res.status >= 500 };
+    }
+    const json = await res.json().catch(() => null);
+    if (!json || !json.success) {
+      return { found: false };
+    }
+    return {
+      found: Boolean(json.found),
+      passwordMatch: json.passwordMatch,
+      statusBlocked: json.statusBlocked,
+      status: json.status,
+      user: json.user
+    };
+  } catch (_) {
+    return { found: false, networkError: true };
+  }
+}
+
+
 
 

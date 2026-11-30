@@ -3,16 +3,17 @@
 // mutations de permissão com read-after-write, exclusão definitiva e sincronização cross-device.
 
 import { AppUser, UserRole, UserPermissions, PermissionAction } from '../types';
-import { 
-  NAVIGATION_CONFIG, 
-  getPermissionNodes, 
-  normalizeNavigationId 
+import {
+  NAVIGATION_CONFIG,
+  getPermissionNodes,
+  normalizeNavigationId
 } from '../constants/navigationConfig';
 import { ROLE_DEFAULT_PERMISSIONS, isMasterAdmin, isAdminOrMaster } from '../rbac';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import { db, auth, firebaseConfig } from './firebaseConfig';
 import { systemSyncService } from './systemSyncService';
+import { upsertUserInTurso, resetUserPasswordInTurso } from './tursoService';
 
 export interface EffectiveAccessResult {
   userId: string;
@@ -31,6 +32,24 @@ export const USERS_CACHE_KEY = 'talos_users_cache';
 export const DEFAULT_TEMPORARY_PASSWORD = '000000';
 
 /**
+ * Normaliza login/username para formato canônico em minúsculas.
+ */
+export function normalizeLoginUsername(login: string): string {
+  return String(login || '').trim().toLowerCase().replace(/\s+/g, '.');
+}
+
+/**
+ * Normaliza senhas temporárias curtas ('000', '0000') para o mínimo de 6 dígitos ('000000').
+ */
+export function normalizeTemporaryPassword(pass?: string): string {
+  const raw = String(pass ?? '').trim();
+  if (!raw || raw === '000' || raw === '0000' || raw === '000000') {
+    return DEFAULT_TEMPORARY_PASSWORD;
+  }
+  return raw;
+}
+
+/**
  * Provisiona um usuário no Firebase Auth utilizando uma instância secundária temporária,
  * impedindo que o Administrador logado atualmente seja desconectado.
  */
@@ -47,7 +66,7 @@ export async function provisionFirebaseAuthUser(
     tempApp = firebase.initializeApp(firebaseConfig, tempAppName);
     const cred = await tempApp.auth().createUserWithEmailAndPassword(cleanEmail, safePass);
     const uid = cred.user?.uid;
-    await tempApp.auth().signOut().catch(() => {});
+    await tempApp.auth().signOut().catch(() => { });
     return { success: true, uid };
   } catch (err: any) {
     const code = err?.code || '';
@@ -60,7 +79,7 @@ export async function provisionFirebaseAuthUser(
     if (tempApp) {
       try {
         await tempApp.delete();
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 }
@@ -142,7 +161,7 @@ export function convertAllowedModulesToPermissions(
   }
 
   // Se tem qualquer almoxarifado filho, garante acesso ao portal pai 'almoxarifado'
-  const hasAnyAlmox = 
+  const hasAnyAlmox =
     allowedModules.includes('almoxarifado') ||
     allowedModules.includes('almoxarifado_armazem') ||
     allowedModules.includes('almoxarifado_embalagem') ||
@@ -349,7 +368,7 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
 
   // Regra do portal Almoxarifado:
   // Se possuir acesso a qualquer um dos três almoxarifados filhos, o portal pai está liberado
-  const hasChildAlmox = 
+  const hasChildAlmox =
     allowed.includes('almoxarifado_armazem') ||
     allowed.includes('almoxarifado_embalagem') ||
     allowed.includes('almoxarifado_administrativo');
@@ -446,9 +465,17 @@ export async function saveUserAccess(
 
   // 1. Grava no documento primário do Firestore
   if (extraUpdates?.username) {
-    const cleanU = extraUpdates.username.trim().replace(/\s+/g, '.');
+    const cleanU = normalizeLoginUsername(extraUpdates.username);
     payload.username = cleanU;
-    payload.usernameLower = cleanU.toLowerCase();
+    payload.usernameLower = cleanU;
+  }
+  if (extraUpdates?.email) {
+    payload.email = String(extraUpdates.email).trim().toLowerCase();
+  }
+  if ((extraUpdates as any)?.password) {
+    const normalizedPwd = normalizeTemporaryPassword((extraUpdates as any).password);
+    payload.password = normalizedPwd;
+    payload.senha = normalizedPwd;
   }
 
   const primaryDocRef = db.collection('users').doc(userId);
@@ -463,7 +490,7 @@ export async function saveUserAccess(
       rdvAccess: payload.rdvAccess,
       updatedAt: payload.updatedAt
     });
-  } catch (_) {}
+  } catch (_) { }
 
   // 2. Coleta e sincroniza todos os documentos vinculados (espelhos por sourceDocId, por username e por email)
   let broadcastUsername = extraUpdates?.username || payload.username || '';
@@ -547,8 +574,8 @@ export async function saveUserAccess(
     const freshSnap = await primaryDocRef.get();
     if (freshSnap.exists) {
       const freshData = freshSnap.data() as any;
-      const freshAllowed = Array.isArray(freshData.allowedModules) 
-        ? freshData.allowedModules 
+      const freshAllowed = Array.isArray(freshData.allowedModules)
+        ? freshData.allowedModules
         : Object.keys(freshData.permissions || {});
       // Confirma que os módulos salvos constam no registro retornado
       const hasAll = normalizedModules.every(m => freshAllowed.includes(m) || freshAllowed.includes(normalizeNavigationId(m)));
@@ -568,6 +595,20 @@ export async function saveUserAccess(
     console.warn('[UserAccessService] Read-after-write aviso:', err);
   }
 
+  // 3.1 Sincroniza obrigatoriamente na fonte oficial do Turso
+  await upsertUserInTurso({
+    ...(readBackUser || {}),
+    ...payload,
+    id: userId,
+    username: normalizeLoginUsername(readBackUser?.username || payload.username || broadcastUsername || userId),
+    email: String(readBackUser?.email || payload.email || broadcastEmail || '').trim().toLowerCase(),
+    allowedModules: normalizedModules,
+    specialCapabilities: normalizedCapabilities,
+    permissions: granularPermissions,
+    useCustomPermissions: true,
+    rdvAccess: payload.rdvAccess
+  });
+
   // 4. Invalida e sincroniza o armazenamento local (localStorage)
   try {
     const rawAccounts = localStorage.getItem(USERS_STORAGE_KEY);
@@ -582,7 +623,7 @@ export async function saveUserAccess(
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 5. Se o usuário atual logado neste cliente for o alterado, atualiza imediatamente talos_auth_user_v2
   try {
@@ -594,7 +635,7 @@ export async function saveUserAccess(
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(mergedAuth));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 6. Broadcast reativo cross-device e cross-session
   try {
@@ -609,17 +650,17 @@ export async function saveUserAccess(
       updatedAt: payload.updatedAt,
       updates: payload
     });
-  } catch (_) {}
+  } catch (_) { }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
-      detail: { 
-        userId, 
-        allowedModules: normalizedModules, 
+      detail: {
+        userId,
+        allowedModules: normalizedModules,
         specialCapabilities: normalizedCapabilities,
         permissions: granularPermissions,
         useCustomPermissions: true,
-        updates: payload 
+        updates: payload
       }
     }));
   }
@@ -671,7 +712,7 @@ export async function permanentlyDeleteUserAccount(
         try {
           await auth.signInWithEmailAndPassword(rawEmail, passToUse);
         } catch {
-          await auth.signInWithEmailAndPassword(rawEmail, 'CapriNexus@2026').catch(() => {});
+          await auth.signInWithEmailAndPassword(rawEmail, 'CapriNexus@2026').catch(() => { });
         }
       }
     } catch (authErr) {
@@ -758,7 +799,7 @@ export async function permanentlyDeleteUserAccount(
     if (raw) {
       const accounts = JSON.parse(raw);
       if (Array.isArray(accounts)) {
-        const remaining = accounts.filter((a: any) => 
+        const remaining = accounts.filter((a: any) =>
           a.user?.id !== userId &&
           (!userEmail || a.user?.email?.toLowerCase().trim() !== userEmail) &&
           (!username || a.user?.username?.toLowerCase().trim() !== username)
@@ -766,7 +807,7 @@ export async function permanentlyDeleteUserAccount(
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(remaining));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   try {
     const rawCache = localStorage.getItem(USERS_CACHE_KEY);
@@ -777,12 +818,12 @@ export async function permanentlyDeleteUserAccount(
         localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(remaining));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 5. Broadcast de exclusão em tempo real
   try {
     await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_deleted', { userId });
-  } catch (_) {}
+  } catch (_) { }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('capri_user_deleted', { detail: { userId } }));
@@ -817,8 +858,14 @@ export async function resetUserPasswordToDefault(
     updatedAt: new Date().toISOString()
   };
 
-  // 1. Grava no Firestore
-  await db.collection('users').doc(userId).set(updates, { merge: true });
+  // 1. Grava no Firestore e obtém snapshot atualizado para sincronizar no Turso
+  const userRef = db.collection('users').doc(userId);
+  await userRef.set(updates, { merge: true });
+  const freshSnap = await userRef.get().catch(() => null);
+  const userSnapshot = freshSnap && freshSnap.exists ? { id: userId, ...(freshSnap.data() || {}) } : { id: userId };
+
+  // 2. Sincroniza obrigatoriamente o reset de senha no Turso (fonte oficial do login)
+  await resetUserPasswordInTurso(userId, DEFAULT_TEMPORARY_PASSWORD, userSnapshot);
 
   // 2. Atualiza nos espelhos
   try {
@@ -828,7 +875,7 @@ export async function resetUserPasswordToDefault(
       mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
       await batch.commit();
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 3. Atualiza na persistência local
   try {
@@ -842,12 +889,12 @@ export async function resetUserPasswordToDefault(
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 4. Broadcast
   try {
     await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_password_reset', { userId, forcePasswordChange: true });
-  } catch (_) {}
+  } catch (_) { }
 
   return {
     success: true,
@@ -866,7 +913,7 @@ export async function createNewUserAccount(
   login: string
 ): Promise<{ success: boolean; user: AppUser; message: string }> {
   const cleanNome = nome.trim();
-  const cleanLogin = login.trim().replace(/\s+/g, '.');
+  const cleanLogin = normalizeLoginUsername(login);
 
   if (!cleanNome || cleanNome.length < 2) {
     throw new Error('Informe o nome completo do usuário.');
@@ -875,11 +922,14 @@ export async function createNewUserAccount(
     throw new Error('O login deve ter pelo menos 3 caracteres.');
   }
 
-  const generatedEmail = `${cleanLogin.toLowerCase()}@caprinexus.local`;
+  const generatedEmail = `${cleanLogin}@caprinexus.local`;
   const fallbackId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   // 1. Provisiona no Firebase Auth com instância secundária temporária
   const authProvision = await provisionFirebaseAuthUser(generatedEmail, DEFAULT_TEMPORARY_PASSWORD);
+  if (!authProvision.success) {
+    throw new Error(`Falha ao provisionar credencial de acesso: ${authProvision.error || 'erro desconhecido no Auth'}`);
+  }
   const targetId = authProvision.uid || fallbackId;
 
   const newUser: AppUser = {
@@ -898,11 +948,16 @@ export async function createNewUserAccount(
     updatedAt: new Date().toISOString()
   } as any;
 
-  // 2. Grava no Firestore
+  // 2. Grava no Firestore e no Turso (fonte oficial unificada)
   await db.collection('users').doc(targetId).set({
     ...newUser,
+    usernameLower: cleanLogin,
     password: DEFAULT_TEMPORARY_PASSWORD,
     senha: DEFAULT_TEMPORARY_PASSWORD
+  });
+  await upsertUserInTurso({
+    ...newUser,
+    password: DEFAULT_TEMPORARY_PASSWORD
   });
 
   // 3. Grava na persistência local
@@ -914,12 +969,12 @@ export async function createNewUserAccount(
       passwordHash: DEFAULT_TEMPORARY_PASSWORD
     });
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
-  } catch (_) {}
+  } catch (_) { }
 
   // 4. Broadcast
   try {
     await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_created', { userId: targetId, user: newUser });
-  } catch (_) {}
+  } catch (_) { }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('capri_user_created', { detail: { user: newUser } }));
@@ -956,7 +1011,12 @@ export async function toggleUserStatus(
   const nextStatus = currentStatus === 'Ativo' ? 'Inativo' : 'Ativo';
   const updates = { status: nextStatus, updatedAt: new Date().toISOString() };
 
-  await db.collection('users').doc(userId).set(updates, { merge: true });
+  const userRef = db.collection('users').doc(userId);
+  await userRef.set(updates, { merge: true });
+  const freshSnap = await userRef.get().catch(() => null);
+  if (freshSnap && freshSnap.exists) {
+    await upsertUserInTurso({ id: userId, ...(freshSnap.data() || {}), status: nextStatus });
+  }
 
   try {
     const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
@@ -965,7 +1025,7 @@ export async function toggleUserStatus(
       mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
       await batch.commit();
     }
-  } catch (_) {}
+  } catch (_) { }
 
   try {
     const raw = localStorage.getItem(USERS_STORAGE_KEY);
@@ -977,11 +1037,11 @@ export async function toggleUserStatus(
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   try {
     await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_status_toggled', { userId, status: nextStatus });
-  } catch (_) {}
+  } catch (_) { }
 
   return { success: true, newStatus: nextStatus };
 }
@@ -1007,8 +1067,8 @@ export async function requestModuleAccess(
   }
 
   const normalizedModule = normalizeNavigationId(moduleKey);
-  const resolvedLabel = (moduleLabel && moduleLabel !== moduleKey) 
-    ? moduleLabel 
+  const resolvedLabel = (moduleLabel && moduleLabel !== moduleKey)
+    ? moduleLabel
     : getModuleLabel(normalizedModule);
   const now = new Date().toISOString();
 
@@ -1094,7 +1154,7 @@ export async function requestModuleAccess(
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // 4. Atualiza cache local da sessão (AUTH_STORAGE_KEY)
   try {
@@ -1105,7 +1165,7 @@ export async function requestModuleAccess(
       authUser.hasPendingAccessRequest = true;
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // Notifica o sistema em tempo real para sincronização com administradores
   try {
@@ -1115,7 +1175,7 @@ export async function requestModuleAccess(
       moduleLabel: resolvedLabel,
       username: user?.username || ''
     });
-  } catch (_) {}
+  } catch (_) { }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
@@ -1228,7 +1288,7 @@ export async function rejectModuleAccessRequest(
         localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // LocalStorage AUTH_STORAGE_KEY
   try {
@@ -1241,7 +1301,7 @@ export async function rejectModuleAccessRequest(
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   // Notifica via systemSyncService
   try {
@@ -1250,7 +1310,7 @@ export async function rejectModuleAccessRequest(
       moduleKey: normalizedModule,
       username: data.username
     });
-  } catch (_) {}
+  } catch (_) { }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('capri_permissions_updated', {

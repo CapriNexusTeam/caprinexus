@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  normalizeLoginUsername,
+  normalizeTemporaryPassword
+} from '../src/services/userAccessService';
+
+test('Normalização de username e senha temporária (0000 <-> 000000)', () => {
+  assert.equal(normalizeLoginUsername('  TesteCheck  '), 'testecheck');
+  assert.equal(normalizeLoginUsername('Pedro Silvério'), 'pedro.silvério');
+  assert.equal(normalizeTemporaryPassword('0000'), '000000');
+  assert.equal(normalizeTemporaryPassword('000'), '000000');
+  assert.equal(normalizeTemporaryPassword('000000'), '000000');
+  assert.equal(normalizeTemporaryPassword('MinhaSenha123'), 'MinhaSenha123');
+});
+
+test('api/turso.ts implementa tabela capri_users e ações upsert_user, reset_user_password e verify_user_login', () => {
+  const apiPath = path.resolve(process.cwd(), 'api/turso.ts');
+  const content = fs.readFileSync(apiPath, 'utf-8');
+
+  assert.match(content, /CREATE TABLE IF NOT EXISTS capri_users/);
+  assert.match(content, /action === 'upsert_user'/);
+  assert.match(content, /action === 'reset_user_password'/);
+  assert.match(content, /action === 'verify_user_login'/);
+  assert.match(content, /isPasswordEquivalent/);
+});
+
+test('AuthContext.tsx consulta verifyUserLoginInTurso antes de lançar Usuário não cadastrado e repara perfil no Turso', () => {
+  const authPath = path.resolve(process.cwd(), 'src/context/AuthContext.tsx');
+  const content = fs.readFileSync(authPath, 'utf-8');
+
+  const tursoCallIndex = content.indexOf('verifyUserLoginInTurso(cleanId, pass)');
+  const notFoundThrowIndex = content.indexOf("Usuário não cadastrado. Entre em contato com o administrador.");
+
+  assert.ok(tursoCallIndex > -1, 'verifyUserLoginInTurso deve ser chamado em handleLogin');
+  assert.ok(notFoundThrowIndex > tursoCallIndex, 'verifyUserLoginInTurso deve rodar antes de acusar Usuário não cadastrado');
+  assert.match(content, /upsertUserInTurso\(/);
+});

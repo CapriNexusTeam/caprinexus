@@ -6,6 +6,7 @@ import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
 import { sessionRestoreService } from '../services/sessionRestoreService';
 import { convertAllowedModulesToPermissions, getOperationalModules } from '../services/userAccessService';
+import { verifyUserLoginInTurso, upsertUserInTurso } from '../services/tursoService';
 import { isAdminOrMaster } from '../rbac';
 
 /**
@@ -648,6 +649,70 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let foundExistingUserInDbOrAuth = false;
     let wrongPasswordDetected = false;
 
+    // 3.0 Fonte Oficial Unificada (Turso Cloud DB): consulta e valida antes de acusar "Usuário não cadastrado"
+    try {
+      const tursoCheck = await verifyUserLoginInTurso(cleanId, pass);
+      if (tursoCheck.networkError) {
+        hadNetworkOrServerFailure = true;
+      }
+      if (tursoCheck.found) {
+        foundExistingUserInDbOrAuth = true;
+        if (tursoCheck.statusBlocked) {
+          throw new Error('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
+        }
+        if (!tursoCheck.passwordMatch) {
+          wrongPasswordDetected = true;
+          throw new Error('Usuário ou senha inválidos.');
+        }
+        if (tursoCheck.user) {
+          const tUser = tursoCheck.user;
+          const isMustChange = pass === '000' || pass === '0000' || pass === '000000' || Boolean(tUser.forcePasswordChange);
+          const loggedUser: AppUser = {
+            id: tUser.id,
+            name: tUser.name || tUser.displayName || tUser.username || cleanId,
+            displayName: tUser.displayName || tUser.name || tUser.username || cleanId,
+            username: (tUser.username || cleanId).toLowerCase(),
+            email: tUser.email || `${cleanId}@caprinexus.local`,
+            role: (tUser.role as UserRole) || 'requester',
+            specialty: tUser.specialty || '',
+            cargo: tUser.cargo || '',
+            status: tUser.status || 'Ativo',
+            useCustomPermissions: tUser.useCustomPermissions !== undefined ? Boolean(tUser.useCustomPermissions) : true,
+            permissions: tUser.permissions || {},
+            allowedModules: Array.isArray(tUser.allowedModules) ? tUser.allowedModules : undefined,
+            specialCapabilities: Array.isArray(tUser.specialCapabilities) ? tUser.specialCapabilities : undefined,
+            rdvAccess: tUser.rdvAccess,
+            forcePasswordChange: isMustChange,
+            favoriteAssets: tUser.favoriteAssets || []
+          };
+
+          setForcePasswordChange(isMustChange);
+          setUser(loggedUser);
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+
+          // Auto-provisiona/sincroniza Firebase Auth em segundo plano sem bloquear o login
+          syncFirebaseAuthSession(loggedUser, pass).catch(() => {});
+
+          const accounts = getStoredAccounts();
+          const existingIdx = accounts.findIndex(a =>
+            a.user.username?.toLowerCase() === loggedUser.username.toLowerCase() ||
+            a.user.email?.toLowerCase() === loggedUser.email.toLowerCase() ||
+            a.user.id === loggedUser.id
+          );
+          if (existingIdx !== -1) {
+            accounts[existingIdx] = { user: loggedUser, passwordHash: pass };
+          } else {
+            accounts.push({ user: loggedUser, passwordHash: pass });
+          }
+          saveStoredAccounts(accounts);
+          return;
+        }
+      }
+    } catch (tursoErr: any) {
+      if (tursoErr?.message === 'Usuário ou senha inválidos.') throw tursoErr;
+      if (tursoErr?.message?.includes('inativo') || tursoErr?.message?.includes('pendente') || tursoErr?.message?.includes('aguardando liberação')) throw tursoErr;
+    }
+
     // 3. Otimização da Consulta: Busca direta no Firestore por username ou email limitado a 1 registro
     const fetchFirestoreUserSnap = async () => {
       let snap = await db.collection('users')
@@ -731,6 +796,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(loggedUser);
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
           await syncFirebaseAuthSession(loggedUser, pass);
+          // Auto-reparo: garante espelho atualizado no Turso para logins futuros
+          upsertUserInTurso({ ...loggedUser, password: pass }).catch(() => {});
 
           // Atualiza catálogo local para manter sincronizado
           const accounts = getStoredAccounts();
@@ -949,6 +1016,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         setUser(loggedUser);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+        // Auto-reparo: garante espelho atualizado no Turso para logins futuros
+        upsertUserInTurso({ ...loggedUser, password: pass }).catch(() => {});
 
         const accounts = getStoredAccounts();
         const existingIdx = accounts.findIndex(a =>
@@ -1190,7 +1259,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (_) {}
 
-    // 3. Atualização no Firestore com timeout resiliente
+    // 3. Atualização no Turso e no Firestore com timeout resiliente
+    upsertUserInTurso({
+      ...updatedUser,
+      password: newPass,
+      forcePasswordChange: false
+    }).catch(() => {});
+
     try {
       const updateFirestorePromise = db.collection('users').doc(user.id).update({
         password: newPass,
