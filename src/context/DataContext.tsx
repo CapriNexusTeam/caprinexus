@@ -1,7 +1,8 @@
 
-import React, { createContext, useState, useEffect, useContext, useMemo, useCallback } from 'react';
+import React, { createContext, useState, useEffect, useContext, useMemo, useCallback, useRef } from 'react';
 import * as firebaseService from '../services/firebaseService';
 import * as genericFirebase from '../services/genericFirebase';
+import { fetchUsersFromTurso, mergeUsersWithTurso } from '../services/userAccessService';
 import { Ticket, Asset, AppUser, AuditLog, InventoryItem, MaintenancePlan, Project, RecycledItem, UserRole, Guia, Boletim } from '../types';
 import { PAGE_SIZE } from '../constants';
 import { useAuth } from './AuthContext';
@@ -59,6 +60,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [capricornioAssets, setCapricornioAssets] = useState<Asset[]>([]);
   
   const [users, setUsers] = useState<AppUser[]>([]);
+  const firebaseUsersRef = useRef<AppUser[]>([]);
+  const tursoUsersRef = useRef<AppUser[]>([]);
   const [userLimit, setUserLimit] = useState(200);
   const [hasMoreUsers, setHasMoreUsers] = useState(false);
   
@@ -142,9 +145,50 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Subscrição da Lixeira desativada (módulo removido conforme diretriz global)
     setRecycledItems([]);
 
-    // Inscrição de usuários para todo o sistema (seleção central de colaboradores e operadores)
+    // Inscrição de usuários para todo o sistema (mesclando fonte autoritativa do Turso sobre Firestore legado)
+    const syncTursoUsers = async () => {
+      const tursoList = await fetchUsersFromTurso();
+      if (tursoList.length > 0) {
+        tursoUsersRef.current = tursoList;
+        setUsers(mergeUsersWithTurso(firebaseUsersRef.current, tursoUsersRef.current));
+        markBatchLoaded();
+      }
+    };
+
+    void syncTursoUsers();
+
+    const handlePermissionsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.userId && Array.isArray(detail.allowedModules)) {
+        const updatedPatch: AppUser = {
+          ...(detail.updates || {}),
+          id: detail.userId,
+          allowedModules: detail.allowedModules,
+          specialCapabilities: detail.specialCapabilities || [],
+          permissions: detail.permissions || {},
+          useCustomPermissions: true
+        } as AppUser;
+
+        const nextTurso = [...tursoUsersRef.current];
+        const idx = nextTurso.findIndex(u => u.id === detail.userId);
+        if (idx !== -1) {
+          nextTurso[idx] = { ...nextTurso[idx], ...updatedPatch };
+        } else {
+          nextTurso.push(updatedPatch);
+        }
+        tursoUsersRef.current = nextTurso;
+        setUsers(mergeUsersWithTurso(firebaseUsersRef.current, tursoUsersRef.current));
+      }
+      void syncTursoUsers();
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('capri_permissions_updated', handlePermissionsUpdated);
+    }
+
     unsubs.push(firebaseService.getUsersSubscription(d => { 
-      setUsers(d); 
+      firebaseUsersRef.current = d;
+      setUsers(mergeUsersWithTurso(d, tursoUsersRef.current)); 
       setHasMoreUsers(d.length >= userLimit); 
       markBatchLoaded();
     }, userLimit));
@@ -160,6 +204,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => {
       clearTimeout(safetyTimer);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('capri_permissions_updated', handlePermissionsUpdated);
+      }
       unsubs.forEach(unsub => unsub());
     };
   }, [user?.id, userRole, userEmail, ticketLimit, userLimit, auditLogLimit, inventoryLimit, maintenancePlanLimit]);

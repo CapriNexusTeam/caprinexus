@@ -265,13 +265,16 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       'Access-Control-Allow-Headers',
       'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
     );
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
 
     if (req.method === 'OPTIONS') {
       return res.status(200).end();
     }
 
-    if (req.method !== 'POST') {
-      return res.status(405).json({ error: 'Método não permitido. Utilize POST.' });
+    if (req.method !== 'POST' && req.method !== 'GET') {
+      return res.status(405).json({ error: 'Método não permitido. Utilize GET ou POST.' });
     }
 
     try {
@@ -279,6 +282,23 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       if (!client) {
         return res.status(500).json({
           error: 'Configuração do banco Turso indisponível no servidor (TURSO_DATABASE_URL / TURSO_AUTH_TOKEN).'
+        });
+      }
+
+      if (req.method === 'GET') {
+        const identity = extractRequestIdentity(req, {});
+        if (!identity || (!identity.uid && !identity.email && !identity.username)) {
+          return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
+        }
+
+        await ensureUsersTable(client);
+        const rs = await client.execute({
+          sql: 'SELECT * FROM capri_users ORDER BY name ASC, username ASC'
+        });
+
+        return res.status(200).json({
+          success: true,
+          users: (rs.rows || []).map(mapTursoRowToUser)
         });
       }
 

@@ -368,8 +368,14 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
     allowed = extracted.allowedModules;
     capabilities = extracted.specialCapabilities;
 
-    // Fallback de segurança: se a lista personalizada extraída estiver vazia mas o usuário possuir papel definido
-    if (allowed.length === 0 && user.role && ROLE_DEFAULT_PERMISSIONS[user.role]) {
+    // Fallback de segurança apenas se NÃO houver lista explícita `allowedModules` nem `useCustomPermissions`
+    if (
+      allowed.length === 0 &&
+      !user.useCustomPermissions &&
+      !Array.isArray((user as any).allowedModules) &&
+      user.role &&
+      ROLE_DEFAULT_PERMISSIONS[user.role]
+    ) {
       const roleDefaults = ROLE_DEFAULT_PERMISSIONS[user.role] || [];
       allowed = getOperationalModules(roleDefaults.map(m => normalizeNavigationId(String(m))));
     }
@@ -468,6 +474,79 @@ export interface UserAccessMutationResult {
 }
 
 /**
+ * Busca a lista atualizada de usuários diretamente do Turso (/api/user-access) sem cache.
+ */
+export async function fetchUsersFromTurso(): Promise<AppUser[]> {
+  try {
+    const headers = buildApiSessionHeaders();
+    if (auth.currentUser) {
+      try {
+        const idToken = await auth.currentUser.getIdToken(false);
+        if (idToken) headers.Authorization = `Bearer ${idToken}`;
+      } catch (_) {}
+    }
+
+    const res = await fetch(`/api/user-access?_t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({}));
+    return Array.isArray(data?.users) ? data.users : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Mescla a lista base de usuários com os registros autoritativos do Turso.
+ * As permissões e módulos do Turso sempre prevalecem sobre snapshots legados.
+ */
+export function mergeUsersWithTurso(baseUsers: AppUser[], tursoUsers: AppUser[]): AppUser[] {
+  if (!Array.isArray(tursoUsers) || tursoUsers.length === 0) return baseUsers;
+
+  const byId = new Map<string, AppUser>();
+  const byUsername = new Map<string, AppUser>();
+  const normUsername = (u?: string) => String(u || '').trim().toLowerCase().replace(/^@+/, '');
+
+  for (const tu of tursoUsers) {
+    if (!tu) continue;
+    if (tu.id) byId.set(tu.id, tu);
+    const uname = normUsername(tu.username);
+    if (uname) byUsername.set(uname, tu);
+  }
+
+  const matchedIds = new Set<string>();
+  const merged = (baseUsers || []).map(bu => {
+    const match = (bu.id && byId.get(bu.id)) || (bu.username && byUsername.get(normUsername(bu.username)));
+    if (!match) return bu;
+    if (match.id) matchedIds.add(match.id);
+    return {
+      ...bu,
+      ...match,
+      id: bu.id || match.id,
+      allowedModules: Array.isArray(match.allowedModules) ? match.allowedModules : bu.allowedModules,
+      specialCapabilities: Array.isArray(match.specialCapabilities) ? match.specialCapabilities : bu.specialCapabilities,
+      permissions: match.permissions || bu.permissions,
+      rdvAccess: match.rdvAccess || bu.rdvAccess,
+      useCustomPermissions: match.useCustomPermissions ?? true
+    };
+  });
+
+  for (const tu of tursoUsers) {
+    if (tu?.id && !matchedIds.has(tu.id)) {
+      const alreadyPresent = merged.some(
+        m => m.id === tu.id || (tu.username && normUsername(m.username) === normUsername(tu.username))
+      );
+      if (!alreadyPresent) merged.push(tu);
+    }
+  }
+
+  return merged;
+}
+
+/**
  * Salva as permissões e módulos de um usuário utilizando rigorosamente a mesma mutation
  * no Mobile e no Desktop, com Read-After-Write e notificação reativa de sessão.
  */
@@ -515,6 +594,7 @@ export async function saveUserAccess(
 
   const apiRes = await fetch('/api/user-access', {
     method: 'POST',
+    cache: 'no-store',
     headers,
     body: JSON.stringify({
       action: 'update_permissions',

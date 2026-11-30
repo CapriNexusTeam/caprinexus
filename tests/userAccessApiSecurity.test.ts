@@ -4,7 +4,8 @@ import { createUserAccessHandler, TursoQueryExecutor } from '../api/user-access'
 import {
   effectiveAccess,
   extractLegacyUnmappedModules,
-  getOperationalModules
+  getOperationalModules,
+  mergeUsersWithTurso
 } from '../src/services/userAccessService';
 
 function createMockRes() {
@@ -155,6 +156,10 @@ function createInMemoryTursoEnv(options?: { failWrite?: boolean }) {
 
       if (normalized.startsWith('CREATE TABLE IF NOT EXISTS capri_users')) {
         return { rows: [], rowsAffected: 0 };
+      }
+
+      if (normalized.startsWith('SELECT * FROM capri_users ORDER BY name ASC, username ASC')) {
+        return { rows: Array.from(rows.values()) };
       }
 
       if (normalized.startsWith('SELECT * FROM capri_users WHERE id = ? LIMIT 1')) {
@@ -532,4 +537,54 @@ test('extractLegacyUnmappedModules identifica slugs legados e effectiveAccess al
   const access = effectiveAccess(userWithLegacy);
   const operational = getOperationalModules(access.allowedModules);
   assert.deepEqual(operational, ['patio_logistica']);
+});
+
+test('GET /api/user-access retorna usuários do Turso com no-store e mergeUsersWithTurso sobrescreve Firestore legado', async () => {
+  const { executor } = createInMemoryTursoEnv();
+  const handler = createUserAccessHandler(() => executor);
+
+  const reqGet: any = {
+    method: 'GET',
+    headers: { 'x-capri-user': makeAdminHeader() }
+  };
+  const resGet = createMockRes();
+  await handler(reqGet, resGet);
+
+  assert.equal(resGet.statusCode, 200);
+  assert.equal(resGet.body.success, true);
+  assert.match(String(resGet.headers['Cache-Control'] || ''), /no-store/);
+  assert.ok(Array.isArray(resGet.body.users) && resGet.body.users.length >= 3);
+
+  const firestoreUsers: any[] = [
+    {
+      id: 'user_a',
+      username: 'apimenta01',
+      role: 'requester',
+      allowedModules: ['m1', 'm2', 'm3', 'm4']
+    }
+  ];
+  const tursoUsers: any[] = [
+    {
+      id: 'user_a',
+      username: 'apimenta01',
+      role: 'requester',
+      useCustomPermissions: true,
+      allowedModules: ['patio_logistica', 'rdv', 'almoxarifado', 'ordens_servico', 'nc_ac2']
+    }
+  ];
+
+  const merged = mergeUsersWithTurso(firestoreUsers, tursoUsers);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].allowedModules, ['patio_logistica', 'rdv', 'almoxarifado', 'ordens_servico', 'nc_ac2']);
+
+  // Lista explícita vazia com useCustomPermissions=true não deve voltar ao padrão do cargo
+  const emptyAccess = effectiveAccess({
+    id: 'user_empty',
+    username: 'teste.zero',
+    role: 'requester',
+    status: 'Ativo',
+    useCustomPermissions: true,
+    allowedModules: []
+  } as any);
+  assert.deepEqual(emptyAccess.allowedModules, []);
 });
