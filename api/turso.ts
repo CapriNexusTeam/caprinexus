@@ -148,10 +148,12 @@ function filterChecklistRowsForUser(rows: any[], allowedAcessos: string[]): any[
 }
 
 function normalizeUsernameValue(value: unknown): string {
-  return String(value || '')
+  const trimmed = String(value || '')
     .trim()
     .toLowerCase()
-    .replace(/\s+/g, '.');
+    .replace(/^@+/, '');
+  if (!trimmed) return '';
+  return trimmed.includes('@') ? trimmed.split('@')[0] : trimmed.replace(/\s+/g, '.');
 }
 
 function normalizeTempPassword(value: unknown): string {
@@ -393,9 +395,9 @@ export default async function handler(req: any, res: any) {
       const cleanEmail = String(userData.email || `${cleanUsername}@caprinexus.local`).trim().toLowerCase();
       const nowIso = new Date().toISOString();
 
-      // Busca registro existente por id ou username para preservar senha/campos caso não enviados
+      // Busca registro existente por id ou username higienizado (com ou sem @)
       const existingRs = await client.execute({
-        sql: 'SELECT * FROM capri_users WHERE id = ? OR LOWER(TRIM(username)) = ? LIMIT 1',
+        sql: "SELECT * FROM capri_users WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ? LIMIT 1",
         args: [targetId || cleanUsername, cleanUsername]
       });
       const existingRow: any = existingRs.rows?.[0] || null;
@@ -514,8 +516,8 @@ export default async function handler(req: any, res: any) {
       const nowIso = new Date().toISOString();
 
       const rs = await client.execute({
-        sql: 'SELECT id FROM capri_users WHERE id = ? OR LOWER(TRIM(username)) = ? LIMIT 1',
-        args: [targetId || cleanUsername, cleanUsername || targetId.toLowerCase()]
+        sql: "SELECT id FROM capri_users WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ? LIMIT 1",
+        args: [targetId || cleanUsername, cleanUsername || normalizeUsernameValue(targetId)]
       });
 
       if (rs.rows && rs.rows.length > 0) {
@@ -523,7 +525,10 @@ export default async function handler(req: any, res: any) {
         await client.execute({
           sql: `
             UPDATE capri_users
-            SET password_plain = ?, force_password_change = 1, updated_at = ?
+            SET username = REPLACE(LOWER(TRIM(username)), '@', ''),
+                password_plain = ?,
+                force_password_change = 1,
+                updated_at = ?
             WHERE id = ?
           `,
           args: [newPass, nowIso, foundId]
@@ -571,11 +576,11 @@ export default async function handler(req: any, res: any) {
 
     // 7. Verificação oficial de login no Turso (antes de acusar "Usuário não cadastrado")
     if (action === 'verify_user_login') {
-      const identity = String(body?.identity || '').trim().toLowerCase();
-      const dottedIdentity = identity.replace(/\s+/g, '.');
+      const rawIdentity = String(body?.identity || '').trim().toLowerCase().replace(/^@+/, '');
+      const cleanUsername = normalizeUsernameValue(rawIdentity);
       const passwordInput = String(body?.password || '');
 
-      if (!identity) {
+      if (!rawIdentity) {
         return res.status(400).json({ error: 'Identidade obrigatória.' });
       }
 
@@ -584,12 +589,12 @@ export default async function handler(req: any, res: any) {
       const rs = await client.execute({
         sql: `
           SELECT * FROM capri_users
-          WHERE LOWER(TRIM(username)) = ?
-             OR LOWER(TRIM(username)) = ?
+          WHERE LOWER(REPLACE(TRIM(username), '@', '')) = ?
+             OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
              OR LOWER(TRIM(email)) = ?
           LIMIT 1
         `,
-        args: [identity, dottedIdentity, identity]
+        args: [cleanUsername, rawIdentity, rawIdentity]
       });
 
       if (!rs.rows || rs.rows.length === 0) {
@@ -597,6 +602,13 @@ export default async function handler(req: any, res: any) {
       }
 
       const row: any = rs.rows[0];
+      const sanitizedRowUsername = normalizeUsernameValue(row.username || cleanUsername);
+      if (row.username && String(row.username) !== sanitizedRowUsername) {
+        await client.execute({
+          sql: 'UPDATE capri_users SET username = ? WHERE id = ?',
+          args: [sanitizedRowUsername, String(row.id)]
+        }).catch(() => {});
+      }
       const st = String(row.status || '').toLowerCase().trim();
       const isBlockedOrInactive = st === 'inativo' || st === 'bloqueado';
       const isPending = st === 'pending' || st === 'pendente' || st === 'aguardando_liberacao';
@@ -646,10 +658,10 @@ export default async function handler(req: any, res: any) {
         user: {
           ...rawExtra,
           id: String(row.id),
-          username: String(row.username),
-          email: String(row.email || `${row.username}@caprinexus.local`),
-          name: String(row.name || row.username),
-          displayName: String(row.display_name || row.name || row.username),
+          username: sanitizedRowUsername,
+          email: String(row.email || `${sanitizedRowUsername}@caprinexus.local`),
+          name: String(row.name || sanitizedRowUsername),
+          displayName: String(row.display_name || row.name || sanitizedRowUsername),
           role: String(row.role || 'requester'),
           status: String(row.status || 'Ativo'),
           useCustomPermissions: Boolean(Number(row.use_custom_permissions ?? 1)),
@@ -692,13 +704,14 @@ export default async function handler(req: any, res: any) {
         })();
         delete rawExtra.password;
         delete rawExtra.senha;
+        const cleanRowUname = normalizeUsernameValue(row.username);
         return {
           ...rawExtra,
           id: String(row.id),
-          username: String(row.username),
-          email: String(row.email || `${row.username}@caprinexus.local`),
-          name: String(row.name || row.username),
-          displayName: String(row.display_name || row.name || row.username),
+          username: cleanRowUname,
+          email: String(row.email || `${cleanRowUname}@caprinexus.local`),
+          name: String(row.name || cleanRowUname),
+          displayName: String(row.display_name || row.name || cleanRowUname),
           role: String(row.role || 'requester'),
           status: String(row.status || 'Ativo'),
           useCustomPermissions: Boolean(Number(row.use_custom_permissions ?? 1)),

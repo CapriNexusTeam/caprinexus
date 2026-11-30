@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  normalizeUsername,
   normalizeLoginUsername,
   normalizeTemporaryPassword
 } from '../src/services/userAccessService';
 
-test('Normalização de username e senha temporária (0000 <-> 000000)', () => {
+test('Normalização universal de username (remove @ inicial) e senha temporária (0000 <-> 000000)', () => {
+  assert.equal(normalizeUsername('@testecheck'), 'testecheck');
+  assert.equal(normalizeUsername('  @TesteCheck  '), 'testecheck');
   assert.equal(normalizeLoginUsername('  TesteCheck  '), 'testecheck');
   assert.equal(normalizeLoginUsername('Pedro Silvério'), 'pedro.silvério');
   assert.equal(normalizeTemporaryPassword('0000'), '000000');
@@ -16,11 +19,12 @@ test('Normalização de username e senha temporária (0000 <-> 000000)', () => {
   assert.equal(normalizeTemporaryPassword('MinhaSenha123'), 'MinhaSenha123');
 });
 
-test('api/turso.ts implementa tabela capri_users e ações upsert_user, reset_user_password e verify_user_login', () => {
+test('api/turso.ts implementa tabela capri_users, higienização de @ e ações upsert_user, reset_user_password e verify_user_login', () => {
   const apiPath = path.resolve(process.cwd(), 'api/turso.ts');
   const content = fs.readFileSync(apiPath, 'utf-8');
 
   assert.match(content, /CREATE TABLE IF NOT EXISTS capri_users/);
+  assert.match(content, /REPLACE\(TRIM\(username\), '@', ''\)/);
   assert.match(content, /action === 'upsert_user'/);
   assert.match(content, /action === 'reset_user_password'/);
   assert.match(content, /action === 'verify_user_login'/);

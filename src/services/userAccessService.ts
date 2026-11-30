@@ -32,11 +32,15 @@ export const USERS_CACHE_KEY = 'talos_users_cache';
 export const DEFAULT_TEMPORARY_PASSWORD = '000000';
 
 /**
- * Normaliza login/username para formato canônico em minúsculas.
+ * Normaliza login/username para formato canônico em minúsculas e sem '@' inicial.
  */
-export function normalizeLoginUsername(login: string): string {
-  return String(login || '').trim().toLowerCase().replace(/\s+/g, '.');
+export function normalizeUsername(raw: string): string {
+  const trimmed = String(raw || '').trim().toLowerCase().replace(/^@+/, '');
+  if (!trimmed) return '';
+  return trimmed.includes('@') ? trimmed : trimmed.replace(/\s+/g, '.');
 }
+
+export const normalizeLoginUsername = normalizeUsername;
 
 /**
  * Normaliza senhas temporárias curtas ('000', '0000') para o mínimo de 6 dígitos ('000000').
@@ -858,7 +862,8 @@ export async function permanentlyDeleteUserAccount(
  */
 export async function resetUserPasswordToDefault(
   userId: string,
-  adminName: string = 'Administrador'
+  adminName: string = 'Administrador',
+  userSnapshotFallback?: Partial<AppUser>
 ): Promise<{ success: boolean; message: string; temporaryPassword: string }> {
   if (!userId) {
     throw new Error('ID do usuário não fornecido.');
@@ -875,14 +880,28 @@ export async function resetUserPasswordToDefault(
     updatedAt: new Date().toISOString()
   };
 
-  // 1. Grava no Firestore e obtém snapshot atualizado para sincronizar no Turso
+  // 1. Tenta ler snapshot atual do Firestore (não-bloqueante caso regras restrinjam) e mescla com fallback da UI
   const userRef = db.collection('users').doc(userId);
-  await userRef.set(updates, { merge: true });
   const freshSnap = await userRef.get().catch(() => null);
-  const userSnapshot = freshSnap && freshSnap.exists ? { id: userId, ...(freshSnap.data() || {}) } : { id: userId };
+  const fsData = freshSnap && freshSnap.exists ? (freshSnap.data() || {}) : {};
+  const mergedSnapshot: Record<string, any> = {
+    ...(userSnapshotFallback || {}),
+    ...fsData,
+    id: userId
+  };
+  if (mergedSnapshot.username) {
+    mergedSnapshot.username = normalizeUsername(mergedSnapshot.username);
+  }
 
-  // 2. Sincroniza obrigatoriamente o reset de senha no Turso (fonte oficial do login)
-  await resetUserPasswordInTurso(userId, DEFAULT_TEMPORARY_PASSWORD, userSnapshot);
+  // 2. Fonte Oficial Primária (Turso): grava reset de senha primeiro e reporta erro real se falhar
+  await resetUserPasswordInTurso(userId, DEFAULT_TEMPORARY_PASSWORD, mergedSnapshot);
+
+  // 3. Espelhamento não-bloqueante no Firestore
+  try {
+    await userRef.set(updates, { merge: true });
+  } catch (fsErr) {
+    console.warn('[resetUserPasswordToDefault] Espelhamento Firestore ignorado (Turso é a fonte primária):', fsErr);
+  }
 
   // 2. Atualiza nos espelhos
   try {
@@ -930,7 +949,7 @@ export async function createNewUserAccount(
   login: string
 ): Promise<{ success: boolean; user: AppUser; message: string }> {
   const cleanNome = nome.trim();
-  const cleanLogin = normalizeLoginUsername(login);
+  const cleanLogin = normalizeUsername(login);
 
   if (!cleanNome || cleanNome.length < 2) {
     throw new Error('Informe o nome completo do usuário.');
@@ -939,15 +958,19 @@ export async function createNewUserAccount(
     throw new Error('O login deve ter pelo menos 3 caracteres.');
   }
 
-  const generatedEmail = `${cleanLogin}@caprinexus.local`;
+  const generatedEmail = cleanLogin.includes('@') ? cleanLogin : `${cleanLogin}@caprinexus.local`;
   const fallbackId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  // 1. Provisiona no Firebase Auth com instância secundária temporária
-  const authProvision = await provisionFirebaseAuthUser(generatedEmail, DEFAULT_TEMPORARY_PASSWORD);
-  if (!authProvision.success) {
-    throw new Error(`Falha ao provisionar credencial de acesso: ${authProvision.error || 'erro desconhecido no Auth'}`);
-  }
-  const targetId = authProvision.uid || fallbackId;
+  // 1. Provisiona no Firebase Auth em modo best-effort (não bloqueia criação no Turso)
+  let authUid: string | undefined;
+  try {
+    const authProvision = await provisionFirebaseAuthUser(generatedEmail, DEFAULT_TEMPORARY_PASSWORD);
+    if (authProvision.success && authProvision.uid) {
+      authUid = authProvision.uid;
+    }
+  } catch (_) {}
+
+  const targetId = authUid || fallbackId;
 
   const newUser: AppUser = {
     id: targetId,
@@ -955,7 +978,7 @@ export async function createNewUserAccount(
     username: cleanLogin,
     email: generatedEmail,
     role: 'requester',
-    status: 'Pendente',
+    status: 'Ativo',
     forcePasswordChange: true,
     useCustomPermissions: true,
     allowedModules: [],
@@ -965,17 +988,23 @@ export async function createNewUserAccount(
     updatedAt: new Date().toISOString()
   } as any;
 
-  // 2. Grava no Firestore e no Turso (fonte oficial unificada)
-  await db.collection('users').doc(targetId).set({
-    ...newUser,
-    usernameLower: cleanLogin,
-    password: DEFAULT_TEMPORARY_PASSWORD,
-    senha: DEFAULT_TEMPORARY_PASSWORD
-  });
+  // 2. Grava obrigatoriamente no Turso (fonte oficial unificada) e reporta erro real se falhar
   await upsertUserInTurso({
     ...newUser,
     password: DEFAULT_TEMPORARY_PASSWORD
   });
+
+  // 3. Espelhamento não-bloqueante no Firestore
+  try {
+    await db.collection('users').doc(targetId).set({
+      ...newUser,
+      usernameLower: cleanLogin,
+      password: DEFAULT_TEMPORARY_PASSWORD,
+      senha: DEFAULT_TEMPORARY_PASSWORD
+    });
+  } catch (fsErr) {
+    console.warn('[createNewUserAccount] Espelhamento Firestore ignorado (Turso é a fonte primária):', fsErr);
+  }
 
   // 3. Grava na persistência local
   try {
@@ -1019,7 +1048,8 @@ export async function approvePendingUser(
  */
 export async function toggleUserStatus(
   userId: string,
-  currentStatus: string = 'Ativo'
+  currentStatus: string = 'Ativo',
+  userSnapshotFallback?: Partial<AppUser>
 ): Promise<{ success: boolean; newStatus: string }> {
   if (isMasterAdmin(userId)) {
     throw new Error('Operação negada: O status do Administrador Master não pode ser inativado.');
@@ -1029,10 +1059,14 @@ export async function toggleUserStatus(
   const updates = { status: nextStatus, updatedAt: new Date().toISOString() };
 
   const userRef = db.collection('users').doc(userId);
-  await userRef.set(updates, { merge: true });
   const freshSnap = await userRef.get().catch(() => null);
-  if (freshSnap && freshSnap.exists) {
-    await upsertUserInTurso({ id: userId, ...(freshSnap.data() || {}), status: nextStatus });
+  const fsData = freshSnap && freshSnap.exists ? (freshSnap.data() || {}) : {};
+  await upsertUserInTurso({ ...(userSnapshotFallback || {}), ...fsData, id: userId, status: nextStatus });
+
+  try {
+    await userRef.set(updates, { merge: true });
+  } catch (fsErr) {
+    console.warn('[toggleUserStatus] Espelhamento Firestore ignorado (Turso é a fonte primária):', fsErr);
   }
 
   try {

@@ -18,6 +18,7 @@ import {
   QrCode
 } from 'lucide-react';
 import { TalosBrainLogo } from './TalosBrainLogo';
+import { normalizeUsername } from '../services/userAccessService';
 
 interface LoginViewProps {
   onLogin: (identifier: string, pass: string) => Promise<void>;
@@ -77,7 +78,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     clearError();
     setIsSlowConnection(false);
 
-    const cleanUser = identifier.trim().toLowerCase();
+    const cleanUser = normalizeUsername(identifier);
     if (!cleanUser) {
       setLocalError('Por favor, informe seu usuário.');
       return;

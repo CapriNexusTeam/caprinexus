@@ -331,7 +331,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       confirmColor: 'amber',
       onConfirm: async () => {
         try {
-          const result = await resetUserPasswordToDefault(u.id, currentUser?.name || 'Administrador');
+          const result = await resetUserPasswordToDefault(u.id, currentUser?.name || 'Administrador', u);
+          setTursoUsersOverride(prev => ({
+            ...prev,
+            [u.id]: { ...u, forcePasswordChange: true },
+            ...(u.username ? { [`uname:${u.username.toLowerCase().replace(/^@+/, '').trim()}`]: { ...u, forcePasswordChange: true } } : {})
+          }));
           addNotification?.(result.message, 'success', undefined, `user-pwd-reset:${u.id}`);
           logAction?.('USER_PASSWORD_RESET', { targetUserId: u.id, username: u.username });
         } catch (err: any) {
@@ -355,7 +360,12 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       confirmColor: nextStatus === 'Inativo' ? 'rose' : 'amber',
       onConfirm: async () => {
         try {
-          await toggleUserStatus(u.id, u.status);
+          await toggleUserStatus(u.id, u.status, u);
+          setTursoUsersOverride(prev => ({
+            ...prev,
+            [u.id]: { ...u, status: nextStatus },
+            ...(u.username ? { [`uname:${u.username.toLowerCase().replace(/^@+/, '').trim()}`]: { ...u, status: nextStatus } } : {})
+          }));
           addNotification?.(`Usuário ${u.username} agora está ${nextStatus}.`, 'success', undefined, `user-status:${u.id}`);
           logAction?.('USER_STATUS_TOGGLED', { targetUserId: u.id, newStatus: nextStatus });
         } catch (err: any) {
