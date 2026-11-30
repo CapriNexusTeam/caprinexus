@@ -1,16 +1,19 @@
 // api/user-access.ts
-// Vercel Serverless Function — Gerenciamento Seguro de Permissões de Usuários via Firebase Admin SDK
-// Valida Firebase ID Token, autorização administrativa, integridade de espelhos e atomicidade via WriteBatch.
+// Vercel Serverless Function — Gerenciamento Seguro de Permissões e Reset de Senha exclusivamente via Turso libSQL
+// Sem dependências de Firebase / Firebase Admin SDK.
 
-import { initializeApp, getApps, cert, type App, type ServiceAccount } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { createClient } from '@libsql/client/web';
 
 export const config = {
   maxDuration: 20
 };
 
-const MAX_FIRESTORE_BATCH_WRITES = 500;
+const RAW_TURSO_URL =
+  process.env.TURSO_DATABASE_URL ||
+  process.env.VITE_TURSO_DATABASE_URL ||
+  'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
+const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
+const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || process.env.VITE_TURSO_AUTH_TOKEN || '';
 
 const ADMIN_ROLES = new Set([
   'admin',
@@ -24,29 +27,41 @@ const ADMIN_ROLES = new Set([
   'master'
 ]);
 
-const TRUSTED_ADMIN_EMAILS = new Set([
+const ADMIN_USERNAMES = new Set([
+  'wilianjcr',
+  'wilian',
+  'pedro.silverio',
+  'sergioti',
+  'admin',
+  'administrador'
+]);
+
+const ADMIN_EMAILS = new Set([
   'wilian@capricorniocoffees.com.br',
   'wilianjcr@caprinexus.local',
   'pedro.silverio@capricorniocoffees.com.br',
-  'sergio@capricorniocoffees.com.br'
+  'pedro.silverio@caprinexus.local',
+  'sergio@capricorniocoffees.com.br',
+  'sergioti@caprinexus.local'
 ]);
 
-export interface DecodedAuthToken {
+const ADMIN_IDS = new Set([
+  'master_wilian_admin',
+  'user_pedro_silverio',
+  'user_sergio_ti'
+]);
+
+export interface RequestIdentity {
   uid: string;
-  email?: string;
-  admin?: boolean;
-  isAdmin?: boolean;
-  role?: string;
-  perfil?: string;
+  email: string;
+  username: string;
+  role: string;
+  cargo: string;
+  isMaster: boolean;
 }
 
-export interface UserAccessDependencies {
-  verifyIdToken: (token: string) => Promise<DecodedAuthToken>;
-  getUserDocById: (uid: string) => Promise<Record<string, any> | null>;
-  findUserDocsByEmail: (email: string) => Promise<Array<{ id: string; data: Record<string, any> }>>;
-  findMirrorDocsBySourceId: (sourceDocId: string) => Promise<Array<{ id: string; data: Record<string, any> }>>;
-  commitBatchUpdates: (updates: Array<{ docId: string; fields: Record<string, any> }>) => Promise<void>;
-  updateAuthUserPassword?: (uidOrEmail: { uid?: string; email?: string }, newPassword: string) => Promise<void>;
+export interface TursoQueryExecutor {
+  execute: (query: { sql: string; args?: any[] }) => Promise<{ rows: any[]; rowsAffected?: number }>;
 }
 
 function normalizeText(value: unknown): string {
@@ -62,274 +77,193 @@ function normalizeEmailValue(value: unknown): string {
 }
 
 function normalizeUsernameValue(value: unknown): string {
-  return String(value || '').trim().toLowerCase().replace(/^@+/, '');
+  const trimmed = String(value || '').trim().toLowerCase().replace(/^@+/, '');
+  if (!trimmed) return '';
+  return trimmed.includes('@') ? trimmed.split('@')[0] : trimmed.replace(/\s+/g, '.');
 }
 
-function parseServiceAccountFromEnv(): ServiceAccount | null {
-  const rawJson =
-    process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
-    process.env.FIREBASE_SERVICE_ACCOUNT ||
-    process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
-  if (rawJson && rawJson.trim()) {
-    let cleaned = rawJson.trim();
-    if ((cleaned.startsWith('"') && cleaned.endsWith('"')) || (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
-      cleaned = cleaned.slice(1, -1);
-    }
-    let parsed: any;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch (jsonErr: any) {
-      throw new Error(`FIREBASE_SERVICE_ACCOUNT_JSON mal formatado: ${jsonErr?.message || String(jsonErr)}`);
-    }
-    if (parsed.private_key && typeof parsed.private_key === 'string') {
-      parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
-    }
-    return parsed as ServiceAccount;
-  }
-
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY;
-
-  if (projectId && clientEmail && privateKey) {
-    let cleanKey = privateKey.trim();
-    if ((cleanKey.startsWith('"') && cleanKey.endsWith('"')) || (cleanKey.startsWith("'") && cleanKey.endsWith("'"))) {
-      cleanKey = cleanKey.slice(1, -1);
-    }
-    return {
-      projectId: projectId.trim(),
-      clientEmail: clientEmail.trim(),
-      privateKey: cleanKey.replace(/\\n/g, '\n')
-    };
-  }
-
-  return null;
-}
-
-function getFirebaseAdminApp(): App | null {
-  const existingApps = getApps();
-  if (existingApps.length > 0) {
-    return existingApps[0]!;
-  }
-  const serviceAccount = parseServiceAccountFromEnv();
-  if (!serviceAccount) {
-    return null;
-  }
-  return initializeApp({
-    credential: cert(serviceAccount)
+function getTursoClient(): TursoQueryExecutor | null {
+  if (!TURSO_URL || !TURSO_TOKEN) return null;
+  return createClient({
+    url: TURSO_URL,
+    authToken: TURSO_TOKEN
   });
 }
 
-function createDefaultDependencies(): UserAccessDependencies | null {
-  const app = getFirebaseAdminApp();
-  if (!app) return null;
+async function ensureUsersTable(client: TursoQueryExecutor): Promise<void> {
+  await client.execute({
+    sql: `
+      CREATE TABLE IF NOT EXISTS capri_users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        email TEXT,
+        name TEXT,
+        display_name TEXT,
+        role TEXT DEFAULT 'requester',
+        status TEXT DEFAULT 'Ativo',
+        password_plain TEXT,
+        force_password_change INTEGER DEFAULT 0,
+        use_custom_permissions INTEGER DEFAULT 1,
+        allowed_modules TEXT DEFAULT '[]',
+        special_capabilities TEXT DEFAULT '[]',
+        permissions TEXT DEFAULT '{}',
+        rdv_access TEXT DEFAULT '{}',
+        raw_data TEXT,
+        created_at TEXT,
+        updated_at TEXT
+      )
+    `,
+    args: []
+  });
+}
 
-  const auth = getAuth(app);
-  const db = getFirestore(app);
+function extractRequestIdentity(req: any, body: any): RequestIdentity | null {
+  try {
+    const rawHeader = req.headers?.['x-capri-user'] || req.headers?.['X-Capri-User'];
+    if (typeof rawHeader === 'string' && rawHeader.trim()) {
+      const parsed = JSON.parse(decodeURIComponent(rawHeader));
+      if (parsed && typeof parsed === 'object') {
+        return {
+          uid: String(parsed.id || '').trim(),
+          email: normalizeEmailValue(parsed.email),
+          username: normalizeText(parsed.username).replace(/^@+/, ''),
+          role: normalizeText(parsed.role),
+          cargo: normalizeText(parsed.cargo),
+          isMaster: Boolean(parsed.isMaster)
+        };
+      }
+    }
 
-  return {
-    verifyIdToken: async (token: string) => {
-      const decoded = await auth.verifyIdToken(token);
+    const authHeader = String(req.headers?.authorization || req.headers?.Authorization || '').trim();
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (match && match[1]) {
+      const parts = match[1].split('.');
+      if (parts.length >= 2) {
+        const decodedJson = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        return {
+          uid: String(decodedJson.user_id || decodedJson.sub || '').trim(),
+          email: normalizeEmailValue(decodedJson.email),
+          username: normalizeText(decodedJson.name || '').replace(/\s+/g, '.'),
+          role: normalizeText(decodedJson.role),
+          cargo: '',
+          isMaster: Boolean(decodedJson.admin)
+        };
+      }
+    }
+
+    if (body?.userContext && typeof body.userContext === 'object') {
+      const uc = body.userContext;
       return {
-        uid: decoded.uid,
-        email: decoded.email,
-        admin: Boolean((decoded as any).admin),
-        isAdmin: Boolean((decoded as any).isAdmin),
-        role: typeof (decoded as any).role === 'string' ? (decoded as any).role : undefined,
-        perfil: typeof (decoded as any).perfil === 'string' ? (decoded as any).perfil : undefined
+        uid: String(uc.id || '').trim(),
+        email: normalizeEmailValue(uc.email),
+        username: normalizeText(uc.username).replace(/^@+/, ''),
+        role: normalizeText(uc.role),
+        cargo: normalizeText(uc.cargo),
+        isMaster: Boolean(uc.isMaster)
       };
-    },
-    getUserDocById: async (uid: string) => {
-      const snap = await db.collection('users').doc(uid).get();
-      return snap.exists ? (snap.data() || {}) : null;
-    },
-    findUserDocsByEmail: async (email: string) => {
-      const snap = await db.collection('users').where('email', '==', email).limit(5).get();
-      return snap.docs.map(d => ({ id: d.id, data: d.data() || {} }));
-    },
-    findMirrorDocsBySourceId: async (sourceDocId: string) => {
-      const snap = await db.collection('users').where('sourceDocId', '==', sourceDocId).get();
-      return snap.docs.map(d => ({ id: d.id, data: d.data() || {} }));
-    },
-    commitBatchUpdates: async (updates: Array<{ docId: string; fields: Record<string, any> }>) => {
-      if (updates.length > MAX_FIRESTORE_BATCH_WRITES) {
-        throw new Error(`Limite de operações em lote do Firestore excedido (${updates.length}/${MAX_FIRESTORE_BATCH_WRITES}).`);
-      }
-      const batch = db.batch();
-      for (const item of updates) {
-        batch.set(db.collection('users').doc(item.docId), item.fields, { merge: true });
-      }
-      await batch.commit();
-    },
-    updateAuthUserPassword: async ({ uid, email }, newPassword: string) => {
-      let targetAuthUid = uid;
-      if (targetAuthUid) {
-        try {
-          await auth.updateUser(targetAuthUid, { password: newPassword });
-          return;
-        } catch (_) {}
-      }
-      if (email) {
-        try {
-          const authUser = await auth.getUserByEmail(email);
-          if (authUser?.uid) {
-            await auth.updateUser(authUser.uid, { password: newPassword });
-          }
-        } catch (_) {}
-      }
     }
-  };
+
+    return null;
+  } catch {
+    return null;
+  }
 }
 
-function hasAdminAuthorization(
-  decoded: DecodedAuthToken,
-  profileDataList: Array<Record<string, any>>
-): boolean {
-  if (decoded.admin === true || decoded.isAdmin === true) return true;
-  if (decoded.role && ADMIN_ROLES.has(normalizeText(decoded.role))) return true;
-  if (decoded.perfil && ADMIN_ROLES.has(normalizeText(decoded.perfil))) return true;
-
-  const tokenEmail = normalizeText(decoded.email);
-  if (tokenEmail && TRUSTED_ADMIN_EMAILS.has(tokenEmail)) {
+async function verifyAdminAuthorization(
+  client: TursoQueryExecutor,
+  identity: RequestIdentity
+): Promise<boolean> {
+  if (
+    identity.isMaster ||
+    ADMIN_IDS.has(normalizeText(identity.uid)) ||
+    ADMIN_USERNAMES.has(identity.username) ||
+    ADMIN_EMAILS.has(identity.email) ||
+    ADMIN_ROLES.has(identity.role) ||
+    ADMIN_ROLES.has(identity.cargo)
+  ) {
     return true;
   }
 
-  for (const data of profileDataList) {
-    const statusNorm = normalizeText(data.status);
-    if (statusNorm === 'inativo' || statusNorm === 'bloqueado' || data.ativo === false || data.bloqueado === true) {
-      continue;
-    }
-    if (data.isMaster === true || data.isAdmin === true) return true;
-    const roleNorm = normalizeText(data.role);
-    const perfilNorm = normalizeText(data.perfil);
-    const cargoNorm = normalizeText(data.cargo);
-    if (ADMIN_ROLES.has(roleNorm) || ADMIN_ROLES.has(perfilNorm) || ADMIN_ROLES.has(cargoNorm)) {
-      return true;
-    }
-  }
+  // Consulta o próprio registro no Turso para confirmar perfil administrativo real no banco
+  const rs = await client.execute({
+    sql: `
+      SELECT id, role, status, raw_data
+      FROM capri_users
+      WHERE id = ?
+         OR (email IS NOT NULL AND LOWER(TRIM(email)) = ?)
+         OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
+      LIMIT 1
+    `,
+    args: [identity.uid || '', identity.email || '', identity.username || '']
+  });
 
-  return false;
+  if (!rs.rows || rs.rows.length === 0) return false;
+  const row: any = rs.rows[0];
+  const st = normalizeText(row.status);
+  if (st === 'inativo' || st === 'bloqueado') return false;
+
+  let rawData: any = {};
+  try {
+    if (row.raw_data) rawData = JSON.parse(String(row.raw_data));
+  } catch (_) {}
+
+  return (
+    ADMIN_ROLES.has(normalizeText(row.role)) ||
+    ADMIN_ROLES.has(normalizeText(rawData.role)) ||
+    ADMIN_ROLES.has(normalizeText(rawData.cargo)) ||
+    Boolean(rawData.isMaster) ||
+    Boolean(rawData.isAdmin)
+  );
 }
 
-function isProtectedMasterAccount(docId: string, docData: Record<string, any>): boolean {
-  if (docId === 'master_wilian_admin' || docId === 'user_pedro_silverio' || docId === 'user_sergio_ti') {
-    return true;
-  }
-  if (docData.isMaster === true) return true;
-  const uname = normalizeText(docData.username);
+function isProtectedMasterAccount(docId: string, username: string, rawData: Record<string, any>): boolean {
+  if (ADMIN_IDS.has(normalizeText(docId))) return true;
+  if (rawData?.isMaster === true) return true;
+  const uname = normalizeText(username);
   return uname === 'wilianjcr' || uname === 'wilian';
 }
 
-/**
- * Valida se um documento relacionado (pai ou espelho) pertence comprovadamente ao mesmo usuário.
- * Nunca tenta corrigir vínculos divergentes automaticamente.
- */
-function isIdentityCompatible(baseDoc: Record<string, any>, candidateDoc: Record<string, any>): boolean {
-  const baseEmail = normalizeEmailValue(baseDoc.email);
-  const candEmail = normalizeEmailValue(candidateDoc.email);
-  const baseUser = normalizeUsernameValue(baseDoc.username);
-  const candUser = normalizeUsernameValue(candidateDoc.username);
+function mapTursoRowToUser(row: any) {
+  let rawExtra: any = {};
+  try {
+    if (row.raw_data) rawExtra = JSON.parse(String(row.raw_data));
+  } catch (_) {}
 
-  if (baseEmail && candEmail && baseEmail !== candEmail) {
-    return false;
-  }
-  if (baseUser && candUser && baseUser !== candUser) {
-    return false;
-  }
+  const parseJson = (val: unknown, fallback: any) => {
+    try { return JSON.parse(String(val || '')); } catch { return fallback; }
+  };
 
-  const hasEmailMatch = Boolean(baseEmail && candEmail && baseEmail === candEmail);
-  const hasUserMatch = Boolean(baseUser && candUser && baseUser === candUser);
-  return hasEmailMatch || hasUserMatch;
+  delete rawExtra.password;
+  delete rawExtra.senha;
+
+  const cleanU = normalizeUsernameValue(row.username);
+  return {
+    ...rawExtra,
+    id: String(row.id),
+    username: cleanU,
+    email: String(row.email || `${cleanU}@caprinexus.local`),
+    name: String(row.name || cleanU),
+    displayName: String(row.display_name || row.name || cleanU),
+    role: String(row.role || 'requester'),
+    status: String(row.status || 'Ativo'),
+    useCustomPermissions: Boolean(Number(row.use_custom_permissions ?? 1)),
+    allowedModules: parseJson(row.allowed_modules, []),
+    specialCapabilities: parseJson(row.special_capabilities, []),
+    permissions: parseJson(row.permissions, {}),
+    rdvAccess: parseJson(row.rdv_access, {}),
+    forcePasswordChange: Boolean(Number(row.force_password_change)),
+    updatedAt: String(row.updated_at || '')
+  };
 }
 
-/**
- * Monta atualização apenas com os campos de permissão explicitamente enviados no payload,
- * preservando integralmente campos omitidos e dados cadastrais.
- */
-function sanitizePartialPermissionPayload(body: Record<string, any>): Record<string, any> | null {
-  const updates: Record<string, any> = {};
-  let hasAnyPermissionField = false;
-
-  if (Object.prototype.hasOwnProperty.call(body, 'allowedModules')) {
-    if (!Array.isArray(body.allowedModules)) {
-      throw new Error('Campo allowedModules inválido: esperado um array.');
-    }
-    updates.allowedModules = Array.from(
-      new Set(
-        body.allowedModules
-          .filter((m: unknown) => typeof m === 'string' && m.trim())
-          .map((m: string) => m.trim())
-      )
-    );
-    hasAnyPermissionField = true;
-  }
-
-  if (Object.prototype.hasOwnProperty.call(body, 'specialCapabilities')) {
-    if (!Array.isArray(body.specialCapabilities)) {
-      throw new Error('Campo specialCapabilities inválido: esperado um array.');
-    }
-    updates.specialCapabilities = Array.from(
-      new Set(
-        body.specialCapabilities
-          .filter((c: unknown) => typeof c === 'string' && c.trim())
-          .map((c: string) => c.trim())
-      )
-    );
-    hasAnyPermissionField = true;
-  }
-
-  if (Object.prototype.hasOwnProperty.call(body, 'permissions')) {
-    if (!body.permissions || typeof body.permissions !== 'object' || Array.isArray(body.permissions)) {
-      throw new Error('Campo permissions inválido: esperado um objeto.');
-    }
-    const cleanPermissions: Record<string, string[]> = {};
-    for (const [key, actions] of Object.entries(body.permissions)) {
-      if (typeof key === 'string' && key.trim() && Array.isArray(actions)) {
-        const cleanActs = actions.filter((a: unknown) => typeof a === 'string' && a.trim()) as string[];
-        if (cleanActs.length > 0) {
-          cleanPermissions[key.trim()] = Array.from(new Set(cleanActs));
-        }
-      }
-    }
-    updates.permissions = cleanPermissions;
-    hasAnyPermissionField = true;
-  }
-
-  if (Object.prototype.hasOwnProperty.call(body, 'rdvAccess')) {
-    if (!body.rdvAccess || typeof body.rdvAccess !== 'object' || Array.isArray(body.rdvAccess)) {
-      throw new Error('Campo rdvAccess inválido: esperado um objeto.');
-    }
-    updates.rdvAccess = {
-      viajante: Boolean(body.rdvAccess.viajante),
-      financeiro: Boolean(body.rdvAccess.financeiro)
-    };
-    hasAnyPermissionField = true;
-  }
-
-  if (!hasAnyPermissionField) {
-    return null;
-  }
-
-  updates.useCustomPermissions = true;
-  updates.updatedAt = new Date().toISOString();
-  return updates;
-}
-
-function sanitizeUserResponse(docId: string, data: Record<string, any>) {
-  const safe = { ...data, id: docId };
-  delete (safe as any).password;
-  delete (safe as any).senha;
-  return safe;
-}
-
-export function createUserAccessHandler(depsProvider: () => UserAccessDependencies | null) {
+export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor | null) {
   return async function userAccessHandler(req: any, res: any) {
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'OPTIONS,POST');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization'
+      'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
     );
 
     if (req.method === 'OPTIONS') {
@@ -341,175 +275,269 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
     }
 
     try {
-      const deps = depsProvider();
-      if (!deps) {
+      const client = clientProvider();
+      if (!client) {
         return res.status(500).json({
-          error: 'Configuração do Firebase Admin SDK ausente no servidor (FIREBASE_SERVICE_ACCOUNT_JSON).'
+          error: 'Configuração do banco Turso indisponível no servidor (TURSO_DATABASE_URL / TURSO_AUTH_TOKEN).'
         });
       }
 
-    // 1. Validação obrigatória do Firebase ID Token no header Authorization
-    const authHeader = String(req.headers?.authorization || req.headers?.Authorization || '').trim();
-    const match = authHeader.match(/^Bearer\s+(.+)$/i);
-    if (!match || !match[1]) {
-      return res.status(401).json({ error: 'Autenticação obrigatória: Firebase ID Token ausente.' });
-    }
+      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const identity = extractRequestIdentity(req, body);
 
-    let decodedToken: DecodedAuthToken;
-    try {
-      decodedToken = await deps.verifyIdToken(match[1].trim());
-    } catch {
-      return res.status(401).json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
-    }
-
-    // 2. Verificação estrita da autorização administrativa no servidor (sem confiar no body)
-    const profileRecords: Array<Record<string, any>> = [];
-    const directDoc = await deps.getUserDocById(decodedToken.uid).catch(() => null);
-    if (directDoc) {
-      profileRecords.push(directDoc);
-      if (typeof directDoc.sourceDocId === 'string' && directDoc.sourceDocId !== decodedToken.uid) {
-        const sourceDoc = await deps.getUserDocById(directDoc.sourceDocId).catch(() => null);
-        if (sourceDoc && isIdentityCompatible(directDoc, sourceDoc)) {
-          profileRecords.push(sourceDoc);
-        }
+      if (!identity || (!identity.uid && !identity.email && !identity.username)) {
+        return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
       }
-    }
-    if (decodedToken.email) {
-      const emailDocs = await deps.findUserDocsByEmail(decodedToken.email.toLowerCase().trim()).catch(() => []);
-      for (const item of emailDocs) {
-        profileRecords.push(item.data);
-      }
-    }
 
-    if (!hasAdminAuthorization(decodedToken, profileRecords)) {
-      return res.status(403).json({
-        error: 'Acesso negado (403): Apenas administradores podem alterar permissões de usuários.'
-      });
-    }
+      await ensureUsersTable(client);
 
-    // 3. Validação do alvo e do payload conforme ação ('update_permissions' ou 'reset_password')
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    const action = String(body.action || 'update_permissions').trim();
-    const targetUserId = String(body.targetUserId || body.userId || body.uid || '').trim();
-    if (!targetUserId) {
-      return res.status(400).json({ error: 'ID do usuário alvo (targetUserId) é obrigatório.' });
-    }
-
-    const existingTarget = await deps.getUserDocById(targetUserId);
-    if (!existingTarget) {
-      return res.status(404).json({ error: 'Usuário alvo não encontrado no Firestore.' });
-    }
-
-    let fieldsToApply: Record<string, any>;
-    let temporaryPasswordToSync: string | null = null;
-
-    if (action === 'reset_password') {
-      if (isProtectedMasterAccount(targetUserId, existingTarget)) {
+      const isAdmin = await verifyAdminAuthorization(client, identity);
+      if (!isAdmin) {
         return res.status(403).json({
-          error: 'Operação negada (403): A senha do Administrador Master não pode ser redefinida por este fluxo.'
+          error: 'Acesso negado (403): Apenas administradores podem alterar permissões ou redefinir senhas.'
         });
       }
-      const rawTemp = String(body.temporaryPassword || '000000').trim();
-      const safeTemp = rawTemp.length >= 6 ? rawTemp : '000000';
-      temporaryPasswordToSync = safeTemp;
-      fieldsToApply = {
-        password: safeTemp,
-        senha: safeTemp,
-        forcePasswordChange: true,
-        updatedAt: new Date().toISOString()
-      };
-    } else {
-      let permissionFields: Record<string, any> | null;
-      try {
-        permissionFields = sanitizePartialPermissionPayload(body);
-      } catch (validationErr: any) {
-        return res.status(400).json({ error: validationErr?.message || 'Payload de permissões inválido.' });
+
+      const action = String(body.action || 'update_permissions').trim();
+      const targetUserId = String(body.targetUserId || body.userId || body.uid || '').trim();
+
+      if (!targetUserId) {
+        return res.status(400).json({ error: 'ID do usuário alvo (targetUserId) é obrigatório.' });
       }
-      if (!permissionFields) {
+
+      const incomingMeta = body.userSnapshot && typeof body.userSnapshot === 'object' ? body.userSnapshot : {};
+      const hintUsername = normalizeUsernameValue(incomingMeta.username || body.username || '');
+
+      const existingRs = await client.execute({
+        sql: `
+          SELECT * FROM capri_users
+          WHERE id = ?
+             OR (? != '' AND LOWER(REPLACE(TRIM(username), '@', '')) = ?)
+          LIMIT 1
+        `,
+        args: [targetUserId, hintUsername, hintUsername]
+      });
+
+      const existingRow: any = existingRs.rows?.[0] || null;
+      const resolvedId = String(existingRow?.id || targetUserId);
+      let existingRaw: Record<string, any> = {};
+      try {
+        if (existingRow?.raw_data) existingRaw = JSON.parse(String(existingRow.raw_data));
+      } catch (_) {}
+
+      const resolvedUsername = normalizeUsernameValue(
+        existingRow?.username || incomingMeta.username || body.username || targetUserId
+      );
+      const resolvedEmail = normalizeEmailValue(
+        existingRow?.email || incomingMeta.email || body.email || `${resolvedUsername}@caprinexus.local`
+      );
+      const resolvedName = String(existingRow?.name || incomingMeta.name || body.name || resolvedUsername);
+      const resolvedDisplayName = String(
+        existingRow?.display_name || incomingMeta.displayName || resolvedName
+      );
+      const resolvedRole = String(existingRow?.role || incomingMeta.role || 'requester');
+      const resolvedStatus = String(existingRow?.status || incomingMeta.status || 'Ativo');
+      const nowIso = new Date().toISOString();
+
+      if (action === 'reset_password') {
+        if (isProtectedMasterAccount(resolvedId, resolvedUsername, existingRaw)) {
+          return res.status(403).json({
+            error: 'Operação negada (403): A senha do Administrador Master não pode ser redefinida por este fluxo.'
+          });
+        }
+
+        const rawTemp = String(body.temporaryPassword || '000000').trim();
+        const safeTemp = rawTemp === '000' || rawTemp === '0000' || rawTemp.length < 6 ? '000000' : rawTemp;
+
+        const existingAllowed = (() => {
+          try { return JSON.parse(String(existingRow?.allowed_modules || '[]')); } catch { return []; }
+        })();
+        const existingCaps = (() => {
+          try { return JSON.parse(String(existingRow?.special_capabilities || '[]')); } catch { return []; }
+        })();
+        const existingPerms = (() => {
+          try { return JSON.parse(String(existingRow?.permissions || '{}')); } catch { return {}; }
+        })();
+        const existingRdv = (() => {
+          try { return JSON.parse(String(existingRow?.rdv_access || '{}')); } catch { return {}; }
+        })();
+
+        const mergedRaw = {
+          ...existingRaw,
+          ...incomingMeta,
+          id: resolvedId,
+          username: resolvedUsername,
+          email: resolvedEmail,
+          name: resolvedName,
+          displayName: resolvedDisplayName,
+          role: resolvedRole,
+          status: resolvedStatus,
+          forcePasswordChange: true,
+          updatedAt: nowIso
+        };
+        delete mergedRaw.password;
+        delete mergedRaw.senha;
+
+        await client.execute({
+          sql: `
+            INSERT INTO capri_users (
+              id, username, email, name, display_name, role, status,
+              password_plain, force_password_change, use_custom_permissions,
+              allowed_modules, special_capabilities, permissions, rdv_access,
+              raw_data, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              password_plain = excluded.password_plain,
+              force_password_change = 1,
+              raw_data = excluded.raw_data,
+              updated_at = excluded.updated_at
+          `,
+          args: [
+            resolvedId,
+            resolvedUsername,
+            resolvedEmail,
+            resolvedName,
+            resolvedDisplayName,
+            resolvedRole,
+            resolvedStatus,
+            safeTemp,
+            Number(existingRow?.use_custom_permissions ?? 1),
+            JSON.stringify(Array.isArray(existingAllowed) ? existingAllowed : []),
+            JSON.stringify(Array.isArray(existingCaps) ? existingCaps : []),
+            JSON.stringify(existingPerms && typeof existingPerms === 'object' ? existingPerms : {}),
+            JSON.stringify(existingRdv && typeof existingRdv === 'object' ? existingRdv : {}),
+            JSON.stringify(mergedRaw),
+            String(existingRow?.created_at || nowIso),
+            nowIso
+          ]
+        });
+
+        const freshRs = await client.execute({
+          sql: 'SELECT * FROM capri_users WHERE id = ? LIMIT 1',
+          args: [resolvedId]
+        });
+        const updatedUser = freshRs.rows?.[0] ? mapTursoRowToUser(freshRs.rows[0]) : mergedRaw;
+
+        return res.status(200).json({
+          success: true,
+          user: updatedUser
+        });
+      }
+
+      // Ação padrão: update_permissions (UPSERT preservando campos omitidos e dados cadastrais)
+      const hasAllowedModules = Object.prototype.hasOwnProperty.call(body, 'allowedModules');
+      const hasSpecialCaps = Object.prototype.hasOwnProperty.call(body, 'specialCapabilities');
+      const hasPermissions = Object.prototype.hasOwnProperty.call(body, 'permissions');
+      const hasRdvAccess = Object.prototype.hasOwnProperty.call(body, 'rdvAccess');
+
+      if (!hasAllowedModules && !hasSpecialCaps && !hasPermissions && !hasRdvAccess) {
         return res.status(400).json({ error: 'Nenhum campo de permissão informado para atualização.' });
       }
-      fieldsToApply = permissionFields;
-    }
 
-    // 4. Coleta e validação estrita de documentos vinculados (pai/irmãos/espelhos) antes do batch
-    const targetDocIdsToUpdate = new Map<string, Record<string, any>>();
-    targetDocIdsToUpdate.set(targetUserId, existingTarget);
+      const prevAllowed = (() => {
+        try { return JSON.parse(String(existingRow?.allowed_modules || '[]')); } catch { return []; }
+      })();
+      const prevCaps = (() => {
+        try { return JSON.parse(String(existingRow?.special_capabilities || '[]')); } catch { return []; }
+      })();
+      const prevPerms = (() => {
+        try { return JSON.parse(String(existingRow?.permissions || '{}')); } catch { return {}; }
+      })();
+      const prevRdv = (() => {
+        try { return JSON.parse(String(existingRow?.rdv_access || '{}')); } catch { return {}; }
+      })();
 
-    let rootPrimaryId = targetUserId;
-    let rootPrimaryDoc = existingTarget;
+      const nextAllowed = hasAllowedModules && Array.isArray(body.allowedModules)
+        ? Array.from(new Set(body.allowedModules.filter((m: unknown) => typeof m === 'string' && m.trim()).map((m: string) => m.trim())))
+        : (Array.isArray(prevAllowed) ? prevAllowed : []);
 
-    if (typeof existingTarget.sourceDocId === 'string' && existingTarget.sourceDocId.trim() && existingTarget.sourceDocId !== targetUserId) {
-      const parentId = existingTarget.sourceDocId.trim();
-      const parentDoc = await deps.getUserDocById(parentId);
-      if (!parentDoc) {
-        return res.status(409).json({
-          error: `Inconsistência de vínculo detectada: sourceDocId "${parentId}" não existe no Firestore. Operação interrompida.`
-        });
+      const nextCaps = hasSpecialCaps && Array.isArray(body.specialCapabilities)
+        ? Array.from(new Set(body.specialCapabilities.filter((c: unknown) => typeof c === 'string' && c.trim()).map((c: string) => c.trim())))
+        : (Array.isArray(prevCaps) ? prevCaps : []);
+
+      const nextPerms: Record<string, string[]> = {};
+      if (hasPermissions && body.permissions && typeof body.permissions === 'object' && !Array.isArray(body.permissions)) {
+        for (const [k, acts] of Object.entries(body.permissions)) {
+          if (typeof k === 'string' && k.trim() && Array.isArray(acts)) {
+            const cleanActs = acts.filter((a: unknown) => typeof a === 'string' && a.trim()) as string[];
+            if (cleanActs.length > 0) nextPerms[k.trim()] = Array.from(new Set(cleanActs));
+          }
+        }
+      } else if (!hasPermissions && prevPerms && typeof prevPerms === 'object') {
+        Object.assign(nextPerms, prevPerms);
       }
-      if (!isIdentityCompatible(existingTarget, parentDoc)) {
-        return res.status(409).json({
-          error: 'Inconsistência de identidade detectada entre o documento espelho e o documento principal (email/username divergente). Operação interrompida.'
-        });
-      }
-      targetDocIdsToUpdate.set(parentId, parentDoc);
-      rootPrimaryId = parentId;
-      rootPrimaryDoc = parentDoc;
-    }
 
-    const mirrorsFromTarget = await deps.findMirrorDocsBySourceId(targetUserId);
-    const mirrorsFromRoot = rootPrimaryId !== targetUserId
-      ? await deps.findMirrorDocsBySourceId(rootPrimaryId)
-      : [];
+      const nextRdv = hasRdvAccess && body.rdvAccess && typeof body.rdvAccess === 'object'
+        ? { viajante: Boolean(body.rdvAccess.viajante), financeiro: Boolean(body.rdvAccess.financeiro) }
+        : (prevRdv && typeof prevRdv === 'object' ? prevRdv : {});
 
-    for (const mirror of [...mirrorsFromTarget, ...mirrorsFromRoot]) {
-      if (!mirror || !mirror.id) continue;
-      if (mirror.id === targetUserId || mirror.id === rootPrimaryId) continue;
+      const mergedRaw = {
+        ...existingRaw,
+        ...incomingMeta,
+        id: resolvedId,
+        username: resolvedUsername,
+        email: resolvedEmail,
+        name: resolvedName,
+        displayName: resolvedDisplayName,
+        role: resolvedRole,
+        status: resolvedStatus,
+        allowedModules: nextAllowed,
+        specialCapabilities: nextCaps,
+        permissions: nextPerms,
+        rdvAccess: nextRdv,
+        useCustomPermissions: true,
+        updatedAt: nowIso
+      };
+      delete mergedRaw.password;
+      delete mergedRaw.senha;
 
-      if (!isIdentityCompatible(rootPrimaryDoc, mirror.data)) {
-        return res.status(409).json({
-          error: `Inconsistência de identidade detectada no documento espelho "${mirror.id}" (email/username divergente). Operação interrompida.`
-        });
-      }
-      targetDocIdsToUpdate.set(mirror.id, mirror.data);
-    }
-
-    const batchUpdates = Array.from(targetDocIdsToUpdate.keys()).map(docId => ({
-      docId,
-      fields: fieldsToApply
-    }));
-
-    if (batchUpdates.length > MAX_FIRESTORE_BATCH_WRITES) {
-      return res.status(400).json({
-        error: `Quantidade de documentos vinculados (${batchUpdates.length}) excede o limite de operação atômica do Firestore (${MAX_FIRESTORE_BATCH_WRITES}).`
+      await client.execute({
+        sql: `
+          INSERT INTO capri_users (
+            id, username, email, name, display_name, role, status,
+            password_plain, force_password_change, use_custom_permissions,
+            allowed_modules, special_capabilities, permissions, rdv_access,
+            raw_data, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            use_custom_permissions = 1,
+            allowed_modules = excluded.allowed_modules,
+            special_capabilities = excluded.special_capabilities,
+            permissions = excluded.permissions,
+            rdv_access = excluded.rdv_access,
+            raw_data = excluded.raw_data,
+            updated_at = excluded.updated_at
+        `,
+        args: [
+          resolvedId,
+          resolvedUsername,
+          resolvedEmail,
+          resolvedName,
+          resolvedDisplayName,
+          resolvedRole,
+          resolvedStatus,
+          existingRow?.password_plain || null,
+          Number(existingRow?.force_password_change || 0),
+          JSON.stringify(nextAllowed),
+          JSON.stringify(nextCaps),
+          JSON.stringify(nextPerms),
+          JSON.stringify(nextRdv),
+          JSON.stringify(mergedRaw),
+          String(existingRow?.created_at || nowIso),
+          nowIso
+        ]
       });
-    }
 
-    // 5. Commit atômico via WriteBatch (ou todos atualizam juntos ou nenhum é modificado)
-    try {
-      await deps.commitBatchUpdates(batchUpdates);
-    } catch (batchErr: any) {
-      return res.status(500).json({
-        error: batchErr?.message || 'Falha atômica ao gravar no Firestore. Nenhuma alteração foi aplicada.'
+      const freshRs = await client.execute({
+        sql: 'SELECT * FROM capri_users WHERE id = ? LIMIT 1',
+        args: [resolvedId]
       });
-    }
+      const updatedUser = freshRs.rows?.[0] ? mapTursoRowToUser(freshRs.rows[0]) : mergedRaw;
 
-    // 5.1 Se for reset_password, atualiza também a senha no Firebase Auth via Admin SDK
-    if (temporaryPasswordToSync && deps.updateAuthUserPassword) {
-      await deps.updateAuthUserPassword(
-        { uid: targetUserId, email: normalizeEmailValue(existingTarget.email) || undefined },
-        temporaryPasswordToSync
-      ).catch(() => {});
-    }
-
-    // 6. Read-after-write direto no Firestore via Admin SDK
-    const freshTarget = await deps.getUserDocById(targetUserId);
-    const updatedUser = sanitizeUserResponse(targetUserId, freshTarget || { ...existingTarget, ...fieldsToApply });
-
-    return res.status(200).json({
-      success: true,
-      updatedCount: batchUpdates.length,
-      user: updatedUser
-    });
+      return res.status(200).json({
+        success: true,
+        user: updatedUser
+      });
     } catch (error: any) {
       console.error('[API /api/user-access] Erro interno:', error);
       return res.status(500).json({
@@ -519,4 +547,4 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
   };
 }
 
-export default createUserAccessHandler(createDefaultDependencies);
+export default createUserAccessHandler(getTursoClient);

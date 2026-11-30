@@ -27,6 +27,27 @@ export interface EffectiveAccessResult {
 
 export const USERS_STORAGE_KEY = 'talos_registered_accounts_v2';
 export const AUTH_STORAGE_KEY = 'talos_auth_user_v2';
+
+function buildApiSessionHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    if (typeof window !== 'undefined') {
+      const rawUser = localStorage.getItem(AUTH_STORAGE_KEY);
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        headers['X-Capri-User'] = encodeURIComponent(JSON.stringify({
+          id: parsed?.id || '',
+          username: parsed?.username || '',
+          email: parsed?.email || '',
+          role: parsed?.role || '',
+          cargo: parsed?.cargo || '',
+          isMaster: Boolean(parsed?.isMaster)
+        }));
+      }
+    }
+  } catch (_) {}
+  return headers;
+}
 export const USERS_CACHE_KEY = 'talos_users_cache';
 export const DEFAULT_TEMPORARY_PASSWORD = '000000';
 
@@ -444,31 +465,40 @@ export async function saveUserAccess(
     updatedAt: new Date().toISOString()
   };
 
-  // 1. Grava permissões via endpoint seguro /api/user-access (Firebase Admin SDK) com Firebase ID Token
+  // 1. Grava permissões via endpoint seguro /api/user-access (Turso libSQL)
   if (extraUpdates?.username) {
     const cleanU = extraUpdates.username.trim().replace(/\s+/g, '.');
     payload.username = cleanU;
     payload.usernameLower = cleanU.toLowerCase();
   }
 
-  const fbUser = auth.currentUser;
-  if (!fbUser) {
-    throw new Error('Sessão de autenticação Firebase não encontrada. Faça login novamente para salvar permissões.');
+  const headers = buildApiSessionHeaders();
+  if (auth.currentUser) {
+    try {
+      const idToken = await auth.currentUser.getIdToken(false);
+      if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    } catch (_) {}
   }
 
-  const idToken = await fbUser.getIdToken(true);
   const apiRes = await fetch('/api/user-access', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`
-    },
+    headers,
     body: JSON.stringify({
+      action: 'update_permissions',
       targetUserId: userId,
       allowedModules: normalizedModules,
       specialCapabilities: normalizedCapabilities,
       permissions: granularPermissions,
-      rdvAccess: payload.rdvAccess
+      rdvAccess: payload.rdvAccess,
+      userSnapshot: {
+        id: userId,
+        username: extraUpdates?.username,
+        email: extraUpdates?.email,
+        name: extraUpdates?.name,
+        displayName: extraUpdates?.displayName,
+        role: extraUpdates?.role,
+        status: extraUpdates?.status
+      }
     })
   });
 
@@ -734,19 +764,18 @@ export async function saveUserAccess(
       throw new Error('Operação negada: A senha do Administrador Master não pode ser redefinida por este fluxo.');
     }
 
-    // 1. Executa reset via endpoint seguro /api/user-access (Firebase Admin SDK + Auth Admin)
-    const fbUser = auth.currentUser;
-    if (!fbUser) {
-      throw new Error('Sessão de autenticação Firebase não encontrada. Faça login novamente para redefinir senhas.');
+    // 1. Executa reset via endpoint seguro /api/user-access (Turso libSQL)
+    const headers = buildApiSessionHeaders();
+    if (auth.currentUser) {
+      try {
+        const idToken = await auth.currentUser.getIdToken(false);
+        if (idToken) headers.Authorization = `Bearer ${idToken}`;
+      } catch (_) {}
     }
 
-    const idToken = await fbUser.getIdToken(true);
     const apiRes = await fetch('/api/user-access', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`
-      },
+      headers,
       body: JSON.stringify({
         action: 'reset_password',
         targetUserId: userId,

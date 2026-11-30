@@ -1,12 +1,12 @@
 // src/components/admin/components/UserAccessModal.tsx
 // Modal oficial de liberação de acessos — Fonte da verdade unificada (Desktop e Mobile idênticos)
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
-  X, 
-  Save, 
-  ShieldCheck, 
-  Search, 
-  AlertCircle, 
+import {
+  X,
+  Save,
+  ShieldCheck,
+  Search,
+  AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -15,10 +15,10 @@ import {
   Copy
 } from 'lucide-react';
 import { AppUser } from '../../../types';
-import { 
-  NAVIGATION_GROUPS, 
-  NAVIGATION_CONFIG, 
-  SPECIAL_CAPABILITIES, 
+import {
+  NAVIGATION_GROUPS,
+  NAVIGATION_CONFIG,
+  SPECIAL_CAPABILITIES,
   NavigationItemConfig,
   extractAllowedModulesFromUser,
   saveUserAccess,
@@ -252,7 +252,15 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
         user.id,
         allowedArray,
         capsArray,
-        { useCustomPermissions: true }
+        {
+          useCustomPermissions: true,
+          username: user.username,
+          email: user.email,
+          name: user.name,
+          displayName: user.displayName,
+          role: user.role,
+          status: user.status
+        }
       );
 
       setSaveStatus({ type: 'success', message: result.message });
@@ -310,11 +318,11 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   }, [selectedModules]);
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={onClose}
     >
-      <div 
+      <div
         className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-slate-800 dark:text-slate-100"
         onClick={e => e.stopPropagation()}
       >
@@ -431,7 +439,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
                   const access = effectiveAccess(u);
                   const count = access.allowedModules.length;
                   const countLabel = (u.role === 'admin' || isMasterAdmin(u))
-                    ? 'Acesso Total (Admin)' 
+                    ? 'Acesso Total (Admin)'
                     : `${count} ${count === 1 ? 'módulo' : 'módulos'}`;
                   return (
                     <option key={u.id} value={u.id}>
@@ -456,11 +464,10 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
         {/* FEEDBACK STATUS DE SALVAMENTO */}
         {saveStatus && (
-          <div className={`p-3 text-xs flex items-center gap-2 ${
-            saveStatus.type === 'success' 
-              ? 'bg-emerald-500/15 border-b border-emerald-500/30 text-emerald-400 font-bold' 
-              : 'bg-rose-500/15 border-b border-rose-500/30 text-rose-300 font-bold'
-          }`}>
+          <div className={`p-3 text-xs flex items-center gap-2 ${saveStatus.type === 'success'
+            ? 'bg-emerald-500/15 border-b border-emerald-500/30 text-emerald-400 font-bold'
+            : 'bg-rose-500/15 border-b border-rose-500/30 text-rose-300 font-bold'
+            }`}>
             {saveStatus.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
             <span>{saveStatus.message}</span>
           </div>
@@ -490,12 +497,12 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
                 const isAllSelected = groupItems.length > 0 && selectedInGroup === groupItems.length;
 
                 return (
-                  <div 
-                    key={group.key} 
+                  <div
+                    key={group.key}
                     className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50/40 dark:bg-slate-950/20"
                   >
                     {/* Cabeçalho do Grupo */}
-                    <div 
+                    <div
                       className="p-3.5 bg-slate-100/70 dark:bg-slate-800/50 flex items-center justify-between cursor-pointer select-none hover:bg-slate-200/50 dark:hover:bg-slate-800/80 transition"
                       onClick={() => toggleGroup(group.key)}
                     >
@@ -513,11 +520,10 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleAllInGroup(group.key, !isAllSelected)}
-                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition border cursor-pointer ${
-                            isAllSelected
-                              ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
-                              : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-500/40'
-                          }`}
+                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition border cursor-pointer ${isAllSelected
+                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                            : 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-500/40'
+                            }`}
                         >
                           {isAllSelected ? 'Desmarcar Grupo' : 'Liberar Grupo'}
                         </button>
@@ -534,12 +540,11 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
                           return (
                             <div key={item.id} className="pt-2 first:pt-0">
-                              <label 
-                                className={`flex items-start gap-3 p-2.5 rounded-xl cursor-pointer transition select-none ${
-                                  isSelected 
-                                    ? 'bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30' 
-                                    : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/40 border border-transparent'
-                                }`}
+                              <label
+                                className={`flex items-start gap-3 p-2.5 rounded-xl cursor-pointer transition select-none ${isSelected
+                                  ? 'bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30'
+                                  : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/40 border border-transparent'
+                                  }`}
                               >
                                 <input
                                   type="checkbox"
@@ -570,13 +575,12 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
                                     const isChildSelected = selectedModules.has(childNorm);
 
                                     return (
-                                      <label 
+                                      <label
                                         key={child.id}
-                                        className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition select-none ${
-                                          isChildSelected
-                                            ? 'bg-amber-500/10 border border-amber-500/20'
-                                            : 'hover:bg-slate-100 dark:hover:bg-slate-800/40'
-                                        }`}
+                                        className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer transition select-none ${isChildSelected
+                                          ? 'bg-amber-500/10 border border-amber-500/20'
+                                          : 'hover:bg-slate-100 dark:hover:bg-slate-800/40'
+                                          }`}
                                       >
                                         <input
                                           type="checkbox"
@@ -627,13 +631,12 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
                   {SPECIAL_CAPABILITIES.map(cap => {
                     const isCapSelected = selectedCaps.has(cap.id);
                     return (
-                      <label 
+                      <label
                         key={cap.id}
-                        className={`flex items-start gap-3 p-3 rounded-xl cursor-pointer transition select-none ${
-                          isCapSelected
-                            ? 'bg-indigo-500/15 border border-indigo-500/30'
-                            : 'hover:bg-slate-100 dark:hover:bg-slate-800/40 border border-transparent'
-                        }`}
+                        className={`flex items-start gap-3 p-3 rounded-xl cursor-pointer transition select-none ${isCapSelected
+                          ? 'bg-indigo-500/15 border border-indigo-500/30'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800/40 border border-transparent'
+                          }`}
                       >
                         <input
                           type="checkbox"
