@@ -79,12 +79,14 @@ function verifyRequestUser(req: any, body?: any): VerifiedUserAuth | null {
     const email = normalizeIdentityText(userCtx.email);
     const username = normalizeIdentityText(userCtx.username);
     const role = normalizeIdentityText(userCtx.role);
+    const cargo = normalizeIdentityText(userCtx.cargo);
     const isMaster = Boolean(userCtx.isMaster);
     const permissions = (userCtx.permissions && typeof userCtx.permissions === 'object') ? userCtx.permissions : {};
     const allowedModules = Array.isArray(userCtx.allowedModules) ? userCtx.allowedModules : [];
 
     const isAdmin =
       ADMIN_ROLES.has(role) ||
+      ADMIN_ROLES.has(cargo) ||
       isMaster ||
       ADMIN_USERNAMES.has(username) ||
       ADMIN_EMAILS.has(email) ||
@@ -658,6 +660,57 @@ export default async function handler(req: any, res: any) {
           forcePasswordChange: isMustChange
         }
       });
+    }
+
+    // 8. Listagem segura de perfis salvos no Turso para o painel administrativo
+    if (action === 'fetch_users') {
+      const verifiedUser = verifyRequestUser(req, body);
+      if (!verifiedUser || !verifiedUser.isAdmin) {
+        return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem listar usuários.' });
+      }
+      await ensureUsersTable(client);
+      const rs = await client.execute({
+        sql: 'SELECT * FROM capri_users ORDER BY LOWER(TRIM(name)) ASC, LOWER(TRIM(username)) ASC',
+        args: []
+      });
+      const users = (rs.rows || []).map((row: any) => {
+        let rawExtra: any = {};
+        try {
+          if (row.raw_data) rawExtra = JSON.parse(String(row.raw_data));
+        } catch (_) {}
+        const allowedModules = (() => {
+          try { return JSON.parse(String(row.allowed_modules || '[]')); } catch { return []; }
+        })();
+        const specialCapabilities = (() => {
+          try { return JSON.parse(String(row.special_capabilities || '[]')); } catch { return []; }
+        })();
+        const permissions = (() => {
+          try { return JSON.parse(String(row.permissions || '{}')); } catch { return {}; }
+        })();
+        const rdvAccess = (() => {
+          try { return JSON.parse(String(row.rdv_access || '{}')); } catch { return {}; }
+        })();
+        delete rawExtra.password;
+        delete rawExtra.senha;
+        return {
+          ...rawExtra,
+          id: String(row.id),
+          username: String(row.username),
+          email: String(row.email || `${row.username}@caprinexus.local`),
+          name: String(row.name || row.username),
+          displayName: String(row.display_name || row.name || row.username),
+          role: String(row.role || 'requester'),
+          status: String(row.status || 'Ativo'),
+          useCustomPermissions: Boolean(Number(row.use_custom_permissions ?? 1)),
+          allowedModules: Array.isArray(allowedModules) ? allowedModules : [],
+          specialCapabilities: Array.isArray(specialCapabilities) ? specialCapabilities : [],
+          permissions: (permissions && typeof permissions === 'object') ? permissions : {},
+          rdvAccess: (rdvAccess && typeof rdvAccess === 'object') ? rdvAccess : {},
+          forcePasswordChange: Boolean(Number(row.force_password_change)),
+          updatedAt: String(row.updated_at || '')
+        };
+      });
+      return res.status(200).json({ success: true, users });
     }
 
     return res.status(400).json({ error: `Ação "${action}" não reconhecida.` });

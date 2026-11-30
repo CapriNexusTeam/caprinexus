@@ -479,8 +479,8 @@ export async function saveUserAccess(
   }
 
   const primaryDocRef = db.collection('users').doc(userId);
-  await primaryDocRef.set(payload, { merge: true });
   try {
+    await primaryDocRef.set(payload, { merge: true });
     // Sobrescreve explicitamente o mapa de permissions e allowedModules para evitar que o Firestore mescle chaves desmarcadas
     await primaryDocRef.update({
       permissions: granularPermissions,
@@ -490,7 +490,9 @@ export async function saveUserAccess(
       rdvAccess: payload.rdvAccess,
       updatedAt: payload.updatedAt
     });
-  } catch (_) { }
+  } catch (fsErr) {
+    console.warn('[UserAccessService] Espelhamento Firestore ignorado (Turso é a fonte primária):', fsErr);
+  }
 
   // 2. Coleta e sincroniza todos os documentos vinculados (espelhos por sourceDocId, por username e por email)
   let broadcastUsername = extraUpdates?.username || payload.username || '';
@@ -596,7 +598,7 @@ export async function saveUserAccess(
   }
 
   // 3.1 Sincroniza obrigatoriamente na fonte oficial do Turso
-  await upsertUserInTurso({
+  const tursoResult = await upsertUserInTurso({
     ...(readBackUser || {}),
     ...payload,
     id: userId,
@@ -608,6 +610,21 @@ export async function saveUserAccess(
     useCustomPermissions: true,
     rdvAccess: payload.rdvAccess
   });
+  if (tursoResult.success) {
+    readBackConfirmed = true;
+  }
+  if (!readBackUser) {
+    readBackUser = {
+      id: userId,
+      ...payload,
+      username: normalizeLoginUsername(payload.username || broadcastUsername || userId),
+      email: String(payload.email || broadcastEmail || '').trim().toLowerCase(),
+      allowedModules: normalizedModules,
+      specialCapabilities: normalizedCapabilities,
+      permissions: granularPermissions,
+      useCustomPermissions: true
+    } as AppUser;
+  }
 
   // 4. Invalida e sincroniza o armazenamento local (localStorage)
   try {

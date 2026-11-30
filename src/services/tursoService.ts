@@ -33,6 +33,7 @@ function getTursoAuthHeaders(): Record<string, string> {
           username: parsed?.username || '',
           email: parsed?.email || '',
           role: parsed?.role || '',
+          cargo: parsed?.cargo || '',
           isMaster: Boolean(parsed?.isMaster),
           permissions: parsed?.permissions || {},
           allowedModules: Array.isArray(parsed?.allowedModules) ? parsed.allowedModules : []
@@ -1486,6 +1487,24 @@ export async function resetUserPasswordInTurso(
       return { success: false, skipped: true };
     }
     throw err;
+  }
+}
+
+export async function fetchUsersFromTurso(): Promise<any[]> {
+  try {
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers: getTursoAuthHeaders(),
+      body: JSON.stringify({ action: 'fetch_users' })
+    });
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => null);
+    if (json?.success && Array.isArray(json.users)) {
+      return json.users;
+    }
+    return [];
+  } catch (_) {
+    return [];
   }
 }
 

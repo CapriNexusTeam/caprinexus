@@ -38,3 +38,16 @@ test('AuthContext.tsx consulta verifyUserLoginInTurso antes de lançar Usuário 
   assert.ok(notFoundThrowIndex > tursoCallIndex, 'verifyUserLoginInTurso deve rodar antes de acusar Usuário não cadastrado');
   assert.match(content, /upsertUserInTurso\(/);
 });
+
+test('api/turso.ts suporta fetch_users e cargo ADM MASTER; saveUserAccess não trava no Firestore', () => {
+  const apiPath = path.resolve(process.cwd(), 'api/turso.ts');
+  const apiContent = fs.readFileSync(apiPath, 'utf-8');
+  assert.match(apiContent, /action === 'fetch_users'/);
+  assert.match(apiContent, /ADMIN_ROLES\.has\(cargo\)/);
+
+  const servicePath = path.resolve(process.cwd(), 'src/services/userAccessService.ts');
+  const serviceContent = fs.readFileSync(servicePath, 'utf-8');
+  assert.match(serviceContent, /Espelhamento Firestore ignorado \(Turso é a fonte primária\)/);
+  assert.match(serviceContent, /upsertUserInTurso\(/);
+});
+

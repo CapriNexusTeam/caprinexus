@@ -50,6 +50,7 @@ import {
 } from '../../../rbac';
 import { useAuth } from '../../../context/AuthContext';
 import { db } from '../../../services/firebaseConfig';
+import { fetchUsersFromTurso } from '../../../services/tursoService';
 import { 
   getUserSignature, 
   saveUserSignature, 
@@ -159,20 +160,65 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
            u.status === 'Pendente';
   }, []);
 
+  // Cache local sincronizado do Turso para refletir permissões salvas imediatamente e após reload
+  const [tursoUsersOverride, setTursoUsersOverride] = useState<Record<string, AppUser>>({});
+
+  useEffect(() => {
+    let active = true;
+    fetchUsersFromTurso().then(tursoList => {
+      if (!active || !Array.isArray(tursoList) || tursoList.length === 0) return;
+      const nextMap: Record<string, AppUser> = {};
+      tursoList.forEach((tu: any) => {
+        if (tu?.id) nextMap[String(tu.id)] = tu as AppUser;
+        if (tu?.username) nextMap[`uname:${String(tu.username).toLowerCase().trim()}`] = tu as AppUser;
+      });
+      setTursoUsersOverride(nextMap);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const mergedUsers = useMemo(() => {
+    const byId = new Map<string, AppUser>();
+    users.forEach(u => {
+      const unameKey = u.username ? `uname:${u.username.toLowerCase().trim()}` : '';
+      const tursoMatch = tursoUsersOverride[u.id] || (unameKey ? tursoUsersOverride[unameKey] : undefined);
+      if (tursoMatch) {
+        byId.set(u.id, {
+          ...u,
+          ...tursoMatch,
+          id: u.id
+        });
+      } else {
+        byId.set(u.id, u);
+      }
+    });
+    Object.entries(tursoUsersOverride).forEach(([key, tu]) => {
+      if (!key.startsWith('uname:') && tu?.id && !byId.has(tu.id)) {
+        const existsByUsername = Array.from(byId.values()).some(
+          existing => existing.username && tu.username && existing.username.toLowerCase().trim() === tu.username.toLowerCase().trim()
+        );
+        if (!existsByUsername) {
+          byId.set(tu.id, tu);
+        }
+      }
+    });
+    return Array.from(byId.values());
+  }, [users, tursoUsersOverride]);
+
   // Separação de Cadastrados (Ativos/Inativos)
   const registeredUsers = useMemo(() => {
-    return users.filter(u => !isPendingUser(u));
-  }, [users, isPendingUser]);
+    return mergedUsers.filter(u => !isPendingUser(u));
+  }, [mergedUsers, isPendingUser]);
 
   // Novos usuários cadastrados aguardando liberação de primeiro acesso
   const pendingNewUsers = useMemo(() => {
-    return users.filter(u => isPendingUser(u));
-  }, [users, isPendingUser]);
+    return mergedUsers.filter(u => isPendingUser(u));
+  }, [mergedUsers, isPendingUser]);
 
   // Solicitações individuais de módulos feitas por usuários (via F6 ou atalho)
   const pendingModuleRequests = useMemo(() => {
     const list: { user: AppUser; request: ModuleAccessRequestItem }[] = [];
-    users.forEach(u => {
+    mergedUsers.forEach(u => {
       if (Array.isArray(u.requestedModules)) {
         u.requestedModules
           .filter(r => r.status === 'PENDENTE')
@@ -182,7 +228,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       }
     });
     return list;
-  }, [users]);
+  }, [mergedUsers]);
 
   // Total de pendências consolidado (novos cadastros + solicitações de módulos)
   const totalPendingCount = pendingNewUsers.length + pendingModuleRequests.length;
@@ -1029,6 +1075,15 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         allUsers={registeredUsers}
         onSaved={updated => {
           setSelectedUser(updated);
+          if (updated?.id) {
+            setTursoUsersOverride(prev => {
+              const next = { ...prev, [updated.id]: updated };
+              if (updated.username) {
+                next[`uname:${updated.username.toLowerCase().trim()}`] = updated;
+              }
+              return next;
+            });
+          }
         }}
         addNotification={addNotification}
       />
