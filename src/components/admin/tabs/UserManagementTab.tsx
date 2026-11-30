@@ -360,7 +360,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     try {
       const pendingModules = (u.requestedModules || []).filter(r => r.status === 'PENDENTE');
       const moduleKeysToGrant = pendingModules.map(m => m.moduleKey);
-      await approvePendingUser(u.id, moduleKeysToGrant);
+      await approvePendingUser(u.id, moduleKeysToGrant, {
+        username: u.username,
+        email: u.email,
+        name: u.name,
+        displayName: u.displayName,
+        role: u.role
+      });
       addNotification?.(`Usuário ${u.username} aprovado com sucesso!`, 'success', undefined, `user-approve:${u.id}`);
       logAction?.('USER_PENDING_APPROVED', { targetUserId: u.id, username: u.username });
       // Abre imediatamente o modal de acessos para o admin configurar

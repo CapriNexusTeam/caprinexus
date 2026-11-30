@@ -1003,15 +1003,19 @@ export async function saveUserAccess(
     };
   }
 
-  /**
-   * Aprova um usuário pendente, alterando status para 'Ativo' e atribuindo módulos iniciais.
-   */
-  export async function approvePendingUser(
-    userId: string,
-    allowedModules: string[] = []
-  ): Promise<UserAccessMutationResult> {
-    return saveUserAccess(userId, allowedModules, [], { status: 'Ativo' });
-  }
+/**
+ * Aprova um usuário pendente, alterando status para 'Ativo' e atribuindo módulos iniciais no Turso.
+ */
+export async function approvePendingUser(
+  userId: string,
+  allowedModules: string[] = [],
+  userMeta?: Partial<AppUser>
+): Promise<UserAccessMutationResult> {
+  return saveUserAccess(userId, allowedModules, [], {
+    ...(userMeta || {}),
+    status: 'Ativo'
+  });
+}
 
   /**
    * Alterna status entre 'Ativo' e 'Inativo'.
@@ -1025,9 +1029,25 @@ export async function saveUserAccess(
     }
 
     const nextStatus = currentStatus === 'Ativo' ? 'Inativo' : 'Ativo';
-    const updates = { status: nextStatus, updatedAt: new Date().toISOString() };
+    const updates = { status: nextStatus, ativo: nextStatus === 'Ativo', updatedAt: new Date().toISOString() };
 
-    await db.collection('users').doc(userId).set(updates, { merge: true });
+    const headers = buildApiSessionHeaders();
+    const apiRes = await fetch('/api/user-access', {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify({
+        action: 'update_status',
+        targetUserId: userId,
+        status: nextStatus
+      })
+    });
+    const apiJson = await apiRes.json().catch(() => ({}));
+    if (!apiRes.ok || !apiJson?.success) {
+      throw new Error(apiJson?.error || `Falha ao atualizar status no servidor (HTTP ${apiRes.status}).`);
+    }
+
+    await db.collection('users').doc(userId).set(updates, { merge: true }).catch(() => {});
 
     try {
       const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();

@@ -648,6 +648,63 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let foundExistingUserInDbOrAuth = false;
     let wrongPasswordDetected = false;
 
+    // 2.5 Verificação prioritária na fonte oficial Turso (/api/user-access)
+    try {
+      const tursoLoginRes = await fetch('/api/user-access', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login_verify',
+          identifier: cleanId,
+          password: pass
+        })
+      });
+      if (tursoLoginRes.ok) {
+        const tursoLoginJson = await tursoLoginRes.json().catch(() => null);
+        if (tursoLoginJson?.code === 'INACTIVE_OR_PENDING') {
+          throw new Error('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
+        }
+        if (tursoLoginJson?.code === 'INVALID_PASSWORD') {
+          throw new Error('Usuário ou senha inválidos.');
+        }
+        if (tursoLoginJson?.success && tursoLoginJson?.user) {
+          const tursoUser = tursoLoginJson.user as AppUser;
+          const isMustChange =
+            pass === '000' ||
+            pass === '0000' ||
+            pass === '000000' ||
+            Boolean(tursoUser.forcePasswordChange);
+
+          setForcePasswordChange(isMustChange);
+          setUser(tursoUser);
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(tursoUser));
+          await syncFirebaseAuthSession(tursoUser, pass);
+
+          const accounts = getStoredAccounts();
+          const existingIdx = accounts.findIndex(a =>
+            a.user.username?.toLowerCase() === cleanId ||
+            a.user.email?.toLowerCase() === cleanId ||
+            a.user.id === tursoUser.id
+          );
+          if (existingIdx !== -1) {
+            accounts[existingIdx] = { user: tursoUser, passwordHash: pass };
+          } else {
+            accounts.push({ user: tursoUser, passwordHash: pass });
+          }
+          saveStoredAccounts(accounts);
+          return;
+        }
+      }
+    } catch (err: any) {
+      if (
+        err?.message === 'Usuário ou senha inválidos.' ||
+        err?.message === 'Seu cadastro está inativo ou pendente de liberação pelo administrador.'
+      ) {
+        throw err;
+      }
+    }
+
     // 3. Otimização da Consulta: Busca direta no Firestore por username ou email limitado a 1 registro
     const fetchFirestoreUserSnap = async () => {
       let snap = await db.collection('users')

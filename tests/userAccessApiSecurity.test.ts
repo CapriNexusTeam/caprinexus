@@ -162,6 +162,20 @@ function createInMemoryTursoEnv(options?: { failWrite?: boolean }) {
         return { rows: Array.from(rows.values()) };
       }
 
+      if (normalized.includes("LOWER(TRIM(REPLACE(username, '@', ''))) = ?")) {
+        const uname = String(args[0] || '').toLowerCase();
+        const email = String(args[2] || '').toLowerCase();
+        for (const r of rows.values()) {
+          if (
+            (uname && r.username.trim().toLowerCase().replace(/^@+/, '') === uname) ||
+            (email && r.email.trim().toLowerCase() === email)
+          ) {
+            return { rows: [r] };
+          }
+        }
+        return { rows: [] };
+      }
+
       if (normalized.startsWith('SELECT * FROM capri_users WHERE id = ? LIMIT 1')) {
         const id = String(args[0] || '');
         const found = rows.get(id);
@@ -285,6 +299,7 @@ function createInMemoryTursoEnv(options?: { failWrite?: boolean }) {
         if (existing) {
           rows.set(String(id), {
             ...existing,
+            status: normalized.includes('status = excluded.status') ? String(status) : existing.status,
             use_custom_permissions: 1,
             allowed_modules: String(allowed_modules),
             special_capabilities: String(special_capabilities),
@@ -589,4 +604,82 @@ test('GET /api/user-access retorna usuários do Turso com no-store e mergeUsersW
   assert.deepEqual(emptyAccess.allowedModules, []);
 
   assert.deepEqual(getOperationalModules(['patio_documentacao']), ['patio_documentacao']);
+});
+
+test('aprovação de usuário pendente atualiza status para Ativo no Turso e login_verify libera acesso', async () => {
+  const { rows, executor } = createInMemoryTursoEnv();
+  rows.set('user_testechecks', {
+    id: 'user_testechecks',
+    username: 'testechecks',
+    email: 'testechecks@caprinexus.local',
+    name: 'Teste Checks',
+    display_name: 'Teste Checks',
+    role: 'requester',
+    status: 'AGUARDANDO_LIBERACAO',
+    password_plain: '123456',
+    force_password_change: 0,
+    use_custom_permissions: 1,
+    allowed_modules: '[]',
+    special_capabilities: '[]',
+    permissions: '{}',
+    rdv_access: '{}',
+    raw_data: JSON.stringify({
+      id: 'user_testechecks',
+      username: 'testechecks',
+      role: 'requester',
+      status: 'AGUARDANDO_LIBERACAO'
+    }),
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z'
+  });
+
+  const handler = createUserAccessHandler(() => executor);
+
+  // 1. Antes da aprovação, login_verify deve bloquear como pendente
+  const resBlocked = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: {},
+      body: { action: 'login_verify', identifier: '  @TesteChecks ', password: '123456' }
+    },
+    resBlocked
+  );
+  assert.equal(resBlocked.statusCode, 200);
+  assert.equal(resBlocked.body.success, false);
+  assert.equal(resBlocked.body.code, 'INACTIVE_OR_PENDING');
+
+  // 2. Admin aprova o usuário pendente via update_permissions com status: 'Ativo'
+  const resApprove = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { 'x-capri-user': makeAdminHeader() },
+      body: {
+        action: 'update_permissions',
+        targetUserId: 'user_testechecks',
+        allowedModules: ['patio_logistica'],
+        userSnapshot: { username: 'testechecks', status: 'Ativo' }
+      }
+    },
+    resApprove
+  );
+  assert.equal(resApprove.statusCode, 200);
+  assert.equal(resApprove.body.success, true);
+  assert.equal(rows.get('user_testechecks')!.status, 'Ativo');
+
+  // 3. Após aprovação, login_verify libera acesso imediatamente
+  const resAllowed = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: {},
+      body: { action: 'login_verify', identifier: 'TesteChecks', password: '123456' }
+    },
+    resAllowed
+  );
+  assert.equal(resAllowed.statusCode, 200);
+  assert.equal(resAllowed.body.success, true);
+  assert.equal(resAllowed.body.user.username, 'testechecks');
+  assert.equal(resAllowed.body.user.status, 'Ativo');
 });
