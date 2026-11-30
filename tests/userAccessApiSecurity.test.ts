@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createUserAccessHandler, TursoQueryExecutor } from '../api/user-access';
-import { effectiveAccess } from '../src/services/userAccessService';
+import {
+  effectiveAccess,
+  extractLegacyUnmappedModules,
+  getOperationalModules
+} from '../src/services/userAccessService';
 
 function createMockRes() {
   const res: any = {
@@ -510,4 +514,22 @@ test('falha de escrita no Turso retorna HTTP 500 com campo JSON error detalhado'
 
   assert.equal(resFail.statusCode, 500);
   assert.match(String(resFail.body?.error || ''), /SQLITE_BUSY: database is locked/);
+});
+
+test('extractLegacyUnmappedModules identifica slugs legados e effectiveAccess alinha contagem operacional', () => {
+  const userWithLegacy: any = {
+    id: 'user_legacy',
+    username: 'apimenta01',
+    role: 'requester',
+    status: 'Ativo',
+    useCustomPermissions: true,
+    allowedModules: ['slug_antigo_inexistente', 'patio_logistica']
+  };
+
+  const legacy = extractLegacyUnmappedModules(userWithLegacy);
+  assert.deepEqual(legacy, ['slug_antigo_inexistente']);
+
+  const access = effectiveAccess(userWithLegacy);
+  const operational = getOperationalModules(access.allowedModules);
+  assert.deepEqual(operational, ['patio_logistica']);
 });

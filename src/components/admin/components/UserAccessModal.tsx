@@ -20,13 +20,13 @@ import {
   NAVIGATION_CONFIG,
   SPECIAL_CAPABILITIES,
   NavigationItemConfig,
-  extractAllowedModulesFromUser,
   saveUserAccess,
   isMasterAdmin,
   normalizeNavigationId,
   NON_OPERATIONAL_MODULE_IDS,
   getOperationalModules,
-  effectiveAccess
+  effectiveAccess,
+  extractLegacyUnmappedModules
 } from '../../../rbac';
 
 interface UserAccessModalProps {
@@ -53,13 +53,19 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   const isMaster = isMasterAdmin(user);
   const isAdmin = user.role === 'admin' || isMaster;
 
-  // Extração inicial dos módulos e capacidades autorizados
+  // Extração inicial alinhada à mesma fonte da verdade da listagem principal (effectiveAccess)
   const initialData = useMemo(() => {
-    return extractAllowedModulesFromUser(user);
+    const access = effectiveAccess(user);
+    return {
+      allowedModules: getOperationalModules(access.allowedModules),
+      specialCapabilities: access.specialCapabilities || [],
+      legacyModules: extractLegacyUnmappedModules(user)
+    };
   }, [user]);
 
   const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set(initialData.allowedModules));
   const [selectedCaps, setSelectedCaps] = useState<Set<string>>(new Set(initialData.specialCapabilities));
+  const [legacyModules, setLegacyModules] = useState<string[]>(initialData.legacyModules);
   const [searchTerm, setSearchTerm] = useState('');
   // Por padrão, todas as abas/grupos começam FECHADAS (recolhidas). Expandem sob demanda ao clique ou busca.
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
@@ -70,6 +76,8 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
   // Detecta se houve alguma alteração em relação aos dados originais
   const hasChanges = useMemo(() => {
+    if (legacyModules.length !== initialData.legacyModules.length) return true;
+
     const currentMods = getOperationalModules(Array.from(selectedModules));
     const initialMods = getOperationalModules(initialData.allowedModules);
     if (currentMods.length !== initialMods.length) return true;
@@ -87,7 +95,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     }
 
     return false;
-  }, [selectedModules, selectedCaps, initialData]);
+  }, [selectedModules, selectedCaps, legacyModules, initialData]);
 
   // Colaboradores disponíveis para clonar/copiar acessos (exclui o próprio usuário sendo editado)
   const copyableUsers = useMemo(() => {
@@ -96,9 +104,10 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
   // Sincroniza ao abrir ou trocar de usuário
   useEffect(() => {
-    const extracted = extractAllowedModulesFromUser(user);
-    setSelectedModules(new Set(extracted.allowedModules));
-    setSelectedCaps(new Set(extracted.specialCapabilities));
+    const access = effectiveAccess(user);
+    setSelectedModules(new Set(getOperationalModules(access.allowedModules)));
+    setSelectedCaps(new Set(access.specialCapabilities || []));
+    setLegacyModules(extractLegacyUnmappedModules(user));
     setSearchTerm('');
     setExpandedGroups({});
     setSelectedSourceUserId('');
@@ -228,6 +237,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     if (isAdmin) return;
     setSelectedModules(new Set());
     setSelectedCaps(new Set());
+    setLegacyModules([]);
   };
 
   // Salvar permissões diretamente com Read-After-Write
@@ -487,6 +497,47 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
             </div>
           ) : (
             <>
+              {legacyModules.length > 0 && (
+                <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle size={16} className="text-amber-500 shrink-0" />
+                      <span className="text-xs font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                        Permissões Legadas ou Não Mapeadas ({legacyModules.length})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLegacyModules([])}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 border border-amber-500/30 transition cursor-pointer"
+                    >
+                      Remover Todas
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    Estes identificadores antigos estavam gravados no cadastro, mas não pertencem à lista atual de módulos. Eles serão limpos automaticamente ao salvar.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {legacyModules.map(slug => (
+                      <span
+                        key={slug}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 border border-amber-500/30"
+                      >
+                        <span>{slug}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remover permissão legada ${slug}`}
+                          onClick={() => setLegacyModules(prev => prev.filter(item => item !== slug))}
+                          className="text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {filteredGroups.map(group => {
                 const isSearchActive = searchTerm.trim().length > 0;
                 // Por padrão FECHADA (recolhida). Expandida se pesquisa ativa ou se admin clicou para abrir.

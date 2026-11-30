@@ -105,6 +105,39 @@ export function getOperationalModules(allowedModules: string[] = []): string[] {
 }
 
 /**
+ * Retorna slugs legados/não mapeados gravados no usuário que não existem mais na árvore atual de permissões.
+ */
+export function extractLegacyUnmappedModules(user: AppUser | null | undefined): string[] {
+  if (!user) return [];
+  const permissionNodeIds = new Set(getPermissionNodes().map(n => normalizeNavigationId(n.id)));
+  const legacySet = new Set<string>();
+
+  const collect = (rawId: string) => {
+    const trimmed = String(rawId || '').trim();
+    if (!trimmed) return;
+    const norm = normalizeNavigationId(trimmed);
+    if (!NON_OPERATIONAL_MODULE_IDS.has(norm) && !permissionNodeIds.has(norm)) {
+      legacySet.add(trimmed);
+    }
+  };
+
+  if (Array.isArray((user as any).allowedModules)) {
+    (user as any).allowedModules.forEach((m: unknown) => {
+      if (typeof m === 'string') collect(m);
+    });
+  }
+
+  if (user.permissions && typeof user.permissions === 'object') {
+    Object.entries(user.permissions).forEach(([key, actions]) => {
+      const hasActions = Array.isArray(actions) ? actions.length > 0 : Boolean(actions);
+      if (hasActions) collect(key);
+    });
+  }
+
+  return Array.from(legacySet);
+}
+
+/**
  * Retorna o nome amigável oficial de um módulo para exibição em aprovações e notificações.
  */
 export function getModuleLabel(moduleId: string): string {
