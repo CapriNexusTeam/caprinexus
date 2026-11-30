@@ -162,7 +162,7 @@ function createInMemoryTursoEnv(options?: { failWrite?: boolean }) {
         return { rows: Array.from(rows.values()) };
       }
 
-      if (normalized.includes("LOWER(TRIM(REPLACE(username, '@', ''))) = ?")) {
+      if (normalized.startsWith("SELECT * FROM capri_users WHERE (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)")) {
         const uname = String(args[0] || '').toLowerCase();
         const email = String(args[2] || '').toLowerCase();
         for (const r of rows.values()) {
@@ -215,6 +215,22 @@ function createInMemoryTursoEnv(options?: { failWrite?: boolean }) {
           }
         }
         return { rows: [] };
+      }
+
+      if (normalized.startsWith('DELETE FROM capri_users')) {
+        if (options?.failWrite) {
+          throw new Error('SQLITE_BUSY: database is locked');
+        }
+        const id = String(args[0] || '');
+        const uname = String(args[2] || '').toLowerCase();
+        let deleted = 0;
+        for (const [k, r] of Array.from(rows.entries())) {
+          if (k === id || (uname && r.username.trim().toLowerCase().replace(/^@+/, '') === uname)) {
+            rows.delete(k);
+            deleted++;
+          }
+        }
+        return { rows: [], rowsAffected: deleted };
       }
 
       if (normalized.startsWith('INSERT INTO capri_users')) {
@@ -682,4 +698,49 @@ test('aprovação de usuário pendente atualiza status para Ativo no Turso e log
   assert.equal(resAllowed.body.success, true);
   assert.equal(resAllowed.body.user.username, 'testechecks');
   assert.equal(resAllowed.body.user.status, 'Ativo');
+});
+
+test('delete_user e método DELETE removem usuário no Turso e protegem conta master', async () => {
+  const { rows, executor } = createInMemoryTursoEnv();
+  const handler = createUserAccessHandler(() => executor);
+
+  // Admin exclui user_b via POST action: delete_user
+  const resDeletePost = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { 'x-capri-user': makeAdminHeader() },
+      body: { action: 'delete_user', targetUserId: 'user_b', username: 'colaborador.b' }
+    },
+    resDeletePost
+  );
+  assert.equal(resDeletePost.statusCode, 200);
+  assert.equal(resDeletePost.body.success, true);
+  assert.equal(rows.has('user_b'), false);
+
+  // Admin exclui user_a via método DELETE
+  const resDeleteHttp = createMockRes();
+  await handler(
+    {
+      method: 'DELETE',
+      headers: { 'x-capri-user': makeAdminHeader() },
+      body: { targetUserId: 'user_a', username: 'apimenta01' }
+    },
+    resDeleteHttp
+  );
+  assert.equal(resDeleteHttp.statusCode, 200);
+  assert.equal(rows.has('user_a'), false);
+
+  // Conta master é protegida com 403
+  const resDeleteMaster = createMockRes();
+  await handler(
+    {
+      method: 'POST',
+      headers: { 'x-capri-user': makeAdminHeader() },
+      body: { action: 'delete_user', targetUserId: 'master_wilian_admin' }
+    },
+    resDeleteMaster
+  );
+  assert.equal(resDeleteMaster.statusCode, 403);
+  assert.equal(rows.has('master_wilian_admin'), true);
 });

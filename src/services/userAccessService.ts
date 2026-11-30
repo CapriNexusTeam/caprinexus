@@ -699,167 +699,103 @@ export async function saveUserAccess(
     };
   }
 
-  /**
-   * Exclusão definitiva de um usuário com limpeza de todos os documentos espelhos no Firestore,
-   * credenciais e caches locais (localStorage), garantindo que o usuário jamais reapareça.
-   */
-  export async function permanentlyDeleteUserAccount(
-    userId: string,
-    currentUser?: AppUser | null
-  ): Promise<{ success: boolean; message: string }> {
-    if (!userId) {
-      throw new Error('ID do usuário não fornecido.');
-    }
-
-    // Proteção do Usuário Master e Administradores Críticos
-    if (isMasterAdmin(userId) || userId === 'master_wilian_admin' || userId === 'user_sergio_ti' || userId === 'user_pedro_silverio') {
-      throw new Error('Operação negada: Contas administrativas mestres não podem ser excluídas.');
-    }
-
-    // 0. Garante que o administrador atual esteja conectado no Firebase Auth para cumprir as regras de segurança
-    const adminUser = currentUser || (() => {
-      try {
-        const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-        return raw ? JSON.parse(raw) as AppUser : null;
-      } catch {
-        return null;
-      }
-    })();
-
-    if (adminUser) {
-      try {
-        const adminEmail = (adminUser.email || '').toLowerCase().trim();
-        const currentAuthEmail = (auth.currentUser?.email || '').toLowerCase().trim();
-        if (!auth.currentUser || (adminEmail && currentAuthEmail !== adminEmail)) {
-          const rawEmail = adminEmail && adminEmail.includes('@')
-            ? adminEmail
-            : `${(adminUser.username || adminUser.id).toLowerCase().trim()}@caprinexus.local`;
-          const passToUse = (adminUser as any).password || (adminUser as any).senha || (isMasterAdmin(adminUser) ? '3Amcfrenadacg' : 'CapriNexus@2026');
-          try {
-            await auth.signInWithEmailAndPassword(rawEmail, passToUse);
-          } catch {
-            await auth.signInWithEmailAndPassword(rawEmail, 'CapriNexus@2026').catch(() => { });
-          }
-        }
-      } catch (authErr) {
-        console.warn('[UserAccessService] Aviso ao sincronizar sessão de administrador antes de exclusão:', authErr);
-      }
-    }
-
-    // 1. Localiza dados para cruzamento de espelhos
-    let userEmail = '';
-    let username = '';
-    let primaryDocExists = false;
-    try {
-      const primarySnap = await db.collection('users').doc(userId).get();
-      if (primarySnap.exists) {
-        primaryDocExists = true;
-        const d = primarySnap.data();
-        userEmail = (d?.email || '').toLowerCase().trim();
-        username = (d?.username || '').toLowerCase().trim();
-      }
-    } catch (readErr: any) {
-      console.warn('[UserAccessService] Aviso ao consultar documento no Firestore:', readErr);
-    }
-
-    // 2. Exclusão de todos os documentos principais e espelhos no Firestore
-    try {
-      // a. Documento principal (exclui no Firestore se existir ou garante que não exista)
-      try {
-        await db.collection('users').doc(userId).delete();
-      } catch (docErr: any) {
-        if (!primaryDocExists) {
-          console.warn('[UserAccessService] Documento principal já não existia no Firestore.');
-        } else {
-          throw docErr;
-        }
-      }
-
-      // b. Documentos espelhos vinculados por sourceDocId
-      try {
-        const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-        if (!mirrorSnaps.empty) {
-          const batch = db.batch();
-          mirrorSnaps.docs.forEach(docSnap => batch.delete(docSnap.ref));
-          await batch.commit();
-        }
-      } catch (mirrorErr) {
-        console.warn('[UserAccessService] Aviso ao limpar espelhos por sourceDocId:', mirrorErr);
-      }
-
-      // c. Documentos com mesmo e-mail institucional
-      if (userEmail && userEmail.includes('@')) {
-        try {
-          const emailSnaps = await db.collection('users').where('email', '==', userEmail).get();
-          if (!emailSnaps.empty) {
-            const batch = db.batch();
-            emailSnaps.docs.forEach(docSnap => {
-              if (docSnap.id !== 'master_wilian_admin' && docSnap.id !== 'user_sergio_ti' && docSnap.id !== 'user_pedro_silverio') {
-                batch.delete(docSnap.ref);
-              }
-            });
-            await batch.commit();
-          }
-        } catch (emailErr) {
-          console.warn('[UserAccessService] Aviso ao limpar espelhos por e-mail:', emailErr);
-        }
-      }
-    } catch (err: any) {
-      console.error('[UserAccessService] Erro ao deletar documentos no Firestore:', err);
-      throw new Error('Falha ao excluir usuário do banco de dados: ' + (err?.message || 'Erro de permissão'));
-    }
-
-    // 3. READ-AFTER-DELETE: Confirma ausência definitiva do documento
-    try {
-      const verifySnap = await db.collection('users').doc(userId).get();
-      if (verifySnap.exists) {
-        throw new Error('Falha de consistência: O documento do usuário ainda permaneceu após exclusão.');
-      }
-    } catch (err: any) {
-      if (err?.message?.includes('Falha de consistência')) throw err;
-    }
-
-    // 4. Limpeza rigorosa em todos os caches locais (localStorage)
-    try {
-      const raw = localStorage.getItem(USERS_STORAGE_KEY);
-      if (raw) {
-        const accounts = JSON.parse(raw);
-        if (Array.isArray(accounts)) {
-          const remaining = accounts.filter((a: any) =>
-            a.user?.id !== userId &&
-            (!userEmail || a.user?.email?.toLowerCase().trim() !== userEmail) &&
-            (!username || a.user?.username?.toLowerCase().trim() !== username)
-          );
-          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(remaining));
-        }
-      }
-    } catch (_) { }
-
-    try {
-      const rawCache = localStorage.getItem(USERS_CACHE_KEY);
-      if (rawCache) {
-        const list = JSON.parse(rawCache);
-        if (Array.isArray(list)) {
-          const remaining = list.filter((u: any) => u.id !== userId);
-          localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(remaining));
-        }
-      }
-    } catch (_) { }
-
-    // 5. Broadcast de exclusão em tempo real
-    try {
-      await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_deleted', { userId });
-    } catch (_) { }
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('capri_user_deleted', { detail: { userId } }));
-    }
-
-    return {
-      success: true,
-      message: 'Usuário excluído definitivamente com sucesso.'
-    };
+/**
+ * Exclusão definitiva de um usuário diretamente no Turso (/api/user-access),
+ * com limpeza de caches locais (localStorage) e atualização reativa da interface.
+ */
+export async function permanentlyDeleteUserAccount(
+  userId: string,
+  _currentUser?: AppUser | null,
+  userMeta?: { username?: string; email?: string }
+): Promise<{ success: boolean; message: string }> {
+  if (!userId) {
+    throw new Error('ID do usuário não fornecido.');
   }
+
+  // Proteção do Usuário Master e Administradores Críticos
+  if (isMasterAdmin(userId) || userId === 'master_wilian_admin' || userId === 'user_sergio_ti' || userId === 'user_pedro_silverio') {
+    throw new Error('Operação negada: Contas administrativas mestres não podem ser excluídas.');
+  }
+
+  const userEmail = (userMeta?.email || '').toLowerCase().trim();
+  const username = (userMeta?.username || '').toLowerCase().trim();
+
+  // 1. Exclusão autoritativa no Turso (/api/user-access)
+  const headers = buildApiSessionHeaders();
+  if (auth.currentUser) {
+    try {
+      const idToken = await auth.currentUser.getIdToken(false);
+      if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    } catch (_) {}
+  }
+
+  const apiRes = await fetch('/api/user-access', {
+    method: 'POST',
+    cache: 'no-store',
+    headers,
+    body: JSON.stringify({
+      action: 'delete_user',
+      targetUserId: userId,
+      username
+    })
+  });
+  const apiJson = await apiRes.json().catch(() => ({}));
+  if (!apiRes.ok || !apiJson?.success) {
+    throw new Error(apiJson?.error || `Falha ao excluir usuário no servidor (HTTP ${apiRes.status}).`);
+  }
+
+  // 2. Limpeza best-effort de espelhos legados no Firestore (sem bloquear a exclusão no Turso)
+  try {
+    await db.collection('users').doc(userId).delete().catch(() => {});
+    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get().catch(() => null);
+    if (mirrorSnaps && !mirrorSnaps.empty) {
+      const batch = db.batch();
+      mirrorSnaps.docs.forEach(docSnap => batch.delete(docSnap.ref));
+      await batch.commit().catch(() => {});
+    }
+  } catch (_) {}
+
+  // 3. Limpeza rigorosa em todos os caches locais (localStorage)
+  try {
+    const raw = localStorage.getItem(USERS_STORAGE_KEY);
+    if (raw) {
+      const accounts = JSON.parse(raw);
+      if (Array.isArray(accounts)) {
+        const remaining = accounts.filter((a: any) =>
+          a.user?.id !== userId &&
+          (!userEmail || a.user?.email?.toLowerCase().trim() !== userEmail) &&
+          (!username || a.user?.username?.toLowerCase().trim() !== username)
+        );
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(remaining));
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const rawCache = localStorage.getItem(USERS_CACHE_KEY);
+    if (rawCache) {
+      const list = JSON.parse(rawCache);
+      if (Array.isArray(list)) {
+        const remaining = list.filter((u: any) => u.id !== userId);
+        localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(remaining));
+      }
+    }
+  } catch (_) {}
+
+  // 4. Broadcast de exclusão em tempo real
+  try {
+    await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users_deleted', { userId });
+  } catch (_) {}
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('capri_user_deleted', { detail: { userId, username } }));
+  }
+
+  return {
+    success: true,
+    message: 'Usuário excluído definitivamente com sucesso.'
+  };
+}
 
   /**
    * Redefine a senha do usuário para a senha padrão oficial '000000' (seis zeros)

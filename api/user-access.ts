@@ -260,7 +260,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
   return async function userAccessHandler(req: any, res: any) {
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,DELETE');
     res.setHeader(
       'Access-Control-Allow-Headers',
       'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
@@ -273,8 +273,8 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       return res.status(200).end();
     }
 
-    if (req.method !== 'POST' && req.method !== 'GET') {
-      return res.status(405).json({ error: 'Método não permitido. Utilize GET ou POST.' });
+    if (req.method !== 'POST' && req.method !== 'GET' && req.method !== 'DELETE') {
+      return res.status(405).json({ error: 'Método não permitido. Utilize GET, POST ou DELETE.' });
     }
 
     try {
@@ -398,15 +398,19 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         });
       }
 
-      const action = String(body.action || 'update_permissions').trim();
-      const targetUserId = String(body.targetUserId || body.userId || body.uid || '').trim();
+      const action = req.method === 'DELETE'
+        ? 'delete_user'
+        : String(body.action || 'update_permissions').trim();
+      const targetUserId = String(
+        body.targetUserId || body.userId || body.uid || req.query?.userId || req.query?.id || ''
+      ).trim();
 
       if (!targetUserId) {
         return res.status(400).json({ error: 'ID do usuário alvo (targetUserId) é obrigatório.' });
       }
 
       const incomingMeta = body.userSnapshot && typeof body.userSnapshot === 'object' ? body.userSnapshot : {};
-      const hintUsername = normalizeUsernameValue(incomingMeta.username || body.username || '');
+      const hintUsername = normalizeUsernameValue(incomingMeta.username || body.username || req.query?.username || '');
 
       const existingRs = await client.execute({
         sql: `
@@ -442,6 +446,29 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         normalizeText(resolvedStatus)
       );
       const nowIso = new Date().toISOString();
+
+      if (action === 'delete_user') {
+        if (isProtectedMasterAccount(resolvedId, resolvedUsername, existingRaw)) {
+          return res.status(403).json({
+            error: 'Operação negada (403): Contas administrativas mestres não podem ser excluídas.'
+          });
+        }
+
+        await client.execute({
+          sql: `
+            DELETE FROM capri_users
+            WHERE id = ?
+               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
+          `,
+          args: [resolvedId, resolvedUsername, resolvedUsername]
+        });
+
+        return res.status(200).json({
+          success: true,
+          deletedUserId: resolvedId,
+          deletedUsername: resolvedUsername
+        });
+      }
 
       if (action === 'update_status') {
         const nextStatus = requestedStatus || 'Ativo';

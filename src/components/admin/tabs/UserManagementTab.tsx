@@ -308,7 +308,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
       confirmColor: 'rose',
       onConfirm: async () => {
         try {
-          const result = await permanentlyDeleteUserAccount(u.id, currentUser);
+          const result = await permanentlyDeleteUserAccount(u.id, currentUser, {
+            username: u.username,
+            email: u.email
+          });
           addNotification?.(result.message, 'success', undefined, `user-delete:${u.id}`);
           logAction?.('USER_DELETED_PERMANENTLY', { targetUserId: u.id, username: u.username });
         } catch (err: any) {

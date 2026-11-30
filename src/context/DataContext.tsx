@@ -182,8 +182,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       void syncTursoUsers();
     };
 
+    const handleUserDeleted = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      const delId = String(detail?.userId || '').trim();
+      const delUsername = String(detail?.username || '').trim().toLowerCase().replace(/^@+/, '');
+      if (!delId && !delUsername) return;
+
+      const keepUser = (u: AppUser) => {
+        if (delId && u.id === delId) return false;
+        const uname = String(u.username || '').trim().toLowerCase().replace(/^@+/, '');
+        if (delUsername && uname === delUsername) return false;
+        return true;
+      };
+
+      tursoUsersRef.current = tursoUsersRef.current.filter(keepUser);
+      firebaseUsersRef.current = firebaseUsersRef.current.filter(keepUser);
+      setUsers(prev => prev.filter(keepUser));
+      void syncTursoUsers();
+    };
+
     if (typeof window !== 'undefined') {
       window.addEventListener('capri_permissions_updated', handlePermissionsUpdated);
+      window.addEventListener('capri_user_deleted', handleUserDeleted);
     }
 
     unsubs.push(firebaseService.getUsersSubscription(d => { 
@@ -206,6 +226,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearTimeout(safetyTimer);
       if (typeof window !== 'undefined') {
         window.removeEventListener('capri_permissions_updated', handlePermissionsUpdated);
+        window.removeEventListener('capri_user_deleted', handleUserDeleted);
       }
       unsubs.forEach(unsub => unsub());
     };
