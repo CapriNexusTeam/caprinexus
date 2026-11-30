@@ -66,9 +66,21 @@ function normalizeUsernameValue(value: unknown): string {
 }
 
 function parseServiceAccountFromEnv(): ServiceAccount | null {
-  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (rawJson && rawJson.trim().startsWith('{')) {
-    const parsed = JSON.parse(rawJson);
+  const rawJson =
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+    process.env.FIREBASE_SERVICE_ACCOUNT ||
+    process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+  if (rawJson && rawJson.trim()) {
+    let cleaned = rawJson.trim();
+    if ((cleaned.startsWith('"') && cleaned.endsWith('"')) || (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
+      cleaned = cleaned.slice(1, -1);
+    }
+    let parsed: any;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (jsonErr: any) {
+      throw new Error(`FIREBASE_SERVICE_ACCOUNT_JSON mal formatado: ${jsonErr?.message || String(jsonErr)}`);
+    }
     if (parsed.private_key && typeof parsed.private_key === 'string') {
       parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
     }
@@ -80,10 +92,14 @@ function parseServiceAccountFromEnv(): ServiceAccount | null {
   const privateKey = process.env.FIREBASE_PRIVATE_KEY;
 
   if (projectId && clientEmail && privateKey) {
+    let cleanKey = privateKey.trim();
+    if ((cleanKey.startsWith('"') && cleanKey.endsWith('"')) || (cleanKey.startsWith("'") && cleanKey.endsWith("'"))) {
+      cleanKey = cleanKey.slice(1, -1);
+    }
     return {
-      projectId,
-      clientEmail,
-      privateKey: privateKey.replace(/\\n/g, '\n')
+      projectId: projectId.trim(),
+      clientEmail: clientEmail.trim(),
+      privateKey: cleanKey.replace(/\\n/g, '\n')
     };
   }
 
@@ -141,7 +157,7 @@ function createDefaultDependencies(): UserAccessDependencies | null {
       }
       const batch = db.batch();
       for (const item of updates) {
-        batch.update(db.collection('users').doc(item.docId), item.fields);
+        batch.set(db.collection('users').doc(item.docId), item.fields, { merge: true });
       }
       await batch.commit();
     },
@@ -324,12 +340,13 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
       return res.status(405).json({ error: 'Método não permitido. Utilize POST.' });
     }
 
-    const deps = depsProvider();
-    if (!deps) {
-      return res.status(500).json({
-        error: 'Configuração do Firebase Admin SDK ausente no servidor (FIREBASE_SERVICE_ACCOUNT_JSON).'
-      });
-    }
+    try {
+      const deps = depsProvider();
+      if (!deps) {
+        return res.status(500).json({
+          error: 'Configuração do Firebase Admin SDK ausente no servidor (FIREBASE_SERVICE_ACCOUNT_JSON).'
+        });
+      }
 
     // 1. Validação obrigatória do Firebase ID Token no header Authorization
     const authHeader = String(req.headers?.authorization || req.headers?.Authorization || '').trim();
@@ -373,7 +390,7 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
     // 3. Validação do alvo e do payload conforme ação ('update_permissions' ou 'reset_password')
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const action = String(body.action || 'update_permissions').trim();
-    const targetUserId = String(body.targetUserId || '').trim();
+    const targetUserId = String(body.targetUserId || body.userId || body.uid || '').trim();
     if (!targetUserId) {
       return res.status(400).json({ error: 'ID do usuário alvo (targetUserId) é obrigatório.' });
     }
@@ -493,6 +510,12 @@ export function createUserAccessHandler(depsProvider: () => UserAccessDependenci
       updatedCount: batchUpdates.length,
       user: updatedUser
     });
+    } catch (error: any) {
+      console.error('[API /api/user-access] Erro interno:', error);
+      return res.status(500).json({
+        error: error?.message || String(error)
+      });
+    }
   };
 }
 

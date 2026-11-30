@@ -3,21 +3,14 @@ import {
   Database, 
   Download, 
   Upload, 
-  FolderSync, 
   CheckCircle2, 
-  Clock, 
   HardDrive, 
   FileSpreadsheet, 
   ShieldCheck, 
   AlertTriangle,
   RotateCcw,
-  Sparkles,
   Copy,
   Layers,
-  ChevronRight,
-  Filter,
-  Users,
-  Wrench,
   Search,
   X,
   FileCheck
@@ -26,9 +19,7 @@ import * as XLSX from 'xlsx';
 import { 
   getSystemBackupsSubscription, 
   saveSystemBackupRecord, 
-  SystemBackupRecord,
-  getProductionEntriesSubscription,
-  getUsersSubscription
+  SystemBackupRecord
 } from '../../../services/firebaseService';
 import { fetchProductionEntriesFromTurso } from '../../../services/tursoService';
 import { db } from '../../../services/firebaseConfig';
@@ -36,7 +27,6 @@ import { ProductionEntry } from '../../../types';
 import { 
   BACKUP_COLLECTIONS_CATALOG, 
   sanitizarRegistroParaBackup, 
-  ALLOWED_FUNCTIONAL_LOCAL_KEYS, 
   isAllowedFunctionalKey,
   validateCollectionRecord,
   validateFunctionalDataEntry,
@@ -53,7 +43,7 @@ interface Props {
 
 export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
   const [backups, setBackups] = useState<SystemBackupRecord[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [, setIsLoading] = useState<boolean>(true);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
   const [restoreModalData, setRestoreModalData] = useState<any | null>(null);

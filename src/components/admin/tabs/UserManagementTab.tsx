@@ -6,36 +6,23 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   Users, 
   UserPlus, 
-  UserCheck, 
   Search, 
   Trash2, 
   Edit3, 
   ShieldCheck, 
   CheckCircle2, 
   XCircle, 
-  Filter, 
-  Lock, 
   KeyRound, 
   Mail, 
-  ArrowUpDown, 
   ArrowUp, 
   ArrowDown, 
   Power, 
-  Eye, 
-  AlertCircle, 
   Clock, 
-  Sparkles,
-  ChevronRight,
-  MoreVertical
+  Sparkles
 } from 'lucide-react';
-import { Card, Spinner, Badge, Button } from '../../ui';
-import { AppUser, UserRole } from '../../../types';
-import { 
-  ROLE_DISPLAY_NAMES,
-  NAVIGATION_GROUPS,
-  NAVIGATION_CONFIG,
-  extractAllowedModulesFromUser,
-  saveUserAccess,
+import { Card, Spinner } from '../../ui';
+import { AppUser } from '../../../types';
+import {
   permanentlyDeleteUserAccount,
   resetUserPasswordToDefault,
   toggleUserStatus,
@@ -49,14 +36,8 @@ import {
   ModuleAccessRequestItem
 } from '../../../rbac';
 import { useAuth } from '../../../context/AuthContext';
-import { db } from '../../../services/firebaseConfig';
 import { 
-  getUserSignature, 
-  saveUserSignature, 
-  removeUserSignature, 
-  getEmailTemplate, 
-  saveEmailTemplate, 
-  copySignatureToClipboard 
+  getUserSignature
 } from '../../patioLogistica/signatureService';
 
 import { UserAccessModal } from '../components/UserAccessModal';
@@ -106,7 +87,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     description: '',
     confirmText: 'Confirmar',
     confirmColor: 'amber',
-    onConfirm: async () => {}
+    onConfirm: async () => { }
   });
 
   // Filtros e Busca
@@ -117,9 +98,6 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
   // Assinaturas Digitais e CapriFlow
   const [sigUserIdentifier, setSigUserIdentifier] = useState('default');
   const [currentSignature, setCurrentSignature] = useState(() => getUserSignature('default'));
-  const [sigCopied, setSigCopied] = useState(false);
-  const [emailTemplate, setEmailTemplate] = useState(() => getEmailTemplate());
-  const [templateSaved, setTemplateSaved] = useState(false);
 
   // Fecha popover ao clicar fora
   useEffect(() => {
@@ -154,9 +132,9 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   // Identificação de Usuários Pendentes de Primeiro Acesso
   const isPendingUser = useCallback((u: AppUser): boolean => {
-    return u.status === 'pending' || 
-           u.status === 'AGUARDANDO_LIBERACAO' || 
-           u.status === 'Pendente';
+    return u.status === 'pending' ||
+      u.status === 'AGUARDANDO_LIBERACAO' ||
+      u.status === 'Pendente';
   }, []);
 
   // Separação de Cadastrados (Ativos/Inativos)
@@ -400,23 +378,21 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      
+
       {/* NAVEGAÇÃO DE SUB-ABAS HOMOLOGADA (Sem a sub-aba redundante de Perfis) */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         <button
           type="button"
           onClick={() => setActiveSubTab('cadastrados')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'cadastrados'
-              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-              : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
-          }`}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'cadastrados'
+            ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+            : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
+            }`}
         >
           <Users size={16} />
           <span>1. Usuários Ativos</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-            activeSubTab === 'cadastrados' ? 'bg-slate-950 text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-          }`}>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${activeSubTab === 'cadastrados' ? 'bg-slate-950 text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}>
             {registeredUsers.length}
           </span>
         </button>
@@ -424,17 +400,15 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         <button
           type="button"
           onClick={() => setActiveSubTab('solicitacoes')}
-          className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'solicitacoes'
-              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-              : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
-          }`}
+          className={`relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'solicitacoes'
+            ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+            : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
+            }`}
         >
           <Clock size={16} />
           <span>2. Pendentes de Aprovação</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-            activeSubTab === 'solicitacoes' ? 'bg-slate-950 text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-          }`}>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${activeSubTab === 'solicitacoes' ? 'bg-slate-950 text-amber-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}>
             {totalPendingCount}
           </span>
           {totalPendingCount > 0 && activeSubTab !== 'solicitacoes' && (
@@ -445,11 +419,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
         <button
           type="button"
           onClick={() => setActiveSubTab('assinaturas')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'assinaturas'
-              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-              : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
-          }`}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeSubTab === 'assinaturas'
+            ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+            : 'bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800'
+            }`}
         >
           <Mail size={16} />
           <span>3. Assinaturas e Outlook</span>
@@ -609,7 +582,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                       const isActionMenuOpen = activeActionMenuUserId === u.id;
 
                       return (
-                        <tr 
+                        <tr
                           key={u.id}
                           className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                         >
@@ -634,11 +607,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
                           {/* 3. STATUS */}
                           <td className="border border-slate-200 dark:border-slate-800 px-4 py-3 text-center">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                              u.status === 'Inativo'
-                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
-                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                            }`}>
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${u.status === 'Inativo'
+                              ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                              }`}>
                               <span className={`w-1.5 h-1.5 rounded-full ${u.status === 'Inativo' ? 'bg-slate-400' : 'bg-emerald-500'}`} />
                               {u.status === 'Inativo' ? 'Inativo' : 'Ativo'}
                             </span>
@@ -653,11 +625,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                               </span>
                             ) : (
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className={`font-mono text-xs font-black px-2 py-0.5 rounded-md border ${
-                                  operationalModules.length === 0
-                                    ? 'text-slate-400 bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
-                                    : 'text-amber-500 bg-amber-500/10 border-amber-500/20'
-                                }`}>
+                                <span className={`font-mono text-xs font-black px-2 py-0.5 rounded-md border ${operationalModules.length === 0
+                                  ? 'text-slate-400 bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700'
+                                  : 'text-amber-500 bg-amber-500/10 border-amber-500/20'
+                                  }`}>
                                   {operationalModules.length} {operationalModules.length === 1 ? 'módulo' : 'módulos'}
                                 </span>
                                 {access.specialCapabilities.length > 0 && (
@@ -678,11 +649,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
                                   e.stopPropagation();
                                   setActiveActionMenuUserId(isActionMenuOpen ? null : u.id);
                                 }}
-                                className={`p-1.5 rounded-xl border transition cursor-pointer flex items-center justify-center font-bold text-xs ${
-                                  isActionMenuOpen
-                                    ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-md'
-                                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                                }`}
+                                className={`p-1.5 rounded-xl border transition cursor-pointer flex items-center justify-center font-bold text-xs ${isActionMenuOpen
+                                  ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-md'
+                                  : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                  }`}
                                 title="Abrir Ações do Usuário"
                                 aria-label="Ações do Usuário"
                               >
@@ -693,7 +663,7 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
                               {/* POPOVER DROPDOWN DAS 5 AÇÕES */}
                               {isActionMenuOpen && (
-                                <div 
+                                <div
                                   className="absolute right-0 top-full mt-1.5 w-48 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl z-40 py-1.5 animate-in fade-in zoom-in-95 duration-150 text-left"
                                   onClick={e => e.stopPropagation()}
                                 >
@@ -1056,20 +1026,19 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
       {/* MODAL DE CONFIRMAÇÃO SEGURO */}
       {modalConfirm.isOpen && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => setModalConfirm(prev => ({ ...prev, isOpen: false }))}
         >
-          <div 
+          <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-xl border ${
-                modalConfirm.confirmColor === 'amber'
-                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-500'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-500'
-              }`}>
+              <div className={`p-2.5 rounded-xl border ${modalConfirm.confirmColor === 'amber'
+                ? 'bg-amber-500/10 border-amber-500/30 text-amber-500'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-500'
+                }`}>
                 <ShieldCheck size={22} />
               </div>
               <h3 className="text-base font-black text-slate-900 dark:text-white">
@@ -1092,11 +1061,10 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
               <button
                 type="button"
                 onClick={modalConfirm.onConfirm}
-                className={`px-4 py-2 text-xs font-black uppercase tracking-wider text-white rounded-xl shadow-md transition cursor-pointer ${
-                  modalConfirm.confirmColor === 'amber'
-                    ? 'bg-amber-600 hover:bg-amber-500 text-slate-950'
-                    : 'bg-rose-600 hover:bg-rose-500'
-                }`}
+                className={`px-4 py-2 text-xs font-black uppercase tracking-wider text-white rounded-xl shadow-md transition cursor-pointer ${modalConfirm.confirmColor === 'amber'
+                  ? 'bg-amber-600 hover:bg-amber-500 text-slate-950'
+                  : 'bg-rose-600 hover:bg-rose-500'
+                  }`}
               >
                 {modalConfirm.confirmText || 'Confirmar'}
               </button>
