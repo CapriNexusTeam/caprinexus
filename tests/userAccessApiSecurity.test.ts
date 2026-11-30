@@ -587,4 +587,6 @@ test('GET /api/user-access retorna usuários do Turso com no-store e mergeUsersW
     allowedModules: []
   } as any);
   assert.deepEqual(emptyAccess.allowedModules, []);
+
+  assert.deepEqual(getOperationalModules(['patio_documentacao']), ['patio_documentacao']);
 });

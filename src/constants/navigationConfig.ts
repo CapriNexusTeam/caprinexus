@@ -288,6 +288,17 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
     iconName: 'Truck',
     permissionNode: true
   },
+  {
+    id: 'patio_documentacao',
+    aliases: ['documentacao', 'documentacao_embarque', 'patio-documentacao'],
+    label: 'Documentação de Embarque',
+    group: 'operacoes_balanca',
+    groupLabel: 'Operações Balança',
+    route: '/patio_logistica?tab=documentacao',
+    order: 4,
+    iconName: 'FileText',
+    permissionNode: true
+  },
 
   // --- CHECKLISTS DE ACESSO ---
   {

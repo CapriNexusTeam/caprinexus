@@ -89,9 +89,24 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   const hasMacro = isAdmin || isLogisticaRole;
 
+  const explicitAllowedModules = Array.isArray((user as any)?.allowedModules)
+    ? ((user as any).allowedModules as string[])
+    : [];
+  const hasExplicitPatioLogistica =
+    !isPortariaRole &&
+    !isArmazemRole &&
+    !isQualidadeRole &&
+    explicitAllowedModules.includes('patio_logistica');
+
   // Permissões granulares de abas
   const canPatio = !isPortariaRole && (isAdmin || isLogisticaRole || hasPermission(user, 'patio_gestao') || hasPermission(user, 'patio_logistica'));
-  const canDoc = isAdmin || isLogisticaRole || isBalancaRole || hasPermission(user, 'patio_documentacao');
+  const canDoc =
+    isAdmin ||
+    isLogisticaRole ||
+    isBalancaRole ||
+    hasPermission(user, 'patio_documentacao') ||
+    hasPermission(user, 'patio_checklist_logistica') ||
+    hasExplicitPatioLogistica;
 
   const roleChecklistMap: Partial<Record<string, PerfilAcessoChecklist>> = {
     portaria: 'portaria',
