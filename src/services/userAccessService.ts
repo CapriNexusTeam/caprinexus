@@ -516,6 +516,24 @@ export async function fetchUsersFromTurso(): Promise<AppUser[]> {
 }
 
 /**
+ * Busca os dados e permissões atualizados de um usuário específico no Turso (/api/user-access) sem cache.
+ */
+export async function fetchUserFromTursoByIdentity(id?: string, username?: string): Promise<AppUser | null> {
+  const cleanId = String(id || '').trim();
+  const cleanUsername = String(username || '').trim().toLowerCase().replace(/^@+/, '');
+  if (!cleanId && !cleanUsername) return null;
+
+  const list = await fetchUsersFromTurso();
+  return (
+    list.find(u => {
+      const uId = String(u?.id || '').trim();
+      const uName = String(u?.username || '').trim().toLowerCase().replace(/^@+/, '');
+      return (cleanId && uId === cleanId) || (cleanUsername && uName === cleanUsername);
+    }) || null
+  );
+}
+
+/**
  * Mescla a lista base de usuários com os registros autoritativos do Turso.
  * As permissões e módulos do Turso sempre prevalecem sobre snapshots legados.
  */

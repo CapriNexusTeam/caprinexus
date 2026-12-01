@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ShoppingCart, UserPlus, Check, X, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, RotateCw, Lock } from 'lucide-react';
-import { db } from '../services/firebaseConfig';
 import {
   fetchNcAc2CadastrosFromFirestore,
   fetchNcAc2FromFirestoreDetailed,
@@ -14,7 +13,7 @@ import { flushPendingRegistrosOperacionais, REGISTRO_OPERACIONAL_OUTBOX_KEY } fr
 import { MercadoInternoService } from './classificacao/mercadoInterno/mercadoInternoService';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, isAdminOrMaster, ROLE_DISPLAY_NAMES } from '../rbac';
-import { requestModuleAccess } from '../services/userAccessService';
+import { requestModuleAccess, fetchUserFromTursoByIdentity } from '../services/userAccessService';
 import { useUI } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
@@ -510,24 +509,48 @@ const Sidebar: React.FC<SidebarProps> = ({
     let pendenciasRestantes = 0;
     let teveFalhaParcial = false;
 
+    const withTimeout = <T,>(promise: Promise<T>, ms = 4000): Promise<T | null> =>
+      Promise.race([
+        promise,
+        new Promise<null>(resolve => setTimeout(() => resolve(null), ms))
+      ]);
+
     try {
-      if (user?.id) {
+      // 0. Revalida permissões do usuário logado diretamente no Turso (/api/user-access, sem cache)
+      if (user?.id || user?.username) {
         try {
-          await db.collection('users').doc(user.id).get({ source: 'server' });
+          const freshTursoUser = await withTimeout(
+            fetchUserFromTursoByIdentity(user?.id, user?.username),
+            5000
+          );
+          if (freshTursoUser && typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('capri_permissions_updated', {
+                detail: {
+                  userId: user?.id || freshTursoUser.id,
+                  allowedModules: Array.isArray(freshTursoUser.allowedModules) ? freshTursoUser.allowedModules : [],
+                  specialCapabilities: Array.isArray(freshTursoUser.specialCapabilities)
+                    ? freshTursoUser.specialCapabilities
+                    : [],
+                  permissions: freshTursoUser.permissions || {},
+                  useCustomPermissions: true,
+                  updates: freshTursoUser
+                }
+              })
+            );
+          }
         } catch (_) {
-          try {
-            await db.collection('users').doc(user.id).get();
-          } catch (_) { }
+          teveFalhaParcial = true;
         }
       }
 
       // 1. Verifica revisão global entre dispositivos e descarrega filas offline (outboxes)
-      await systemSyncService.checkRemoteRevision().catch(() => {
+      await withTimeout(systemSyncService.checkRemoteRevision(), 3500).catch(() => {
         teveFalhaParcial = true;
       });
 
       try {
-        await flushPendingRegistrosOperacionais();
+        await withTimeout(flushPendingRegistrosOperacionais(), 3500);
         const rawOpOutbox = typeof localStorage !== 'undefined' ? localStorage.getItem(REGISTRO_OPERACIONAL_OUTBOX_KEY) : null;
         if (rawOpOutbox) {
           const parsedOp = JSON.parse(rawOpOutbox);
@@ -540,7 +563,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
 
       try {
-        await MercadoInternoService.flushOutbox();
+        await withTimeout(MercadoInternoService.flushOutbox(), 3500);
         const rawMiOutbox = typeof localStorage !== 'undefined' ? localStorage.getItem('capri_mercado_interno_outbox_v1') : null;
         if (rawMiOutbox) {
           const parsedMi = JSON.parse(rawMiOutbox);
@@ -558,17 +581,15 @@ const Sidebar: React.FC<SidebarProps> = ({
         window.dispatchEvent(new CustomEvent('capri_manual_sync', { detail: { timestamp: Date.now() } }));
       }
 
-      await fetchNcAc2CadastrosFromFirestore();
+      await withTimeout(fetchNcAc2CadastrosFromFirestore(), 3500).catch(() => {});
       notifyNcAc2CadastrosUpdated();
 
-      const res = await fetchNcAc2FromFirestoreDetailed();
-      if (res.success && res.data) {
+      const res = await withTimeout(fetchNcAc2FromFirestoreDetailed(), 3500).catch(() => null);
+      if (res && res.success && res.data) {
         saveStoredNcAc2Records(res.data);
-      } else {
-        teveFalhaParcial = true;
       }
 
-      await updateCheckerService.checkForUpdates();
+      await withTimeout(updateCheckerService.checkForUpdates(), 3000).catch(() => {});
 
       if (addNotification) {
         if (pendenciasRestantes > 0 || teveFalhaParcial) {

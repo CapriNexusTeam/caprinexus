@@ -5,7 +5,11 @@ import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
 import { sessionRestoreService } from '../services/sessionRestoreService';
-import { convertAllowedModulesToPermissions, getOperationalModules } from '../services/userAccessService';
+import {
+  convertAllowedModulesToPermissions,
+  getOperationalModules,
+  fetchUserFromTursoByIdentity
+} from '../services/userAccessService';
 import { isAdminOrMaster } from '../rbac';
 
 /**
@@ -297,60 +301,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setForcePasswordChange(true);
             }
 
-            // Sincronização e revalidação imediata das permissões contra o Firestore
+            // Sincronização e revalidação imediata das permissões diretamente do Turso (sem cache)
             if (parsedUser.id !== MASTER_ADMIN_USER.id && parsedUser.id !== PEDRO_ADMIN_USER.id && parsedUser.id !== SERGIO_ADMIN_USER.id) {
-              const targetDocId = parsedUser.id || auth.currentUser?.uid;
-              db.collection('users').doc(targetDocId).get().then(snap => {
-                if (!snap.exists && auth.currentUser?.uid) {
-                  return db.collection('users').doc(auth.currentUser.uid).get();
-                }
-                return snap;
-              }).then(snap => {
-                if (snap && snap.exists) {
-                  const data = snap.data();
-                  if (data) {
-                    setUser(prev => {
-                      if (!prev) return null;
-                      const newAllowed = Array.isArray(data.allowedModules) 
-                        ? data.allowedModules 
-                        : (data.permissions ? Object.keys(data.permissions) : (Array.isArray((prev as any).allowedModules) ? (prev as any).allowedModules : []));
-                      const newCaps = data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities;
-                      const resolvedPerms = convertAllowedModulesToPermissions(
-                        getOperationalModules(newAllowed),
-                        newCaps || []
-                      );
-                      const isMismatchedUsername = Boolean(
-                        data.username &&
-                        (data.email || prev.email) &&
-                        !String(data.email || prev.email).toLowerCase().includes(String(data.username).toLowerCase().split('.')[0])
-                      );
-                      const safeUsername = isMismatchedUsername ? (prev.username || data.username) : (data.username || prev.username);
-                      const safeName = data.name || data.nome || data.displayName || prev.name || prev.displayName || safeUsername;
-                      const safeDisplayName = data.displayName || data.name || data.nome || prev.displayName || prev.name || safeUsername;
-
-                      const freshUser: AppUser = {
-                        ...prev,
-                        ...data,
-                        id: data.sourceDocId || prev.id || snap.id,
-                        username: safeUsername,
-                        name: safeName,
-                        displayName: safeDisplayName,
-                        permissions: resolvedPerms,
-                        allowedModules: newAllowed,
-                        specialCapabilities: newCaps,
-                        useCustomPermissions: true,
-                        role: (data.role as UserRole) || prev.role
-                      };
-                      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
-                      syncFirebaseAuthSession(freshUser);
-                      return freshUser;
-                    });
-                  }
-                }
-              }).catch(err => {
-                console.warn('[AuthContext] Falha ao re-hidratar permissões do Firestore:', err);
-                syncFirebaseAuthSession(parsedUser);
-              });
+              fetchUserFromTursoByIdentity(parsedUser.id, parsedUser.username)
+                .then(tursoUser => {
+                  if (!tursoUser) return;
+                  setUser(prev => {
+                    if (!prev) return null;
+                    const newAllowed = getOperationalModules(
+                      Array.isArray(tursoUser.allowedModules) ? tursoUser.allowedModules : []
+                    );
+                    const newCaps = Array.isArray(tursoUser.specialCapabilities)
+                      ? tursoUser.specialCapabilities
+                      : prev.specialCapabilities || [];
+                    const resolvedPerms = convertAllowedModulesToPermissions(newAllowed, newCaps);
+                    const freshUser: AppUser = {
+                      ...prev,
+                      ...tursoUser,
+                      id: prev.id || tursoUser.id,
+                      permissions: resolvedPerms,
+                      allowedModules: newAllowed,
+                      specialCapabilities: newCaps,
+                      useCustomPermissions: true,
+                      role: (tursoUser.role as UserRole) || prev.role
+                    };
+                    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
+                    return freshUser;
+                  });
+                })
+                .catch(err => {
+                  console.warn('[AuthContext] Falha ao re-hidratar permissões do Turso:', err);
+                });
             } else {
               syncFirebaseAuthSession(parsedUser);
             }
@@ -430,49 +411,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const unsubs: (() => void)[] = [];
 
-    // 1. Listener Firestore no documento principal do usuário
-    try {
-      const unsubMain = db.collection('users').doc(currentUserId).onSnapshot(snap => {
-        if (snap.exists) {
-          const data = snap.data();
-          if (data) {
-            applyUserData(data, snap.id);
+    // 1. Sincronização inicial e sob demanda diretamente do Turso (/api/user-access, sem cache)
+    const refreshCurrentUserFromTurso = () => {
+      if (
+        currentUserId === MASTER_ADMIN_USER.id ||
+        currentUserId === PEDRO_ADMIN_USER.id ||
+        currentUserId === SERGIO_ADMIN_USER.id
+      ) {
+        return;
+      }
+      void fetchUserFromTursoByIdentity(currentUserId, user?.username)
+        .then(tursoUser => {
+          if (tursoUser) {
+            applyUserData(tursoUser, tursoUser.id || currentUserId);
           }
-        }
-      }, err => {
-        console.warn('[AuthContext] Snapshot listener offline ou sem conectividade:', err);
-      });
-      unsubs.push(unsubMain);
-    } catch (_) {}
-
-    // 2. Listener Firestore no documento espelho de autenticação (re-anexa quando Auth terminar)
-    let unsubMirror: (() => void) | null = null;
-    const attachMirrorListener = (fbUid?: string | null) => {
-      if (unsubMirror) {
-        unsubMirror();
-        unsubMirror = null;
-      }
-      if (fbUid && fbUid !== currentUserId) {
-        try {
-          unsubMirror = db.collection('users').doc(fbUid).onSnapshot(snap => {
-            if (snap.exists) {
-              const data = snap.data();
-              if (data) {
-                applyUserData(data, snap.id);
-              }
-            }
-          }, () => {});
-        } catch (_) {}
-      }
+        })
+        .catch(() => {});
     };
-    attachMirrorListener(auth.currentUser?.uid);
-    const unsubFbAuth = auth.onAuthStateChanged((fbUser) => {
-      attachMirrorListener(fbUser?.uid);
-    });
-    unsubs.push(() => {
-      unsubFbAuth();
-      if (unsubMirror) unsubMirror();
-    });
+
+    refreshCurrentUserFromTurso();
+
+    if (typeof window !== 'undefined') {
+      const handleManualSyncEvent = () => refreshCurrentUserFromTurso();
+      window.addEventListener('capri_manual_sync', handleManualSyncEvent);
+      unsubs.push(() => window.removeEventListener('capri_manual_sync', handleManualSyncEvent));
+    }
 
     // 3. Ouvinte global do systemSyncService (detecta atualizações originadas de outros operadores ou abas)
     const unsubSync = systemSyncService.subscribe((msg) => {
@@ -499,16 +462,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           } else if (payload.allowedModules) {
             applyUserData(payload, myId);
           }
-          if (myId) {
-            db.collection('users').doc(myId).get().then(snap => {
-              if (snap.exists) {
-                const data = snap.data();
-                if (data) {
-                  applyUserData(data, snap.id);
-                }
-              }
-            }).catch(() => {});
-          }
+          refreshCurrentUserFromTurso();
         }
       }
     });
