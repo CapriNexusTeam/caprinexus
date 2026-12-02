@@ -520,12 +520,6 @@ function normalizeFetchedUser(u: any): AppUser {
 export async function fetchUsersFromTurso(): Promise<AppUser[]> {
   try {
     const headers = buildApiSessionHeaders();
-    if (auth.currentUser) {
-      try {
-        const idToken = await auth.currentUser.getIdToken(false);
-        if (idToken) headers.Authorization = `Bearer ${idToken}`;
-      } catch (_) {}
-    }
 
     const tryEndpoint = async (url: string): Promise<AppUser[]> => {
       try {
@@ -547,10 +541,10 @@ export async function fetchUsersFromTurso(): Promise<AppUser[]> {
       }
     };
 
-    const primary = await tryEndpoint(`/api/user-access?_t=${Date.now()}`);
+    const primary = await tryEndpoint(`/api/users?_t=${Date.now()}`);
     if (primary.length > 0) return primary;
 
-    return await tryEndpoint(`/api/users?_t=${Date.now()}`);
+    return await tryEndpoint(`/api/user-access?_t=${Date.now()}`);
   } catch {
     return [];
   }

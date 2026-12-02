@@ -100,7 +100,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const userEmail = user?.email;
 
   useEffect(() => {
-    if (!user || !userRole || !userEmail) {
+    if (!user || (!user.id && !user.username && !user.email)) {
         setDataLoading(false);
         setTickets([]);
         setCapricornioAssets([]);

@@ -67,14 +67,37 @@ async function main() {
   }
 
   console.log('\n=== 2. TESTE DE PRODUÇÃO NA VERCEL ===');
+  const capriHeader = encodeURIComponent(
+    JSON.stringify({
+      id: 'user_pedro_silverio',
+      username: 'pedro.silvério',
+      email: 'pedro.silverio@capricorniocoffees.com.br',
+      role: 'admin',
+      isMaster: false
+    })
+  );
   const endpoints = [
-    { name: 'GET /api/users', url: 'https://caprinexus.vercel.app/api/users', init: { method: 'GET' } },
+    {
+      name: 'GET /api/users (sem header)',
+      url: 'https://caprinexus.vercel.app/api/users',
+      init: { method: 'GET' }
+    },
+    {
+      name: 'GET /api/users (com X-Capri-User pedro.silvério)',
+      url: 'https://caprinexus.vercel.app/api/users',
+      init: { method: 'GET', headers: { 'X-Capri-User': capriHeader } }
+    },
+    {
+      name: 'GET /api/user-access (com X-Capri-User pedro.silvério)',
+      url: 'https://caprinexus.vercel.app/api/user-access',
+      init: { method: 'GET', headers: { 'X-Capri-User': capriHeader } }
+    },
     {
       name: 'POST /api/turso (COUNT users)',
       url: 'https://caprinexus.vercel.app/api/turso',
       init: {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Capri-User': capriHeader },
         body: JSON.stringify({ action: 'execute', sql: 'SELECT COUNT(*) AS total FROM users', args: [] })
       }
     }

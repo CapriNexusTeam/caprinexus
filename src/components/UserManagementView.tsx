@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Users } from 'lucide-react';
 import { AppUser } from '../types';
 import { ModuleContainer } from './ModuleContainer';
 import { ModuleBanner } from './ModuleBanner';
 import { UserManagementTab } from './admin/tabs/UserManagementTab';
+import { fetchUsersFromTurso, mergeUsersWithTurso } from '../services/userAccessService';
 
 export interface UserManagementViewProps {
   users: AppUser[];
@@ -17,6 +18,32 @@ export interface UserManagementViewProps {
 }
 
 export const UserManagementView: React.FC<UserManagementViewProps> = (props) => {
+  const [tursoUsers, setTursoUsers] = useState<AppUser[]>([]);
+  const [loadingDirect, setLoadingDirect] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadDirect = async () => {
+      setLoadingDirect(true);
+      try {
+        const list = await fetchUsersFromTurso();
+        if (active && list.length > 0) {
+          setTursoUsers(list);
+        }
+      } finally {
+        if (active) setLoadingDirect(false);
+      }
+    };
+    void loadDirect();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const effectiveUsers = tursoUsers.length > 0
+    ? mergeUsersWithTurso(props.users || [], tursoUsers)
+    : (props.users || []);
+
   return (
     <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950">
       <ModuleContainer className="relative z-10">
@@ -30,8 +57,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = (props) => 
 
         <div className="mt-4 sm:mt-6">
           <UserManagementTab
-            users={props.users}
-            isLoading={props.isLoading}
+            users={effectiveUsers}
+            isLoading={props.isLoading || (loadingDirect && effectiveUsers.length === 0)}
             logAction={props.logAction}
             addNotification={props.addNotification}
             loadMore={() => props.loadMore && props.loadMore()}
