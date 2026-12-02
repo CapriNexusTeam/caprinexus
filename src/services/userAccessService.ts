@@ -493,8 +493,29 @@ export interface UserAccessMutationResult {
   message: string;
 }
 
+function normalizeFetchedUser(u: any): AppUser {
+  const rawStatus = String(u?.status ?? '').trim().toLowerCase();
+  const isInactive =
+    u?.active === 0 ||
+    u?.active === false ||
+    u?.ativo === false ||
+    rawStatus === 'inativo' ||
+    rawStatus === 'bloqueado';
+
+  const normalizedStatus: AppUser['status'] = isInactive
+    ? 'Inativo'
+    : (rawStatus === 'pending' || rawStatus === 'pendente' || rawStatus === 'aguardando_liberacao'
+        ? (u.status as AppUser['status'])
+        : 'Ativo');
+
+  return {
+    ...u,
+    status: normalizedStatus
+  };
+}
+
 /**
- * Busca a lista atualizada de usuários diretamente do Turso (/api/user-access) sem cache.
+ * Busca a lista atualizada de usuários diretamente do Turso (/api/users e /api/user-access) sem cache.
  */
 export async function fetchUsersFromTurso(): Promise<AppUser[]> {
   try {
@@ -506,14 +527,30 @@ export async function fetchUsersFromTurso(): Promise<AppUser[]> {
       } catch (_) {}
     }
 
-    const res = await fetch(`/api/user-access?_t=${Date.now()}`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers
-    });
-    if (!res.ok) return [];
-    const data = await res.json().catch(() => ({}));
-    return Array.isArray(data?.users) ? data.users : [];
+    const tryEndpoint = async (url: string): Promise<AppUser[]> => {
+      try {
+        const res = await fetch(url, {
+          method: 'GET',
+          cache: 'no-store',
+          headers
+        });
+        if (!res.ok) return [];
+        const payload = await res.json().catch(() => ({}));
+        const list = Array.isArray(payload)
+          ? payload
+          : (Array.isArray(payload?.users)
+              ? payload.users
+              : (Array.isArray(payload?.data) ? payload.data : []));
+        return list.map(normalizeFetchedUser);
+      } catch {
+        return [];
+      }
+    };
+
+    const primary = await tryEndpoint(`/api/user-access?_t=${Date.now()}`);
+    if (primary.length > 0) return primary;
+
+    return await tryEndpoint(`/api/users?_t=${Date.now()}`);
   } catch {
     return [];
   }

@@ -151,8 +151,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (tursoList.length > 0) {
         tursoUsersRef.current = tursoList;
         setUsers(mergeUsersWithTurso(firebaseUsersRef.current, tursoUsersRef.current));
-        markBatchLoaded();
       }
+      markBatchLoaded();
     };
 
     void syncTursoUsers();

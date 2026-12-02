@@ -229,7 +229,15 @@ export async function authenticateAndLoadUser(
       args: [cleanId, cleanId, cleanUsername, cleanUsername, cleanEmail, cleanEmail]
     });
 
-    const row: any = rs.rows?.[0] || null;
+    let row: any = rs.rows?.[0] || null;
+    if (!row && cleanUsername) {
+      const allRs = await client.execute({ sql: `SELECT * FROM capri_users`, args: [] });
+      row = (allRs.rows || []).find((r: any) => {
+        const dbU = normalizeAuthText(r.username).replace(/^@+/, '');
+        const dbE = String(r.email || '').trim().toLowerCase();
+        return dbU === cleanUsername || (cleanEmail && dbE === cleanEmail);
+      }) || null;
+    }
     if (!row) {
       return null;
     }
