@@ -411,14 +411,6 @@ export const FogPublicCalendarView: React.FC = () => {
   if (!isAuthorized) {
     return (
       <div className="relative min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 selection:bg-amber-500 selection:text-slate-950 font-sans">
-        <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-          <img 
-            src="/fog_desinfestacao_bg.jpg?v=1" 
-            alt="Controle de Pragas e Termonebulização" 
-            className="w-full h-full object-cover object-center transform scale-105 opacity-[0.25]"
-          />
-          <div className="absolute inset-0 bg-slate-950/85"></div>
-        </div>
 
         <div className="relative z-10 max-w-md w-full bg-slate-900/90 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center space-y-4 backdrop-blur-md">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex items-center justify-center shadow-inner">
@@ -450,16 +442,6 @@ export const FogPublicCalendarView: React.FC = () => {
 
   return (
     <div className="fixed inset-0 overflow-y-auto bg-slate-950 text-slate-100 selection:bg-amber-500 selection:text-slate-950 font-sans">
-      {/* Background Oficial com 35% de Opacidade */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src="/fog_desinfestacao_bg.jpg?v=1" 
-          alt="Controle de Pragas e Termonebulização" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/60 dark:bg-slate-950/75"></div>
-        <div className="absolute inset-0 bg-radial from-amber-500/10 via-transparent to-slate-950/80"></div>
-      </div>
 
       <div className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-4 max-w-[1600px] mx-auto min-h-screen flex flex-col pb-12">
         

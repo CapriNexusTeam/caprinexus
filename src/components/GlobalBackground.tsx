@@ -19,33 +19,11 @@ export const GlobalBackground: React.FC<GlobalBackgroundProps> = ({ theme }) => 
       aria-hidden="true"
       style={{ backgroundColor: tokens.pageBackground }}
     >
-      {/* 1. Base Isometric TALOS Architecture Image Layer */}
-      <div 
-        className="absolute inset-0 w-full h-full transition-all duration-700"
-        style={{
-          backgroundImage: tokens.backgroundImage ? `url('${tokens.backgroundImage}')` : 'none',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center center',
-          backgroundRepeat: 'no-repeat',
-          opacity: tokens.backgroundOpacity || 0,
-          filter: `brightness(${tokens.backgroundBrightness}) contrast(${tokens.backgroundContrast}) saturate(${tokens.backgroundSaturation}) invert(${tokens.backgroundInvert || 0}) hue-rotate(${tokens.backgroundHueRotate || '0deg'})`,
-        }}
-      />
-
-      {/* 2. Soft Ambient Radial Vignette / Gradient Overlay (reduced so we don't 'edit' the image heavily) */}
+      {/* Fundo limpo uniforme com gradiente sutil do tema (sem foto de fundo) */}
       <div 
         className="absolute inset-0 transition-colors duration-500"
         style={{
           background: tokens.backgroundGradient,
-        }}
-      />
-
-      {/* 3. Theme-Specific Overlay (Only enough to ensure text readability on light/dark UI elements) */}
-      <div 
-        className="absolute inset-0 transition-colors duration-500"
-        style={{
-          backgroundColor: tokens.backgroundOverlay,
-          mixBlendMode: currentMode === 'dark-modern' ? 'normal' : 'normal',
         }}
       />
     </div>

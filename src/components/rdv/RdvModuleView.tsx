@@ -667,22 +667,7 @@ export const RdvModuleView: React.FC = () => {
   ];
 
   return (
-    <div className="relative min-h-screen">
-      
-      {/* Background visual temático homologado com opacidade 35% */}
-      <div 
-        className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" 
-        aria-hidden="true"
-      >
-        <img 
-          src="/manutencao_bg.jpg?v=1" 
-          alt="" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]" 
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65" />
-        <div className="absolute inset-0 bg-radial from-teal-500/5 via-transparent to-slate-950/70" />
-      </div>
-
+    <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950">
       <ModuleContainer className="relative z-10">
         
         {/* Banner do Módulo Homologado */}

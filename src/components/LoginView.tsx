@@ -193,17 +193,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const errorMessage = localError || loginError;
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-950 font-sans relative overflow-hidden">
-      
-      {/* Background temático com overlay escuro homologado */}
+    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-100 dark:bg-slate-950 font-sans relative overflow-hidden transition-colors">
+      {/* Fundo limpo do design system sem fotografia */}
       <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
-        <img 
-          src="/roasted_coffee_beans.jpg" 
-          alt="" 
-          className="w-full h-full object-cover object-center opacity-30 scale-105 filter blur-[1px]"
-        />
-        <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs"></div>
-        <div className="absolute inset-0 bg-radial from-amber-500/10 via-transparent to-slate-950/90"></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-slate-100 via-slate-100 to-slate-200 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900"></div>
+        <div className="absolute inset-0 bg-radial from-amber-500/5 via-transparent to-transparent"></div>
       </div>
 
       <div className="relative z-10 w-full max-w-md animate-in fade-in duration-300">

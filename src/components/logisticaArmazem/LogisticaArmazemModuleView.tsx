@@ -259,18 +259,7 @@ export const LogisticaArmazemModuleView: React.FC = () => {
   ];
 
   return (
-    <div className="relative min-h-screen">
-      {/* Background Exclusivo da aba Logística Armazém (35% Opacidade) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src="/logistica_armazem_bg.jpg?v=1" 
-          alt="Logística do Armazém e Ruas LAG" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className="absolute inset-0 bg-radial from-teal-500/5 via-transparent to-slate-950/70"></div>
-      </div>
-
+    <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950">
       <ModuleContainer className="relative z-10">
         {/* Top Banner */}
         <ModuleBanner
@@ -293,138 +282,138 @@ export const LogisticaArmazemModuleView: React.FC = () => {
           </span>
         </div>
 
-      {/* Navegação de Abas do Módulo */}
-      <ModuleTabs
-        tabs={tabsConfig}
-        activeTab={activeTab}
-        onChange={(tabId) => setActiveTab(tabId as any)}
-        themeColor="teal"
-      />
+        {/* Navegação de Abas do Módulo */}
+        <ModuleTabs
+          tabs={tabsConfig}
+          activeTab={activeTab}
+          onChange={(tabId) => setActiveTab(tabId as any)}
+          themeColor="teal"
+        />
 
-      {/* Conteúdo da Aba Selecionada */}
-      <div>
-        {activeTab === 'dashboard' && (
-          <DashboardLagTab
-            ruas={ruas}
-            config={config}
-            previsaoLag={quadroLag}
-            semanasMes={DEFAULT_SEMANAS_MES}
-            onUpdateConfig={setConfig}
-            onNavigateToTab={tabId => setActiveTab(tabId as any)}
-          />
-        )}
+        {/* Conteúdo da Aba Selecionada */}
+        <div>
+          {activeTab === 'dashboard' && (
+            <DashboardLagTab
+              ruas={ruas}
+              config={config}
+              previsaoLag={quadroLag}
+              semanasMes={DEFAULT_SEMANAS_MES}
+              onUpdateConfig={setConfig}
+              onNavigateToTab={tabId => setActiveTab(tabId as any)}
+            />
+          )}
 
-        {activeTab === 'controle_ruas' && (
-          <ControleRuasTab
-            ruas={ruas}
-            config={config}
-            onUpdateRua={handleUpdateRua}
-            onBatchUpdateRuas={handleBatchUpdateRuas}
-            onResetAllRuas={handleResetAllRuas}
-          />
-        )}
+          {activeTab === 'controle_ruas' && (
+            <ControleRuasTab
+              ruas={ruas}
+              config={config}
+              onUpdateRua={handleUpdateRua}
+              onBatchUpdateRuas={handleBatchUpdateRuas}
+              onResetAllRuas={handleResetAllRuas}
+            />
+          )}
 
-        {activeTab === 'resumo_setores' && (
-          <ResumoSetoresTab
-            ruas={ruas}
-            config={config}
-            onNavigateToTab={tabId => setActiveTab(tabId as any)}
-          />
-        )}
+          {activeTab === 'resumo_setores' && (
+            <ResumoSetoresTab
+              ruas={ruas}
+              config={config}
+              onNavigateToTab={tabId => setActiveTab(tabId as any)}
+            />
+          )}
 
-        {activeTab === 'mapa' && (
-          <MapaArmazemTab
-            ruas={ruas}
-            config={config}
-          />
-        )}
+          {activeTab === 'mapa' && (
+            <MapaArmazemTab
+              ruas={ruas}
+              config={config}
+            />
+          )}
 
-        {activeTab === 'movimentacoes' && (
-          <MovimentacoesTab
-            movimentacoes={movimentacoes}
-            ruas={ruas}
-            config={config}
-            onAddMovimentacao={handleAddMovimentacao}
-            onDeleteMovimentacao={handleDeleteMovimentacao}
-            onClearMovimentacoes={handleClearMovimentacoes}
-          />
-        )}
+          {activeTab === 'movimentacoes' && (
+            <MovimentacoesTab
+              movimentacoes={movimentacoes}
+              ruas={ruas}
+              config={config}
+              onAddMovimentacao={handleAddMovimentacao}
+              onDeleteMovimentacao={handleDeleteMovimentacao}
+              onClearMovimentacoes={handleClearMovimentacoes}
+            />
+          )}
 
-        {activeTab === 'checklists' && (
-          <ChecklistsAcessoTab
-            registros={checklists}
-            onSalvar={handleSalvarChecklist}
-          />
-        )}
+          {activeTab === 'checklists' && (
+            <ChecklistsAcessoTab
+              registros={checklists}
+              onSalvar={handleSalvarChecklist}
+            />
+          )}
 
-        {activeTab === 'limpeza_linha' && (
-          <ChecklistLimpezaLinhaTab />
-        )}
+          {activeTab === 'limpeza_linha' && (
+            <ChecklistLimpezaLinhaTab />
+          )}
 
-        {activeTab === 'gestao_patio' && (
-          <GestaoPatioTab
-            operacoes={operacoesPatio}
-            onAdicionar={handleAdicionarOperacaoPatio}
-            onAtualizarStatus={handleAtualizarStatusPatio}
-          />
-        )}
+          {activeTab === 'gestao_patio' && (
+            <GestaoPatioTab
+              operacoes={operacoesPatio}
+              onAdicionar={handleAdicionarOperacaoPatio}
+              onAtualizarStatus={handleAtualizarStatusPatio}
+            />
+          )}
 
-        {activeTab === 'parametros' && (
-          <ParametrosTab
-            config={config}
-            onUpdateConfig={setConfig}
-          />
-        )}
+          {activeTab === 'parametros' && (
+            <ParametrosTab
+              config={config}
+              onUpdateConfig={setConfig}
+            />
+          )}
 
-        {activeTab === 'leia_me' && <LeiaMeTab />}
-      </div>
+          {activeTab === 'leia_me' && <LeiaMeTab />}
+        </div>
 
-      {/* Modal de Confirmação: Reset das 255 Ruas */}
-      <ConfirmDeleteModal
-        isOpen={isResetRuasModalOpen}
-        onClose={() => setIsResetRuasModalOpen(false)}
-        onConfirm={handleConfirmResetAllRuas}
-        title="Zerar Ocupação de Ruas"
-        itemDescription="Todas as 255 ruas do Armazém LAG"
-        impactWarning="A ocupação de todas as ruas será zerada para 0 bags/sacas."
-      />
+        {/* Modal de Confirmação: Reset das 255 Ruas */}
+        <ConfirmDeleteModal
+          isOpen={isResetRuasModalOpen}
+          onClose={() => setIsResetRuasModalOpen(false)}
+          onConfirm={handleConfirmResetAllRuas}
+          title="Zerar Ocupação de Ruas"
+          itemDescription="Todas as 255 ruas do Armazém LAG"
+          impactWarning="A ocupação de todas as ruas será zerada para 0 bags/sacas."
+        />
 
-      {/* Modal de Confirmação: Limpar Histórico de Movimentações */}
-      <ConfirmDeleteModal
-        isOpen={isClearMovsModalOpen}
-        onClose={() => setIsClearMovsModalOpen(false)}
-        onConfirm={handleConfirmClearMovimentacoes}
-        title="Limpar Histórico de Movimentações"
-        itemDescription={`${movimentacoes.length} registro(s) do livro de movimentações`}
-        impactWarning="Todos os lançamentos do histórico de movimentações serão removidos."
-      />
+        {/* Modal de Confirmação: Limpar Histórico de Movimentações */}
+        <ConfirmDeleteModal
+          isOpen={isClearMovsModalOpen}
+          onClose={() => setIsClearMovsModalOpen(false)}
+          onConfirm={handleConfirmClearMovimentacoes}
+          title="Limpar Histórico de Movimentações"
+          itemDescription={`${movimentacoes.length} registro(s) do livro de movimentações`}
+          impactWarning="Todos os lançamentos do histórico de movimentações serão removidos."
+        />
 
-      {/* FAB Contextual de Ação Rápida */}
-      <ContextualCreateButton
-        label="Nova Movimentação"
-        onClick={() => setActiveTab('movimentacoes')}
-        options={[
-          {
-            id: 'nova_mov',
-            label: 'Nova Movimentação no Livro',
-            icon: <ArrowLeftRight size={16} />,
-            onClick: () => setActiveTab('movimentacoes')
-          },
-          {
-            id: 'novo_chk',
-            label: 'Novo Checklist Operacional',
-            icon: <ClipboardCheck size={16} />,
-            onClick: () => setActiveTab('checklists')
-          },
-          {
-            id: 'nova_op_patio',
-            label: 'Nova Operação de Pátio',
-            icon: <Truck size={16} />,
-            onClick: () => setActiveTab('gestao_patio')
-          }
-        ]}
-        themeColor="teal"
-      />
+        {/* FAB Contextual de Ação Rápida */}
+        <ContextualCreateButton
+          label="Nova Movimentação"
+          onClick={() => setActiveTab('movimentacoes')}
+          options={[
+            {
+              id: 'nova_mov',
+              label: 'Nova Movimentação no Livro',
+              icon: <ArrowLeftRight size={16} />,
+              onClick: () => setActiveTab('movimentacoes')
+            },
+            {
+              id: 'novo_chk',
+              label: 'Novo Checklist Operacional',
+              icon: <ClipboardCheck size={16} />,
+              onClick: () => setActiveTab('checklists')
+            },
+            {
+              id: 'nova_op_patio',
+              label: 'Nova Operação de Pátio',
+              icon: <Truck size={16} />,
+              onClick: () => setActiveTab('gestao_patio')
+            }
+          ]}
+          themeColor="teal"
+        />
       </ModuleContainer>
     </div>
   );

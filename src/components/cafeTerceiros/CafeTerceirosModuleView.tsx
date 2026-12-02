@@ -79,18 +79,7 @@ export const CafeTerceirosModuleView: React.FC = () => {
   const pendingWarnings = movements.filter(m => m.incompleteWarning).length;
 
   return (
-    <div className="relative min-h-screen">
-      {/* Background Exclusivo da aba Café de Terceiros (35% Opacidade) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src="/cafe_terceiros_bg.jpg?v=1" 
-          alt="Movimentação de Café de Terceiros e Lotes Segregados" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className="absolute inset-0 bg-radial from-amber-500/5 via-transparent to-slate-950/70"></div>
-      </div>
-
+    <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950">
       <ModuleContainer className="relative z-10">
         {/* Breadcrumb Contextual Homologado */}
         <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">

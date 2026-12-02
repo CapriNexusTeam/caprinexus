@@ -834,21 +834,8 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
     ? 'Voltar às Operações' 
     : 'Voltar para Fila de Expedição';
 
-  const backgroundImageSrc = isRecebimento ? '/recebimento_bg.jpg?v=1' : '/expedicao_bg.jpg?v=1';
-
   return (
-    <div className="relative min-h-screen">
-      {/* Background Tematico Homologado TALOS (35% Opacidade) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src={backgroundImageSrc} 
-          alt="" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className={`absolute inset-0 bg-radial ${isRecebimento ? 'from-cyan-500/5' : isMercadoInterno ? 'from-teal-500/5' : 'from-emerald-500/5'} via-transparent to-slate-950/70`}></div>
-      </div>
-
+    <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950">
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
         {/* Breadcrumb de Contexto Visual */}
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-300">
@@ -908,7 +895,6 @@ export const FilaOperacaoGenericModuleView: React.FC<FilaOperacaoGenericModuleVi
           subtitle={subtituloOperacao}
           icon={iconOperacao}
           themeColor={themeColor}
-          backgroundImage={backgroundImageSrc}
           actions={
             <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
               {/* Botao de Retorno */}

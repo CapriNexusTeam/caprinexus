@@ -204,19 +204,7 @@ export const OrdensServicoModuleView: React.FC = () => {
   ];
 
   return (
-    <div className="relative min-h-screen">
-      
-      {/* Background Exclusivo do Módulo Manutenção (35% Opacidade Fixa) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src="/ordens_servico_bg.jpg?v=1" 
-          alt="Painel de Manutenção Industrial" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className="absolute inset-0 bg-radial from-blue-500/5 via-transparent to-slate-950/70"></div>
-      </div>
-
+    <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950">
       <ModuleContainer className="relative z-10">
         
         {/* Module Banner Oficial (Padronizado com Almoxarifado e Registro Patrimonial) */}

@@ -2,10 +2,10 @@ import { ThemeMode, ThemeTokens, ThemeSystemConfig } from './types';
 
 export const THEME_TOKENS: Record<ThemeMode, ThemeTokens> = {
   'dark-modern': {
-    backgroundImage: '/assets/system-background.webp',
+    backgroundImage: '',
     backgroundOverlay: 'rgba(2, 6, 23, 0.65)', 
     backgroundGradient: 'radial-gradient(ellipse at 50% 40%, rgba(15, 23, 42, 0.2) 0%, rgba(2, 6, 23, 0.75) 100%)',
-    backgroundOpacity: 0.35, 
+    backgroundOpacity: 0, 
     backgroundBrightness: 1,
     backgroundContrast: 1,
     backgroundSaturation: 1,
@@ -25,10 +25,10 @@ export const THEME_TOKENS: Record<ThemeMode, ThemeTokens> = {
     accentGlow: 'rgba(245, 158, 11, 0.15)',
   },
   'light-modern': {
-    backgroundImage: '/assets/system-background.webp',
+    backgroundImage: '',
     backgroundOverlay: 'rgba(241, 245, 249, 0.75)', 
     backgroundGradient: 'radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.7) 0%, rgba(241, 245, 249, 0.9) 100%)',
-    backgroundOpacity: 0.35, 
+    backgroundOpacity: 0, 
     backgroundBrightness: 1,
     backgroundContrast: 1,
     backgroundSaturation: 1,

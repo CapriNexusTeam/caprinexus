@@ -5,31 +5,8 @@
  */
 
 export const PRELOAD_IMAGES: string[] = [
-  '/painel_gerencial_bg.jpg?v=1',
-  '/boletim_producao_bg.jpg?v=1',
-  '/nc_ac_bg.jpg?v=1',
-  '/almoxarifado_bg.jpg?v=1',
-  '/consumo_glp_bg.jpg?v=1',
-  '/fog_desinfestacao_bg.jpg?v=1',
-  '/horas_extras_bg.jpg?v=1',
-  '/movimentacao_carga_bg.jpg?v=1',
-  '/cafe_terceiros_bg.jpg?v=1',
-  '/logistica_armazem_bg.jpg?v=1',
-  '/ordens_servico_bg.jpg?v=1',
-  '/inventario_patrimonial_bg.jpg?v=1',
-  '/plano_acao_bg.jpg?v=1',
-  '/log_sistema_bg.jpg?v=1',
-  '/usuarios_bg.jpg?v=1',
-  '/absenteismo_rh_bg.jpg?v=1',
-  '/absenteismo_rh_bg.jpg?v=2',
-  '/controle_goteiras_bg.jpg?v=1',
-  '/nuvem_ideias_bg.jpg?v=1',
-  '/avaliacao_desempenho_bg.jpg?v=1',
-  '/logistica_balanca_bg.jpg?v=1',
-  '/roasted_coffee_beans.jpg',
   '/sindicato_movimentadores_logo.png',
-  '/TALOS.png',
-  '/talos-global-bg.svg'
+  '/TALOS.png'
 ];
 
 export function preloadAllModuleImages(): void {

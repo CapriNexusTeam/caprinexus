@@ -23,15 +23,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = () => {
 
   return (
     <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden animate-fade-in px-4 py-8 sm:py-12">
-      {/* Background Imagery with Dark Atmosphere */}
-      <div className="fixed inset-0 z-0 pointer-events-none welcome-background-art">
-        <img 
-          src="/roasted_coffee_beans.jpg" 
-          alt="Atmospheric Background" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-60"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/85 via-slate-950/80 to-slate-950/95 backdrop-blur-[2px]"></div>
-        <div className="absolute inset-0 bg-radial from-amber-950/25 via-transparent to-slate-950/85"></div>
+      {/* Fundo limpo sem fotografia */}
+      <div className="fixed inset-0 z-0 pointer-events-none welcome-background-art" aria-hidden="true">
+        <div className="absolute inset-0 bg-slate-950"></div>
+        <div className="absolute inset-0 bg-radial from-amber-950/20 via-transparent to-slate-950"></div>
       </div>
 
       {/* Central Static Presentation Card */}

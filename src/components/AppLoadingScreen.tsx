@@ -34,15 +34,10 @@ export const AppLoadingScreen: React.FC<AppLoadingScreenProps> = ({
         }
       `}</style>
 
-      {/* Background temático de grãos de café com overlay escuro */}
+      {/* Fundo limpo sem fotografia */}
       <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
-        <img 
-          src="/roasted_coffee_beans.jpg" 
-          alt="Café Especial Capricornio" 
-          className="w-full h-full object-cover object-center opacity-30 scale-105 filter blur-[1px]"
-        />
-        <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs"></div>
-        <div className="absolute inset-0 bg-radial from-amber-500/10 via-transparent to-slate-950/90"></div>
+        <div className="absolute inset-0 bg-slate-950"></div>
+        <div className="absolute inset-0 bg-radial from-amber-500/10 via-transparent to-slate-950"></div>
       </div>
 
       {/* Card Central com Animação Fluida */}

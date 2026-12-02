@@ -28,18 +28,7 @@ export const FilaExpedicaoSelecaoView: React.FC<FilaExpedicaoSelecaoViewProps> =
   const [hoveredAmbiente, setHoveredAmbiente] = useState<ExpedicaoAmbienteTipo | null>(null);
 
   return (
-    <div className="relative min-h-screen">
-      {/* Background Temático Homologado TALOS (35% Opacidade) */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden" aria-hidden="true">
-        <img 
-          src="/expedicao_bg.jpg?v=1" 
-          alt="" 
-          className="w-full h-full object-cover object-center transform scale-105 opacity-[0.35]"
-        />
-        <div className="absolute inset-0 bg-slate-950/50 dark:bg-slate-950/65"></div>
-        <div className="absolute inset-0 bg-radial from-emerald-500/5 via-transparent to-slate-950/70"></div>
-      </div>
-
+    <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950">
       <ModuleContainer className="relative z-10 p-3 sm:p-5 lg:p-7 space-y-6 max-w-[1600px] mx-auto min-h-screen text-slate-800 dark:text-slate-200">
         {/* Breadcrumb de Contexto Visual */}
         <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-300">
@@ -96,16 +85,8 @@ export const FilaExpedicaoSelecaoView: React.FC<FilaExpedicaoSelecaoViewProps> =
                 : 'border-slate-300/80 dark:border-slate-700/80 shadow-lg hover:border-teal-400'
             }`}
           >
-            {/* Foto de Fundo com Overlay */}
-            <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none">
-              <img 
-                src="/expedicao_bg.jpg?v=1" 
-                alt=""
-                className="w-full h-full object-cover object-center transform transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-slate-950/80 dark:bg-slate-950/85 backdrop-blur-[1.5px] transition-colors duration-300 group-hover:bg-slate-950/75 dark:group-hover:bg-slate-950/80"></div>
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-teal-950/40"></div>
-            </div>
+            {/* Fundo limpo do card */}
+            <div className="absolute inset-0 z-0 bg-gradient-to-t from-slate-950 via-slate-900 to-teal-950/40 pointer-events-none select-none" />
 
             {/* Gradiente de Fundo no Hover */}
             <div className={`absolute inset-0 z-0 bg-gradient-to-br from-teal-500/[0.18] via-transparent to-transparent transition-opacity duration-300 pointer-events-none ${
@@ -198,16 +179,8 @@ export const FilaExpedicaoSelecaoView: React.FC<FilaExpedicaoSelecaoViewProps> =
                 : 'border-slate-300/80 dark:border-slate-700/80 shadow-lg hover:border-emerald-400'
             }`}
           >
-            {/* Foto de Fundo com Overlay */}
-            <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none">
-              <img 
-                src="/expedicao_bg.jpg?v=1" 
-                alt=""
-                className="w-full h-full object-cover object-center transform transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-slate-950/80 dark:bg-slate-950/85 backdrop-blur-[1.5px] transition-colors duration-300 group-hover:bg-slate-950/75 dark:group-hover:bg-slate-950/80"></div>
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-emerald-950/40"></div>
-            </div>
+            {/* Fundo limpo do card */}
+            <div className="absolute inset-0 z-0 bg-gradient-to-t from-slate-950 via-slate-900 to-emerald-950/40 pointer-events-none select-none" />
 
             {/* Gradiente de Fundo no Hover */}
             <div className={`absolute inset-0 z-0 bg-gradient-to-br from-emerald-500/[0.18] via-transparent to-transparent transition-opacity duration-300 pointer-events-none ${

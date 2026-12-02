@@ -109,25 +109,9 @@ export const ModuleBanner: React.FC<ModuleBannerProps> = ({
   className = ''
 }) => {
   const color = colorMaps[themeColor] || colorMaps.slate;
-  const bgImg = solidBackground ? '' : (backgroundImage || color.defaultImg);
 
   return (
-    <div className={`relative text-white min-h-[140px] p-5 sm:p-6 lg:p-7 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col justify-center mb-6 shrink-0 ${solidBackground ? 'bg-[#111926]' : ''} ${className}`}>
-      {/* Thematic Atmospheric Background Image */}
-      {bgImg && (
-        <div className="absolute inset-0 z-0 pointer-events-none">
-          <img 
-            src={bgImg} 
-            alt={title} 
-            loading="eager"
-            decoding="async"
-            className="w-full h-full object-cover object-center transform scale-105 opacity-35 transition-opacity duration-300"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/85 to-slate-900/80"></div>
-          <div className={`absolute inset-0 ${color.bg} mix-blend-overlay`}></div>
-        </div>
-      )}
-
+    <div className={`relative text-white min-h-[140px] p-5 sm:p-6 lg:p-7 rounded-2xl border border-slate-800 shadow-xl overflow-hidden flex flex-col justify-center mb-6 shrink-0 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 ${className}`}>
       {/* Decorative Glow Blob */}
       {!solidBackground && (
         <div className={`absolute right-0 top-0 w-96 h-96 ${color.bg} rounded-full blur-3xl pointer-events-none -mr-20 -mt-20`}></div>
