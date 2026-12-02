@@ -688,16 +688,13 @@ export function isAdminOrMaster(userOrIdent?: any): boolean {
     const clean = normalizeIdentityText(userOrIdent);
     return (
       ADMIN_ROLE_VARIANTS.has(clean) ||
-      clean === 'wilianjcr' ||
-      clean === 'wilian' ||
+      clean === 'developments' ||
       clean === 'pedro.silverio' ||
-      clean === 'sergioti' ||
-      clean === 'master_wilian_admin' ||
+      clean === 'master_developments_admin' ||
       clean === 'user_pedro_silverio' ||
-      clean === 'user_sergio_ti' ||
-      clean.startsWith('wilianjcr@') ||
+      clean.startsWith('developments@') ||
       clean.startsWith('pedro.silverio@') ||
-      clean === 'wilian@capricorniocoffees.com.br' ||
+      clean === 'developments@capricorniocoffees.com.br' ||
       clean === 'pedro.silverio@capricorniocoffees.com.br'
     );
   }
@@ -711,21 +708,18 @@ export function isAdminOrMaster(userOrIdent?: any): boolean {
     ADMIN_ROLE_VARIANTS.has(role) ||
     Boolean(userOrIdent.isMaster) ||
     isMasterAdmin(userOrIdent) ||
-    id === 'master_wilian_admin' ||
+    id === 'master_developments_admin' ||
     id === 'user_pedro_silverio' ||
-    id === 'user_sergio_ti' ||
+    username === 'developments' ||
     username === 'pedro.silverio' ||
-    username === 'wilianjcr' ||
-    username === 'sergioti' ||
+    email === 'developments@capricorniocoffees.com.br' ||
     email.startsWith('pedro.silverio@') ||
-    email.startsWith('wilianjcr@') ||
-    email === 'wilian@capricorniocoffees.com.br' ||
     email === 'pedro.silverio@capricorniocoffees.com.br'
   );
 }
 
 /**
- * Validação exclusiva do usuário ADM Master / Master Admin (Wilianjcr).
+ * Validação exclusiva do usuário ADM Master / Master Admin (Developments).
  * Apenas o Administrador Master possui autorização para ações de controle irrestrito,
  * como alternar e definir o status de sugestões (Pendente ↔ Aplicado) em todo o sistema.
  */
@@ -734,12 +728,9 @@ export function isMasterAdmin(userOrIdent?: any): boolean {
   if (typeof userOrIdent === 'string') {
     const clean = userOrIdent.toLowerCase().trim();
     return (
-      clean === 'wilianjcr' ||
-      clean === 'wilian' ||
-      clean.includes('wilian') ||
-      clean === 'master_wilian_admin' ||
-      clean.startsWith('wilianjcr@') ||
-      clean === 'wilian@capricorniocoffees.com.br' ||
+      clean === 'developments' ||
+      clean === 'master_developments_admin' ||
+      clean === 'developments@capricorniocoffees.com.br' ||
       clean === 'master' ||
       clean === 'adm master' ||
       clean === 'admin master'
@@ -748,15 +739,10 @@ export function isMasterAdmin(userOrIdent?: any): boolean {
   const id = (userOrIdent.id || '').toLowerCase().trim();
   const username = (userOrIdent.username || '').toLowerCase().trim();
   const email = (userOrIdent.email || '').toLowerCase().trim();
-  const name = (userOrIdent.name || userOrIdent.displayName || '').toLowerCase().trim();
   return (
-    id === 'master_wilian_admin' ||
-    username === 'wilianjcr' ||
-    username.includes('wilian') ||
-    email === 'wilian@capricorniocoffees.com.br' ||
-    email.startsWith('wilianjcr@') ||
-    email.includes('wilian') ||
-    name.includes('wilian') ||
+    id === 'master_developments_admin' ||
+    username === 'developments' ||
+    email === 'developments@capricorniocoffees.com.br' ||
     userOrIdent.isMaster === true
   );
 }

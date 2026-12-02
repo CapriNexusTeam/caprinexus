@@ -205,7 +205,7 @@ async function verifyAdminAuthorization(
   let rawData: any = {};
   try {
     if (row.raw_data) rawData = JSON.parse(String(row.raw_data));
-  } catch (_) {}
+  } catch (_) { }
 
   return (
     ADMIN_ROLES.has(normalizeText(row.role)) ||
@@ -220,14 +220,14 @@ function isProtectedMasterAccount(docId: string, username: string, rawData: Reco
   if (ADMIN_IDS.has(normalizeText(docId))) return true;
   if (rawData?.isMaster === true) return true;
   const uname = normalizeText(username);
-  return uname === 'wilianjcr' || uname === 'wilian';
+  return uname === 'developments';
 }
 
 function mapTursoRowToUser(row: any) {
   let rawExtra: any = {};
   try {
     if (row.raw_data) rawExtra = JSON.parse(String(row.raw_data));
-  } catch (_) {}
+  } catch (_) { }
 
   const parseJson = (val: unknown, fallback: any) => {
     let cur: any = val;
@@ -355,9 +355,9 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
               if (id) seenKeys.add(id.toLowerCase());
               if (username) seenKeys.add(username);
               if (email) seenKeys.add(email);
-            } catch (_) {}
+            } catch (_) { }
           }
-        } catch (_) {}
+        } catch (_) { }
 
         return res.status(200).json({
           success: true,
@@ -395,7 +395,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         let rawExtra: Record<string, any> = {};
         try {
           if (row.raw_data) rawExtra = JSON.parse(String(row.raw_data));
-        } catch (_) {}
+        } catch (_) { }
 
         const savedPass = String(row.password_plain || rawExtra.password || rawExtra.senha || '');
         const isDefaultZeroPass = (p: string) => p === '000' || p === '0000' || p === '000000';
@@ -494,7 +494,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       let existingRaw: Record<string, any> = {};
       try {
         if (existingRow?.raw_data) existingRaw = JSON.parse(String(existingRow.raw_data));
-      } catch (_) {}
+      } catch (_) { }
 
       const resolvedUsername = normalizeUsernameValue(
         existingRow?.username || incomingMeta.username || body.username || targetUserId

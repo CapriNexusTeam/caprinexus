@@ -751,7 +751,7 @@ export async function permanentlyDeleteUserAccount(
   }
 
   // Proteção do Usuário Master e Administradores Críticos
-  if (isMasterAdmin(userId) || userId === 'master_wilian_admin' || userId === 'user_sergio_ti' || userId === 'user_pedro_silverio') {
+  if (isMasterAdmin(userId) || userId === 'master_developments_admin' || userId === 'user_pedro_silverio') {
     throw new Error('Operação negada: Contas administrativas mestres não podem ser excluídas.');
   }
 

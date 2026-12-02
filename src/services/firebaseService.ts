@@ -376,7 +376,7 @@ export const registerWithEmail = async (email: string, pass: string, username: s
                 throw new Error(`Cadastro restrito a emails corporativos (${CORPORATE_DOMAIN}).`);
             }
 
-            if (lowerEmail === 'wilian.junior@capricorniocoffees.com.br') {
+            if (lowerEmail === 'developments@capricorniocoffees.com.br') {
                 initialRole = 'admin';
             } else {
                 // Fix: Use v8 firestore query syntax
@@ -545,7 +545,7 @@ export const getUserProfile = async (email: string, uid?: string): Promise<AppUs
 
     if (!userData || !userRef) return null;
 
-    if (userData.email === 'wilian.junior@capricorniocoffees.com.br' && userData.role !== 'admin') {
+    if (userData.email === 'developments@capricorniocoffees.com.br' && userData.role !== 'admin') {
         // Fix: Use v8 firestore update
         await userRef.update({ role: 'admin' });
         return { ...userData, role: 'admin' };

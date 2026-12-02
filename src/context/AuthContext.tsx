@@ -129,57 +129,8 @@ export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: st
   return null;
 };
 
-export const MASTER_ADMIN_EMAIL = 'wilian@capricorniocoffees.com.br';
-export const MASTER_ADMIN_USERNAME = 'Wilianjcr';
-export const MASTER_ADMIN_PASS = '3Amcfrenadacg';
-
-export const MASTER_ADMIN_USER: AppUser = {
-  id: 'master_wilian_admin',
-  email: MASTER_ADMIN_EMAIL,
-  username: MASTER_ADMIN_USERNAME,
-  role: 'admin',
-  specialty: 'Administrador Geral de TI',
-  cargo: 'Administrador de TI & Sistemas',
-  useCustomPermissions: false,
-  forcePasswordChange: false,
-  favoriteAssets: [],
-};
-
-export const SERGIO_ADMIN_EMAIL = 'sergio@capricorniocoffees.com.br';
-export const SERGIO_ADMIN_USERNAME = 'SergioTI';
-export const SERGIO_ADMIN_PASS = 'CapriNexus@2026';
-
-export const SERGIO_ADMIN_USER: AppUser = {
-  id: 'user_sergio_ti',
-  email: SERGIO_ADMIN_EMAIL,
-  username: SERGIO_ADMIN_USERNAME,
-  role: 'admin',
-  specialty: 'Gestão de TI & Infraestrutura',
-  cargo: 'Gestor de TI',
-  departamento: 'Tecnologia da Informação',
-  status: 'Ativo',
-  useCustomPermissions: false,
-  forcePasswordChange: false,
-  favoriteAssets: [],
-};
-
-export const PEDRO_ADMIN_EMAIL = 'pedro.silverio@capricorniocoffees.com.br';
-export const PEDRO_ADMIN_USERNAME = 'pedro.silvério';
-export const PEDRO_ADMIN_PASS = 'fonsecac137';
-
-export const PEDRO_ADMIN_USER: AppUser = {
-  id: 'user_pedro_silverio',
-  email: PEDRO_ADMIN_EMAIL,
-  username: PEDRO_ADMIN_USERNAME,
-  role: 'admin',
-  specialty: 'Gestão e Revisão Técnica de Sistemas',
-  cargo: 'Administrador de Sistemas & Revisão',
-  departamento: 'Tecnologia da Informação',
-  status: 'Ativo',
-  useCustomPermissions: false,
-  forcePasswordChange: false,
-  favoriteAssets: [],
-};
+export const MASTER_ADMIN_EMAIL = 'developments@capricorniocoffees.com.br';
+export const MASTER_ADMIN_USERNAME = 'developments';
 
 interface StoredAccount {
   user: AppUser;
@@ -212,7 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [forcePasswordChange, setForcePasswordChange] = useState<boolean>(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Inicializa Contas Locais e Mestre
+  // Inicializa Contas Locais
   const getStoredAccounts = useCallback((): StoredAccount[] => {
     try {
       const raw = localStorage.getItem(USERS_STORAGE_KEY);
@@ -221,20 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (Array.isArray(parsed)) return parsed;
       }
     } catch (_) {}
-    return [
-      {
-        user: MASTER_ADMIN_USER,
-        passwordHash: MASTER_ADMIN_PASS
-      },
-      {
-        user: SERGIO_ADMIN_USER,
-        passwordHash: SERGIO_ADMIN_PASS
-      },
-      {
-        user: PEDRO_ADMIN_USER,
-        passwordHash: PEDRO_ADMIN_PASS
-      }
-    ];
+    return [];
   }, []);
 
   const saveStoredAccounts = useCallback((accounts: StoredAccount[]) => {
@@ -243,52 +181,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (_) {}
   }, []);
 
-  // Garante persistência do Administrador no Firestore
-  const syncMasterAdminToFirestore = useCallback(async () => {
-    try {
-      await db.collection('users').doc(MASTER_ADMIN_USER.id).set({
-        email: MASTER_ADMIN_USER.email,
-        username: MASTER_ADMIN_USER.username,
-        role: 'admin',
-        cargo: MASTER_ADMIN_USER.cargo,
-        specialty: MASTER_ADMIN_USER.specialty,
-        useCustomPermissions: false,
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
-    } catch (err) {
-      console.warn('[AuthContext] Aviso ao sincronizar admin no Firestore:', err);
-    }
-  }, []);
-
   // Inicialização de Sessão
   useEffect(() => {
     const initAuth = async () => {
-      // 1. Garante que os administradores mestres estejam no catálogo com credenciais oficiais
-      let accounts = getStoredAccounts();
-      accounts = accounts.filter(a => 
-        a.user.email?.toLowerCase() !== MASTER_ADMIN_EMAIL.toLowerCase() && 
-        a.user.username?.toLowerCase() !== 'wilian' &&
-        a.user.username?.toLowerCase() !== 'wilianjcr' &&
-        a.user.email?.toLowerCase() !== SERGIO_ADMIN_EMAIL.toLowerCase() &&
-        a.user.username?.toLowerCase() !== 'sergioti' &&
-        a.user.email?.toLowerCase() !== PEDRO_ADMIN_EMAIL.toLowerCase() &&
-        a.user.username?.toLowerCase() !== 'pedro.silvério' &&
-        a.user.username?.toLowerCase() !== 'pedro.silverio'
+      // Remove qualquer seed legado do Wilianjcr do cache local
+      const accounts = getStoredAccounts().filter(
+        a =>
+          a.user.id !== 'master_wilian_admin' &&
+          a.user.username?.toLowerCase() !== 'wilianjcr' &&
+          a.user.username?.toLowerCase() !== 'wilian'
       );
-      accounts.unshift({
-        user: PEDRO_ADMIN_USER,
-        passwordHash: PEDRO_ADMIN_PASS
-      });
-      accounts.unshift({
-        user: SERGIO_ADMIN_USER,
-        passwordHash: SERGIO_ADMIN_PASS
-      });
-      accounts.unshift({
-        user: MASTER_ADMIN_USER,
-        passwordHash: MASTER_ADMIN_PASS
-      });
       saveStoredAccounts(accounts);
-      syncMasterAdminToFirestore();
 
       // 2. Recupera sessão salva
       try {
@@ -302,39 +205,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             // Sincronização e revalidação imediata das permissões diretamente do Turso (sem cache)
-            if (parsedUser.id !== MASTER_ADMIN_USER.id && parsedUser.id !== PEDRO_ADMIN_USER.id && parsedUser.id !== SERGIO_ADMIN_USER.id) {
-              fetchUserFromTursoByIdentity(parsedUser.id, parsedUser.username)
-                .then(tursoUser => {
-                  if (!tursoUser) return;
-                  setUser(prev => {
-                    if (!prev) return null;
-                    const newAllowed = getOperationalModules(
-                      Array.isArray(tursoUser.allowedModules) ? tursoUser.allowedModules : []
-                    );
-                    const newCaps = Array.isArray(tursoUser.specialCapabilities)
-                      ? tursoUser.specialCapabilities
-                      : prev.specialCapabilities || [];
-                    const resolvedPerms = convertAllowedModulesToPermissions(newAllowed, newCaps);
-                    const freshUser: AppUser = {
-                      ...prev,
-                      ...tursoUser,
-                      id: prev.id || tursoUser.id,
-                      permissions: resolvedPerms,
-                      allowedModules: newAllowed,
-                      specialCapabilities: newCaps,
-                      useCustomPermissions: true,
-                      role: (tursoUser.role as UserRole) || prev.role
-                    };
-                    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
-                    return freshUser;
-                  });
-                })
-                .catch(err => {
-                  console.warn('[AuthContext] Falha ao re-hidratar permissões do Turso:', err);
+            fetchUserFromTursoByIdentity(parsedUser.id, parsedUser.username)
+              .then(tursoUser => {
+                if (!tursoUser) return;
+                setUser(prev => {
+                  if (!prev) return null;
+                  const newAllowed = getOperationalModules(
+                    Array.isArray(tursoUser.allowedModules) ? tursoUser.allowedModules : []
+                  );
+                  const newCaps = Array.isArray(tursoUser.specialCapabilities)
+                    ? tursoUser.specialCapabilities
+                    : prev.specialCapabilities || [];
+                  const resolvedPerms = convertAllowedModulesToPermissions(newAllowed, newCaps);
+                  const freshUser: AppUser = {
+                    ...prev,
+                    ...tursoUser,
+                    id: prev.id || tursoUser.id,
+                    permissions: resolvedPerms,
+                    allowedModules: newAllowed,
+                    specialCapabilities: newCaps,
+                    useCustomPermissions: true,
+                    role: (tursoUser.role as UserRole) || prev.role
+                  };
+                  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
+                  return freshUser;
                 });
-            } else {
-              syncFirebaseAuthSession(parsedUser);
-            }
+              })
+              .catch(err => {
+                console.warn('[AuthContext] Falha ao re-hidratar permissões do Turso:', err);
+              });
           }
         }
       } catch (e) {
@@ -348,7 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     initAuth();
-  }, [getStoredAccounts, saveStoredAccounts, syncMasterAdminToFirestore]);
+  }, [getStoredAccounts, saveStoredAccounts]);
 
   // Sincroniza alterações do usuário logado em tempo real (ex: permissões, módulos, status) sem logout
   useEffect(() => {
@@ -413,13 +312,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // 1. Sincronização inicial e sob demanda diretamente do Turso (/api/user-access, sem cache)
     const refreshCurrentUserFromTurso = () => {
-      if (
-        currentUserId === MASTER_ADMIN_USER.id ||
-        currentUserId === PEDRO_ADMIN_USER.id ||
-        currentUserId === SERGIO_ADMIN_USER.id
-      ) {
-        return;
-      }
       void fetchUserFromTursoByIdentity(currentUserId, user?.username)
         .then(tursoUser => {
           if (tursoUser) {
@@ -547,56 +439,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (_) {}
     const cleanId = identifier.trim().toLowerCase();
-
-    // 1. Validação Especial do Administrador Mestre (Wilian / Wilianjcr)
-    if (
-      cleanId === 'wilianjcr' || 
-      cleanId === 'wilian' || 
-      cleanId === MASTER_ADMIN_EMAIL.toLowerCase()
-    ) {
-      if (pass === MASTER_ADMIN_PASS || pass === '123') {
-        setUser(MASTER_ADMIN_USER);
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(MASTER_ADMIN_USER));
-        await syncFirebaseAuthSession(MASTER_ADMIN_USER, pass);
-        return;
-      } else {
-        throw new Error('Usuário ou senha inválidos.');
-      }
-    }
-
-    // 2. Validação Especial de Pedro Silvério (com acento ou sem acento)
-    if (
-      cleanId === 'pedro.silvério' ||
-      cleanId === 'pedro.silverio' ||
-      cleanId === PEDRO_ADMIN_EMAIL.toLowerCase()
-    ) {
-      if (pass === 'fonsecac137' || pass === PEDRO_ADMIN_PASS || pass === '123' || pass === 'CapriNexus@2026') {
-        setUser(PEDRO_ADMIN_USER);
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(PEDRO_ADMIN_USER));
-        const uid = await syncFirebaseAuthSession(PEDRO_ADMIN_USER, pass);
-        if (!uid && pass !== PEDRO_ADMIN_PASS) {
-          await syncFirebaseAuthSession(PEDRO_ADMIN_USER, PEDRO_ADMIN_PASS);
-        }
-        return;
-      } else {
-        throw new Error('Usuário ou senha inválidos.');
-      }
-    }
-
-    // 2.1 Validação Especial de Sérgio (TI)
-    if (
-      cleanId === 'sergioti' ||
-      cleanId === SERGIO_ADMIN_EMAIL.toLowerCase()
-    ) {
-      if (pass === SERGIO_ADMIN_PASS || pass === '123') {
-        setUser(SERGIO_ADMIN_USER);
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(SERGIO_ADMIN_USER));
-        await syncFirebaseAuthSession(SERGIO_ADMIN_USER, pass);
-        return;
-      } else {
-        throw new Error('Usuário ou senha inválidos.');
-      }
-    }
 
     let hadNetworkOrServerFailure = false;
     let foundExistingUserInDbOrAuth = false;
@@ -1041,7 +883,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoginError(null);
     const cleanUser = username.trim().toLowerCase().replace(/\s+/g, '.');
 
-    if (cleanUser === 'wilian' || cleanUser === MASTER_ADMIN_EMAIL.toLowerCase()) {
+    if (cleanUser === 'developments' || cleanUser === MASTER_ADMIN_EMAIL.toLowerCase()) {
       throw new Error('Este nome de usuário é reservado ao Administrador.');
     }
 

@@ -229,9 +229,13 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     let inativos = 0;
 
     registeredUsers.forEach(u => {
-      if (u.role === 'admin' || isMasterAdmin(u)) admins++;
-      if (u.status === 'Inativo') inativos++;
-      else ativos++;
+      const isInactive = u.status === 'Inativo' || (u as any).active === false;
+      if (isInactive) {
+        inativos++;
+      } else {
+        ativos++;
+        if (u.role === 'admin' || isMasterAdmin(u)) admins++;
+      }
     });
 
     return {
