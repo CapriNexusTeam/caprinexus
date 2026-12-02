@@ -36,7 +36,19 @@ export const UserManagementView: React.FC<UserManagementViewProps> = (props) => 
     };
     void loadDirect();
 
-    const handleRefresh = () => {
+    const handleRefresh = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      const updatedUser = detail?.user;
+      if (updatedUser && (updatedUser.id || detail?.userId)) {
+        const targetId = String(updatedUser.id || detail.userId);
+        setTursoUsers(prev => {
+          const idx = prev.findIndex(u => u.id === targetId);
+          if (idx === -1) return prev;
+          const next = [...prev];
+          next[idx] = { ...next[idx], ...updatedUser };
+          return next;
+        });
+      }
       void loadDirect();
     };
     if (typeof window !== 'undefined') {

@@ -3,7 +3,8 @@
 
 import {
   authenticateAndLoadUser,
-  getSharedTursoClient
+  getSharedTursoClient,
+  normalizeAuthText
 } from './_lib/authMiddleware.js';
 
 export const config = {
@@ -134,7 +135,6 @@ export default async function handler(req: any, res: any) {
         const uid = String((ur as any).id || '').trim().toLowerCase();
         const uuname = String((ur as any).username || '').trim().toLowerCase().replace(/^@+/, '');
         const capriMatch = (uid && capriByKey.get(uid)) || (uuname && capriByKey.get(`u:${uuname}`)) || null;
-        // Prioriza a linha atualizada mais recentemente entre users e capri_users
         const combined = capriMatch
           ? (String(capriMatch.updated_at || '') >= String((ur as any).updated_at || '')
               ? { ...ur, ...capriMatch }
@@ -168,52 +168,114 @@ export default async function handler(req: any, res: any) {
       const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
       const targetId = String(body.id || body.targetUserId || req.query?.id || '').trim();
       const targetUsername = String(body.username || '').trim().toLowerCase().replace(/^@+/, '');
+      const targetEmail = String(body.email || '').trim().toLowerCase();
 
-      if (!targetId && !targetUsername) {
-        return res.status(400).json({ error: 'ID ou username do usuário é obrigatório para atualização.' });
+      if (!targetId && !targetUsername && !targetEmail) {
+        return res.status(400).json({ error: 'ID, username ou email do usuário é obrigatório para atualização.' });
       }
 
-      const existingRs = await client.execute({
-        sql: `
-          SELECT * FROM users
-          WHERE (? != '' AND id = ?)
-             OR (? != '' AND LOWER(REPLACE(TRIM(username), '@', '')) = ?)
-          LIMIT 1
-        `,
-        args: [targetId, targetId, targetUsername, targetUsername]
-      });
-      const existingRow: any = existingRs.rows?.[0] || {};
-      const resolvedId = String(existingRow?.id || targetId || `user_${targetUsername}`);
-      const resolvedUsername = String(existingRow?.username || targetUsername || resolvedId).trim().toLowerCase().replace(/^@+/, '');
-      const existingRaw = parseJsonSafe<Record<string, any>>(existingRow?.raw_data, {});
+      // Localiza registro existente em users e capri_users (resiliente a id, username ou acentuação)
+      const [usersMatchRs, capriMatchRs] = await Promise.all([
+        client.execute({
+          sql: `
+            SELECT * FROM users
+            WHERE (? != '' AND id = ?)
+               OR (? != '' AND LOWER(REPLACE(TRIM(username), '@', '')) = ?)
+               OR (? != '' AND LOWER(TRIM(email)) = ?)
+            LIMIT 1
+          `,
+          args: [targetId, targetId, targetUsername, targetUsername, targetEmail, targetEmail]
+        }),
+        client.execute({
+          sql: `
+            SELECT * FROM capri_users
+            WHERE (? != '' AND id = ?)
+               OR (? != '' AND LOWER(REPLACE(TRIM(username), '@', '')) = ?)
+               OR (? != '' AND LOWER(TRIM(email)) = ?)
+            LIMIT 1
+          `,
+          args: [targetId, targetId, targetUsername, targetUsername, targetEmail, targetEmail]
+        })
+      ]);
+
+      let existingUserRow: any = usersMatchRs.rows?.[0] || null;
+      let existingCapriRow: any = capriMatchRs.rows?.[0] || null;
+
+      if (!existingUserRow && targetUsername) {
+        const allU = await client.execute({ sql: `SELECT * FROM users`, args: [] });
+        const normTarget = normalizeAuthText(targetUsername);
+        existingUserRow = (allU.rows || []).find(
+          (r: any) => normalizeAuthText(r.username).replace(/^@+/, '') === normTarget
+        ) || null;
+      }
+      if (!existingCapriRow && targetUsername) {
+        const allC = await client.execute({ sql: `SELECT * FROM capri_users`, args: [] });
+        const normTarget = normalizeAuthText(targetUsername);
+        existingCapriRow = (allC.rows || []).find(
+          (r: any) => normalizeAuthText(r.username).replace(/^@+/, '') === normTarget
+        ) || null;
+      }
+
+      if (!existingUserRow && !existingCapriRow) {
+        return res.status(404).json({
+          error: `Usuário não encontrado no Turso (id=${targetId || '-'}, username=${targetUsername || '-'}).`
+        });
+      }
+
+      const baseRow = existingUserRow || existingCapriRow;
+      const resolvedUserId = String(existingUserRow?.id || existingCapriRow?.id || targetId);
+      const resolvedCapriId = String(existingCapriRow?.id || existingUserRow?.id || targetId);
+      const resolvedUsername = String(
+        existingUserRow?.username || existingCapriRow?.username || targetUsername || resolvedUserId
+      ).trim().toLowerCase().replace(/^@+/, '');
+
+      const existingRaw = parseJsonSafe<Record<string, any>>(
+        existingCapriRow?.raw_data ?? existingUserRow?.raw_data,
+        {}
+      );
       const nowIso = new Date().toISOString();
 
       const nextActive = body.active !== undefined
         ? (body.active === false || body.active === 0 ? 0 : 1)
         : (body.status !== undefined
             ? (String(body.status).trim().toLowerCase() === 'inativo' ? 0 : 1)
-            : (existingRow?.active === 0 ? 0 : 1));
+            : (existingUserRow?.active === 0 || String(existingCapriRow?.status || '').toLowerCase() === 'inativo' ? 0 : 1));
       const nextStatus = nextActive === 1 ? 'Ativo' : 'Inativo';
-      const nextRole = String(body.role ?? existingRow?.role ?? 'operador').trim() || 'operador';
-      const nextName = String(body.name ?? existingRow?.name ?? resolvedUsername).trim();
-      const nextEmail = String(body.email ?? existingRow?.email ?? `${resolvedUsername}@caprinexus.local`).trim().toLowerCase();
+      const nextRole = String(body.role ?? baseRow?.role ?? 'operador').trim() || 'operador';
+      const nextName = String(body.name ?? baseRow?.name ?? resolvedUsername).trim();
+      const nextEmail = String(body.email ?? baseRow?.email ?? `${resolvedUsername}@caprinexus.local`).trim().toLowerCase();
+
       const nextPerms = body.permissions !== undefined
         ? body.permissions
-        : parseJsonSafe<Record<string, string[]>>(existingRow?.permissions_json ?? existingRaw.permissions, {});
+        : parseJsonSafe<Record<string, string[]>>(
+            existingCapriRow?.permissions ?? existingUserRow?.permissions_json ?? existingRaw.permissions,
+            {}
+          );
       const nextAllowed = Array.isArray(body.allowedModules)
         ? body.allowedModules
-        : parseJsonSafe<string[]>(existingRaw.allowedModules, Object.keys(nextPerms || {}));
+        : parseJsonSafe<string[]>(
+            existingCapriRow?.allowed_modules ?? existingRaw.allowedModules,
+            Object.keys(nextPerms || {})
+          );
       const nextCaps = Array.isArray(body.specialCapabilities)
         ? body.specialCapabilities
-        : parseJsonSafe<string[]>(existingRaw.specialCapabilities, []);
+        : parseJsonSafe<string[]>(
+            existingCapriRow?.special_capabilities ?? existingRaw.specialCapabilities,
+            []
+          );
       const nextRdv = body.rdvAccess && typeof body.rdvAccess === 'object'
         ? body.rdvAccess
-        : parseJsonSafe<Record<string, boolean>>(existingRaw.rdvAccess, {});
-      const nextIsMaster = resolvedUsername === 'developments' ? true : Boolean(body.isMaster === true && resolvedUsername !== 'wilianjcr');
+        : parseJsonSafe<Record<string, boolean>>(
+            existingCapriRow?.rdv_access ?? existingRaw.rdvAccess,
+            {}
+          );
+      const nextIsMaster = resolvedUsername === 'developments'
+        ? true
+        : Boolean(body.isMaster === true && resolvedUsername !== 'wilianjcr');
 
       const mergedRaw = {
         ...existingRaw,
-        id: resolvedId,
+        id: resolvedUserId,
         username: resolvedUsername,
         email: nextEmail,
         name: nextName,
@@ -235,39 +297,63 @@ export default async function handler(req: any, res: any) {
       delete mergedRaw.senha;
       const rawJson = JSON.stringify(mergedRaw);
 
-      await client.execute({
-        sql: `
-          INSERT INTO users (id, username, email, name, role, active, permissions_json, raw_data, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET
-            email = excluded.email,
-            name = excluded.name,
-            role = excluded.role,
-            active = excluded.active,
-            permissions_json = excluded.permissions_json,
-            raw_data = excluded.raw_data,
-            updated_at = excluded.updated_at
-        `,
-        args: [resolvedId, resolvedUsername, nextEmail, nextName, nextRole, nextActive, JSON.stringify(nextPerms || {}), rawJson, nowIso]
-      });
+      let totalAffected = 0;
 
-      await client.execute({
-        sql: `
-          UPDATE capri_users
-          SET email = ?, name = ?, display_name = ?, role = ?, status = ?,
-              use_custom_permissions = 1, allowed_modules = ?, special_capabilities = ?,
-              permissions = ?, rdv_access = ?, raw_data = ?, updated_at = ?
-          WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
-        `,
-        args: [
-          nextEmail, nextName, nextName, nextRole, nextStatus,
-          JSON.stringify(nextAllowed || []), JSON.stringify(nextCaps || []),
-          JSON.stringify(nextPerms || {}), JSON.stringify(nextRdv || {}), rawJson, nowIso,
-          resolvedId, resolvedUsername
-        ]
-      });
+      if (existingUserRow) {
+        const uRes = await client.execute({
+          sql: `
+            UPDATE users
+            SET email = ?, name = ?, role = ?, active = ?, permissions_json = ?, raw_data = ?, updated_at = ?
+            WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
+          `,
+          args: [
+            nextEmail, nextName, nextRole, nextActive, JSON.stringify(nextPerms || {}), rawJson, nowIso,
+            resolvedUserId, resolvedUsername
+          ]
+        });
+        totalAffected += Number(uRes.rowsAffected || 0);
+      }
 
-      return res.status(200).json({ success: true, user: sanitizeUserRow(mergedRaw) });
+      if (existingCapriRow) {
+        const cRes = await client.execute({
+          sql: `
+            UPDATE capri_users
+            SET email = ?, name = ?, display_name = ?, role = ?, status = ?,
+                use_custom_permissions = 1, allowed_modules = ?, special_capabilities = ?,
+                permissions = ?, rdv_access = ?, raw_data = ?, updated_at = ?
+            WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
+          `,
+          args: [
+            nextEmail, nextName, nextName, nextRole, nextStatus,
+            JSON.stringify(nextAllowed || []), JSON.stringify(nextCaps || []),
+            JSON.stringify(nextPerms || {}), JSON.stringify(nextRdv || {}), rawJson, nowIso,
+            resolvedCapriId, resolvedUsername
+          ]
+        });
+        totalAffected += Number(cRes.rowsAffected || 0);
+      }
+
+      if (totalAffected === 0) {
+        return res.status(404).json({
+          error: 'Nenhuma linha foi alterada no banco Turso ao atualizar o usuário.'
+        });
+      }
+
+      // Read-After-Write direto do Turso
+      const [freshUserRs, freshCapriRs] = await Promise.all([
+        client.execute({ sql: `SELECT * FROM users WHERE id = ? LIMIT 1`, args: [resolvedUserId] }),
+        client.execute({ sql: `SELECT * FROM capri_users WHERE id = ? LIMIT 1`, args: [resolvedCapriId] })
+      ]);
+      const freshCombined = {
+        ...(freshUserRs.rows?.[0] || {}),
+        ...(freshCapriRs.rows?.[0] || {})
+      };
+
+      return res.status(200).json({
+        success: true,
+        rowsAffected: totalAffected,
+        user: sanitizeUserRow(freshCombined)
+      });
     }
 
     return res.status(405).json({ error: 'Método não permitido. Use GET, PUT, PATCH ou POST.' });

@@ -730,6 +730,18 @@ export async function saveUserAccess(
     } catch (_) { }
 
     // 6. Broadcast reativo cross-device e cross-session
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+        detail: {
+          userId,
+          user: readBackUser || payload,
+          allowedModules: normalizedModules,
+          specialCapabilities: normalizedCapabilities,
+          permissions: granularPermissions,
+          updates: readBackUser || payload
+        }
+      }));
+    }
     try {
       await systemSyncService.publishSystemUpdate('PERMISSIONS', 'users', {
         userId,
@@ -1034,19 +1046,30 @@ export async function approvePendingUser(
     const updates = { status: nextStatus, ativo: nextStatus === 'Ativo', updatedAt: new Date().toISOString() };
 
     const headers = buildApiSessionHeaders();
-    const apiRes = await fetch('/api/user-access', {
-      method: 'POST',
+    const apiRes = await fetch('/api/users', {
+      method: 'PUT',
       cache: 'no-store',
       headers,
       body: JSON.stringify({
-        action: 'update_status',
+        id: userId,
         targetUserId: userId,
+        active: nextStatus === 'Ativo',
         status: nextStatus
       })
     });
     const apiJson = await apiRes.json().catch(() => ({}));
     if (!apiRes.ok || !apiJson?.success) {
       throw new Error(apiJson?.error || `Falha ao atualizar status no servidor (HTTP ${apiRes.status}).`);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
+        detail: {
+          userId,
+          user: apiJson.user || { id: userId, status: nextStatus, active: nextStatus === 'Ativo' ? 1 : 0 },
+          updates: apiJson.user || { status: nextStatus, active: nextStatus === 'Ativo' ? 1 : 0 }
+        }
+      }));
     }
 
     await db.collection('users').doc(userId).set(updates, { merge: true }).catch(() => {});
