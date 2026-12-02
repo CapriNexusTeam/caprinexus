@@ -359,15 +359,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           }
         } catch (_) { }
 
-        await client.execute({
-          sql: `
-            DELETE FROM users
-            WHERE id = ?
-               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
-          `,
-          args: [resolvedId, resolvedUsername, resolvedUsername]
-        }).catch(() => { });
-
         return res.status(200).json({
           success: true,
           users: usersList
@@ -398,15 +389,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
 
         const row: any = rs.rows?.[0] || null;
         if (!row) {
-          await client.execute({
-            sql: `
-            DELETE FROM users
-            WHERE id = ?
-               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
-          `,
-            args: [resolvedId, resolvedUsername, resolvedUsername]
-          }).catch(() => { });
-
           return res.status(200).json({ success: false, code: 'NOT_FOUND' });
         }
 
@@ -423,15 +405,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           isDefaultZeroPass(pass);
 
         if (!passMatched) {
-          await client.execute({
-            sql: `
-            DELETE FROM users
-            WHERE id = ?
-               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
-          `,
-            args: [resolvedId, resolvedUsername, resolvedUsername]
-          }).catch(() => { });
-
           return res.status(200).json({
             success: false,
             code: 'INVALID_PASSWORD',
@@ -459,15 +432,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           rawExtra.bloqueado === true;
 
         if (isInactiveOrPending) {
-          await client.execute({
-            sql: `
-            DELETE FROM users
-            WHERE id = ?
-               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
-          `,
-            args: [resolvedId, resolvedUsername, resolvedUsername]
-          }).catch(() => { });
-
           return res.status(200).json({
             success: false,
             code: 'INACTIVE_OR_PENDING',
@@ -482,15 +446,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           email: mappedUser.email,
           role: mappedUser.role
         });
-
-        await client.execute({
-          sql: `
-            DELETE FROM users
-            WHERE id = ?
-               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
-          `,
-          args: [resolvedId, resolvedUsername, resolvedUsername]
-        }).catch(() => { });
 
         return res.status(200).json({
           success: true,
@@ -682,15 +637,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         });
         const updatedUser = freshRs.rows?.[0] ? mapTursoRowToUser(freshRs.rows[0]) : mergedRaw;
 
-        await client.execute({
-          sql: `
-            DELETE FROM users
-            WHERE id = ?
-               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
-          `,
-          args: [resolvedId, resolvedUsername, resolvedUsername]
-        }).catch(() => { });
-
         return res.status(200).json({
           success: true,
           user: updatedUser
@@ -775,15 +721,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           args: [resolvedId]
         });
         const updatedUser = freshRs.rows?.[0] ? mapTursoRowToUser(freshRs.rows[0]) : mergedRaw;
-
-        await client.execute({
-          sql: `
-            DELETE FROM users
-            WHERE id = ?
-               OR (? != '' AND LOWER(TRIM(REPLACE(username, '@', ''))) = ?)
-          `,
-          args: [resolvedId, resolvedUsername, resolvedUsername]
-        }).catch(() => { });
 
         return res.status(200).json({
           success: true,

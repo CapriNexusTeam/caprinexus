@@ -41,10 +41,14 @@ function sanitizeUserRow(row: any) {
     row?.permissions_json ?? row?.permissions ?? cleanRaw.permissions,
     {}
   );
-  const allowedModules = parseJsonSafe<string[]>(
-    row?.allowed_modules ?? cleanRaw.allowedModules,
+  const rawAllowedModules = parseJsonSafe<string[]>(
+    row?.allowed_modules ?? cleanRaw.allowedModules ?? cleanRaw.modules,
     []
   );
+  const permKeys = Object.keys(permissions || {}).filter(
+    k => Array.isArray(permissions[k]) && permissions[k].length > 0
+  );
+  const allowedModules = Array.from(new Set([...rawAllowedModules, ...permKeys]));
   const specialCapabilities = parseJsonSafe<string[]>(
     row?.special_capabilities ?? cleanRaw.specialCapabilities,
     []
@@ -83,6 +87,7 @@ function sanitizeUserRow(row: any) {
     isAdmin: Boolean(cleanRaw.isAdmin),
     permissions,
     allowedModules,
+    modules: allowedModules,
     specialCapabilities,
     rdvAccess,
     updatedAt: String(row?.updated_at || cleanRaw.updatedAt || '')

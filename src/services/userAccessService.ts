@@ -508,9 +508,21 @@ function normalizeFetchedUser(u: any): AppUser {
         ? (u.status as AppUser['status'])
         : 'Ativo');
 
+  const permObj = u?.permissions && typeof u.permissions === 'object' && !Array.isArray(u.permissions)
+    ? u.permissions
+    : {};
+  const permKeys = Object.keys(permObj).filter(k => Array.isArray(permObj[k]) && permObj[k].length > 0);
+  const rawModules = Array.isArray(u?.allowedModules)
+    ? u.allowedModules
+    : (Array.isArray(u?.modules) ? u.modules : []);
+  const mergedModules = Array.from(new Set([...rawModules, ...permKeys]));
+
   return {
     ...u,
-    status: normalizedStatus
+    status: normalizedStatus,
+    permissions: permObj,
+    allowedModules: mergedModules,
+    useCustomPermissions: u?.useCustomPermissions !== undefined ? Boolean(u.useCustomPermissions) : true
   };
 }
 

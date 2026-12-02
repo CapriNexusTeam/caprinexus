@@ -66,6 +66,15 @@ async function main() {
     console.log(`  - ${(r as any).username} | ${(r as any).email} | role=${(r as any).role} | active=${(r as any).active}`);
   }
 
+  const wilianUsersRs = await client.execute({
+    sql: `SELECT id, username, role, active, permissions_json, updated_at FROM users WHERE lower(username) LIKE '%wilian%'`
+  });
+  const wilianCapriRs = await client.execute({
+    sql: `SELECT id, username, role, status, use_custom_permissions, allowed_modules, permissions, updated_at FROM capri_users WHERE lower(username) LIKE '%wilian%'`
+  });
+  console.log('\n[WILIAN em users]:', wilianUsersRs.rows);
+  console.log('[WILIAN em capri_users]:', wilianCapriRs.rows);
+
   console.log('\n=== 2. TESTE DE PRODUÇÃO NA VERCEL ===');
   const capriHeader = encodeURIComponent(
     JSON.stringify({
