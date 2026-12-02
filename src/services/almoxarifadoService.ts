@@ -1,6 +1,7 @@
 // src/services/almoxarifadoService.ts - Serviço Central Firestore do Almoxarifado TALOS
 
 import { db, auth } from './firebaseConfig';
+import { fetchCollectionFromTurso } from './tursoService';
 import { 
   AlmoxarifadoItem, 
   AlmoxarifadoMovimentacao, 
@@ -528,38 +529,97 @@ class AlmoxarifadoService {
     } catch (_) {}
   }
 
+  private mapRawItem(id: string, data: any): AlmoxarifadoItem {
+    const estoque = Number(data.estoqueAtual ?? data.quantidade ?? 0);
+    const cMedio = Number(data.custoMedio ?? data.precoMedio ?? 0);
+    const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
+    return {
+      id,
+      ...data,
+      area: normalizarAreaAlmoxarifado(data.area),
+      estoqueAtual: estoque,
+      quantidade: estoque,
+      custoMedio: cMedio,
+      precoMedio: cMedio,
+      custoUnitario: cUnit,
+      precoUnitario: cUnit,
+      fornecedor: data.fornecedorPadrao || data.fornecedor,
+      ca: data.caNumero || data.ca,
+      is_test: Boolean(data.is_test || false),
+    } as AlmoxarifadoItem;
+  }
+
+  private mapRawMovimentacao(id: string, data: any): AlmoxarifadoMovimentacao {
+    const sRes = Number(data.saldoResultante ?? data.saldoNovo ?? 0);
+    const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
+    return {
+      id,
+      ...data,
+      area: normalizarAreaAlmoxarifado(data.area),
+      codigoItem: data.codigo || data.codigoItem,
+      descricaoItem: data.descricao || data.descricaoItem,
+      saldoNovo: sRes,
+      saldoResultante: sRes,
+      precoUnitario: cUnit,
+      custoUnitario: cUnit,
+      usuarioNome: data.usuario || data.usuarioNome || data.responsavel,
+      responsavel: data.usuario || data.responsavel,
+      observacoes: data.observacao || data.observacoes,
+      data: data.data || data.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
+      is_test: Boolean(data.is_test || false),
+    } as AlmoxarifadoMovimentacao;
+  }
+
+  private async loadFromTursoFallback() {
+    try {
+      const [tursoItens, tursoMovs] = await Promise.all([
+        fetchCollectionFromTurso<any>(COLS.ITENS),
+        fetchCollectionFromTurso<any>(COLS.MOVIMENTACOES),
+      ]);
+      let changed = false;
+      if (Array.isArray(tursoItens) && tursoItens.length > 0 && this.itens.length === 0) {
+        this.itens = tursoItens
+          .filter(d => d && d.status !== 'EXCLUIDO')
+          .map(d => this.mapRawItem(String(d.id), d));
+        changed = true;
+      }
+      if (Array.isArray(tursoMovs) && tursoMovs.length > 0 && this.movimentacoes.length === 0) {
+        const mapped = tursoMovs
+          .filter(d => d && d.statusEstorno !== 'EXCLUIDO_LOGICO')
+          .map(d => this.mapRawMovimentacao(String(d.id), d));
+        mapped.sort((a, b) => {
+          const tA = new Date(a.dataHora || a.data || 0).getTime() || 0;
+          const tB = new Date(b.dataHora || b.data || 0).getTime() || 0;
+          return tB - tA;
+        });
+        this.movimentacoes = mapped;
+        changed = true;
+      }
+      if (changed) {
+        this.saveToCache();
+        this.notify();
+      }
+    } catch (err) {
+      console.warn('[AlmoxarifadoService] Aviso ao ler Turso:', err);
+    }
+  }
+
   private initRealtimeFirestore() {
     if (this.isInitialized) return;
     this.isInitialized = true;
+
+    void this.loadFromTursoFallback();
 
     try {
       // 1. Catálogo de Itens
       const unsubItens = db.collection(COLS.ITENS).onSnapshot(snap => {
         if (snap.empty) {
+          if (this.itens.length > 0) return;
           this.itens = [];
         } else {
           const loaded = snap.docs
             .filter(doc => doc.data()?.status !== 'EXCLUIDO')
-            .map(doc => {
-            const data = doc.data();
-            const estoque = Number(data.estoqueAtual ?? data.quantidade ?? 0);
-            const cMedio = Number(data.custoMedio ?? data.precoMedio ?? 0);
-            const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
-            return {
-              id: doc.id,
-              ...data,
-              area: normalizarAreaAlmoxarifado(data.area),
-              estoqueAtual: estoque,
-              quantidade: estoque,
-              custoMedio: cMedio,
-              precoMedio: cMedio,
-              custoUnitario: cUnit,
-              precoUnitario: cUnit,
-              fornecedor: data.fornecedorPadrao || data.fornecedor,
-              ca: data.caNumero || data.ca,
-              is_test: Boolean(data.is_test || false),
-            } as AlmoxarifadoItem;
-          });
+            .map(doc => this.mapRawItem(doc.id, doc.data()));
 
           this.itens = loaded;
         }
@@ -571,6 +631,9 @@ class AlmoxarifadoService {
 
       // 2. Movimentações Transacionais (Leitura completa sem restrição de orderBy e ordenação em memória)
       const unsubMovs = db.collection(COLS.MOVIMENTACOES).onSnapshot(snap => {
+        if (snap.empty && this.movimentacoes.length > 0) {
+          return;
+        }
         const seenIds = new Set<string>();
         const uniqueMovs: AlmoxarifadoMovimentacao[] = [];
 
@@ -579,24 +642,7 @@ class AlmoxarifadoService {
           seenIds.add(doc.id);
           const data = doc.data();
           if (data?.statusEstorno === 'EXCLUIDO_LOGICO') return;
-          const sRes = Number(data.saldoResultante ?? data.saldoNovo ?? 0);
-          const cUnit = Number(data.custoUnitario ?? data.precoUnitario ?? 0);
-          uniqueMovs.push({
-            id: doc.id,
-            ...data,
-            area: normalizarAreaAlmoxarifado(data.area),
-            codigoItem: data.codigo || data.codigoItem,
-            descricaoItem: data.descricao || data.descricaoItem,
-            saldoNovo: sRes,
-            saldoResultante: sRes,
-            precoUnitario: cUnit,
-            custoUnitario: cUnit,
-            usuarioNome: data.usuario || data.usuarioNome || data.responsavel,
-            responsavel: data.usuario || data.responsavel,
-            observacoes: data.observacao || data.observacoes,
-            data: data.data || data.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
-            is_test: Boolean(data.is_test || false),
-          } as AlmoxarifadoMovimentacao);
+          uniqueMovs.push(this.mapRawMovimentacao(doc.id, data));
         });
 
         // Ordenação cronológica estável e resiliente (mais recentes primeiro)

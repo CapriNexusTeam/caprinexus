@@ -40,7 +40,7 @@ function getTursoAuthHeaders(): Record<string, string> {
         headers['X-Capri-User'] = encodeURIComponent(JSON.stringify(sessionPayload));
       }
     }
-  } catch (_) {}
+  } catch (_) { }
   return headers;
 }
 
@@ -140,16 +140,90 @@ export function isTursoConfigured(): boolean {
   return true;
 }
 
+export async function fetchCollectionFromTurso<T = any>(collectionName: string, limit = 5000): Promise<T[]> {
+  try {
+    const headers = getTursoAuthHeaders();
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'fetch_collection', collection: collectionName, limit })
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json.success && Array.isArray(json.rows)) {
+        return json.rows as T[];
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const client = getTursoClient();
+    const rs = await client.execute({
+      sql: 'SELECT doc_id, area, status, created_at, updated_at, raw_data FROM capri_collection_docs WHERE collection_name = ? ORDER BY updated_at DESC, doc_id ASC LIMIT ?',
+      args: [collectionName, limit]
+    });
+    return (rs.rows || []).map((row: any) => {
+      let parsed: Record<string, any> = {};
+      if (row.raw_data) {
+        try {
+          parsed = JSON.parse(String(row.raw_data));
+        } catch (_) {}
+      }
+      return {
+        ...parsed,
+        id: parsed.id ?? String(row.doc_id || '')
+      } as T;
+    });
+  } catch (_) {
+    return [];
+  }
+}
+
 export async function fetchProductionEntriesFromTurso(): Promise<ProductionEntry[]> {
   const client = getTursoClient();
-  if (!client) return [];
+  let rows: any[] = [];
+  if (client) {
+    try {
+      const rs = await client.execute({
+        sql: 'SELECT * FROM boletim_producao ORDER BY data DESC, id ASC',
+        args: []
+      });
+      rows = rs.rows || [];
+    } catch (_) {
+      rows = [];
+    }
+  }
 
-  const rs = await client.execute({
-    sql: 'SELECT * FROM boletim_producao ORDER BY data DESC, id ASC',
-    args: []
-  });
+  if (rows.length === 0) {
+    const collDocs = await fetchCollectionFromTurso<any>('boletim_producao');
+    return collDocs.map((row: any) => ({
+      ...row,
+      id: String(row.id || ''),
+      data: String(row.data || ''),
+      turno: (row.turno || '1º') as '1º' | '2º',
+      horaEntrada: String(row.horaEntrada || '07:30'),
+      horaIntervalo: String(row.horaIntervalo || '01:08'),
+      horaSaida: String(row.horaSaida || '17:30'),
+      jornadaTotal: String(row.jornadaTotal || '08:52'),
+      setor: row.setor || '',
+      atividade: row.atividade || '',
+      qtddSacas: Number(row.qtddSacas ?? row.Sacas ?? 0),
+      numGuia: String(row.numGuia || ''),
+      horasProducao: String(row.horasProducao || '00:00'),
+      horasSemProducao: String(row.horasSemProducao || '00:00'),
+      motivoParada: String(row.motivoParada || ''),
+      numColab: Number(row.numColab || 0),
+      detalhes: String(row.detalhes || ''),
+      tipoOperacao: (row.tipoOperacao || 'PROPRIA') as 'PROPRIA' | 'TERCEIRO',
+      clienteTerceiro: String(row.clienteTerceiro || ''),
+      sacasPorHora: Number(row.sacasPorHora || 0),
+      taxaUtilizacao: Number(row.taxaUtilizacao || 0),
+      createdAt: String(row.createdAt || new Date().toISOString()),
+      updatedAt: String(row.updatedAt || new Date().toISOString())
+    } as ProductionEntry));
+  }
 
-  return rs.rows.map((row: any) => {
+  return rows.map((row: any) => {
     if (row.raw_data) {
       try {
         const parsed = JSON.parse(String(row.raw_data));
@@ -427,7 +501,7 @@ export async function fetchFogApplicationsFromTurso(): Promise<any[]> {
             observacoes: row.observacoes,
             dataRealizacao: row.dataRealizacao
           };
-        } catch {}
+        } catch { }
       }
       return {
         id: String(row.id),
@@ -597,7 +671,7 @@ export async function fetchItensEmRevisaoFromTurso(userIdentifier?: string): Pro
       if (row.raw_data) {
         try {
           return JSON.parse(String(row.raw_data));
-        } catch {}
+        } catch { }
       }
       return {
         id: String(row.id),
@@ -746,13 +820,14 @@ export async function fetchPatioDocumentosFromTurso(): Promise<DocumentacaoEmbar
         try {
           const parsed = JSON.parse(String(row.raw_data));
           if (parsed && parsed.id) docs.push(parsed);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
-    return docs;
+    if (docs.length > 0) return docs;
+    return await fetchCollectionFromTurso<DocumentacaoEmbarque>('patio_documentacao');
   } catch (err) {
     console.warn('[Turso] Erro ao buscar documentos de embarque:', err);
-    throw err;
+    return await fetchCollectionFromTurso<DocumentacaoEmbarque>('patio_documentacao');
   }
 }
 
@@ -855,13 +930,14 @@ export async function fetchPatioVeiculosFromTurso(): Promise<VeiculoPatio[]> {
         try {
           const parsed = JSON.parse(String(row.raw_data));
           if (parsed && parsed.id) list.push(parsed);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
-    return list;
+    if (list.length > 0) return list;
+    return await fetchCollectionFromTurso<VeiculoPatio>('patio_veiculos');
   } catch (err) {
     console.warn('[Turso] Erro ao buscar veículos do pátio:', err);
-    throw err;
+    return await fetchCollectionFromTurso<VeiculoPatio>('patio_veiculos');
   }
 }
 
@@ -910,13 +986,14 @@ export async function fetchPatioChecklistsFromTurso(): Promise<RegistroChecklist
         try {
           const parsed = JSON.parse(String(row.raw_data));
           if (parsed && parsed.id) list.push(parsed);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
-    return list;
+    if (list.length > 0) return list;
+    return await fetchCollectionFromTurso<RegistroChecklistAcesso>('patio_checklists');
   } catch (err) {
     console.warn('[Turso] Erro ao buscar checklists do pátio:', err);
-    throw err;
+    return await fetchCollectionFromTurso<RegistroChecklistAcesso>('patio_checklists');
   }
 }
 
@@ -955,13 +1032,14 @@ export async function fetchPatioMotoristasFromTurso(): Promise<CadastroMotorista
         try {
           const parsed = JSON.parse(String(row.raw_data));
           if (parsed) list.push(parsed);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
-    return list;
+    if (list.length > 0) return list;
+    return await fetchCollectionFromTurso<CadastroMotoristaHistorico>('patio_motoristas');
   } catch (err) {
     console.warn('[Turso] Erro ao buscar histórico de motoristas:', err);
-    throw err;
+    return await fetchCollectionFromTurso<CadastroMotoristaHistorico>('patio_motoristas');
   }
 }
 
@@ -1091,7 +1169,7 @@ export async function fetchRdvsFromTurso(): Promise<RdvRecord[]> {
           if (parsed && typeof parsed === 'object') {
             baseRecord = parsed;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       const rawDate = String(row.date || baseRecord.date || (row.created_at ? String(row.created_at).split('T')[0] : '') || '');
@@ -1142,7 +1220,7 @@ export async function fetchRdvsFromTurso(): Promise<RdvRecord[]> {
 }
 
 export async function saveRdvToTurso(
-  record: RdvRecord, 
+  record: RdvRecord,
   currentUser?: any
 ): Promise<{ success: boolean; error?: string }> {
   const client = getTursoClient();
@@ -1296,7 +1374,7 @@ export async function fetchRdvLogsFromTurso(): Promise<RdvLogItem[]> {
             list.push(parsed);
             continue;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
       list.push({
         id: String(row.id),
@@ -1357,7 +1435,7 @@ export async function fetchRdvSugestoesFromTurso(): Promise<RdvSugestaoItem[]> {
             list.push(parsed);
             continue;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
       list.push({
         id: String(row.id),

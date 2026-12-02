@@ -22,6 +22,7 @@ import {
   NcAc2EtapaEvidencia
 } from '../types/ncAc2Types';
 import { db, storage, auth } from './firebaseConfig';
+import { fetchCollectionFromTurso } from './tursoService';
 import { syncFirebaseAuthSession } from '../context/AuthContext';
 import {
   collection,
@@ -271,6 +272,13 @@ export function isNcAc2Tombstone(id: string): boolean {
 }
 
 export async function fetchNcAc2FromFirestoreDetailed(): Promise<NcAc2SyncResult<NcAc2Record[]>> {
+  const tombstones = new Set(getNcAc2Tombstones());
+  let tursoDocs: NcAc2Record[] = [];
+  try {
+    const rawTurso = await fetchCollectionFromTurso<NcAc2Record>(FIRESTORE_COLLECTION);
+    tursoDocs = rawTurso.filter(d => d && d.id && !tombstones.has(String(d.id)));
+  } catch (_) {}
+
   try {
     let snap: any;
     try {
@@ -292,20 +300,33 @@ export async function fetchNcAc2FromFirestoreDetailed(): Promise<NcAc2SyncResult
       throw queryErr;
     }
 
-    const tombstones = new Set(getNcAc2Tombstones());
     const docs: NcAc2Record[] = [];
+    const seenIds = new Set<string>();
     snap.forEach(docSnap => {
       // Não carregar registros que foram expressamente excluídos neste cliente
       if (!tombstones.has(docSnap.id)) {
+        seenIds.add(docSnap.id);
         docs.push({ id: docSnap.id, ...docSnap.data() } as NcAc2Record);
       }
     });
+    for (const td of tursoDocs) {
+      if (!seenIds.has(String(td.id))) {
+        docs.push(td);
+      }
+    }
     return {
       success: true,
       data: docs,
       source: 'cloud'
     };
   } catch (err: any) {
+    if (tursoDocs.length > 0) {
+      return {
+        success: true,
+        data: tursoDocs,
+        source: 'cloud'
+      };
+    }
     const errorMsg = err?.message || 'Falha ao conectar com o Cloud Firestore';
     console.warn('Erro ao buscar registros da NCAC 2 no Firestore:', errorMsg);
     return {

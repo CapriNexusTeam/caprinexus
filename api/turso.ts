@@ -8,9 +8,17 @@ export const config = {
   maxDuration: 20
 };
 
-const RAW_TURSO_URL = process.env.TURSO_DATABASE_URL || process.env.VITE_TURSO_DATABASE_URL || 'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
+const RAW_TURSO_URL =
+  process.env.TURSO_DATABASE_URL ||
+  process.env.NEW_TURSO_DATABASE_URL ||
+  process.env.VITE_TURSO_DATABASE_URL ||
+  'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
 const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
-const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || process.env.VITE_TURSO_AUTH_TOKEN || '';
+const TURSO_TOKEN =
+  process.env.TURSO_AUTH_TOKEN ||
+  process.env.NEW_TURSO_AUTH_TOKEN ||
+  process.env.VITE_TURSO_AUTH_TOKEN ||
+  '';
 
 const ALL_CHECKLIST_ACESSOS = ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'] as const;
 
@@ -126,7 +134,7 @@ function extractChecklistAcessoFromArgs(args: any[]): string {
         if (parsed && typeof parsed.acesso === 'string') {
           return parsed.acesso.toLowerCase().trim();
         }
-      } catch (_) {}
+      } catch (_) { }
     }
   }
   return '';
@@ -139,7 +147,7 @@ function filterChecklistRowsForUser(rows: any[], allowedAcessos: string[]): any[
       try {
         const parsed = JSON.parse(String(row.raw_data));
         acesso = String(parsed?.acesso || '').toLowerCase().trim();
-      } catch (_) {}
+      } catch (_) { }
     }
     return Boolean(acesso && allowedAcessos.includes(acesso));
   });
@@ -181,7 +189,71 @@ export default async function handler(req: any, res: any) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const { action, sql, args = [], statements = [], table, id, payload, userEmail } = body;
+    const queryCollection = typeof req.query?.collection === 'string' ? req.query.collection : '';
+    const action = req.method === 'GET' && queryCollection ? 'fetch_collection' : body.action;
+    const { sql, args = [], statements = [], table, id } = body;
+
+    // 0. Leitura direta da tabela unificada capri_collection_docs (com parse de raw_data)
+    if (action === 'fetch_collection') {
+      const targetCollection = String(body.collection || queryCollection || '').replace(/[^a-zA-Z0-9_]/g, '');
+      if (!targetCollection) {
+        return res.status(400).json({ error: 'Nome da coleção obrigatório.' });
+      }
+
+      let verifiedUser: VerifiedUserAuth | null = null;
+      if (targetCollection === 'patio_checklists') {
+        verifiedUser = verifyRequestUser(req, body);
+        if (!verifiedUser) {
+          return res.status(401).json({ error: 'Autenticação obrigatória para consultar checklists.' });
+        }
+        if (!verifiedUser.isAdmin && verifiedUser.allowedAcessos.length === 0) {
+          return res.status(403).json({ error: 'Acesso negado (403): Sem permissão para visualizar checklists.' });
+        }
+      }
+
+      const limit = Math.min(Number(body.limit) || 5000, 10000);
+      try {
+        const rs = await client.execute({
+          sql: `
+            SELECT doc_id, area, status, created_at, updated_at, raw_data
+            FROM capri_collection_docs
+            WHERE collection_name = ?
+            ORDER BY updated_at DESC, doc_id ASC
+            LIMIT ?
+          `,
+          args: [targetCollection, limit]
+        });
+
+        let parsedRows = (rs.rows || []).map((row: any) => {
+          let parsed: Record<string, any> = {};
+          if (row.raw_data) {
+            try {
+              parsed = JSON.parse(String(row.raw_data));
+            } catch (_) {}
+          }
+          return {
+            ...parsed,
+            id: parsed.id ?? String(row.doc_id || ''),
+            ...(row.area && !parsed.area ? { area: String(row.area) } : {}),
+            ...(row.status && !parsed.status ? { status: String(row.status) } : {}),
+            ...(row.created_at && !parsed.createdAt ? { createdAt: String(row.created_at) } : {}),
+            ...(row.updated_at && !parsed.updatedAt ? { updatedAt: String(row.updated_at) } : {})
+          };
+        });
+
+        if (targetCollection === 'patio_checklists' && verifiedUser && !verifiedUser.isAdmin) {
+          parsedRows = filterChecklistRowsForUser(parsedRows, verifiedUser.allowedAcessos);
+        }
+
+        return res.status(200).json({ success: true, rows: parsedRows });
+      } catch (errColl: any) {
+        const msg = String(errColl?.message || '');
+        if (msg.toLowerCase().includes('no such table')) {
+          return res.status(200).json({ success: true, rows: [] });
+        }
+        throw errColl;
+      }
+    }
 
     // 1. Execução de instrução SQL parametrizada individual segura
     if (action === 'execute') {

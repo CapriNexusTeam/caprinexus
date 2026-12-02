@@ -10,10 +10,15 @@ export const config = {
 
 const RAW_TURSO_URL =
   process.env.TURSO_DATABASE_URL ||
+  process.env.NEW_TURSO_DATABASE_URL ||
   process.env.VITE_TURSO_DATABASE_URL ||
   'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
 const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
-const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || process.env.VITE_TURSO_AUTH_TOKEN || '';
+const TURSO_TOKEN =
+  process.env.TURSO_AUTH_TOKEN ||
+  process.env.NEW_TURSO_AUTH_TOKEN ||
+  process.env.VITE_TURSO_AUTH_TOKEN ||
+  '';
 
 const ADMIN_ROLES = new Set([
   'admin',
@@ -310,9 +315,51 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           sql: 'SELECT * FROM capri_users ORDER BY name ASC, username ASC'
         });
 
+        const usersList = (rs.rows || []).map(mapTursoRowToUser);
+        const seenKeys = new Set<string>();
+        for (const u of usersList) {
+          if (u.id) seenKeys.add(String(u.id).toLowerCase());
+          if (u.username) seenKeys.add(normalizeUsernameValue(u.username));
+          if (u.email) seenKeys.add(normalizeEmailValue(u.email));
+        }
+
+        try {
+          const docsRs = await client.execute({
+            sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users'`
+          });
+          for (const row of docsRs.rows || []) {
+            try {
+              const parsed = row.raw_data ? JSON.parse(String(row.raw_data)) : {};
+              const id = String(parsed.id || row.doc_id || '').trim();
+              const email = normalizeEmailValue(parsed.email || parsed.Login);
+              const username = normalizeUsernameValue(parsed.username || (email ? email.split('@')[0] : id));
+              if (
+                (id && seenKeys.has(id.toLowerCase())) ||
+                (username && seenKeys.has(username)) ||
+                (email && seenKeys.has(email))
+              ) {
+                continue;
+              }
+              const mapped = mapTursoRowToUser({
+                id,
+                name: parsed.displayName || parsed.name || parsed.Nome || username,
+                username,
+                email,
+                role: parsed.role || parsed.Cargo || 'OPERADOR',
+                status: parsed.active === false || String(parsed.status || '').toLowerCase() === 'inativo' ? 'Inativo' : 'Ativo',
+                raw_data: JSON.stringify(parsed)
+              });
+              usersList.push(mapped);
+              if (id) seenKeys.add(id.toLowerCase());
+              if (username) seenKeys.add(username);
+              if (email) seenKeys.add(email);
+            } catch (_) {}
+          }
+        } catch (_) {}
+
         return res.status(200).json({
           success: true,
-          users: (rs.rows || []).map(mapTursoRowToUser)
+          users: usersList
         });
       }
 

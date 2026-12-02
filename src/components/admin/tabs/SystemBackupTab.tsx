@@ -16,6 +16,7 @@ import {
   FileCheck
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { collection, getDocs, getFirestore } from 'firebase/firestore';
 import { 
   getSystemBackupsSubscription, 
   saveSystemBackupRecord, 
@@ -23,6 +24,7 @@ import {
 } from '../../../services/firebaseService';
 import { fetchProductionEntriesFromTurso } from '../../../services/tursoService';
 import { db } from '../../../services/firebaseConfig';
+import { syncFirebaseAuthSession, useAuth } from '../../../context/AuthContext';
 import { ProductionEntry } from '../../../types';
 import { 
   BACKUP_COLLECTIONS_CATALOG, 
@@ -41,7 +43,35 @@ interface Props {
   addNotification?: (message: string, type: 'success' | 'info' | 'error') => void;
 }
 
+const FULL_FIRESTORE_DUMP_COLLECTIONS = [
+  'boletim_producao',
+  'patio_documentacao',
+  'patio_veiculos',
+  'patio_motoristas',
+  'patio_checklists',
+  'almoxarifado_itens',
+  'almoxarifado_movimentacoes',
+  'ordens_servico',
+  'manutencao_config',
+  'inventario_patrimonial',
+  'patrimonio_ativos',
+  'patrimonio_locais',
+  'absences',
+  'consumo_glp',
+  'horas_extras',
+  'goteiras',
+  'cafe_terceiros',
+  'nc_ac2_records',
+  'fog_applications',
+  'itens_em_revisao',
+  'users',
+  'user_preferences',
+  'audit_logs',
+  'system_config'
+] as const;
+
 export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
+  const { user } = useAuth();
   const [backups, setBackups] = useState<SystemBackupRecord[]>([]);
   const [, setIsLoading] = useState<boolean>(true);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -93,6 +123,14 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
     setIsGenerating(true);
     try {
       addNotification?.('Iniciando extração consolidada de todas as fontes do catálogo...', 'info');
+
+      if (user) {
+        try {
+          await syncFirebaseAuthSession(user);
+        } catch (authErr) {
+          console.warn('Aviso ao sincronizar sessão Firebase Auth antes do backup:', authErr);
+        }
+      }
 
       // 1. Puxar dados do Turso
       let prodEntries: ProductionEntry[] = [];
@@ -180,6 +218,35 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             containsMediaReferences: coll.containsMediaReferences || false
           });
         }
+      }
+
+      // 2.1 Leitura direta garantida de todas as coleções ativas do Firestore via sessão autenticada
+      const modularDb = getFirestore();
+      const fullFirestoreDumpCollections: Record<string, any[]> = {};
+      for (const nomeColecao of FULL_FIRESTORE_DUMP_COLLECTIONS) {
+        try {
+          const snap = await getDocs(collection(modularDb, nomeColecao));
+          const docs = snap.docs.map(docSnap =>
+            sanitizarRegistroParaBackup(nomeColecao, { id: docSnap.id, ...docSnap.data() })
+          );
+          fullFirestoreDumpCollections[nomeColecao] = docs;
+          if (docs.length > 0 && (!firestoreData[nomeColecao] || firestoreData[nomeColecao].length === 0)) {
+            firestoreData[nomeColecao] = docs;
+          }
+        } catch (errColl: any) {
+          console.warn(`[Full Dump] Aviso ao ler coleção '${nomeColecao}':`, errColl?.message || errColl);
+          fullFirestoreDumpCollections[nomeColecao] = firestoreData[nomeColecao] || [];
+        }
+      }
+
+      // Se boletim_producao vier vazio do Firestore mas existir no Turso, preserva fallback no dump
+      if (
+        (!fullFirestoreDumpCollections.boletim_producao || fullFirestoreDumpCollections.boletim_producao.length === 0) &&
+        prodEntries.length > 0
+      ) {
+        fullFirestoreDumpCollections.boletim_producao = prodEntries.map(p =>
+          sanitizarRegistroParaBackup('boletim_producao', p)
+        );
       }
 
       const now = new Date();
@@ -452,6 +519,27 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
           console.warn('Aviso no disparo do download JSON:', downloadErr);
         }
       }, 500);
+
+      // Download automático do dump completo do Firestore (caprinexus_full_firestore_dump.json)
+      const fullDumpPayload = {
+        exportedAt: now.toISOString(),
+        collections: fullFirestoreDumpCollections
+      };
+      const fullDumpBlob = new Blob([JSON.stringify(fullDumpPayload, null, 2)], { type: 'application/json' });
+      setTimeout(() => {
+        try {
+          const dumpUrl = URL.createObjectURL(fullDumpBlob);
+          const dumpLink = document.createElement('a');
+          dumpLink.href = dumpUrl;
+          dumpLink.download = 'caprinexus_full_firestore_dump.json';
+          document.body.appendChild(dumpLink);
+          dumpLink.click();
+          dumpLink.remove();
+          setTimeout(() => URL.revokeObjectURL(dumpUrl), 2000);
+        } catch (dumpErr) {
+          console.warn('Aviso no disparo do download caprinexus_full_firestore_dump.json:', dumpErr);
+        }
+      }, 1100);
 
       // 6. Salvar registro fiel no Firestore (com propagação explícita de falha)
       const newRecord: SystemBackupRecord = {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import firebase from 'firebase/compat/app';
 import { db, auth } from '../services/firebaseConfig';
+import { fetchCollectionFromTurso } from '../services/tursoService';
 import { getSafeDate } from '../utils';
 
 export interface UseFirestoreCollectionOptions {
@@ -184,6 +185,12 @@ export function useFirestoreCollection<T extends { id?: any }>(
   const refreshFromServer = useCallback(async (): Promise<T[]> => {
     const snapshot = await buildQuery().get({ source: 'server' });
     const items = mapSnapshotItems(snapshot);
+    if (items.length === 0 && latestDataRef.current.length > 0) {
+      setSyncedWithServer(true);
+      setLoading(false);
+      setError(null);
+      return latestDataRef.current;
+    }
     latestDataRef.current = items;
     setData(items);
     persistCacheSnapshot(items);
@@ -212,6 +219,12 @@ export function useFirestoreCollection<T extends { id?: any }>(
         (snapshot) => {
           if (!isSubscribed) return;
           const items = mapSnapshotItems(snapshot);
+
+          if (items.length === 0 && latestDataRef.current.length > 0) {
+            setLoading(false);
+            setError(null);
+            return;
+          }
 
           latestDataRef.current = items;
           setData(items);
@@ -278,6 +291,19 @@ export function useFirestoreCollection<T extends { id?: any }>(
         document.addEventListener('visibilitychange', handleVisibility);
       }
     }
+
+    // Carrega dados do novo Turso (capri_collection_docs) imediatamente
+    fetchCollectionFromTurso<T>(collectionName)
+      .then((tursoItems) => {
+        if (!isSubscribed || !Array.isArray(tursoItems) || tursoItems.length === 0) return;
+        latestDataRef.current = tursoItems;
+        setData(tursoItems);
+        persistCacheSnapshot(tursoItems);
+        setSyncedWithServer(true);
+        setLoading(false);
+        setError(null);
+      })
+      .catch(() => {});
 
     // Inicia o listener de imediato
     setupListener();

@@ -1,6 +1,7 @@
 // src/services/manutencaoService.ts - Serviço Central de Manutenção (CMMS) TALOS
 
 import { db, auth } from './firebaseConfig';
+import { fetchCollectionFromTurso } from './tursoService';
 import { 
   OrdemServico, 
   PlanoPreventiva, 
@@ -223,44 +224,67 @@ class ManutencaoService {
     this.initRealtimeFirestore();
   }
 
+  private mapRawOrdem(id: string, data: any): OrdemServico {
+    const rawNum = String(data.numeroOS || data.numeroOs || id).replace(/\D/g, '');
+    const numInt = parseInt(rawNum, 10) || 0;
+    const statusMapeado: OsStatus = (data.status === 'Concluido' || data.status === 'CONCLUIDA')
+      ? 'CONCLUIDA'
+      : ((data.status === 'Em Aberto' || data.status === 'ABERTA') ? 'ABERTA' : (data.status || 'ABERTA'));
+
+    return {
+      id,
+      dataAbertura: data.dataAbertura || new Date().toISOString().split('T')[0],
+      equipamento: data.equipamento || data.nomeEquipamento || 'Geral',
+      tipoManutencao: data.tipoManutencao || 'Corretiva',
+      descricaoOcorrencia: data.descricaoOcorrencia || data.descricao || '',
+      ...data,
+      numeroOs: numInt,
+      numeroOS: data.numeroOS || String(numInt).padStart(2, '0'),
+      numeroOSFormatado: data.numeroOSFormatado || `OS-${String(numInt).padStart(2, '0')}`,
+      titulo: data.titulo || `${data.equipamento || data.nomeEquipamento || 'Equipamento'} - ${data.tipoManutencao || data.tipo || 'Manutenção'}`,
+      nomeEquipamento: data.nomeEquipamento || data.equipamento || 'Geral',
+      departamento: data.departamento || data.setor || 'Geral',
+      setor: data.setor || data.departamento || 'Geral',
+      abertoPor: data.abertoPor || data.solicitante || 'Operador',
+      solicitante: data.solicitante || data.abertoPor || 'Operador',
+      descricao: data.descricao || data.descricaoOcorrencia || '',
+      status: statusMapeado,
+      custo: Number(data.custo) || 0,
+    } as unknown as OrdemServico;
+  }
+
+  private async loadOrdensFromTursoFallback() {
+    try {
+      const tursoOrdens = await fetchCollectionFromTurso<any>(COLS.ORDENS);
+      if (Array.isArray(tursoOrdens) && tursoOrdens.length > 0 && this.ordens.length === 0) {
+        const loaded = tursoOrdens
+          .filter(d => d && d.excluido !== true)
+          .map(d => this.mapRawOrdem(String(d.id), d));
+        loaded.sort((a, b) => (b.numeroOs || 0) - (a.numeroOs || 0));
+        this.ordens = loaded;
+        this.saveToCache();
+        this.notify();
+      }
+    } catch (err) {
+      console.warn('[ManutencaoService] Aviso ao ler Turso ordens_servico:', err);
+    }
+  }
+
   private initRealtimeFirestore() {
     if (this.isInitialized) return;
     this.isInitialized = true;
 
+    void this.loadOrdensFromTursoFallback();
+
     try {
       // 1. Snapshot de Ordens de Serviço (carregamento completo e ordenação em memória segura)
       const unsubOrdens = db.collection(COLS.ORDENS).onSnapshot(snap => {
+        if (snap.empty && this.ordens.length > 0) {
+          return;
+        }
         const loaded = snap.docs
           .filter(doc => doc.data()?.excluido !== true)
-          .map(doc => {
-          const data = doc.data();
-          const rawNum = String(data.numeroOS || data.numeroOs || doc.id).replace(/\D/g, '');
-          const numInt = parseInt(rawNum, 10) || 0;
-          const statusMapeado: OsStatus = (data.status === 'Concluido' || data.status === 'CONCLUIDA') 
-            ? 'CONCLUIDA' 
-            : ((data.status === 'Em Aberto' || data.status === 'ABERTA') ? 'ABERTA' : (data.status || 'ABERTA'));
-
-          return {
-            id: doc.id,
-            dataAbertura: data.dataAbertura || new Date().toISOString().split('T')[0],
-            equipamento: data.equipamento || data.nomeEquipamento || 'Geral',
-            tipoManutencao: data.tipoManutencao || 'Corretiva',
-            descricaoOcorrencia: data.descricaoOcorrencia || data.descricao || '',
-            ...data,
-            numeroOs: numInt,
-            numeroOS: data.numeroOS || String(numInt).padStart(2, '0'),
-            numeroOSFormatado: data.numeroOSFormatado || `OS-${String(numInt).padStart(2, '0')}`,
-            titulo: data.titulo || `${data.equipamento || data.nomeEquipamento || 'Equipamento'} - ${data.tipoManutencao || data.tipo || 'Manutenção'}`,
-            nomeEquipamento: data.nomeEquipamento || data.equipamento || 'Geral',
-            departamento: data.departamento || data.setor || 'Geral',
-            setor: data.setor || data.departamento || 'Geral',
-            abertoPor: data.abertoPor || data.solicitante || 'Operador',
-            solicitante: data.solicitante || data.abertoPor || 'Operador',
-            descricao: data.descricao || data.descricaoOcorrencia || '',
-            status: statusMapeado,
-            custo: Number(data.custo) || 0,
-          } as unknown as OrdemServico;
-        });
+          .map(doc => this.mapRawOrdem(doc.id, doc.data()));
         loaded.sort((a, b) => (b.numeroOs || 0) - (a.numeroOs || 0));
         this.ordens = loaded;
         this.saveToCache();
