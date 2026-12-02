@@ -36,8 +36,7 @@ const ADMIN_ROLES = new Set([
 ]);
 
 const ADMIN_USERNAMES = new Set([
-  'wilianjcr',
-  'wilian',
+  'developments',
   'pedro.silverio',
   'sergioti',
   'admin',
@@ -45,8 +44,7 @@ const ADMIN_USERNAMES = new Set([
 ]);
 
 const ADMIN_EMAILS = new Set([
-  'wilian@capricorniocoffees.com.br',
-  'wilianjcr@caprinexus.local',
+  'developments@capricorniocoffees.com.br',
   'pedro.silverio@capricorniocoffees.com.br',
   'pedro.silverio@caprinexus.local',
   'sergio@capricorniocoffees.com.br',
@@ -54,7 +52,7 @@ const ADMIN_EMAILS = new Set([
 ]);
 
 const ADMIN_IDS = new Set([
-  'master_wilian_admin',
+  'master_developments_admin',
   'user_pedro_silverio',
   'user_sergio_ti'
 ]);
@@ -246,7 +244,7 @@ export async function authenticateAndLoadUser(
     const dbUsername = normalizeAuthText(row.username || cleanUsername).replace(/^@+/, '');
     const dbEmail = String(row.email || cleanEmail).trim().toLowerCase();
 
-    const isMaster = Boolean(rawExtra.isMaster) || dbUsername === 'wilianjcr' || dbUsername === 'wilian';
+    const isMaster = Boolean(rawExtra.isMaster) || dbUsername === 'developments' || dbEmail === 'developments@capricorniocoffees.com.br';
     const isAdmin =
       isMaster ||
       ADMIN_ROLES.has(role) ||
