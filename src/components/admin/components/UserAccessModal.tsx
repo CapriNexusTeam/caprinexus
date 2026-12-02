@@ -74,25 +74,18 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   const isSavingRef = useRef(false);
   const [saveStatus, setSaveStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Detecta se houve alguma alteração em relação aos dados originais
+  // Detecta se houve alguma alteração em relação aos dados originais (comparação ordenada por valor)
   const hasChanges = useMemo(() => {
-    if (legacyModules.length !== initialData.legacyModules.length) return true;
+    const normSort = (arr: string[]) => Array.from(new Set(arr.map(s => String(s).trim()).filter(Boolean))).sort().join('|');
+    if (normSort(legacyModules) !== normSort(initialData.legacyModules)) return true;
 
-    const currentMods = getOperationalModules(Array.from(selectedModules));
-    const initialMods = getOperationalModules(initialData.allowedModules);
-    if (currentMods.length !== initialMods.length) return true;
-    const currentModSet = new Set(currentMods);
-    for (const m of initialMods) {
-      if (!currentModSet.has(m)) return true;
-    }
+    const currentMods = normSort(Array.from(selectedModules));
+    const initialMods = normSort(initialData.allowedModules);
+    if (currentMods !== initialMods) return true;
 
-    const currentCaps = Array.from(selectedCaps);
-    const initialCaps = initialData.specialCapabilities || [];
-    if (currentCaps.length !== initialCaps.length) return true;
-    const currentCapSet = new Set(currentCaps);
-    for (const c of initialCaps) {
-      if (!currentCapSet.has(c)) return true;
-    }
+    const currentCaps = normSort(Array.from(selectedCaps));
+    const initialCaps = normSort(initialData.specialCapabilities || []);
+    if (currentCaps !== initialCaps) return true;
 
     return false;
   }, [selectedModules, selectedCaps, legacyModules, initialData]);
@@ -240,23 +233,21 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     setLegacyModules([]);
   };
 
-  // Salvar permissões diretamente com Read-After-Write
+  // Salvar permissões diretamente com Read-After-Write (sempre dispara persistência em PUT /api/users)
   const handleSave = async () => {
     if (isSavingRef.current || isSaving) return;
-
-    if (!hasChanges) {
-      addNotification?.('Nenhuma alteração foi realizada nos acessos.', 'info');
-      onClose();
-      return;
-    }
 
     isSavingRef.current = true;
     setIsSaving(true);
     setSaveStatus(null);
 
     try {
-      const allowedArray = getOperationalModules(Array.from(selectedModules));
+      const allowedArray = Array.from(new Set([
+        ...getOperationalModules(Array.from(selectedModules)),
+        ...Array.from(selectedModules).map(m => normalizeNavigationId(m)).filter(Boolean)
+      ]));
       const capsArray = Array.from(selectedCaps);
+      const cleanUsername = String(user.username || '').trim().replace(/^@+/, '').toLowerCase();
 
       const result = await saveUserAccess(
         user.id,
@@ -264,12 +255,12 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
         capsArray,
         {
           useCustomPermissions: true,
-          username: user.username,
+          username: cleanUsername,
           email: user.email,
           name: user.name,
           displayName: user.displayName,
           role: user.role,
-          status: user.status
+          status: user.status || 'Ativo'
         }
       );
 

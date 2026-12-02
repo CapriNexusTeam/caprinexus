@@ -35,8 +35,21 @@ export const UserManagementView: React.FC<UserManagementViewProps> = (props) => 
       }
     };
     void loadDirect();
+
+    const handleRefresh = () => {
+      void loadDirect();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('capri_permissions_updated', handleRefresh);
+      window.addEventListener('capri_user_deleted', handleRefresh);
+    }
+
     return () => {
       active = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('capri_permissions_updated', handleRefresh);
+        window.removeEventListener('capri_user_deleted', handleRefresh);
+      }
     };
   }, []);
 

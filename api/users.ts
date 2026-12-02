@@ -203,6 +203,12 @@ export default async function handler(req: any, res: any) {
       const nextAllowed = Array.isArray(body.allowedModules)
         ? body.allowedModules
         : parseJsonSafe<string[]>(existingRaw.allowedModules, Object.keys(nextPerms || {}));
+      const nextCaps = Array.isArray(body.specialCapabilities)
+        ? body.specialCapabilities
+        : parseJsonSafe<string[]>(existingRaw.specialCapabilities, []);
+      const nextRdv = body.rdvAccess && typeof body.rdvAccess === 'object'
+        ? body.rdvAccess
+        : parseJsonSafe<Record<string, boolean>>(existingRaw.rdvAccess, {});
       const nextIsMaster = resolvedUsername === 'developments' ? true : Boolean(body.isMaster === true && resolvedUsername !== 'wilianjcr');
 
       const mergedRaw = {
@@ -218,8 +224,11 @@ export default async function handler(req: any, res: any) {
         status: nextStatus,
         isMaster: nextIsMaster,
         isAdmin: nextRole === 'admin',
+        useCustomPermissions: true,
         permissions: nextPerms,
         allowedModules: nextAllowed,
+        specialCapabilities: nextCaps,
+        rdvAccess: nextRdv,
         updatedAt: nowIso
       };
       delete mergedRaw.password;
@@ -246,12 +255,14 @@ export default async function handler(req: any, res: any) {
         sql: `
           UPDATE capri_users
           SET email = ?, name = ?, display_name = ?, role = ?, status = ?,
-              allowed_modules = ?, permissions = ?, raw_data = ?, updated_at = ?
+              use_custom_permissions = 1, allowed_modules = ?, special_capabilities = ?,
+              permissions = ?, rdv_access = ?, raw_data = ?, updated_at = ?
           WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
         `,
         args: [
           nextEmail, nextName, nextName, nextRole, nextStatus,
-          JSON.stringify(nextAllowed || []), JSON.stringify(nextPerms || {}), rawJson, nowIso,
+          JSON.stringify(nextAllowed || []), JSON.stringify(nextCaps || []),
+          JSON.stringify(nextPerms || {}), JSON.stringify(nextRdv || {}), rawJson, nowIso,
           resolvedId, resolvedUsername
         ]
       });

@@ -646,41 +646,38 @@ export async function saveUserAccess(
     updatedAt: new Date().toISOString()
   };
 
-  // 1. Grava permissões via endpoint seguro /api/user-access (Turso libSQL)
-  if (extraUpdates?.username) {
-    const cleanU = extraUpdates.username.trim().replace(/\s+/g, '.');
+  // 1. Grava permissões via endpoint oficial PUT /api/users (sincroniza users e capri_users no Turso)
+  const cleanU = extraUpdates?.username
+    ? extraUpdates.username.trim().replace(/^@+/, '').toLowerCase().replace(/\s+/g, '.')
+    : '';
+  if (cleanU) {
     payload.username = cleanU;
-    payload.usernameLower = cleanU.toLowerCase();
+    payload.usernameLower = cleanU;
   }
 
   const headers = buildApiSessionHeaders();
-  if (auth.currentUser) {
-    try {
-      const idToken = await auth.currentUser.getIdToken(false);
-      if (idToken) headers.Authorization = `Bearer ${idToken}`;
-    } catch (_) {}
-  }
+  const resolvedActive = extraUpdates?.status
+    ? String(extraUpdates.status).trim().toLowerCase() !== 'inativo'
+    : true;
 
-  const apiRes = await fetch('/api/user-access', {
-    method: 'POST',
+  const apiRes = await fetch('/api/users', {
+    method: 'PUT',
     cache: 'no-store',
     headers,
     body: JSON.stringify({
-      action: 'update_permissions',
+      id: userId,
       targetUserId: userId,
+      username: cleanU || undefined,
+      email: extraUpdates?.email,
+      name: extraUpdates?.name || extraUpdates?.displayName,
+      role: extraUpdates?.role,
+      active: resolvedActive,
+      status: resolvedActive ? 'Ativo' : 'Inativo',
       allowedModules: normalizedModules,
       specialCapabilities: normalizedCapabilities,
       permissions: granularPermissions,
       rdvAccess: payload.rdvAccess,
-      userSnapshot: {
-        id: userId,
-        username: extraUpdates?.username,
-        email: extraUpdates?.email,
-        name: extraUpdates?.name,
-        displayName: extraUpdates?.displayName,
-        role: extraUpdates?.role,
-        status: extraUpdates?.status
-      }
+      isMaster: cleanU === 'developments'
     })
   });
 
