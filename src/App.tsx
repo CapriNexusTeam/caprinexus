@@ -12,6 +12,7 @@ import LoginView from './components/LoginView';
 import { Spinner, NotificationContainer, Button } from './components/ui';
 import EditTicketModal from './components/EditTicketModal';
 import ErrorBoundary from './components/ErrorBoundary';
+import { ModuleErrorBoundary } from './shared/components/ui';
 import { hasPermission, isAdminOrMaster, ROLE_DISPLAY_NAMES, requestModuleAccess, getDefaultRouteForUser, getDefaultViewForUser } from './rbac';
 import { ShieldAlert, UserPlus, CheckCircle2 } from 'lucide-react';
 import { UpdateNotificationPopup } from './components/UpdateNotificationPopup';
@@ -575,9 +576,11 @@ const App: React.FC = () => {
         setTheme={setTheme}
       >
         <ErrorBoundary>
-          <Suspense fallback={<div className="h-full w-full flex items-center justify-center"><Spinner /></div>}>
-            {renderView()}
-          </Suspense>
+          <ModuleErrorBoundary key={view} moduleName={view}>
+            <Suspense fallback={<div className="h-full w-full flex items-center justify-center"><Spinner /></div>}>
+              {renderView()}
+            </Suspense>
+          </ModuleErrorBoundary>
         </ErrorBoundary>
       </Layout>
       <NotificationContainer />
