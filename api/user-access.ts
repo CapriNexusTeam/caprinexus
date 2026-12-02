@@ -343,10 +343,18 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
               const mapped = mapTursoRowToUser({
                 id,
                 name: parsed.displayName || parsed.name || parsed.Nome || username,
+                display_name: parsed.displayName || parsed.name || parsed.Nome || username,
                 username,
                 email,
-                role: parsed.role || parsed.Cargo || 'OPERADOR',
+                role: parsed.role || parsed.Cargo || 'requester',
                 status: parsed.active === false || String(parsed.status || '').toLowerCase() === 'inativo' ? 'Inativo' : 'Ativo',
+                use_custom_permissions: parsed.useCustomPermissions !== false ? 1 : 0,
+                force_password_change: parsed.forcePasswordChange ? 1 : 0,
+                allowed_modules: JSON.stringify(Array.isArray(parsed.allowedModules) ? parsed.allowedModules : []),
+                special_capabilities: JSON.stringify(Array.isArray(parsed.specialCapabilities) ? parsed.specialCapabilities : []),
+                permissions: JSON.stringify(parsed.permissions && typeof parsed.permissions === 'object' ? parsed.permissions : {}),
+                rdv_access: JSON.stringify(parsed.rdvAccess && typeof parsed.rdvAccess === 'object' ? parsed.rdvAccess : {}),
+                updated_at: String(parsed.updatedAt || ''),
                 raw_data: JSON.stringify(parsed)
               });
               usersList.push(mapped);
