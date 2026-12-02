@@ -66,7 +66,7 @@ const Header: React.FC<HeaderProps> = ({
         <header className={`flex items-center justify-between px-4 sm:px-6 ${headerClass}`}>
             {/* Left Side: Botão de Menu de Navegação + Logo CAPRI NEXUS */}
             <div className="flex items-center gap-3.5 pointer-events-auto">
-                <div 
+                <div
                     className={`talos-menu-btn-container ${isWelcome ? 'is-welcome' : ''}`}
                 >
                     <span className="talos-menu-btn-contour" aria-hidden="true" />
@@ -108,11 +108,10 @@ const Header: React.FC<HeaderProps> = ({
                 <button
                     type="button"
                     onClick={toggleNotificationPanel}
-                    className={`relative p-2 rounded-full border transition-all cursor-pointer flex items-center justify-center ${
-                        isWelcome
-                            ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15'
-                            : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-750 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 shadow-xs'
-                    }`}
+                    className={`relative p-2 rounded-full border transition-all cursor-pointer flex items-center justify-center ${isWelcome
+                        ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15'
+                        : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-750 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 shadow-xs'
+                        }`}
                     title={`Central de Notificações${unreadNotificationCount > 0 ? ` (${unreadNotificationCount} não lidas)` : ' (Tudo em dia)'}`}
                     aria-label="Abrir central de notificações"
                 >
@@ -129,11 +128,10 @@ const Header: React.FC<HeaderProps> = ({
                     <button
                         type="button"
                         onClick={() => setThemeMenuOpen(prev => !prev)}
-                        className={`p-2 rounded-full border transition-all cursor-pointer flex items-center justify-center ${
-                            isWelcome
-                                ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15'
-                                : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-750 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 shadow-xs'
-                        }`}
+                        className={`p-2 rounded-full border transition-all cursor-pointer flex items-center justify-center ${isWelcome
+                            ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15'
+                            : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-750 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 shadow-xs'
+                            }`}
                         title="Alterar Tema Visual do Sistema"
                         aria-label="Alterar Tema Visual"
                     >
@@ -158,11 +156,10 @@ const Header: React.FC<HeaderProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => { setTheme('dark-modern'); setThemeMenuOpen(false); }}
-                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                                            theme === 'dark-modern'
-                                                ? 'bg-slate-900 text-amber-400 shadow-xs border border-slate-700'
-                                                : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
-                                        }`}
+                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${theme === 'dark-modern'
+                                            ? 'bg-slate-900 text-amber-400 shadow-xs border border-slate-700'
+                                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                                            }`}
                                     >
                                         <Moon size={12} />
                                         <span>Escuro</span>
@@ -170,11 +167,10 @@ const Header: React.FC<HeaderProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => { setTheme('light-modern'); setThemeMenuOpen(false); }}
-                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                                            theme === 'light-modern'
-                                                ? 'bg-white text-amber-600 shadow-xs border border-slate-200'
-                                                : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
-                                        }`}
+                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${theme === 'light-modern'
+                                            ? 'bg-white text-amber-600 shadow-xs border border-slate-200'
+                                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                                            }`}
                                     >
                                         <Sun size={12} />
                                         <span>Claro</span>
@@ -191,11 +187,10 @@ const Header: React.FC<HeaderProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => { setTheme('dark-solid'); setThemeMenuOpen(false); }}
-                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                                            theme === 'dark-solid'
-                                                ? 'bg-slate-900 text-amber-400 shadow-xs border border-slate-700'
-                                                : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
-                                        }`}
+                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${theme === 'dark-solid'
+                                            ? 'bg-slate-900 text-amber-400 shadow-xs border border-slate-700'
+                                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                                            }`}
                                     >
                                         <Moon size={12} />
                                         <span>Escuro</span>
@@ -203,11 +198,10 @@ const Header: React.FC<HeaderProps> = ({
                                     <button
                                         type="button"
                                         onClick={() => { setTheme('light-solid'); setThemeMenuOpen(false); }}
-                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                                            theme === 'light-solid'
-                                                ? 'bg-white text-amber-600 shadow-xs border border-slate-200'
-                                                : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
-                                        }`}
+                                        className={`px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${theme === 'light-solid'
+                                            ? 'bg-white text-amber-600 shadow-xs border border-slate-200'
+                                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'
+                                            }`}
                                     >
                                         <Sun size={12} />
                                         <span>Claro</span>
@@ -223,11 +217,10 @@ const Header: React.FC<HeaderProps> = ({
                     <button
                         type="button"
                         onClick={() => setUserMenuOpen(prev => !prev)}
-                        className={`flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-                            isWelcome
-                                ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15'
-                                : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-100 border-slate-200/80 dark:border-slate-700 shadow-xs'
-                        }`}
+                        className={`flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full border transition-all cursor-pointer ${isWelcome
+                            ? 'bg-slate-900/60 hover:bg-slate-800/80 text-white border-white/15'
+                            : 'bg-slate-100/90 hover:bg-slate-200/90 dark:bg-slate-800/80 dark:hover:bg-slate-750 text-slate-800 dark:text-slate-100 border-slate-200/80 dark:border-slate-700 shadow-xs'
+                            }`}
                         title="Meu Perfil e Opções"
                         aria-label="Abrir menu do usuário"
                     >

@@ -30,6 +30,7 @@ scratch/
 .tempmediaStorage/
 
 # Database daily backup dumps (saved in OneDrive)
+backups/
 backups/*.json
 backups/*.xlsx
 

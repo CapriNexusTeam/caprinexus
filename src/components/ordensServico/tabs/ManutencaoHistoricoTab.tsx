@@ -1,17 +1,17 @@
 // src/components/ordensServico/tabs/ManutencaoHistoricoTab.tsx - Central de Relatórios Multicritério & Kardex de Peças e Insumos por O.S
 import React, { useState, useMemo } from 'react';
-import { 
-  FileText, 
-  Download, 
-  Printer, 
-  Search, 
-  Filter, 
-  Calendar, 
-  DollarSign, 
-  Clock, 
-  CheckCircle2, 
-  Wrench, 
-  Layers, 
+import {
+  FileText,
+  Download,
+  Printer,
+  Search,
+  Filter,
+  Calendar,
+  DollarSign,
+  Clock,
+  CheckCircle2,
+  Wrench,
+  Layers,
   Sparkles,
   RotateCcw,
   Package,
@@ -188,8 +188,8 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
     // Filtra pelo termo de peça, se informado
     if (pecaFiltro.trim()) {
       const q = pecaFiltro.toLowerCase();
-      return lista.filter(item => 
-        item.codigo.toLowerCase().includes(q) || 
+      return lista.filter(item =>
+        item.codigo.toLowerCase().includes(q) ||
         item.descricao.toLowerCase().includes(q)
       );
     }
@@ -448,10 +448,10 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
 
   return (
     <div className="space-y-6">
-      
+
       {/* 1. PAINEL DE FILTROS MULTICRITÉRIO */}
       <div className="bg-[#F8FAFC]/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 rounded-md p-5 shadow-sm space-y-4">
-        
+
         {/* Cabeçalho do Painel + Ações Rápidas de Período */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
@@ -672,17 +672,16 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
 
       {/* 3. BARRA DE CONTROLE DA GRADE E BOTÕES DE EXPORTAÇÃO */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#F8FAFC]/95 dark:bg-slate-900/90 p-3 rounded-md border border-slate-200 dark:border-slate-800">
-        
+
         {/* Toggle de Visão */}
         <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-md text-xs font-bold w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setViewMode('kardex_pecas')}
-            className={`px-3 py-1.5 rounded-md transition cursor-pointer flex items-center gap-1.5 ${
-              viewMode === 'kardex_pecas'
-                ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-            }`}
+            className={`px-3 py-1.5 rounded-md transition cursor-pointer flex items-center gap-1.5 ${viewMode === 'kardex_pecas'
+              ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
           >
             <Boxes size={14} />
             <span>Kardex de Peças & Insumos ({itensMovimentados.length})</span>
@@ -691,11 +690,10 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
           <button
             type="button"
             onClick={() => setViewMode('ordens')}
-            className={`px-3 py-1.5 rounded-md transition cursor-pointer flex items-center gap-1.5 ${
-              viewMode === 'ordens'
-                ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-            }`}
+            className={`px-3 py-1.5 rounded-md transition cursor-pointer flex items-center gap-1.5 ${viewMode === 'ordens'
+              ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
           >
             <Wrench size={14} />
             <span>Ordens de Serviço ({filteredOrders.length})</span>
@@ -748,13 +746,12 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
                 {itensMovimentados.map((item, idx) => (
-                  <tr 
-                    key={item.id} 
-                    className={`${
-                      idx % 2 === 0
-                        ? 'bg-[#F8FAFC] dark:bg-slate-900/95'
-                        : 'bg-[#EEF2F6] dark:bg-slate-800/50'
-                    } hover:bg-blue-100/50 dark:hover:bg-slate-700/60 transition`}
+                  <tr
+                    key={item.id}
+                    className={`${idx % 2 === 0
+                      ? 'bg-[#F8FAFC] dark:bg-slate-900/95'
+                      : 'bg-[#EEF2F6] dark:bg-slate-800/50'
+                      } hover:bg-blue-100/50 dark:hover:bg-slate-700/60 transition`}
                   >
                     <td className="p-3.5 whitespace-nowrap text-slate-500">
                       {item.data}
@@ -850,13 +847,12 @@ export const ManutencaoHistoricoTab: React.FC<ManutencaoHistoricoTabProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
                 {filteredOrders.map((order, idx) => (
-                  <tr 
+                  <tr
                     key={order.id || order.numeroOs}
-                    className={`${
-                      idx % 2 === 0
-                        ? 'bg-[#F8FAFC] dark:bg-slate-900/95'
-                        : 'bg-[#EEF2F6] dark:bg-slate-800/50'
-                    } hover:bg-blue-100/50 dark:hover:bg-slate-700/60 transition`}
+                    className={`${idx % 2 === 0
+                      ? 'bg-[#F8FAFC] dark:bg-slate-900/95'
+                      : 'bg-[#EEF2F6] dark:bg-slate-800/50'
+                      } hover:bg-blue-100/50 dark:hover:bg-slate-700/60 transition`}
                   >
                     <td className="p-3.5 font-mono font-black text-blue-600 dark:text-blue-400">
                       {order.numeroOSFormatado || `OS-${String(order.numeroOs).padStart(2, '0')}`}

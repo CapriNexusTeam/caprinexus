@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Truck, X, Sparkles } from 'lucide-react';
+import { Truck, X, Sparkles, Loader2 } from 'lucide-react';
 import { VeiculoPatio, TipoOperacaoPatio, CadastroMotoristaHistorico } from '../types';
 
 interface CadastrarEntradaModalProps {
   isOpen: boolean;
   onClose: () => void;
   motoristasHistorico: CadastroMotoristaHistorico[];
-  onConfirmar: (veiculo: VeiculoPatio, motorista: CadastroMotoristaHistorico) => void;
+  onConfirmar: (veiculo: VeiculoPatio, motorista: CadastroMotoristaHistorico) => void | Promise<void>;
   placaInicial?: string;
 }
 
@@ -121,12 +121,26 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
     autoCompleteAtivo
   ]);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const handleExplicitClose = () => {
+    if (isSubmitting) return;
     try {
       sessionStorage.removeItem(STORAGE_MODAL_DRAFT_KEY);
     } catch (_) {}
     onClose();
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        handleExplicitClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting]);
 
   if (!isOpen) return null;
 
@@ -148,8 +162,9 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
     setAutoCompleteAtivo(false);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     if (!formPlaca.trim() || !formMotorista.trim() || !formTransportadora.trim()) {
       alert('Por favor, preencha os campos obrigatórios (Placa, Motorista e Transportadora).');
@@ -160,6 +175,9 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
       alert('Por favor, informe a Descrição do produto/carga quando a opção "Outros" estiver selecionada.');
       return;
     }
+
+    setIsSubmitting(true);
+    try {
 
     const agora = new Date();
     const horaAtual = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -212,23 +230,26 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
       ultimaVisita: dataAtual
     };
 
-    onConfirmar(novoVeiculo, motoristaInfo);
+      await Promise.resolve(onConfirmar(novoVeiculo, motoristaInfo));
 
-    // Limpa rascunho temporário, formulário e fecha
-    try {
-      sessionStorage.removeItem(STORAGE_MODAL_DRAFT_KEY);
-    } catch (_) {}
-    setFormPlaca('');
-    setFormMotorista('');
-    setFormCpf('');
-    setFormWhatsapp('');
-    setFormTransportadora('');
-    setFormOrigem('');
-    setFormDestino('');
-    setFormTipoProdutoCarga('Café');
-    setFormDescricaoCarga('');
-    setFormObservacoes('');
-    setAutoCompleteAtivo(false);
+      // Limpa rascunho temporário, formulário e fecha
+      try {
+        sessionStorage.removeItem(STORAGE_MODAL_DRAFT_KEY);
+      } catch (_) {}
+      setFormPlaca('');
+      setFormMotorista('');
+      setFormCpf('');
+      setFormWhatsapp('');
+      setFormTransportadora('');
+      setFormOrigem('');
+      setFormDestino('');
+      setFormTipoProdutoCarga('Café');
+      setFormDescricaoCarga('');
+      setFormObservacoes('');
+      setAutoCompleteAtivo(false);
+    } finally {
+      setIsSubmitting(false);
+    }
     onClose();
   };
 
@@ -404,15 +425,18 @@ export const CadastrarEntradaModal: React.FC<CadastrarEntradaModalProps> = ({
             <button
               type="button"
               onClick={handleExplicitClose}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition"
+              disabled={isSubmitting}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 transition"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs cursor-pointer transition flex items-center gap-2"
+              disabled={isSubmitting}
+              className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition flex items-center gap-2"
             >
-              Confirmar Entrada e Abrir Checklist ➔
+              {isSubmitting && <Loader2 size={14} className="animate-spin" />}
+              <span>{isSubmitting ? 'Salvando...' : 'Confirmar Entrada e Abrir Checklist ➔'}</span>
             </button>
           </div>
         </form>

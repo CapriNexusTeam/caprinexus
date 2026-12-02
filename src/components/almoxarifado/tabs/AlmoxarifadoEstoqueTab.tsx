@@ -658,6 +658,22 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                 <option value="maior_valor">Maior Valor em R$</option>
               </select>
             </div>
+
+            {(busca.trim() !== '' || statusFiltro !== 'TODOS' || categoriaFiltro !== 'TODAS' || localFiltro !== 'TODOS') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBusca('');
+                  setStatusFiltro('TODOS');
+                  setCategoriaFiltro('TODAS');
+                  setLocalFiltro('TODOS');
+                }}
+                className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <XCircle size={13} />
+                <span>Limpar filtros</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -670,12 +686,28 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
           <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
             Ajuste os filtros de pesquisa ou cadastre uma nova peça para compor o estoque do almoxarifado.
           </p>
-          <button
-            onClick={onOpenNovoItem}
-            className="mt-4 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider cursor-pointer shadow-xs transition-all"
-          >
-            + Cadastrar Primeira Peça
-          </button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {(busca.trim() !== '' || statusFiltro !== 'TODOS' || categoriaFiltro !== 'TODAS' || localFiltro !== 'TODOS') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBusca('');
+                  setStatusFiltro('TODOS');
+                  setCategoriaFiltro('TODAS');
+                  setLocalFiltro('TODOS');
+                }}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider cursor-pointer shadow-xs transition-all"
+              >
+                Limpar filtros
+              </button>
+            )}
+            <button
+              onClick={onOpenNovoItem}
+              className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs uppercase tracking-wider cursor-pointer shadow-xs transition-all"
+            >
+              + Cadastrar Primeira Peça
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -1301,7 +1333,7 @@ export const AlmoxarifadoEstoqueTab: React.FC<AlmoxarifadoEstoqueTabProps> = ({
                     {/* Tabela dos Itens da Localização */}
                     <div className="overflow-x-auto capri-table-scroll">
                       <table className="w-full text-xs text-center border-collapse min-w-[900px]">
-                        <thead className="text-[10px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider bg-slate-100/90 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+                        <thead className="sticky top-0 z-20 text-[10px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider bg-slate-100/90 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 shadow-xs">
                           <tr className="divide-x divide-slate-200 dark:divide-slate-800">
                             <th className="py-2.5 px-3 text-center font-bold w-28">Código</th>
                             <th className="py-2.5 px-4 text-center font-bold">Descrição da Peça</th>

@@ -83,6 +83,17 @@ export const AlmoxarifadoMovimentoModal: React.FC<AlmoxarifadoMovimentoModalProp
   const [validade, setValidade] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   // Vínculo com Ordem de Serviço (O.S)
   const [vincularOs, setVincularOs] = useState(false);
   const [osBusca, setOsBusca] = useState('');

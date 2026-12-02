@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ShoppingCart, UserPlus, Check, X, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, RotateCw, Lock } from 'lucide-react';
+import { ShoppingCart, UserPlus, Check, X, Search, LayoutDashboard, Users, UserCheck, Car, DollarSign, Clock, Lightbulb, Award, FileSpreadsheet, Truck, Layers, Warehouse, Flame, Boxes, Box, Wrench, Building2, ShieldAlert, ShieldCheck, Target, Shield, Database, Trash2, Cpu, Info, CloudRain, ChevronDown, ChevronRight, ChevronUp, Scale, Briefcase, Pin, Settings, Bookmark, SlidersHorizontal, Wind, Bug, TrendingUp, Receipt, ClipboardCheck, RotateCcw, RotateCw, Lock } from 'lucide-react';
 import {
   fetchNcAc2CadastrosFromFirestore,
   fetchNcAc2FromFirestoreDetailed,
@@ -96,7 +96,7 @@ const NavItem: React.FC<NavItemProps> = ({
         className={`w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-[11px] font-medium transition-all outline-none ${paddingRightClass} ${isRestricted
           ? 'text-slate-400 dark:text-slate-500 bg-slate-100/40 dark:bg-slate-900/40 hover:bg-amber-50/70 dark:hover:bg-amber-950/20 border border-dashed border-slate-300/70 dark:border-slate-700/70 cursor-not-allowed'
           : isActive
-            ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold cursor-pointer'
+            ? 'bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold border-l-4 border-indigo-600 dark:border-indigo-400 shadow-xs cursor-pointer'
             : isHighlighted
               ? 'ring-2 ring-indigo-500/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs cursor-pointer'
               : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
@@ -805,12 +805,24 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [view]);
 
+  const [moduleSearchQuery, setModuleSearchQuery] = useState('');
+  const normalizedModuleSearch = React.useMemo(
+    () =>
+      moduleSearchQuery
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim(),
+    [moduleSearchQuery]
+  );
+
   // Ao alternar manualmente uma categoria: fecha todas as outras e abre apenas a clicada
   const toggleGroup = (groupId: string) => {
     setOpenGroups(prev => (prev[groupId] ? {} : { [groupId]: true }));
   };
 
   const isGroupOpen = (groupId: string) => {
+    if (normalizedModuleSearch.length > 0) return true;
     return !!openGroups[groupId];
   };
 
@@ -949,6 +961,13 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const shouldDisplayMenuItem = React.useCallback(
     (item: MenuItemConfig) => {
+      if (normalizedModuleSearch.length > 0) {
+        const normLabel = item.label
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+        if (!normLabel.includes(normalizedModuleSearch)) return false;
+      }
       if (itensEmRevisao.some(rev => rev.viewKey === item.view)) return false;
       if (isAdminUser) return true;
       if (item.view === 'patio_checklist_portaria') {
@@ -984,7 +1003,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
       return showRestrictedItems || !isRestrictedMenuItem(item);
     },
-    [showRestrictedItems, isRestrictedMenuItem, itensEmRevisao, isPortariaUser, userOrRole, isAdminUser]
+    [showRestrictedItems, isRestrictedMenuItem, itensEmRevisao, isPortariaUser, userOrRole, isAdminUser, normalizedModuleSearch]
   );
 
   const handleRestrictedNavigation = React.useCallback((item: MenuItemConfig) => {
@@ -1125,10 +1144,49 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <div ref={containerRef} className="flex flex-col h-full bg-white dark:bg-slate-900 min-h-0 overflow-hidden">
+      <div className="px-2.5 pt-2.5 pb-1.5 border-b border-slate-200/70 dark:border-slate-800/80 shrink-0">
+        <div className="relative flex items-center">
+          <Search size={14} className="absolute left-2.5 text-slate-400 pointer-events-none" />
+          <input
+            type="text"
+            value={moduleSearchQuery}
+            onChange={(e) => setModuleSearchQuery(e.target.value)}
+            placeholder="Filtrar módulo..."
+            aria-label="Filtrar módulo no menu lateral"
+            className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/50 focus:border-amber-500/60 transition"
+          />
+          {moduleSearchQuery && (
+            <button
+              type="button"
+              onClick={() => setModuleSearchQuery('')}
+              aria-label="Limpar busca de módulos"
+              className="absolute right-1.5 p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      </div>
+
       <nav
         className="flex-1 min-h-0 p-2 space-y-1 sidebar-scroll overflow-y-auto overscroll-contain"
         style={{ overscrollBehavior: 'contain' }}
       >
+        {normalizedModuleSearch.length > 0 &&
+          !MENU_ITEMS_CONFIG.some(item => shouldDisplayMenuItem(item)) && (
+            <div className="p-4 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 space-y-2">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Nenhum módulo encontrado para "{moduleSearchQuery}".
+              </p>
+              <button
+                type="button"
+                onClick={() => setModuleSearchQuery('')}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition cursor-pointer"
+              >
+                Limpar busca
+              </button>
+            </div>
+          )}
         {/* SEÇÃO FAVORITOS (Fixada no topo - atalho permanente) */}
         <AccordionGroup
           title="Favoritos"

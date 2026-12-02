@@ -171,6 +171,17 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
   // Troca de colaborador por administrador atualiza dados de PIX automaticamente
   const handleCollaboratorSelect = (colabId: string) => {
     setSelectedCollaboratorId(colabId);

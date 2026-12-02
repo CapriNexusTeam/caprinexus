@@ -202,6 +202,7 @@ function talosVersionPlugin(): Plugin {
                 status(code: number) {
                   this.statusCode = code;
                   res.statusCode = code;
+                  return this;
                 },
                 json(data: any) {
                   res.setHeader('Content-Type', 'application/json');

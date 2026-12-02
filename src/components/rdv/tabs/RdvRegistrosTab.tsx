@@ -301,7 +301,24 @@ export const RdvRegistrosTab: React.FC<RdvRegistrosTabProps> = ({
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
               Nenhum relatório de viagem corresponde aos critérios de pesquisa ou filtros selecionados.
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+              {(Boolean(filterState.searchTerm) ||
+                (filterState.paymentStatus && filterState.paymentStatus !== 'ALL') ||
+                Boolean(filterState.collaboratorId) ||
+                Boolean(filterState.startDate) ||
+                Boolean(filterState.endDate)) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetFilters();
+                    setCurrentPage(1);
+                  }}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw size={13} />
+                  <span>Limpar filtros</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenNewRdv}
