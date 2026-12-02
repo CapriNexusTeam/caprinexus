@@ -3,7 +3,7 @@
 
 import crypto from 'node:crypto';
 import type { Client } from '@libsql/client/web';
-import { getServerTursoConfig, getSharedTursoClient } from './tursoClient';
+import { getServerTursoConfig, getSharedTursoClient } from './tursoClient.js';
 
 export { getServerTursoConfig, getSharedTursoClient };
 

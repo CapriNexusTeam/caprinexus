@@ -7,7 +7,7 @@ import {
   authenticateAndLoadUser,
   getServerTursoConfig,
   signSessionToken
-} from './_lib/authMiddleware';
+} from './_lib/authMiddleware.js';
 
 export const config = {
   maxDuration: 20

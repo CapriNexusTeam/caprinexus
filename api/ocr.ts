@@ -1,7 +1,7 @@
 // Vercel Serverless Function — OCR e Reconhecimento Fiscal com Visão Computacional
 // Suporta Gemini Vision API e OpenAI Vision como acelerador serverless, com fallback automático para cliente.
 
-import { authenticateAndLoadUser, getSharedTursoClient, verifySignedSessionToken } from './_lib/authMiddleware';
+import { authenticateAndLoadUser, getSharedTursoClient, verifySignedSessionToken } from './_lib/authMiddleware.js';
 
 export const config = {
   maxDuration: 30
