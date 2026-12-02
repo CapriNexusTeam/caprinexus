@@ -1,6 +1,8 @@
 // Vercel Serverless Function — OCR e Reconhecimento Fiscal com Visão Computacional
 // Suporta Gemini Vision API e OpenAI Vision como acelerador serverless, com fallback automático para cliente.
 
+import { authenticateAndLoadUser, getSharedTursoClient, verifySignedSessionToken } from './_lib/authMiddleware';
+
 export const config = {
   maxDuration: 30
 };
@@ -19,7 +21,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
   );
 
   if (req.method === 'OPTIONS') {
@@ -32,6 +34,20 @@ export default async function handler(req: any, res: any) {
 
   try {
     const body: OcrRequestBody = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+
+    const sharedClient = getSharedTursoClient();
+    if (sharedClient) {
+      const authed = await authenticateAndLoadUser(req, sharedClient, body);
+      if (!authed) {
+        return res.status(401).json({ error: 'Sessão não autenticada para usar OCR.' });
+      }
+    } else {
+      const authHeader = String(req.headers?.authorization || req.headers?.Authorization || '').trim();
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      if (!token || !verifySignedSessionToken(token)) {
+        return res.status(401).json({ error: 'Token de sessão inválido para OCR.' });
+      }
+    }
     const { imageBase64, mimeType = 'image/jpeg', fileName, extractedText } = body;
 
     if ((!imageBase64 || typeof imageBase64 !== 'string') && (!extractedText || typeof extractedText !== 'string')) {

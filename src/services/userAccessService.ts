@@ -32,6 +32,10 @@ function buildApiSessionHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
     if (typeof window !== 'undefined') {
+      const sessionToken = localStorage.getItem('capri_session_token_v1');
+      if (sessionToken) {
+        headers['Authorization'] = `Bearer ${sessionToken}`;
+      }
       const rawUser = localStorage.getItem(AUTH_STORAGE_KEY);
       if (rawUser) {
         const parsed = JSON.parse(rawUser);

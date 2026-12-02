@@ -2,6 +2,10 @@ import { CompanyPolicy, Expense, MileageRecord, RDVReport, RDVParticipant, RDVSt
 import { DEFAULT_POLICY, SAMPLE_EXPENSES, SAMPLE_MILEAGE, SAMPLE_RDVS } from './sampleData';
 import { db } from '../../../services/firebaseConfig';
 import {
+  fetchCollectionFromTurso,
+  saveCollectionDocToTurso
+} from '../../../services/tursoService';
+import {
   saveReceiptImageToVault,
   getReceiptImageFromVault,
   deleteReceiptImageFromVault,
@@ -105,16 +109,13 @@ export const StorageService = {
     } catch (e) {
       console.error('Error saving RDVs:', e);
     }
-    // Sincronização assíncrona oficial no Cloud Firestore
-    if (db && typeof db.collection === 'function') {
-      try {
-        rdvs.forEach(rdv => {
-          if (rdv && rdv.id) {
-            db.collection('despesas_viagem_rdvs').doc(rdv.id).set(rdv, { merge: true }).catch(() => {});
-          }
-        });
-      } catch (_) {}
-    }
+    try {
+      rdvs.forEach(rdv => {
+        if (rdv && rdv.id) {
+          void saveCollectionDocToTurso('despesas_viagem_rdvs', rdv.id, rdv);
+        }
+      });
+    } catch (_) { }
   },
 
   getExpenses(): Expense[] {
@@ -138,13 +139,13 @@ export const StorageService = {
         const fullImg = exp.receiptImageUrl;
         if (fullImg && fullImg.length > 25000 && !fullImg.startsWith('http')) {
           // Salva no cofre assíncrono do IndexedDB
-          saveReceiptImageToVault(exp.id, fullImg).catch(() => {});
-          
+          saveReceiptImageToVault(exp.id, fullImg).catch(() => { });
+
           // Se não houver miniatura leve, gera em background
           if (!exp.receiptThumbnail || exp.receiptThumbnail.length > 35000) {
             createLightweightThumbnail(fullImg, 240, 0.65).then(thumb => {
               exp.receiptThumbnail = thumb;
-            }).catch(() => {});
+            }).catch(() => { });
           }
 
           // No localStorage, armazena apenas a miniatura compacta (10-15KB)
@@ -158,16 +159,13 @@ export const StorageService = {
 
       localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(leanExpenses));
 
-      // Sincronização assíncrona oficial no Cloud Firestore
-      if (db && typeof db.collection === 'function') {
-        try {
-          leanExpenses.forEach(exp => {
-            if (exp && exp.id) {
-              db.collection('despesas_viagem_expenses').doc(exp.id).set(exp, { merge: true }).catch(() => {});
-            }
-          });
-        } catch (_) {}
-      }
+      try {
+        leanExpenses.forEach(exp => {
+          if (exp && exp.id) {
+            void saveCollectionDocToTurso('despesas_viagem_expenses', exp.id, exp);
+          }
+        });
+      } catch (_) { }
     } catch (e) {
       console.error('Error saving expenses:', e);
       try {
@@ -178,7 +176,7 @@ export const StorageService = {
           receiptThumbnail: undefined
         }));
         localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(minimalExpenses));
-      } catch (_) {}
+      } catch (_) { }
     }
   },
 
@@ -211,13 +209,11 @@ export const StorageService = {
   saveMileage(records: MileageRecord[]): void {
     try {
       localStorage.setItem(STORAGE_KEYS.MILEAGE, JSON.stringify(records));
-      if (db && typeof db.collection === 'function') {
-        records.forEach(m => {
-          if (m && m.id) {
-            db.collection('despesas_viagem_mileage').doc(m.id).set(m, { merge: true }).catch(() => {});
-          }
-        });
-      }
+      records.forEach(m => {
+        if (m && m.id) {
+          void saveCollectionDocToTurso('despesas_viagem_mileage', m.id, m);
+        }
+      });
     } catch (e) {
       console.error('Error saving mileage:', e);
     }
@@ -231,43 +227,18 @@ export const StorageService = {
    */
   async syncWithCloud(): Promise<{ rdvs: RDVReport[]; expenses: Expense[]; mileage: MileageRecord[] }> {
     try {
-      if (!db || typeof db.collection !== 'function') {
-        return { rdvs: this.getRDVs(), expenses: this.getExpenses(), mileage: this.getMileage() };
-      }
-
-      // 1. Busca dados da nuvem
-      const [rdvSnap, expSnap, milSnap] = await Promise.all([
-        db.collection('despesas_viagem_rdvs').get().catch(() => null),
-        db.collection('despesas_viagem_expenses').get().catch(() => null),
-        db.collection('despesas_viagem_mileage').get().catch(() => null)
+      // 1. Busca dados do Turso via Vercel API (/api/turso -> capri_collection_docs)
+      const [cloudRdvsRaw, cloudExpensesRaw, cloudMileageRaw] = await Promise.all([
+        fetchCollectionFromTurso<RDVReport>('despesas_viagem_rdvs').catch(() => []),
+        fetchCollectionFromTurso<Expense>('despesas_viagem_expenses').catch(() => []),
+        fetchCollectionFromTurso<MileageRecord>('despesas_viagem_mileage').catch(() => [])
       ]);
 
-      const cloudRdvs: RDVReport[] = [];
-      const cloudExpenses: Expense[] = [];
-      const cloudMileage: MileageRecord[] = [];
+      const cloudRdvs: RDVReport[] = cloudRdvsRaw.filter(r => r && r.id);
+      const cloudExpenses: Expense[] = cloudExpensesRaw.filter(e => e && e.id);
+      const cloudMileage: MileageRecord[] = cloudMileageRaw.filter(m => m && m.id);
 
-      if (rdvSnap && !rdvSnap.empty) {
-        rdvSnap.forEach(d => {
-          const item = d.data() as RDVReport;
-          if (item && item.id) cloudRdvs.push({ ...item, id: d.id });
-        });
-      }
-
-      if (expSnap && !expSnap.empty) {
-        expSnap.forEach(d => {
-          const item = d.data() as Expense;
-          if (item && item.id) cloudExpenses.push({ ...item, id: d.id });
-        });
-      }
-
-      if (milSnap && !milSnap.empty) {
-        milSnap.forEach(d => {
-          const item = d.data() as MileageRecord;
-          if (item && item.id) cloudMileage.push({ ...item, id: d.id });
-        });
-      }
-
-      // 2. Compara com locais e sobe pendências para a nuvem
+      // 2. Compara com locais e sobe pendências para o Turso
       const localRdvs = this.getRDVs();
       const localExpenses = this.getExpenses();
       const localMileage = this.getMileage();
@@ -276,7 +247,7 @@ export const StorageService = {
       const pendingUploadRdvs = localRdvs.filter(r => r && r.id && !cloudRdvIds.has(r.id) && !r.id.startsWith('rdv-mock-'));
 
       for (const rdv of pendingUploadRdvs) {
-        await db.collection('despesas_viagem_rdvs').doc(rdv.id).set(rdv, { merge: true }).catch(() => {});
+        await saveCollectionDocToTurso('despesas_viagem_rdvs', rdv.id, rdv);
         cloudRdvs.push(rdv);
       }
 
@@ -284,7 +255,7 @@ export const StorageService = {
       const pendingUploadExp = localExpenses.filter(e => e && e.id && !cloudExpIds.has(e.id) && !e.id.startsWith('exp-mock-'));
 
       for (const exp of pendingUploadExp) {
-        await db.collection('despesas_viagem_expenses').doc(exp.id).set(exp, { merge: true }).catch(() => {});
+        await saveCollectionDocToTurso('despesas_viagem_expenses', exp.id, exp);
         cloudExpenses.push(exp);
       }
 
@@ -292,7 +263,7 @@ export const StorageService = {
       const pendingUploadMil = localMileage.filter(m => m && m.id && !cloudMilIds.has(m.id) && !m.id.startsWith('mil-mock-'));
 
       for (const mil of pendingUploadMil) {
-        await db.collection('despesas_viagem_mileage').doc(mil.id).set(mil, { merge: true }).catch(() => {});
+        await saveCollectionDocToTurso('despesas_viagem_mileage', mil.id, mil);
         cloudMileage.push(mil);
       }
 
@@ -351,10 +322,10 @@ export const StorageService = {
         return [];
       }
       // Filtra e descarta quaisquer perfis fictícios de teste legados
-      const cleanUsers = users.filter(u => 
-        u && 
-        u.email && 
-        !u.email.endsWith('@empresa.com.br') && 
+      const cleanUsers = users.filter(u =>
+        u &&
+        u.email &&
+        !u.email.endsWith('@empresa.com.br') &&
         !['usr-admin', 'usr-renato', 'usr-fernanda', 'usr-pedro', 'usr-mariana', 'usr-rodrigo'].includes(u.id || '')
       );
       // Normaliza papéis legados para os novos perfis oficiais ('Viajante', 'Financeiro', 'Administrador')
@@ -391,7 +362,7 @@ export const StorageService = {
       if (changed) {
         try {
           localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(deduplicated));
-        } catch {}
+        } catch { }
       }
       return deduplicated;
     } catch (e) {
@@ -421,9 +392,9 @@ export const StorageService = {
     const users = this.getUsers();
     let found = false;
     const updated = users.map(u => {
-      const match = u.id === userIdentifier || 
-                    u.email.toLowerCase() === cleanId || 
-                    u.name.toLowerCase() === cleanId;
+      const match = u.id === userIdentifier ||
+        u.email.toLowerCase() === cleanId ||
+        u.name.toLowerCase() === cleanId;
       if (!match) return u;
       found = true;
       let newRole: UserRole = u.role;
@@ -533,7 +504,7 @@ export const StorageService = {
                 mirrors.forEach(m => b.set(m.ref, payload, { merge: true }));
                 await b.commit();
               }
-            } catch (_) {}
+            } catch (_) { }
           }
         }
       } catch (err: any) {
@@ -575,7 +546,7 @@ export const StorageService = {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
       // 3. Atualização imediata da sessão atual se for o próprio usuário
       try {
@@ -607,7 +578,7 @@ export const StorageService = {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
       // 4. Disparo de eventos globais
       if (typeof window !== 'undefined') {
@@ -645,7 +616,7 @@ export const StorageService = {
     };
     const updated = [...users, newUser];
     this.saveUsers(updated);
-    this.syncUserToBackend(newUser).catch(() => {});
+    this.syncUserToBackend(newUser).catch(() => { });
 
     if (adminUser) {
       this.addAdminAuditLog({
@@ -683,7 +654,7 @@ export const StorageService = {
       users[idx] = { ...previous, ...enrichedUser };
     }
     this.saveUsers(users);
-    this.syncUserToBackend(enrichedUser).catch(() => {});
+    this.syncUserToBackend(enrichedUser).catch(() => { });
 
     if (adminUser) {
       this.addAdminAuditLog({

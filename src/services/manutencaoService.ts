@@ -274,8 +274,11 @@ class ManutencaoService {
     if (this.isInitialized) return;
     this.isInitialized = true;
 
+    // Fonte única de verdade: Turso via /api/turso (sem listeners onSnapshot do Firestore)
     void this.loadOrdensFromTursoFallback();
+  }
 
+  private _legacyDisabledSnapshots() {
     try {
       // 1. Snapshot de Ordens de Serviço (carregamento completo e ordenação em memória segura)
       const unsubOrdens = db.collection(COLS.ORDENS).onSnapshot(snap => {

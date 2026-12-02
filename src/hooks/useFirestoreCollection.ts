@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import firebase from 'firebase/compat/app';
-import { db, auth } from '../services/firebaseConfig';
-import { fetchCollectionFromTurso } from '../services/tursoService';
+import {
+  fetchCollectionFromTurso,
+  getTursoClient,
+  saveCollectionDocToTurso,
+  deleteCollectionDocFromTurso
+} from '../services/tursoService';
 import { getSafeDate } from '../utils';
 
 export interface UseFirestoreCollectionOptions {
@@ -154,37 +157,8 @@ export function useFirestoreCollection<T extends { id?: any }>(
     } catch {}
   }, [cacheKey]);
 
-  const mapSnapshotItems = useCallback((snapshot: firebase.firestore.QuerySnapshot): T[] => {
-    return snapshot.docs.map((doc) => {
-      const docData = doc.data();
-      const rawId = doc.id || (docData.id !== undefined ? docData.id : doc.id);
-      return {
-        ...docData,
-        id: rawId,
-        createdAt: docData.createdAt
-          ? getSafeDate(docData.createdAt.toDate ? docData.createdAt.toDate() : docData.createdAt).toISOString()
-          : undefined,
-        updatedAt: docData.updatedAt
-          ? getSafeDate(docData.updatedAt.toDate ? docData.updatedAt.toDate() : docData.updatedAt).toISOString()
-          : undefined,
-      };
-    }) as unknown as T[];
-  }, []);
-
-  const buildQuery = useCallback((): firebase.firestore.Query => {
-    let q: firebase.firestore.Query = db.collection(collectionName);
-    if (options?.orderByField) {
-      q = q.orderBy(options.orderByField, options.orderDirection || 'asc');
-    }
-    if (options?.limitCount) {
-      q = q.limit(options.limitCount);
-    }
-    return q;
-  }, [collectionName, options?.orderByField, options?.orderDirection, options?.limitCount]);
-
   const refreshFromServer = useCallback(async (): Promise<T[]> => {
-    const snapshot = await buildQuery().get({ source: 'server' });
-    const items = mapSnapshotItems(snapshot);
+    const items = await fetchCollectionFromTurso<T>(collectionName);
     if (items.length === 0 && latestDataRef.current.length > 0) {
       setSyncedWithServer(true);
       setLoading(false);
@@ -198,59 +172,31 @@ export function useFirestoreCollection<T extends { id?: any }>(
     setLoading(false);
     setError(null);
     return items;
-  }, [buildQuery, mapSnapshotItems, persistCacheSnapshot]);
+  }, [collectionName, persistCacheSnapshot]);
 
   useEffect(() => {
-    let unsubscribeSnapshot: (() => void) | null = null;
     let isSubscribed = true;
-    let retryTimer: NodeJS.Timeout | null = null;
     let lastServerSyncAt = 0;
 
-    const setupListener = () => {
+    const loadFromTurso = async () => {
       if (!isSubscribed) return;
-      if (unsubscribeSnapshot) {
-        unsubscribeSnapshot();
-        unsubscribeSnapshot = null;
-      }
-
-      const q = buildQuery();
-
-      unsubscribeSnapshot = q.onSnapshot(
-        (snapshot) => {
-          if (!isSubscribed) return;
-          const items = mapSnapshotItems(snapshot);
-
-          if (items.length === 0 && latestDataRef.current.length > 0) {
-            setLoading(false);
-            setError(null);
-            return;
-          }
-
-          latestDataRef.current = items;
-          setData(items);
-          persistCacheSnapshot(items);
-          if (!snapshot.metadata?.fromCache) {
-            setSyncedWithServer(true);
-          }
-
-          setLoading(false);
-          setError(null);
-        },
-        (err) => {
-          console.warn(`[useFirestoreCollection] Offline/error na coleção '${collectionName}':`, err);
-          setError(err);
-          setLoading(false);
-          // Reconexão automática em caso de permissão negada durante transição de auth ou indisponibilidade
-          if (isSubscribed && (err.code === 'permission-denied' || err.code === 'unavailable')) {
-            if (retryTimer) clearTimeout(retryTimer);
-            retryTimer = setTimeout(() => {
-              if (isSubscribed) {
-                setupListener();
-              }
-            }, 2000);
-          }
+      try {
+        const tursoItems = await fetchCollectionFromTurso<T>(collectionName);
+        if (!isSubscribed) return;
+        if (Array.isArray(tursoItems) && (tursoItems.length > 0 || latestDataRef.current.length === 0)) {
+          latestDataRef.current = tursoItems;
+          setData(tursoItems);
+          persistCacheSnapshot(tursoItems);
         }
-      );
+        setSyncedWithServer(true);
+        setLoading(false);
+        setError(null);
+      } catch (err: any) {
+        if (!isSubscribed) return;
+        console.warn(`[useTursoCollection] Erro ao carregar '${collectionName}':`, err);
+        setError(err);
+        setLoading(false);
+      }
     };
 
     const forceServerRevalidate = () => {
@@ -258,16 +204,8 @@ export function useFirestoreCollection<T extends { id?: any }>(
       const now = Date.now();
       if (now - lastServerSyncAt < 2500) return;
       lastServerSyncAt = now;
-      refreshFromServer().catch(() => {});
+      void loadFromTurso();
     };
-
-    // Escuta transições de autenticação para reatar listener assim que o usuário estiver autenticado
-    const unsubscribeAuth = auth.onAuthStateChanged((user) => {
-      if (user && isSubscribed) {
-        setupListener();
-        forceServerRevalidate();
-      }
-    });
 
     const handleLogoutEvent = () => {
       if (!isSubscribed) return;
@@ -292,27 +230,10 @@ export function useFirestoreCollection<T extends { id?: any }>(
       }
     }
 
-    // Carrega dados do novo Turso (capri_collection_docs) imediatamente
-    fetchCollectionFromTurso<T>(collectionName)
-      .then((tursoItems) => {
-        if (!isSubscribed || !Array.isArray(tursoItems) || tursoItems.length === 0) return;
-        latestDataRef.current = tursoItems;
-        setData(tursoItems);
-        persistCacheSnapshot(tursoItems);
-        setSyncedWithServer(true);
-        setLoading(false);
-        setError(null);
-      })
-      .catch(() => {});
-
-    // Inicia o listener de imediato
-    setupListener();
+    void loadFromTurso();
 
     return () => {
       isSubscribed = false;
-      if (retryTimer) clearTimeout(retryTimer);
-      if (unsubscribeSnapshot) unsubscribeSnapshot();
-      unsubscribeAuth();
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', forceServerRevalidate);
         window.removeEventListener('online', forceServerRevalidate);
@@ -322,7 +243,7 @@ export function useFirestoreCollection<T extends { id?: any }>(
         }
       }
     };
-  }, [collectionName, buildQuery, mapSnapshotItems, persistCacheSnapshot, refreshFromServer]);
+  }, [collectionName, persistCacheSnapshot]);
 
   const rollbackSnapshot = useCallback((previousSnapshot: T[]) => {
     latestDataRef.current = previousSnapshot;
@@ -332,15 +253,14 @@ export function useFirestoreCollection<T extends { id?: any }>(
 
   const addDoc = useCallback(
     async (item: Omit<T, 'id'> & { id?: any }, customId?: string | number): Promise<string> => {
-      const colRef = db.collection(collectionName);
       const targetId = customId !== undefined ? String(customId) : (item.id !== undefined ? String(item.id) : undefined);
-      const docRef = targetId ? colRef.doc(targetId) : colRef.doc();
-      const id = item.id !== undefined ? item.id : docRef.id;
+      const id = targetId || `${collectionName}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const nowIso = new Date().toISOString();
       const rawPayload = {
         ...item,
         id,
-        createdAt: (item as any).createdAt || new Date(),
-        updatedAt: new Date(),
+        createdAt: (item as any).createdAt || nowIso,
+        updatedAt: nowIso,
       };
 
       const previousSnapshot = latestDataRef.current;
@@ -350,7 +270,10 @@ export function useFirestoreCollection<T extends { id?: any }>(
       persistCacheSnapshot(next);
 
       try {
-        await docRef.set(sanitizeFirestoreData(rawPayload), { merge: true });
+        const ok = await saveCollectionDocToTurso(collectionName, String(id), sanitizeFirestoreData(rawPayload));
+        if (!ok) {
+          throw new Error(`Falha ao gravar registro em '${collectionName}' no Turso.`);
+        }
         setError(null);
         setSyncedWithServer(true);
         return String(id);
@@ -365,19 +288,25 @@ export function useFirestoreCollection<T extends { id?: any }>(
 
   const updateDoc = useCallback(
     async (id: string | number, updates: Partial<T>): Promise<void> => {
+      const nowIso = new Date().toISOString();
       const rawPayload = {
         ...updates,
-        updatedAt: new Date(),
+        updatedAt: nowIso,
       };
 
       const previousSnapshot = latestDataRef.current;
+      const existing = previousSnapshot.find(item => String(item.id) === String(id));
+      const mergedPayload = existing ? { ...existing, ...rawPayload, id: String(id) } : { ...rawPayload, id: String(id) };
       const next = previousSnapshot.map(item => String(item.id) === String(id) ? { ...item, ...rawPayload } : item);
       latestDataRef.current = next;
       setData(next);
       persistCacheSnapshot(next);
 
       try {
-        await db.collection(collectionName).doc(String(id)).set(sanitizeFirestoreData(rawPayload), { merge: true });
+        const ok = await saveCollectionDocToTurso(collectionName, String(id), sanitizeFirestoreData(mergedPayload));
+        if (!ok) {
+          throw new Error(`Falha ao atualizar registro em '${collectionName}' no Turso.`);
+        }
         setError(null);
         setSyncedWithServer(true);
       } catch (err: any) {
@@ -401,7 +330,10 @@ export function useFirestoreCollection<T extends { id?: any }>(
       }
 
       try {
-        await db.collection(collectionName).doc(String(id)).delete();
+        const ok = await deleteCollectionDocFromTurso(collectionName, String(id));
+        if (!ok) {
+          throw new Error(`Falha ao excluir registro em '${collectionName}' no Turso.`);
+        }
         setError(null);
         setSyncedWithServer(true);
       } catch (err: any) {
@@ -417,11 +349,12 @@ export function useFirestoreCollection<T extends { id?: any }>(
     async (items: (Omit<T, 'id'> & { id?: any })[]): Promise<void> => {
       if (!items || items.length === 0) return;
 
-      const formattedItems = items.map(item => ({
+      const nowIso = new Date().toISOString();
+      const formattedItems = items.map((item, idx) => ({
         ...item,
-        id: item.id !== undefined ? item.id : db.collection(collectionName).doc().id,
-        createdAt: (item as any).createdAt || new Date(),
-        updatedAt: new Date(),
+        id: item.id !== undefined ? item.id : `${collectionName}_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: (item as any).createdAt || nowIso,
+        updatedAt: nowIso,
       })) as unknown as T[];
 
       const previousSnapshot = latestDataRef.current;
@@ -432,16 +365,35 @@ export function useFirestoreCollection<T extends { id?: any }>(
       persistCacheSnapshot(next);
 
       try {
-        const chunkSize = 400;
-        const colRef = db.collection(collectionName);
+        const client = getTursoClient();
+        const chunkSize = 50;
         for (let i = 0; i < formattedItems.length; i += chunkSize) {
           const chunk = formattedItems.slice(i, i + chunkSize);
-          const batch = db.batch();
-          for (const item of chunk) {
-            const targetId = String((item as any).id);
-            batch.set(colRef.doc(targetId), sanitizeFirestoreData(item), { merge: true });
-          }
-          await batch.commit();
+          const statements = chunk.map((item: any) => {
+            const sanitized = sanitizeFirestoreData(item);
+            return {
+              sql: `
+                INSERT INTO capri_collection_docs (
+                  collection_name, doc_id, area, status, created_at, updated_at, raw_data
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(collection_name, doc_id) DO UPDATE SET
+                  area = excluded.area,
+                  status = excluded.status,
+                  updated_at = excluded.updated_at,
+                  raw_data = excluded.raw_data
+              `,
+              args: [
+                collectionName,
+                String(sanitized.id),
+                sanitized.area ? String(sanitized.area) : (sanitized.setor ? String(sanitized.setor) : null),
+                sanitized.status ? String(sanitized.status) : null,
+                String(sanitized.createdAt || nowIso),
+                String(sanitized.updatedAt || nowIso),
+                JSON.stringify(sanitized)
+              ]
+            };
+          });
+          await client.batch(statements);
         }
         setError(null);
         setSyncedWithServer(true);
@@ -469,16 +421,16 @@ export function useFirestoreCollection<T extends { id?: any }>(
       }
 
       try {
-        const chunkSize = 400;
-        const colRef = db.collection(collectionName);
+        const client = getTursoClient();
+        const chunkSize = 50;
         const idsArray = Array.from(ids);
         for (let i = 0; i < idsArray.length; i += chunkSize) {
           const chunk = idsArray.slice(i, i + chunkSize);
-          const batch = db.batch();
-          for (const id of chunk) {
-            batch.delete(colRef.doc(String(id)));
-          }
-          await batch.commit();
+          const statements = chunk.map(id => ({
+            sql: 'DELETE FROM capri_collection_docs WHERE collection_name = ? AND doc_id = ?',
+            args: [collectionName, String(id)]
+          }));
+          await client.batch(statements);
         }
         setError(null);
         setSyncedWithServer(true);

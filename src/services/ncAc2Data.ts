@@ -273,62 +273,17 @@ export function isNcAc2Tombstone(id: string): boolean {
 
 export async function fetchNcAc2FromFirestoreDetailed(): Promise<NcAc2SyncResult<NcAc2Record[]>> {
   const tombstones = new Set(getNcAc2Tombstones());
-  let tursoDocs: NcAc2Record[] = [];
   try {
     const rawTurso = await fetchCollectionFromTurso<NcAc2Record>(FIRESTORE_COLLECTION);
-    tursoDocs = rawTurso.filter(d => d && d.id && !tombstones.has(String(d.id)));
-  } catch (_) {}
-
-  try {
-    let snap: any;
-    try {
-      if (typeof (db as any).collection === 'function') {
-        try {
-          snap = await (db as any).collection(FIRESTORE_COLLECTION).get({ source: 'server' });
-        } catch (_) {
-          snap = await (db as any).collection(FIRESTORE_COLLECTION).get();
-        }
-      } else {
-        const colRef = collection(db, FIRESTORE_COLLECTION);
-        try {
-          snap = await getDocsFromServer(colRef);
-        } catch (_) {
-          snap = await getDocs(colRef);
-        }
-      }
-    } catch (queryErr: any) {
-      throw queryErr;
-    }
-
-    const docs: NcAc2Record[] = [];
-    const seenIds = new Set<string>();
-    snap.forEach(docSnap => {
-      // Não carregar registros que foram expressamente excluídos neste cliente
-      if (!tombstones.has(docSnap.id)) {
-        seenIds.add(docSnap.id);
-        docs.push({ id: docSnap.id, ...docSnap.data() } as NcAc2Record);
-      }
-    });
-    for (const td of tursoDocs) {
-      if (!seenIds.has(String(td.id))) {
-        docs.push(td);
-      }
-    }
+    const tursoDocs = rawTurso.filter(d => d && d.id && !tombstones.has(String(d.id)));
     return {
       success: true,
-      data: docs,
+      data: tursoDocs,
       source: 'cloud'
     };
   } catch (err: any) {
-    if (tursoDocs.length > 0) {
-      return {
-        success: true,
-        data: tursoDocs,
-        source: 'cloud'
-      };
-    }
-    const errorMsg = err?.message || 'Falha ao conectar com o Cloud Firestore';
-    console.warn('Erro ao buscar registros da NCAC 2 no Firestore:', errorMsg);
+    const errorMsg = err?.message || 'Falha ao buscar registros NCAC2 no Turso';
+    console.warn('Erro ao buscar registros da NCAC 2 no Turso:', errorMsg);
     return {
       success: false,
       data: [],

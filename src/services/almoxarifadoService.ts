@@ -608,8 +608,11 @@ class AlmoxarifadoService {
     if (this.isInitialized) return;
     this.isInitialized = true;
 
+    // Fonte única de verdade: Turso via /api/turso (sem listeners onSnapshot do Firestore)
     void this.loadFromTursoFallback();
+  }
 
+  private _legacyDisabledSnapshots() {
     try {
       // 1. Catálogo de Itens
       const unsubItens = db.collection(COLS.ITENS).onSnapshot(snap => {

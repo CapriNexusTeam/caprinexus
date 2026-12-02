@@ -2,108 +2,17 @@
 // Vercel Serverless Function — Backend Oficial RDV (Relatório de Viagem) com Turso libSQL
 // Permite que Administradores registrem e editem RDVs para qualquer colaborador cadastrado.
 
-import { createClient } from '@libsql/client/web';
+import {
+  authenticateAndLoadUser,
+  getSharedTursoClient
+} from './_lib/authMiddleware';
 
 export const config = {
   maxDuration: 15
 };
 
-const RAW_TURSO_URL = process.env.TURSO_DATABASE_URL || process.env.VITE_TURSO_DATABASE_URL || 'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
-const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
-const TURSO_TOKEN = process.env.TURSO_AUTH_TOKEN || process.env.VITE_TURSO_AUTH_TOKEN || 'eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhIjoicnciLCJpYXQiOjE3OTA1OTg2NDUsImlkIjoiMDFhMGU3ZmQtM2IwMS03ZTAyLTk5YzQtZmUxZmU5M2FjNmE4Iiwia2lkIjoiOEJCeTk2QkpSUll1bjVtbFY2V0NWNGwydFlsV0xWTDJJNjBweng3SkdoZyIsInJpZCI6IjI4YzJiMmVjLTJkY2MtNDIzNy1hYjAzLTg1NGRjZjdmNjgxNyJ9.dAZSe7nsqnHog2iMV9d-XfHFSO0AtsbicmwXjZbFGIYUN-L_f9BcWeA_N46IhKMvzzDJWlwJ21penMtrAQgJBQ';
-
-let tursoClient: ReturnType<typeof createClient> | null = null;
-
 function getClient() {
-  if (!tursoClient && TURSO_URL && TURSO_TOKEN) {
-    try {
-      tursoClient = createClient({
-        url: TURSO_URL,
-        authToken: TURSO_TOKEN
-      });
-    } catch (err) {
-      console.error('[API RDV] Erro ao instanciar cliente Turso:', err);
-    }
-  }
-  return tursoClient;
-}
-
-async function ensureTables(client: ReturnType<typeof createClient>) {
-  await client.batch([
-    {
-      sql: `
-        CREATE TABLE IF NOT EXISTS rdv_records (
-          id TEXT PRIMARY KEY,
-          num_rdv TEXT,
-          date TEXT,
-          collaborator_id TEXT,
-          collaborator_name TEXT,
-          collaborator_role TEXT,
-          collaborator_department TEXT,
-          destination TEXT,
-          distance_km REAL,
-          vehicle_type TEXT,
-          vehicle TEXT,
-          reason TEXT,
-          notes TEXT,
-          pix_type TEXT,
-          pix_key TEXT,
-          payment_status TEXT,
-          created_at TEXT,
-          created_by TEXT,
-          criado_por_usuario_id TEXT,
-          created_by_user_id TEXT,
-          updated_at TEXT,
-          updated_by TEXT,
-          paid_at TEXT,
-          paid_by TEXT,
-          raw_data TEXT
-        )
-      `,
-      args: []
-    },
-    {
-      sql: `
-        CREATE TABLE IF NOT EXISTS rdv_logs (
-          id TEXT PRIMARY KEY,
-          timestamp TEXT,
-          user TEXT,
-          action TEXT,
-          description TEXT,
-          rdv_id TEXT,
-          num_rdv TEXT,
-          raw_data TEXT
-        )
-      `,
-      args: []
-    },
-    {
-      sql: `
-        CREATE TABLE IF NOT EXISTS rdv_sugestoes (
-          id TEXT PRIMARY KEY,
-          author TEXT,
-          title TEXT,
-          description TEXT,
-          status TEXT,
-          created_at TEXT,
-          raw_data TEXT
-        )
-      `,
-      args: []
-    },
-    {
-      sql: `
-        CREATE TABLE IF NOT EXISTS rdv_colaboradores_pix (
-          collaborator_id TEXT PRIMARY KEY,
-          pix_type TEXT,
-          pix_key TEXT,
-          updated_at TEXT,
-          updated_by TEXT
-        )
-      `,
-      args: []
-    }
-  ]);
+  return getSharedTursoClient();
 }
 
 function checkCanManageRdv(user: any): boolean {
@@ -142,7 +51,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,DELETE');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
   );
 
   if (req.method === 'OPTIONS') {
@@ -155,6 +64,13 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    const parsedBody = req.method === 'POST'
+      ? (typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {})
+      : {};
+    const authedUser = await authenticateAndLoadUser(req, client, parsedBody);
+    if (!authedUser) {
+      return res.status(401).json({ error: 'Sessão não autenticada ou usuário inativo. Faça login novamente.' });
+    }
     // 1. GET — Listagem de dados
     if (req.method === 'GET') {
       const { type = 'records' } = req.query || {};
@@ -279,10 +195,10 @@ export default async function handler(req: any, res: any) {
 
     // 3. POST — Operações de Escrita
     if (req.method === 'POST') {
-      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+      const body = parsedBody;
       const { action = 'save_rdv', user, record, updateColabPix, log, sugestao, id } = body;
 
-      const isAdmin = checkIsAdmin(user);
+      const isAdmin = authedUser.isAdmin || checkIsAdmin(authedUser);
 
       // 3.1 Gravação / Atualização de RDV
       if (action === 'save_rdv') {
@@ -293,8 +209,8 @@ export default async function handler(req: any, res: any) {
         // Regra de Permissão:
         // Administrador pode registrar para qualquer colaborador.
         // Usuário comum DEVE ter vínculo ativo e só pode registrar para o próprio colaborador vinculado.
-        if (user && !isAdmin) {
-          const userColabId = user.collaboratorId;
+        if (!isAdmin) {
+          const userColabId = user?.collaboratorId;
           if (!userColabId || record.collaboratorId !== userColabId) {
             return res.status(403).json({
               error: 'Acesso negado: Somente administradores têm permissão para lançar RDV em nome de outros colaboradores ou sem vínculo ativo.'

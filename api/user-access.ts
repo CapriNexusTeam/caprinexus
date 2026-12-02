@@ -3,22 +3,19 @@
 // Sem dependências de Firebase / Firebase Admin SDK.
 
 import { createClient } from '@libsql/client/web';
+import {
+  authenticateAndLoadUser,
+  getServerTursoConfig,
+  signSessionToken
+} from './_lib/authMiddleware';
 
 export const config = {
   maxDuration: 20
 };
 
-const RAW_TURSO_URL =
-  process.env.TURSO_DATABASE_URL ||
-  process.env.NEW_TURSO_DATABASE_URL ||
-  process.env.VITE_TURSO_DATABASE_URL ||
-  'https://capri-nexus-db-wilianjcr.aws-us-east-1.turso.io';
-const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
-const TURSO_TOKEN =
-  process.env.TURSO_AUTH_TOKEN ||
-  process.env.NEW_TURSO_AUTH_TOKEN ||
-  process.env.VITE_TURSO_AUTH_TOKEN ||
-  '';
+const resolvedServerCfg = getServerTursoConfig();
+const TURSO_URL = resolvedServerCfg?.url || '';
+const TURSO_TOKEN = resolvedServerCfg?.authToken || '';
 
 const ADMIN_ROLES = new Set([
   'admin',
@@ -305,12 +302,11 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       }
 
       if (req.method === 'GET') {
-        const identity = extractRequestIdentity(req, {});
-        if (!identity || (!identity.uid && !identity.email && !identity.username)) {
-          return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
+        const authedUser = await authenticateAndLoadUser(req, client as any, {});
+        if (!authedUser) {
+          return res.status(401).json({ error: 'Sessão não autenticada ou usuário inativo. Faça login novamente.' });
         }
 
-        await ensureUsersTable(client);
         const rs = await client.execute({
           sql: 'SELECT * FROM capri_users ORDER BY name ASC, username ASC'
         });
@@ -383,7 +379,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           return res.status(400).json({ success: false, code: 'INVALID_INPUT', error: 'Usuário é obrigatório.' });
         }
 
-        await ensureUsersTable(client);
         const rs = await client.execute({
           sql: `
             SELECT * FROM capri_users
@@ -446,22 +441,27 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           });
         }
 
+        const mappedUser = mapTursoRowToUser(row);
+        const sessionToken = signSessionToken({
+          id: mappedUser.id,
+          username: mappedUser.username,
+          email: mappedUser.email,
+          role: mappedUser.role
+        });
+
         return res.status(200).json({
           success: true,
-          user: mapTursoRowToUser(row)
+          sessionToken,
+          user: mappedUser
         });
       }
 
-      const identity = extractRequestIdentity(req, body);
-
-      if (!identity || (!identity.uid && !identity.email && !identity.username)) {
+      const authedUser = await authenticateAndLoadUser(req, client as any, body);
+      if (!authedUser) {
         return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
       }
 
-      await ensureUsersTable(client);
-
-      const isAdmin = await verifyAdminAuthorization(client, identity);
-      if (!isAdmin) {
+      if (!authedUser.isAdmin) {
         return res.status(403).json({
           error: 'Acesso negado (403): Apenas administradores podem alterar permissões ou redefinir senhas.'
         });

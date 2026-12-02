@@ -633,6 +633,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setForcePasswordChange(isMustChange);
           setUser(tursoUser);
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(tursoUser));
+          if (typeof tursoLoginJson.sessionToken === 'string' && tursoLoginJson.sessionToken) {
+            localStorage.setItem('capri_session_token_v1', tursoLoginJson.sessionToken);
+          }
           await syncFirebaseAuthSession(tursoUser, pass);
 
           const accounts = getStoredAccounts();

@@ -1,4 +1,3 @@
-import { createClient } from '@libsql/client/web';
 import { ProductionEntry } from '../types';
 import {
   DocumentacaoEmbarque,
@@ -8,11 +7,7 @@ import {
 } from '../components/patioLogistica/types';
 import { RdvRecord, RdvLogItem, RdvSugestaoItem } from '../components/rdv/types/rdv';
 
-const metaEnv = (import.meta as any).env || {};
-const RAW_TURSO_URL = metaEnv.VITE_TURSO_DATABASE_URL || '';
-const TURSO_URL = String(RAW_TURSO_URL).replace('libsql://', 'https://');
-// SEGURANÇA: Token do Turso nunca deve ficar hardcoded no bundle do cliente
-const TURSO_TOKEN = metaEnv.VITE_TURSO_AUTH_TOKEN || '';
+// SEGURANÇA: Credenciais e conexões Turso residem exclusivamente no servidor (/api/*).
 
 export interface TursoClientFacade {
   execute(query: { sql: string; args?: any[] } | string): Promise<{ rows: any[]; columns: string[]; rowsAffected: number }>;
@@ -25,6 +20,10 @@ function getTursoAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
     if (typeof window !== 'undefined') {
+      const sessionToken = localStorage.getItem('capri_session_token_v1');
+      if (sessionToken) {
+        headers['Authorization'] = `Bearer ${sessionToken}`;
+      }
       const rawUser = localStorage.getItem('talos_auth_user_v2');
       if (rawUser) {
         const parsed = JSON.parse(rawUser);
@@ -47,16 +46,11 @@ function getTursoAuthHeaders(): Record<string, string> {
 export function getTursoClient(): TursoClientFacade {
   if (tursoClientFacade) return tursoClientFacade;
 
-  const directClient = (TURSO_URL && TURSO_TOKEN)
-    ? createClient({ url: TURSO_URL, authToken: TURSO_TOKEN })
-    : null;
-
   tursoClientFacade = {
     async execute(query: { sql: string; args?: any[] } | string) {
       const sql = typeof query === 'string' ? query : query.sql;
       const args = typeof query === 'string' ? [] : (query.args || []);
 
-      // 1. Tenta rota serverless segura (sem expor credenciais no navegador)
       try {
         const headers = getTursoAuthHeaders();
         const res = await fetch('/api/turso', {
@@ -82,16 +76,6 @@ export function getTursoClient(): TursoClientFacade {
         if (apiErr?.message?.includes('403') || apiErr?.message?.includes('Acesso negado')) {
           throw apiErr;
         }
-        // Fallback local se directClient estiver disponível
-      }
-
-      if (directClient) {
-        const r = await directClient.execute(query as any);
-        return {
-          rows: r.rows as any[],
-          columns: r.columns as any[],
-          rowsAffected: r.rowsAffected || 0
-        };
       }
 
       return { rows: [], columns: [], rowsAffected: 0 };
@@ -121,11 +105,6 @@ export function getTursoClient(): TursoClientFacade {
         if (apiErr?.message?.includes('403') || apiErr?.message?.includes('Acesso negado')) {
           throw apiErr;
         }
-        // Fallback
-      }
-
-      if (directClient) {
-        return await directClient.batch(statements as any);
       }
 
       return [];
@@ -138,6 +117,38 @@ export function getTursoClient(): TursoClientFacade {
 export function isTursoConfigured(): boolean {
   // Operações agora são mediadas com segurança pela rota /api/turso na Vercel
   return true;
+}
+
+export async function saveCollectionDocToTurso(
+  collectionName: string,
+  docId: string,
+  payload: Record<string, any>
+): Promise<boolean> {
+  try {
+    const headers = getTursoAuthHeaders();
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'upsert_collection_doc', collection: collectionName, docId, payload })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteCollectionDocFromTurso(collectionName: string, docId: string): Promise<boolean> {
+  try {
+    const headers = getTursoAuthHeaders();
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'delete_collection_doc', collection: collectionName, docId })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchCollectionFromTurso<T = any>(collectionName: string, limit = 5000): Promise<T[]> {
@@ -443,33 +454,8 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
   // --- FOG / TERMONEBULIZAÇÃO & DESINFECÇÃO (PERSISTÊNCIA TURSO DB) ---
 
   export async function initTursoFogTables(): Promise<void> {
-    const client = getTursoClient();
-    if (!client) return;
-    try {
-      await client.execute({
-        sql: `
-        CREATE TABLE IF NOT EXISTS fog_applications (
-          id TEXT PRIMARY KEY,
-          data TEXT,
-          mes INTEGER,
-          ano INTEGER,
-          tipoServico TEXT,
-          galpaoSetor TEXT,
-          horaInicio TEXT,
-          horaTermino TEXT,
-          status TEXT,
-          observacoes TEXT,
-          dataRealizacao TEXT,
-          createdAt TEXT,
-          updatedAt TEXT,
-          raw_data TEXT
-        )
-      `,
-        args: []
-      });
-    } catch (err) {
-      console.warn('[Turso] Erro ao inicializar tabela fog_applications:', err);
-    }
+    // Schema e índices gerenciados exclusivamente por scripts/ensure-turso-schema-and-indexes.ts
+    return;
   }
 
   export async function fetchFogApplicationsFromTurso(): Promise<any[]> {
@@ -620,30 +606,8 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
   // ============================================================================
 
   export async function initTursoRevisaoTable(): Promise<void> {
-    const client = getTursoClient();
-    if (!client) return;
-    try {
-      await client.execute({
-        sql: `
-        CREATE TABLE IF NOT EXISTS itens_em_revisao (
-          id TEXT PRIMARY KEY,
-          view_key TEXT NOT NULL,
-          label TEXT NOT NULL,
-          origem TEXT NOT NULL,
-          enviado_por TEXT NOT NULL,
-          data_envio TEXT NOT NULL,
-          status TEXT NOT NULL DEFAULT 'EM_REVISAO',
-          observacoes TEXT,
-          raw_data TEXT,
-          created_at TEXT,
-          updated_at TEXT
-        );
-      `,
-        args: []
-      });
-    } catch (err) {
-      console.warn('[Turso] Erro ao inicializar itens_em_revisao:', err);
-    }
+    // Schema e índices gerenciados exclusivamente por scripts/ensure-turso-schema-and-indexes.ts
+    return;
   }
 
   function isRevisaoAdminTurso(userIdentifier?: string): boolean {
@@ -744,68 +708,9 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
   // PÁTIO E LOGÍSTICA (PERSISTÊNCIA TURSO DB - SYNC ENTRE CELULAR E COMPUTADOR)
   // ============================================================================
 
-  let patioTablesInitialized = false;
-
   export async function initTursoPatioTables(): Promise<void> {
-    if (patioTablesInitialized) return;
-    const client = getTursoClient();
-    if (!client) return;
-    try {
-      await client.execute(`
-      CREATE TABLE IF NOT EXISTS patio_documentacao (
-        id TEXT PRIMARY KEY,
-        contract TEXT,
-        reference TEXT,
-        booking TEXT,
-        vessel TEXT,
-        destination TEXT,
-        oic TEXT,
-        container TEXT,
-        truck TEXT,
-        driver TEXT,
-        status TEXT,
-        date TEXT,
-        criado_em TEXT,
-        atualizado_em TEXT,
-        photos_count INTEGER DEFAULT 0,
-        raw_data TEXT
-      );
-    `);
-      await client.execute(`
-      CREATE TABLE IF NOT EXISTS patio_veiculos (
-        id TEXT PRIMARY KEY,
-        placa TEXT,
-        motorista TEXT,
-        status TEXT,
-        criado_em TEXT,
-        atualizado_em TEXT,
-        raw_data TEXT
-      );
-    `);
-      await client.execute(`
-      CREATE TABLE IF NOT EXISTS patio_checklists (
-        id TEXT PRIMARY KEY,
-        veiculo_id TEXT,
-        acesso TEXT,
-        status TEXT,
-        criado_em TEXT,
-        atualizado_em TEXT,
-        raw_data TEXT
-      );
-    `);
-      await client.execute(`
-      CREATE TABLE IF NOT EXISTS patio_motoristas (
-        id TEXT PRIMARY KEY,
-        placa TEXT,
-        motorista TEXT,
-        atualizado_em TEXT,
-        raw_data TEXT
-      );
-    `);
-      patioTablesInitialized = true;
-    } catch (err) {
-      console.warn('[Turso] Erro ao inicializar tabelas do pátio:', err);
-    }
+    // Schema e índices gerenciados exclusivamente por scripts/ensure-turso-schema-and-indexes.ts
+    return;
   }
 
   export async function fetchPatioDocumentosFromTurso(): Promise<DocumentacaoEmbarque[]> {
@@ -1068,88 +973,8 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
   // --- RDV (RELATÓRIO DE VIAGEM) - PERSISTÊNCIA TURSO DB ---
 
   export async function initTursoRdvTables(): Promise<void> {
-    const client = getTursoClient();
-    if (!client) return;
-
-    try {
-      await client.batch([
-        {
-          sql: `
-          CREATE TABLE IF NOT EXISTS rdv_records (
-            id TEXT PRIMARY KEY,
-            num_rdv TEXT,
-            date TEXT,
-            collaborator_id TEXT,
-            collaborator_name TEXT,
-            collaborator_role TEXT,
-            collaborator_department TEXT,
-            destination TEXT,
-            distance_km REAL,
-            vehicle_type TEXT,
-            vehicle TEXT,
-            reason TEXT,
-            notes TEXT,
-            pix_type TEXT,
-            pix_key TEXT,
-            payment_status TEXT,
-            created_at TEXT,
-            created_by TEXT,
-            criado_por_usuario_id TEXT,
-            created_by_user_id TEXT,
-            updated_at TEXT,
-            updated_by TEXT,
-            paid_at TEXT,
-            paid_by TEXT,
-            raw_data TEXT
-          )
-        `,
-          args: []
-        },
-        {
-          sql: `
-          CREATE TABLE IF NOT EXISTS rdv_logs (
-            id TEXT PRIMARY KEY,
-            timestamp TEXT,
-            user TEXT,
-            action TEXT,
-            description TEXT,
-            rdv_id TEXT,
-            num_rdv TEXT,
-            raw_data TEXT
-          )
-        `,
-          args: []
-        },
-        {
-          sql: `
-          CREATE TABLE IF NOT EXISTS rdv_sugestoes (
-            id TEXT PRIMARY KEY,
-            author TEXT,
-            title TEXT,
-            description TEXT,
-            status TEXT,
-            created_at TEXT,
-            raw_data TEXT
-          )
-        `,
-          args: []
-        },
-        {
-          sql: `
-          CREATE TABLE IF NOT EXISTS rdv_colaboradores_pix (
-            collaborator_id TEXT PRIMARY KEY,
-            pix_type TEXT,
-            pix_key TEXT,
-            updated_at TEXT,
-            updated_by TEXT
-          )
-        `,
-          args: []
-        }
-      ]);
-    } catch (err) {
-      console.warn('[Turso] Erro ao inicializar tabelas do módulo RDV:', err);
-    }
+    // Schema e índices gerenciados exclusivamente por scripts/ensure-turso-schema-and-indexes.ts
+    return;
   }
 
   export async function fetchRdvsFromTurso(): Promise<RdvRecord[]> {
