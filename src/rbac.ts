@@ -689,13 +689,9 @@ export function isAdminOrMaster(userOrIdent?: any): boolean {
     return (
       ADMIN_ROLE_VARIANTS.has(clean) ||
       clean === 'developments' ||
-      clean === 'pedro.silverio' ||
       clean === 'master_developments_admin' ||
-      clean === 'user_pedro_silverio' ||
       clean.startsWith('developments@') ||
-      clean.startsWith('pedro.silverio@') ||
-      clean === 'developments@capricorniocoffees.com.br' ||
-      clean === 'pedro.silverio@capricorniocoffees.com.br'
+      clean === 'developments@capricorniocoffees.com.br'
     );
   }
 
@@ -709,12 +705,8 @@ export function isAdminOrMaster(userOrIdent?: any): boolean {
     Boolean(userOrIdent.isMaster) ||
     isMasterAdmin(userOrIdent) ||
     id === 'master_developments_admin' ||
-    id === 'user_pedro_silverio' ||
     username === 'developments' ||
-    username === 'pedro.silverio' ||
-    email === 'developments@capricorniocoffees.com.br' ||
-    email.startsWith('pedro.silverio@') ||
-    email === 'pedro.silverio@capricorniocoffees.com.br'
+    email === 'developments@capricorniocoffees.com.br'
   );
 }
 
@@ -797,9 +789,6 @@ export function canViewAllRdvs(userOrRole: UserRole | AppUser | null | undefined
       roleStr === 'admin' || 
       roleStr === 'administrador' ||
       roleStr === 'manutencao' ||
-      username === 'pedro.silverio' ||
-      username.includes('pedro') ||
-      email.includes('pedro') ||
       email.includes('capri')
     ) return true;
     if (hasPermission(userOrRole, 'rdv', 'view')) return true;
@@ -812,7 +801,6 @@ export function canViewAllRdvs(userOrRole: UserRole | AppUser | null | undefined
     cleanStr === 'admin' || 
     cleanStr === 'administrador' || 
     cleanStr === 'manutencao' || 
-    cleanStr.includes('pedro') ||
     isMasterAdmin(cleanStr)
   );
 }

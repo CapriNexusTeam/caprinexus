@@ -802,8 +802,8 @@ export async function permanentlyDeleteUserAccount(
     throw new Error('ID do usuário não fornecido.');
   }
 
-  // Proteção do Usuário Master e Administradores Críticos
-  if (isMasterAdmin(userId) || userId === 'master_developments_admin' || userId === 'user_pedro_silverio') {
+  // Proteção exclusiva do Usuário Master institucional
+  if (isMasterAdmin(userId) || userId === 'master_developments_admin') {
     throw new Error('Operação negada: Contas administrativas mestres não podem ser excluídas.');
   }
 

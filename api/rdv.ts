@@ -27,10 +27,8 @@ function checkCanManageRdv(user: any): boolean {
     role === 'control' ||
     role === 'controladoria' ||
     user.isMaster === true ||
-    username === 'willianjcr' ||
-    username === 'pedro.silverio' ||
-    email.startsWith('wilian') ||
-    email.startsWith('pedro.silverio') ||
+    username === 'developments' ||
+    email === 'developments@capricorniocoffees.com.br' ||
     user.permissions?.rdv?.includes('manage') ||
     user.permissions?.rdv?.includes('create') ||
     user.permissions?.rdv?.includes('edit') ||

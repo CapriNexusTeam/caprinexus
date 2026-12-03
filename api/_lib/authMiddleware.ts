@@ -37,24 +37,16 @@ const ADMIN_ROLES = new Set([
 
 const ADMIN_USERNAMES = new Set([
   'developments',
-  'pedro.silverio',
-  'sergioti',
   'admin',
   'administrador'
 ]);
 
 const ADMIN_EMAILS = new Set([
-  'developments@capricorniocoffees.com.br',
-  'pedro.silverio@capricorniocoffees.com.br',
-  'pedro.silverio@caprinexus.local',
-  'sergio@capricorniocoffees.com.br',
-  'sergioti@caprinexus.local'
+  'developments@capricorniocoffees.com.br'
 ]);
 
 const ADMIN_IDS = new Set([
-  'master_developments_admin',
-  'user_pedro_silverio',
-  'user_sergio_ti'
+  'master_developments_admin'
 ]);
 
 export function normalizeAuthText(value: unknown): string {
