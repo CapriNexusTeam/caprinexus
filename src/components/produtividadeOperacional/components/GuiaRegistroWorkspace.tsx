@@ -551,8 +551,12 @@ export const GuiaRegistroWorkspace: React.FC<GuiaRegistroWorkspaceProps> = ({
                 </span>
 
                 {guia.necessarioLimparLinha && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                    Limpeza de Linha Obrigatória
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                    guia.tipoLimpezaQualidade === 'completa'
+                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40'
+                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                  }`}>
+                    {guia.tipoLimpezaQualidade === 'completa' ? 'Limpeza Completa Obrigatória' : 'Limpeza Padrão Obrigatória'}
                   </span>
                 )}
               </div>

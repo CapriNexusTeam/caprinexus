@@ -54,7 +54,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
     concluidaEm: undefined,
     status: 'Pendente',
     observacoes: '',
-    necessarioLimparLinha: false
+    necessarioLimparLinha: false,
+    tipoLimpezaQualidade: null
   });
 
   useEffect(() => {
@@ -73,7 +74,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         concluidaEm: editingGuia.concluidaEm,
         status: editingGuia.status || 'Pendente',
         observacoes: editingGuia.observacoes || '',
-        necessarioLimparLinha: Boolean(editingGuia.necessarioLimparLinha)
+        necessarioLimparLinha: Boolean(editingGuia.necessarioLimparLinha),
+        tipoLimpezaQualidade: editingGuia.tipoLimpezaQualidade || (editingGuia.necessarioLimparLinha ? 'padrao' : null)
       });
     } else {
       setFormData({
@@ -89,7 +91,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
         concluidaEm: undefined,
         status: 'Pendente',
         observacoes: '',
-        necessarioLimparLinha: false
+        necessarioLimparLinha: false,
+        tipoLimpezaQualidade: null
       });
     }
   }, [editingGuia, isOpen]);
@@ -493,8 +496,8 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
               />
             </div>
 
-            {/* Observações e Flag de Limpeza de Linha */}
-            <div className="sm:col-span-2 space-y-1.5">
+            {/* Observações e Flag de Limpeza de Linha (Qualidade) */}
+            <div className="sm:col-span-2 space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Observações / Detalhes do Lote
@@ -507,13 +510,75 @@ export const GuiaModal: React.FC<GuiaModalProps> = ({
                   <input
                     type="checkbox"
                     checked={!!formData.necessarioLimparLinha}
-                    onChange={e => setFormData({ ...formData, necessarioLimparLinha: e.target.checked })}
+                    onChange={e => {
+                      const checked = e.target.checked;
+                      setFormData({
+                        ...formData,
+                        necessarioLimparLinha: checked,
+                        tipoLimpezaQualidade: checked ? (formData.tipoLimpezaQualidade || 'padrao') : null
+                      });
+                    }}
                     className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 border-slate-300 dark:border-slate-600 cursor-pointer accent-rose-600"
                   />
                   <span className="text-xs font-bold">
                     Necessário limpar a linha para receber este lote
                   </span>
                 </label>
+              </div>
+
+              {/* Seleção do Nível de Limpeza pela Qualidade: Limpeza Padrão vs Limpeza Completa */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      necessarioLimparLinha: true,
+                      tipoLimpezaQualidade: 'padrao'
+                    })
+                  }
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    formData.necessarioLimparLinha && (formData.tipoLimpezaQualidade || 'padrao') === 'padrao'
+                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 text-amber-800 dark:text-amber-200 ring-1 ring-amber-500/40'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-400/70'
+                  }`}
+                >
+                  <div>
+                    <span className="block text-xs font-bold">Limpeza Padrão</span>
+                    <span className="block text-[10px] opacity-80">Limpeza operacional padrão de linha</span>
+                  </div>
+                  <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                    formData.necessarioLimparLinha && (formData.tipoLimpezaQualidade || 'padrao') === 'padrao'
+                      ? 'border-amber-500 bg-amber-500'
+                      : 'border-slate-400 dark:border-slate-500'
+                  }`} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      necessarioLimparLinha: true,
+                      tipoLimpezaQualidade: 'completa'
+                    })
+                  }
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                    formData.necessarioLimparLinha && formData.tipoLimpezaQualidade === 'completa'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-800 dark:text-rose-200 ring-1 ring-rose-500/40'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-400/70'
+                  }`}
+                >
+                  <div>
+                    <span className="block text-xs font-bold">Limpeza Completa</span>
+                    <span className="block text-[10px] opacity-80">Higienização total e descontaminação</span>
+                  </div>
+                  <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                    formData.necessarioLimparLinha && formData.tipoLimpezaQualidade === 'completa'
+                      ? 'border-rose-500 bg-rose-500'
+                      : 'border-slate-400 dark:border-slate-500'
+                  }`} />
+                </button>
               </div>
               <textarea
                 rows={2}

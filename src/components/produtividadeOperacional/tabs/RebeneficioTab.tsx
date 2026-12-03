@@ -524,8 +524,12 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                   )}
 
                   {isLimparLinha && (
-                    <span className="px-2.5 py-0.5 rounded-md bg-rose-500/30 text-rose-300 text-xs font-bold border border-rose-500 animate-pulse flex items-center gap-1">
-                      ⚠ NECESSÁRIO LIMPAR A LINHA
+                    <span className={`px-2.5 py-0.5 rounded-md text-xs font-bold border flex items-center gap-1 ${
+                      guiaExec.tipoLimpezaQualidade === 'completa'
+                        ? 'bg-rose-500/30 text-rose-300 border-rose-500 animate-pulse'
+                        : 'bg-amber-500/25 text-amber-300 border-amber-400'
+                    }`}>
+                      {guiaExec.tipoLimpezaQualidade === 'completa' ? 'LIMPEZA COMPLETA OBRIGATÓRIA' : 'LIMPEZA PADRÃO OBRIGATÓRIA'}
                     </span>
                   )}
 
@@ -670,8 +674,12 @@ export const RebeneficioTab: React.FC<RebeneficioTabProps> = ({ onVoltar }) => {
                     )}
 
                     {guia.necessarioLimparLinha && (
-                      <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 font-bold">
-                        Limpeza Linha
+                      <span className={`px-1.5 py-0.2 rounded border font-bold ${
+                        guia.tipoLimpezaQualidade === 'completa'
+                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                      }`}>
+                        {guia.tipoLimpezaQualidade === 'completa' ? 'Limpeza Completa' : 'Limpeza Padrão'}
                       </span>
                     )}
 

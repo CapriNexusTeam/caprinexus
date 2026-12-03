@@ -767,12 +767,18 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                   {isLimparLinhaExecucao && (
                     <>
                       <span className="text-slate-600 font-bold">|</span>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-rose-500/30 text-rose-300 text-[11px] sm:text-xs font-black border border-rose-500 uppercase tracking-wider animate-pulse shadow-[0_0_12px_rgba(244,63,94,0.5)]">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-black border uppercase tracking-wider ${
+                        guiaPrincipalExecucao?.tipoLimpezaQualidade === 'completa'
+                          ? 'bg-rose-500/30 text-rose-300 border-rose-500 animate-pulse shadow-[0_0_12px_rgba(244,63,94,0.5)]'
+                          : 'bg-amber-500/25 text-amber-300 border-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.35)]'
+                      }`}>
                         <span className="relative flex h-2 w-2 shrink-0">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                          {guiaPrincipalExecucao?.tipoLimpezaQualidade === 'completa' && (
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                          )}
+                          <span className={`relative inline-flex rounded-full h-2 w-2 ${guiaPrincipalExecucao?.tipoLimpezaQualidade === 'completa' ? 'bg-rose-500' : 'bg-amber-400'}`}></span>
                         </span>
-                        ⚠ NECESSÁRIO LIMPAR A LINHA
+                        {guiaPrincipalExecucao?.tipoLimpezaQualidade === 'completa' ? 'LIMPEZA COMPLETA OBRIGATÓRIA' : 'LIMPEZA PADRÃO OBRIGATÓRIA'}
                       </span>
                     </>
                   )}
@@ -1035,13 +1041,21 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
                       </div>
 
                       {isLimparLinha && (
-                        <div className="shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.3)]">
+                        <div className={`shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                          g.tipoLimpezaQualidade === 'completa'
+                            ? 'bg-rose-500/20 border-rose-500/50 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.3)]'
+                            : 'bg-amber-500/20 border-amber-500/50'
+                        }`}>
                           <span className="relative flex h-1.5 w-1.5 shrink-0">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
+                            {g.tipoLimpezaQualidade === 'completa' && (
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                            )}
+                            <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${g.tipoLimpezaQualidade === 'completa' ? 'bg-rose-500' : 'bg-amber-400'}`}></span>
                           </span>
-                          <span className="text-[8px] xs:text-[9px] sm:text-[10px] font-black font-mono tracking-wider text-rose-400 uppercase whitespace-nowrap">
-                            NECESSÁRIO LIMPAR A LINHA
+                          <span className={`text-[8px] xs:text-[9px] sm:text-[10px] font-black font-mono tracking-wider uppercase whitespace-nowrap ${
+                            g.tipoLimpezaQualidade === 'completa' ? 'text-rose-400' : 'text-amber-300'
+                          }`}>
+                            {g.tipoLimpezaQualidade === 'completa' ? 'LIMPEZA COMPLETA' : 'LIMPEZA PADRÃO'}
                           </span>
                         </div>
                       )}

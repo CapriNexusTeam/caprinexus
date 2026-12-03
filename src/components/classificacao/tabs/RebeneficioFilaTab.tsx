@@ -715,7 +715,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         'Previsão de Término': (g.status === 'Concluído' ? (g.previsaoTermino || g.dataTermino || '') : (mapaPrevisoesFila.get(g.id) || g.previsaoTermino || '')),
         'Data de Término': formatarTerminoGuia(g) !== '-' ? formatarTerminoGuia(g) : (g.dataTermino || ''),
         'Status': g.status,
-        'Limpar Linha': g.necessarioLimparLinha ? 'SIM' : 'NÃO',
+        'Limpar Linha': g.necessarioLimparLinha
+          ? (g.tipoLimpezaQualidade === 'completa' ? 'SIM (Limpeza Completa)' : 'SIM (Limpeza Padrão)')
+          : 'NÃO',
         'Observações': g.observacoes || ''
       }));
 
@@ -878,6 +880,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           producaoDia: rawProducao ? Number(rawProducao) : undefined,
           dataProducao: parsedDataProd,
           necessarioLimparLinha: limparLinhaBool || undefined,
+          tipoLimpezaQualidade: limparLinhaBool
+            ? (String(rawLimparLinha || '').toLowerCase().includes('completa') ? 'completa' : 'padrao')
+            : null,
           observacoes: rawObs ? String(rawObs).trim() : undefined,
           criadoEm: new Date().toISOString()
         });
@@ -1619,14 +1624,24 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                         <div className="flex items-center gap-2 min-w-0">
                           {guia.necessarioLimparLinha && (
                             <span
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/15 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-500/50 text-[10px] font-black uppercase tracking-wider shrink-0 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.3)] select-none"
-                              title="Atenção Operacional: Necessário limpar a linha para receber este lote!"
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider shrink-0 select-none ${
+                                guia.tipoLimpezaQualidade === 'completa'
+                                  ? 'bg-rose-500/15 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-500/50 animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.3)]'
+                                  : 'bg-amber-500/15 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-500/50'
+                              }`}
+                              title={
+                                guia.tipoLimpezaQualidade === 'completa'
+                                  ? 'Atenção Operacional: Limpeza Completa exigida pela Qualidade!'
+                                  : 'Atenção Operacional: Limpeza Padrão exigida pela Qualidade!'
+                              }
                             >
                               <span className="relative flex h-2 w-2 shrink-0">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                                {guia.tipoLimpezaQualidade === 'completa' && (
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                                )}
+                                <span className={`relative inline-flex rounded-full h-2 w-2 ${guia.tipoLimpezaQualidade === 'completa' ? 'bg-rose-500' : 'bg-amber-500'}`}></span>
                               </span>
-                              <span>Limpar Linha</span>
+                              <span>{guia.tipoLimpezaQualidade === 'completa' ? 'Limpeza Completa' : 'Limpeza Padrão'}</span>
                             </span>
                           )}
                           {guia.observacoes ? (

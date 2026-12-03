@@ -407,9 +407,13 @@ export const GuiaDetalhesTempoModal: React.FC<GuiaDetalhesTempoModalProps> = ({
                 Observações da Guia
               </span>
               {guia.necessarioLimparLinha && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/50 text-[10px] font-black uppercase tracking-wider animate-pulse">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider ${
+                  guia.tipoLimpezaQualidade === 'completa'
+                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/50 animate-pulse'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/50'
+                }`}>
                   <AlertTriangle size={12} />
-                  Necessário Limpar a Linha
+                  {guia.tipoLimpezaQualidade === 'completa' ? 'Limpeza Completa' : 'Limpeza Padrão'}
                 </span>
               )}
             </div>

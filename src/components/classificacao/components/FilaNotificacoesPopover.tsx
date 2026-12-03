@@ -280,8 +280,8 @@ export const FilaNotificacoesPopover: React.FC<FilaNotificacoesPopoverProps> = (
           list.push({
             id,
             tipo: 'AVISO',
-            titulo: `Limpeza de Linha Obrigatória`,
-            detalhes: `Guia #${g.numeroGuia} (${g.depositante}) exige limpeza prévia da linha.`,
+            titulo: g.tipoLimpezaQualidade === 'completa' ? 'Limpeza Completa Obrigatória' : 'Limpeza Padrão Obrigatória',
+            detalhes: `Guia #${g.numeroGuia} (${g.depositante}) exige ${g.tipoLimpezaQualidade === 'completa' ? 'Limpeza Completa' : 'Limpeza Padrão'} prévia da linha.`,
             subdetalhes: `Sacas: ${g.quantidadeSacas.toLocaleString('pt-BR')} • Status: ${g.status}`,
             dataHora: formatarDataHoraBR(g.atualizadoEm || g.criadoEm),
             timestamp: g.criadoEm ? new Date(g.criadoEm).getTime() : Date.now(),

@@ -18,6 +18,7 @@ export interface GuiaRebeneficio {
   dataProducao?: string;        // Col. M (data do apontamento de produção)
   observacoes?: string;
   necessarioLimparLinha?: boolean; // Flag de segurança operacional: Necessário limpar a linha para receber este lote
+  tipoLimpezaQualidade?: 'padrao' | 'completa' | null; // Classificação do nível de limpeza exigido pela Qualidade
   ordem?: number;               // Sequência ordenada na fila de maquinação
   concluidaEm?: string;         // Data/Hora ISO exata da conclusão para ordenação decrescente em Concluídas
   criadoEm?: string;
