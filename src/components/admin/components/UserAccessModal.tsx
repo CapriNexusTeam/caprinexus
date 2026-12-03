@@ -93,8 +93,11 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
   // Colaboradores disponíveis para clonar/copiar acessos (exclui o próprio usuário sendo editado)
   const copyableUsers = useMemo(() => {
-    return allUsers.filter(u => u && u.id && u.id !== user.id);
-  }, [allUsers, user.id]);
+    const currentTargetId = user?.id || '';
+    return (allUsers || []).filter(
+      (u): u is AppUser => Boolean(u && (u.id || u.username) && (!currentTargetId || u.id !== currentTargetId))
+    );
+  }, [allUsers, user?.id]);
 
   // Sincroniza ao abrir ou trocar de usuário
   useEffect(() => {

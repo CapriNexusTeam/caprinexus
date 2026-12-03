@@ -130,6 +130,11 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
     }
   };
 
+  // Lista defensiva de usuários (descarta registros nulos ou sem identificador)
+  const safeUsers = useMemo(() => {
+    return (users || []).filter((u): u is AppUser => Boolean(u && (u.id || u.username)));
+  }, [users]);
+
   // Identificação de Usuários Pendentes de Primeiro Acesso
   const isPendingUser = useCallback((u: AppUser): boolean => {
     return u.status === 'pending' ||
@@ -139,18 +144,18 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   // Separação de Cadastrados (Ativos/Inativos)
   const registeredUsers = useMemo(() => {
-    return users.filter(u => !isPendingUser(u));
-  }, [users, isPendingUser]);
+    return safeUsers.filter(u => !isPendingUser(u));
+  }, [safeUsers, isPendingUser]);
 
   // Novos usuários cadastrados aguardando liberação de primeiro acesso
   const pendingNewUsers = useMemo(() => {
-    return users.filter(u => isPendingUser(u));
-  }, [users, isPendingUser]);
+    return safeUsers.filter(u => isPendingUser(u));
+  }, [safeUsers, isPendingUser]);
 
   // Solicitações individuais de módulos feitas por usuários (via F6 ou atalho)
   const pendingModuleRequests = useMemo(() => {
     const list: { user: AppUser; request: ModuleAccessRequestItem }[] = [];
-    users.forEach(u => {
+    safeUsers.forEach(u => {
       if (Array.isArray(u.requestedModules)) {
         u.requestedModules
           .filter(r => r.status === 'PENDENTE')

@@ -20,11 +20,9 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
   onUpdated,
   addNotification
 }) => {
-  if (!isOpen || !user) return null;
-
-  const isMaster = isMasterAdmin(user);
-  const [nome, setNome] = useState(user.name || user.username || '');
-  const [login, setLogin] = useState(user.username || '');
+  const isMaster = user ? isMasterAdmin(user) : false;
+  const [nome, setNome] = useState(user?.name || user?.username || '');
+  const [login, setLogin] = useState(user?.username || '');
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +35,8 @@ export const UserEditDataModal: React.FC<UserEditDataModalProps> = ({
       isSavingRef.current = false;
     }
   }, [user]);
+
+  if (!isOpen || !user) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

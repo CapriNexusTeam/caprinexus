@@ -84,7 +84,7 @@ function sanitizeUserRow(row: any) {
 
   return {
     ...cleanRaw,
-    id: String(row?.id || cleanRaw.id || ''),
+    id: String(row?.id || cleanRaw.id || row?.username || cleanRaw.username || row?.email || cleanRaw.email || ''),
     username: String(row?.username || cleanRaw.username || ''),
     email: String(row?.email || cleanRaw.email || ''),
     name: String(row?.name || row?.display_name || cleanRaw.name || ''),
@@ -187,11 +187,13 @@ export default async function handler(req: any, res: any) {
         mergedRows.push(sanitizeUserRow(cr));
       }
 
+      const validUsers = mergedRows.filter(u => Boolean(u && u.id));
+
       return res.status(200).json({
         success: true,
-        total: mergedRows.length,
-        users: mergedRows,
-        data: mergedRows
+        total: validUsers.length,
+        users: validUsers,
+        data: validUsers
       });
     }
 
