@@ -679,7 +679,7 @@ const ADMIN_ROLE_VARIANTS = new Set([
 
 /**
  * Verificação centralizada e normalizada (case-insensitive, sem acentos, com trim)
- * para perfis Administrador e ADM Master (incluindo pedro.silvério, wilianjcr, sergioti).
+ * para perfis Administrador e ADM Master (exclusivamente developments@capricorniocoffees.com.br para Master).
  */
 export function isAdminOrMaster(userOrIdent?: any): boolean {
   if (!userOrIdent) return false;
