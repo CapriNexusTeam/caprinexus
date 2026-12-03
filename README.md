@@ -1,1 +1,1 @@
-Em desenvolvimento por Wilianjcr
+Em desenvolvimento por Capricórnio Coffees 
