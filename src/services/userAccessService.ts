@@ -687,15 +687,23 @@ export async function saveUserAccess(
       status: resolvedActive ? 'Ativo' : 'Inativo',
       allowedModules: normalizedModules,
       specialCapabilities: normalizedCapabilities,
+      approvals: normalizedCapabilities,
       permissions: granularPermissions,
       rdvAccess: payload.rdvAccess,
       isMaster: cleanU === 'developments'
     })
   });
 
-  const apiJson = await apiRes.json().catch(() => ({}));
+  const apiRawText = await apiRes.text().catch(() => '');
+  let apiJson: any = {};
+  try {
+    apiJson = apiRawText ? JSON.parse(apiRawText) : {};
+  } catch {
+    apiJson = {};
+  }
   if (!apiRes.ok || !apiJson?.success) {
-    throw new Error(apiJson?.error || `Falha ao salvar permissões no servidor (HTTP ${apiRes.status}).`);
+    const fallbackText = apiRawText && !apiRawText.trim().startsWith('<') ? apiRawText.trim().slice(0, 220) : '';
+    throw new Error(apiJson?.error || fallbackText || `Falha ao salvar permissões no servidor (HTTP ${apiRes.status}).`);
   }
 
   const readBackUser: AppUser | null = apiJson.user

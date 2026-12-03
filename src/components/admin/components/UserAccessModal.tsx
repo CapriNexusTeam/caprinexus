@@ -48,13 +48,14 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   onSaved,
   addNotification
 }) => {
-  if (!isOpen || !user) return null;
-
-  const isMaster = isMasterAdmin(user);
-  const isAdmin = user.role === 'admin' || isMaster;
+  const isMaster = user ? isMasterAdmin(user) : false;
+  const isAdmin = user ? (user.role === 'admin' || isMaster) : false;
 
   // Extração inicial alinhada à mesma fonte da verdade da listagem principal (effectiveAccess)
   const initialData = useMemo(() => {
+    if (!user) {
+      return { allowedModules: [], specialCapabilities: [], legacyModules: [] };
+    }
     const access = effectiveAccess(user);
     return {
       allowedModules: getOperationalModules(access.allowedModules),
@@ -97,6 +98,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
   // Sincroniza ao abrir ou trocar de usuário
   useEffect(() => {
+    if (!user) return;
     const access = effectiveAccess(user);
     setSelectedModules(new Set(getOperationalModules(access.allowedModules)));
     setSelectedCaps(new Set(access.specialCapabilities || []));
@@ -317,6 +319,8 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
   const operationalSelectedCount = useMemo(() => {
     return getOperationalModules(Array.from(selectedModules)).length;
   }, [selectedModules]);
+
+  if (!isOpen || !user) return null;
 
   return (
     <div

@@ -49,10 +49,19 @@ function sanitizeUserRow(row: any) {
     k => Array.isArray(permissions[k]) && permissions[k].length > 0
   );
   const allowedModules = Array.from(new Set([...rawAllowedModules, ...permKeys]));
-  const specialCapabilities = parseJsonSafe<string[]>(
-    row?.special_capabilities ?? cleanRaw.specialCapabilities,
-    []
-  );
+  const specialCapabilities = Array.from(new Set(
+    parseJsonSafe<string[]>(
+      row?.special_capabilities ??
+        row?.approvals ??
+        cleanRaw.specialCapabilities ??
+        cleanRaw.approvals ??
+        cleanRaw.aprovacoes ??
+        cleanRaw.approvalModules,
+      []
+    )
+      .map(item => String(item || '').trim())
+      .filter(Boolean)
+  ));
   const rdvAccess = parseJsonSafe<Record<string, boolean>>(
     row?.rdv_access ?? cleanRaw.rdvAccess,
     {}
@@ -89,9 +98,29 @@ function sanitizeUserRow(row: any) {
     allowedModules,
     modules: allowedModules,
     specialCapabilities,
+    approvals: specialCapabilities,
     rdvAccess,
     updatedAt: String(row?.updated_at || cleanRaw.updatedAt || '')
   };
+}
+
+let approvalColumnsEnsured = false;
+
+async function ensureApprovalColumns(client: any): Promise<void> {
+  if (approvalColumnsEnsured) return;
+  const alterStatements = [
+    'ALTER TABLE users ADD COLUMN special_capabilities TEXT',
+    'ALTER TABLE users ADD COLUMN approvals TEXT',
+    'ALTER TABLE capri_users ADD COLUMN approvals TEXT'
+  ];
+  for (const sql of alterStatements) {
+    try {
+      await client.execute({ sql, args: [] });
+    } catch {
+      // Coluna já existe ou tabela ainda não criada — ignorado de forma idempotente
+    }
+  }
+  approvalColumnsEnsured = true;
 }
 
 export default async function handler(req: any, res: any) {
@@ -114,6 +143,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    await ensureApprovalColumns(client);
     const verifiedUser = await authenticateAndLoadUser(req, client);
     if (!verifiedUser) {
       return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
@@ -262,12 +292,27 @@ export default async function handler(req: any, res: any) {
             existingCapriRow?.allowed_modules ?? existingRaw.allowedModules,
             Object.keys(nextPerms || {})
           );
-      const nextCaps = Array.isArray(body.specialCapabilities)
-        ? body.specialCapabilities
-        : parseJsonSafe<string[]>(
-            existingCapriRow?.special_capabilities ?? existingRaw.specialCapabilities,
-            []
-          );
+      const rawCapsInput =
+        body.specialCapabilities ??
+        body.approvals ??
+        body.aprovacoes ??
+        body.approvalModules;
+      const nextCaps = Array.from(new Set(
+        (Array.isArray(rawCapsInput)
+          ? rawCapsInput
+          : parseJsonSafe<string[]>(
+              existingCapriRow?.special_capabilities ??
+                existingCapriRow?.approvals ??
+                existingUserRow?.special_capabilities ??
+                existingUserRow?.approvals ??
+                existingRaw.specialCapabilities ??
+                existingRaw.approvals,
+              []
+            )
+        )
+          .map((c: any) => String(c || '').trim())
+          .filter(Boolean)
+      ));
       const nextRdv = body.rdvAccess && typeof body.rdvAccess === 'object'
         ? body.rdvAccess
         : parseJsonSafe<Record<string, boolean>>(
@@ -295,6 +340,7 @@ export default async function handler(req: any, res: any) {
         permissions: nextPerms,
         allowedModules: nextAllowed,
         specialCapabilities: nextCaps,
+        approvals: nextCaps,
         rdvAccess: nextRdv,
         updatedAt: nowIso
       };
@@ -305,14 +351,17 @@ export default async function handler(req: any, res: any) {
       let totalAffected = 0;
 
       if (existingUserRow) {
+        const capsJson = JSON.stringify(nextCaps || []);
         const uRes = await client.execute({
           sql: `
             UPDATE users
-            SET email = ?, name = ?, role = ?, active = ?, permissions_json = ?, raw_data = ?, updated_at = ?
+            SET email = ?, name = ?, role = ?, active = ?, permissions_json = ?,
+                special_capabilities = ?, approvals = ?, raw_data = ?, updated_at = ?
             WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
           `,
           args: [
-            nextEmail, nextName, nextRole, nextActive, JSON.stringify(nextPerms || {}), rawJson, nowIso,
+            nextEmail, nextName, nextRole, nextActive, JSON.stringify(nextPerms || {}),
+            capsJson, capsJson, rawJson, nowIso,
             resolvedUserId, resolvedUsername
           ]
         });
@@ -320,17 +369,18 @@ export default async function handler(req: any, res: any) {
       }
 
       if (existingCapriRow) {
+        const capsJson = JSON.stringify(nextCaps || []);
         const cRes = await client.execute({
           sql: `
             UPDATE capri_users
             SET email = ?, name = ?, display_name = ?, role = ?, status = ?,
-                use_custom_permissions = 1, allowed_modules = ?, special_capabilities = ?,
+                use_custom_permissions = 1, allowed_modules = ?, special_capabilities = ?, approvals = ?,
                 permissions = ?, rdv_access = ?, raw_data = ?, updated_at = ?
             WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
           `,
           args: [
             nextEmail, nextName, nextName, nextRole, nextStatus,
-            JSON.stringify(nextAllowed || []), JSON.stringify(nextCaps || []),
+            JSON.stringify(nextAllowed || []), capsJson, capsJson,
             JSON.stringify(nextPerms || {}), JSON.stringify(nextRdv || {}), rawJson, nowIso,
             resolvedCapriId, resolvedUsername
           ]
