@@ -22,7 +22,12 @@ import {
   NcAc2EtapaEvidencia
 } from '../types/ncAc2Types';
 import { db, storage, auth } from './firebaseConfig';
-import { fetchCollectionFromTurso } from './tursoService';
+import {
+  fetchCollectionFromTurso,
+  fetchCollectionDocFromTurso,
+  saveCollectionDocToTurso,
+  deleteCollectionDocFromTurso
+} from './tursoService';
 import { syncFirebaseAuthSession } from '../context/AuthContext';
 import {
   collection,
@@ -2813,7 +2818,7 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, errorMsg:
 export const NCAC2_FOTOS_CONFIG = {
   MAX_FOTOS: 5,
   MAX_FILE_SIZE_BYTES: 10 * 1024 * 1024, // 10 MB
-  MAX_DIMENSAO_PX: 1600,
+  MAX_DIMENSAO_PX: 1280,
   MAX_THUMB_PX: 240, // 240px garante miniatura ultraleve (~10-15KB) que não incha o documento mestre
   ACCEPTED_MIME_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'],
   ACCEPTED_EXTENSIONS: ['.jpg', '.jpeg', '.png', '.webp']
@@ -2925,7 +2930,7 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
               height: targetH,
               tamanhoBytes: blob.size
             });
-          }, 'image/jpeg', 0.85);
+          }, 'image/jpeg', 0.8);
         } catch (err) {
           reject(err);
         }
@@ -2976,9 +2981,36 @@ export async function ensureFirebaseAuthSessionReady(): Promise<void> {
 }
 
 /**
- * Envia uma foto de evidência da NCAC 2 com persistência segura na nuvem e prazo limite estrito.
- * - Utiliza Firebase Storage quando disponível com timeout de 6 segundos.
- * - Fallback resiliente para coleção dedicada do Firestore ('nc_ac2_evidencias') com timeout de 8 segundos.
+ * Persiste o documento completo de evidência (imagem otimizada ou PDF) no Turso (/api/turso)
+ * com fallback automático para Firestore caso a API Turso esteja indisponível.
+ */
+async function persistNcAc2EvidenciaDocument(
+  docId: string,
+  payload: Record<string, any>,
+  timeoutLabel: string
+): Promise<string> {
+  try {
+    const savedInTurso = await withTimeout(
+      saveCollectionDocToTurso('nc_ac2_evidencias', docId, payload),
+      12000,
+      timeoutLabel
+    );
+    if (savedInTurso) {
+      return `turso:nc_ac2_evidencias/${docId}`;
+    }
+  } catch (tursoErr) {
+    console.warn('[NCAC 2] Falha ao salvar evidência no Turso, tentando fallback Firestore:', tursoErr);
+  }
+
+  await ensureFirebaseAuthSessionReady().catch(() => { });
+  const docRef = doc(db, 'nc_ac2_evidencias', docId);
+  await withTimeout(setDoc(docRef, payload), 8000, timeoutLabel);
+  return `firestore:nc_ac2_evidencias/${docId}`;
+}
+
+/**
+ * Envia uma foto de evidência da NCAC 2 com persistência oficial no Turso (/api/turso)
+ * e fallback resiliente para Firestore / Firebase Storage.
  * - Retorna apenas a referência remota e a miniatura leve (thumbnailUrl).
  *   O dataUrl pesado de alta resolução é armazenado apenas no subdocumento isolado,
  *   preservando o documento mestre de ocorrências e o LocalStorage sempre leves (< 50 KB).
@@ -2992,10 +3024,8 @@ export async function uploadNcAc2FotoEvidencia(
   etapa: NcAc2EtapaEvidencia = 'abertura',
   acaoId?: string
 ): Promise<NcAc2EvidenciaItem> {
-  // Garante que request.auth está ativo para o Firestore Security Rules
-  await ensureFirebaseAuthSessionReady().catch(() => { });
-
   const evidenciaId = `evid-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const docId = `${recordId}_${evidenciaId}`;
 
   if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 20 });
   const otimizado = await otimizarFotoCliente(file);
@@ -3004,79 +3034,32 @@ export async function uploadNcAc2FotoEvidencia(
   let downloadUrl = '';
   let storagePath = '';
 
-  // 1. Tentar Firebase Storage com timeout estrito de 6 segundos e cancelamento
-  if (storage && typeof storage.ref === 'function') {
-    try {
-      if (onProgress) onProgress({ etapa: 'enviando', porcentagem: 30 });
-      storagePath = `nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`;
-      const storageRef = storage.ref(storagePath);
-
-      const uploadTask = storageRef.put(otimizado.blob, {
-        contentType: 'image/jpeg',
-        customMetadata: {
-          recordId,
-          autor,
-          etapa,
-          acaoId: acaoId || '',
-          nomeOriginal: file.name,
-          criadoEm: new Date().toISOString()
-        }
-      });
-
-      const storagePromise = new Promise<void>((resolve, reject) => {
-        uploadTask.on(
-          'state_changed',
-          (snap) => {
-            if (onProgress && snap.totalBytes > 0) {
-              const pct = 30 + Math.round((snap.bytesTransferred / snap.totalBytes) * 50);
-              onProgress({ etapa: 'enviando', porcentagem: Math.min(pct, 85) });
-            }
-          },
-          (err) => reject(err),
-          () => resolve()
-        );
-      });
-
-      await withTimeout(storagePromise, 6000, 'TIMEOUT_STORAGE');
-      downloadUrl = await withTimeout(storageRef.getDownloadURL(), 4000, 'TIMEOUT_STORAGE_URL');
-      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
-    } catch (storageErr) {
-      console.warn('[NCAC 2] Firebase Storage indisponível ou tempo limite atingido. Acionando contingência Firestore nc_ac2_evidencias:', storageErr);
-      downloadUrl = '';
-      storagePath = '';
-    }
-  }
-
-  // 2. Fallback resiliente: coleção isolada 'nc_ac2_evidencias' no Firestore com timeout estrito de 8 segundos
-  if (!downloadUrl) {
-    if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 50 });
-    try {
-      const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
-      await withTimeout(
-        setDoc(docRef, {
-          id: evidenciaId,
-          recordId,
-          etapa,
-          acaoId: acaoId || null,
-          nomeArquivo: file.name,
-          tipoArquivo: 'image/jpeg',
-          tamanhoBytes: otimizado.tamanhoBytes,
-          descricao: descricao || '',
-          dataUrl: otimizado.dataUrl, // Alta resolução armazenada exclusivamente neste subdocumento isolado
-          thumbnailUrl: otimizado.thumbnailUrl,
-          criadoEm: new Date().toISOString(),
-          criadoPor: autor
-        }),
-        8000,
-        `Tempo limite esgotado ao salvar foto "${file.name}" no banco de dados.`
-      );
-      downloadUrl = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
-      storagePath = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
-      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
-    } catch (fsErr: any) {
-      console.error('[NCAC 2] Falha ao persistir evidência na nuvem:', fsErr);
-      throw new Error(`Não foi possível enviar a foto "${file.name}": ${fsErr?.message || 'Falha de conexão'}.`);
-    }
+  if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 50 });
+  try {
+    const refPath = await persistNcAc2EvidenciaDocument(
+      docId,
+      {
+        id: evidenciaId,
+        recordId,
+        etapa,
+        acaoId: acaoId || null,
+        nomeArquivo: file.name,
+        tipoArquivo: 'image/jpeg',
+        tamanhoBytes: otimizado.tamanhoBytes,
+        descricao: descricao || '',
+        dataUrl: otimizado.dataUrl,
+        thumbnailUrl: otimizado.thumbnailUrl,
+        criadoEm: new Date().toISOString(),
+        criadoPor: autor
+      },
+      `Tempo limite esgotado ao salvar foto "${file.name}" no banco de dados.`
+    );
+    downloadUrl = refPath;
+    storagePath = refPath;
+    if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+  } catch (persistErr: any) {
+    console.error('[NCAC 2] Falha ao persistir evidência na nuvem:', persistErr);
+    throw new Error(`Não foi possível enviar a foto "${file.name}": ${persistErr?.message || 'Falha de conexão'}.`);
   }
 
   let finalidade = 'Registro fotográfico da evidência do desvio';
@@ -3146,82 +3129,31 @@ export async function uploadNcAc2ArquivoEvidencia(
     if (onProgress) onProgress({ etapa: 'otimizando', porcentagem: 100 });
 
     // Tentativa Firebase Storage
-    if (storage && typeof storage.ref === 'function') {
-      try {
-        if (onProgress) onProgress({ etapa: 'enviando', porcentagem: 40 });
-        const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        storagePath = `nc_ac2_evidencias/${recordId}/${evidenciaId}_${cleanName}`;
-        const storageRef = storage.ref(storagePath);
-
-        const uploadTask = storageRef.put(file, {
-          contentType: 'application/pdf',
-          customMetadata: {
-            recordId,
-            autor,
-            etapa,
-            tipoEvidencia,
-            nomeOriginal: file.name,
-            criadoEm: new Date().toISOString()
-          }
-        });
-
-        await withTimeout(
-          new Promise<void>((resolve, reject) => {
-            uploadTask.on(
-              'state_changed',
-              (snap) => {
-                if (onProgress && snap.totalBytes > 0) {
-                  const pct = 40 + Math.round((snap.bytesTransferred / snap.totalBytes) * 50);
-                  onProgress({ etapa: 'enviando', porcentagem: Math.min(pct, 90) });
-                }
-              },
-              reject,
-              () => resolve()
-            );
-          }),
-          30000,
-          'TIMEOUT_STORAGE_PDF'
-        );
-
-        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 10000, 'TIMEOUT_STORAGE_URL_PDF');
-        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
-      } catch (err) {
-        console.warn('[NCAC 2] Storage indisponível para PDF. Acionando fallback Firestore:', err);
-        downloadUrl = '';
-        storagePath = '';
-      }
-    }
-
-    // Fallback Firestore
-    if (!downloadUrl) {
-      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 60 });
-      try {
-        const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
-        await withTimeout(
-          setDoc(docRef, {
-            id: evidenciaId,
-            recordId,
-            etapa,
-            nomeArquivo: file.name,
-            tipoArquivo: 'application/pdf',
-            tamanhoBytes: file.size,
-            descricao: descricao || '',
-            dataUrl,
-            tipoEvidencia,
-            formato: 'pdf',
-            criadoEm: new Date().toISOString(),
-            criadoPor: autor
-          }),
-          8000,
-          `Tempo limite ao salvar PDF "${file.name}".`
-        );
-        downloadUrl = dataUrl;
-        storagePath = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
-        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
-      } catch (fsErr: any) {
-        console.error('[NCAC 2] Falha ao persistir PDF na nuvem:', fsErr);
-        throw new Error(`Não foi possível enviar o documento "${file.name}": ${fsErr?.message || 'Falha de conexão'}.`);
-      }
+    if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 60 });
+    try {
+      storagePath = await persistNcAc2EvidenciaDocument(
+        `${recordId}_${evidenciaId}`,
+        {
+          id: evidenciaId,
+          recordId,
+          etapa,
+          nomeArquivo: file.name,
+          tipoArquivo: 'application/pdf',
+          tamanhoBytes: file.size,
+          descricao: descricao || '',
+          dataUrl,
+          tipoEvidencia,
+          formato: 'pdf',
+          criadoEm: new Date().toISOString(),
+          criadoPor: autor
+        },
+        `Tempo limite ao salvar PDF "${file.name}".`
+      );
+      downloadUrl = dataUrl;
+      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+    } catch (persistErr: any) {
+      console.error('[NCAC 2] Falha ao persistir PDF na nuvem:', persistErr);
+      throw new Error(`Não foi possível enviar o documento "${file.name}": ${persistErr?.message || 'Falha de conexão'}.`);
     }
   } else {
     // Arquivo de Imagem (JPG, PNG, WEBP)
@@ -3233,81 +3165,32 @@ export async function uploadNcAc2ArquivoEvidencia(
     thumbnailUrl = otimizado.thumbnailUrl;
     dataUrl = otimizado.dataUrl;
 
-    if (storage && typeof storage.ref === 'function') {
-      try {
-        if (onProgress) onProgress({ etapa: 'enviando', porcentagem: 30 });
-        storagePath = `nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`;
-        const storageRef = storage.ref(storagePath);
-
-        const uploadTask = storageRef.put(otimizado.blob, {
-          contentType: 'image/jpeg',
-          customMetadata: {
-            recordId,
-            autor,
-            etapa,
-            tipoEvidencia,
-            nomeOriginal: file.name,
-            criadoEm: new Date().toISOString()
-          }
-        });
-
-        await withTimeout(
-          new Promise<void>((resolve, reject) => {
-            uploadTask.on(
-              'state_changed',
-              (snap) => {
-                if (onProgress && snap.totalBytes > 0) {
-                  const pct = 30 + Math.round((snap.bytesTransferred / snap.totalBytes) * 55);
-                  onProgress({ etapa: 'enviando', porcentagem: Math.min(pct, 90) });
-                }
-              },
-              reject,
-              () => resolve()
-            );
-          }),
-          25000,
-          'TIMEOUT_STORAGE_IMG'
-        );
-
-        downloadUrl = await withTimeout(storageRef.getDownloadURL(), 10000, 'TIMEOUT_STORAGE_URL_IMG');
-        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
-      } catch (storageErr) {
-        console.warn('[NCAC 2] Storage indisponível para imagem. Acionando fallback Firestore:', storageErr);
-        downloadUrl = '';
-        storagePath = '';
-      }
-    }
-
-    if (!downloadUrl) {
-      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 50 });
-      try {
-        const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
-        await withTimeout(
-          setDoc(docRef, {
-            id: evidenciaId,
-            recordId,
-            etapa,
-            nomeArquivo: file.name,
-            tipoArquivo: 'image/jpeg',
-            tamanhoBytes: otimizado.tamanhoBytes,
-            descricao: descricao || '',
-            dataUrl: otimizado.dataUrl,
-            thumbnailUrl: otimizado.thumbnailUrl,
-            tipoEvidencia,
-            formato: 'imagem',
-            criadoEm: new Date().toISOString(),
-            criadoPor: autor
-          }),
-          8000,
-          `Tempo limite ao salvar imagem "${file.name}".`
-        );
-        downloadUrl = otimizado.dataUrl;
-        storagePath = `firestore:nc_ac2_evidencias/${recordId}_${evidenciaId}`;
-        if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
-      } catch (fsErr: any) {
-        console.error('[NCAC 2] Falha ao persistir imagem na nuvem:', fsErr);
-        throw new Error(`Não foi possível enviar a foto "${file.name}": ${fsErr?.message || 'Falha de conexão'}.`);
-      }
+    if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 50 });
+    try {
+      storagePath = await persistNcAc2EvidenciaDocument(
+        `${recordId}_${evidenciaId}`,
+        {
+          id: evidenciaId,
+          recordId,
+          etapa,
+          nomeArquivo: file.name,
+          tipoArquivo: 'image/jpeg',
+          tamanhoBytes: otimizado.tamanhoBytes,
+          descricao: descricao || '',
+          dataUrl: otimizado.dataUrl,
+          thumbnailUrl: otimizado.thumbnailUrl,
+          tipoEvidencia,
+          formato: 'imagem',
+          criadoEm: new Date().toISOString(),
+          criadoPor: autor
+        },
+        `Tempo limite ao salvar imagem "${file.name}".`
+      );
+      downloadUrl = otimizado.dataUrl;
+      if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
+    } catch (persistErr: any) {
+      console.error('[NCAC 2] Falha ao persistir imagem na nuvem:', persistErr);
+      throw new Error(`Não foi possível enviar a foto "${file.name}": ${persistErr?.message || 'Falha de conexão'}.`);
     }
   }
 
@@ -3340,8 +3223,9 @@ export async function uploadNcAc2ArquivoEvidencia(
  */
 export async function deleteNcAc2ArquivoEvidencia(recordId: string, evidencia: NcAc2EvidenciaItem): Promise<void> {
   try {
+    await deleteCollectionDocFromTurso('nc_ac2_evidencias', `${recordId}_${evidencia.id}`).catch(() => { });
     if (storage && typeof storage.ref === 'function') {
-      if (evidencia.storagePath && !evidencia.storagePath.startsWith('firestore:')) {
+      if (evidencia.storagePath && !evidencia.storagePath.startsWith('firestore:') && !evidencia.storagePath.startsWith('turso:')) {
         await withTimeout(storage.ref(evidencia.storagePath).delete(), 3000, 'Timeout Storage').catch(() => { });
       } else {
         await withTimeout(storage.ref(`nc_ac2_evidencias/${recordId}/${evidencia.id}.jpg`).delete(), 3000, 'Timeout Storage').catch(() => { });
@@ -3355,10 +3239,11 @@ export async function deleteNcAc2ArquivoEvidencia(recordId: string, evidencia: N
 }
 
 /**
- * Remove uma foto de evidência armazenada na nuvem (Storage ou Firestore).
+ * Remove uma foto de evidência armazenada na nuvem (Turso, Storage ou Firestore).
  */
 export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: string): Promise<void> {
   try {
+    await deleteCollectionDocFromTurso('nc_ac2_evidencias', `${recordId}_${evidenciaId}`).catch(() => { });
     if (storage && typeof storage.ref === 'function') {
       const storageRef = storage.ref(`nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`);
       await withTimeout(storageRef.delete(), 3000, 'Timeout deletando do Storage').catch(() => { });
@@ -3419,19 +3304,35 @@ export async function carregarNcAc2FotoCompleta(
     }
   }
 
-  // 3. Coleção 'nc_ac2_evidencias' no Cloud Firestore
+  // 3. Coleção 'nc_ac2_evidencias' no Turso (/api/turso) e fallback no Cloud Firestore
   const rawPath = evidencia.storagePath || evidencia.urlOuDescricao || '';
+  const cleanDocId = rawPath
+    .replace('turso:nc_ac2_evidencias/', '')
+    .replace('firestore:nc_ac2_evidencias/', '')
+    .trim();
+  const candidatosDocId = Array.from(new Set([
+    cleanDocId,
+    recordId && evidencia.id ? `${recordId}_${evidencia.id}` : null,
+    evidencia.id ? evidencia.id : null
+  ])).filter((id): id is string => Boolean(id && id.length > 0));
+
+  for (const id of candidatosDocId) {
+    try {
+      const tursoDoc = await withTimeout(
+        fetchCollectionDocFromTurso<any>('nc_ac2_evidencias', id),
+        6000,
+        'Timeout Turso'
+      );
+      if (tursoDoc?.dataUrl && typeof tursoDoc.dataUrl === 'string' && (tursoDoc.dataUrl.startsWith('data:image') || tursoDoc.dataUrl.startsWith('data:application/pdf'))) {
+        return { dataUrl: tursoDoc.dataUrl, isFull: true };
+      }
+    } catch (_) { }
+  }
+
   const isFirestore = rawPath.startsWith('firestore:nc_ac2_evidencias/') || Boolean(evidencia.id);
 
   if (isFirestore && db) {
     try {
-      const docId = rawPath.replace('firestore:nc_ac2_evidencias/', '').trim();
-      const candidatosDocId = Array.from(new Set([
-        docId,
-        recordId && evidencia.id ? `${recordId}_${evidencia.id}` : null,
-        evidencia.id ? evidencia.id : null
-      ])).filter((id): id is string => Boolean(id && id.length > 0));
-
       for (const id of candidatosDocId) {
         try {
           const docRef = doc(db, 'nc_ac2_evidencias', id);

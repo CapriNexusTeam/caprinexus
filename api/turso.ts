@@ -128,6 +128,49 @@ export default async function handler(req: any, res: any) {
       }
     }
 
+    // 0.05 Leitura direta de um único documento em capri_collection_docs por docId
+    if (action === 'fetch_collection_doc') {
+      const targetCollection = String(body.collection || queryCollection || '').replace(/[^a-zA-Z0-9_]/g, '');
+      const docId = String(body.docId || body.id || '').trim();
+      if (!targetCollection || !docId) {
+        return res.status(400).json({ error: 'collection e docId são obrigatórios.' });
+      }
+      try {
+        const rs = await client.execute({
+          sql: `
+            SELECT doc_id, area, status, created_at, updated_at, raw_data
+            FROM capri_collection_docs
+            WHERE collection_name = ? AND doc_id = ?
+            LIMIT 1
+          `,
+          args: [targetCollection, docId]
+        });
+        const row: any = rs.rows?.[0];
+        if (!row) {
+          return res.status(200).json({ success: true, doc: null });
+        }
+        let parsed: Record<string, any> = {};
+        if (row.raw_data) {
+          try {
+            parsed = JSON.parse(String(row.raw_data));
+          } catch (_) {}
+        }
+        return res.status(200).json({
+          success: true,
+          doc: {
+            ...parsed,
+            id: parsed.id ?? String(row.doc_id || '')
+          }
+        });
+      } catch (errDoc: any) {
+        const msg = String(errDoc?.message || '');
+        if (msg.toLowerCase().includes('no such table')) {
+          return res.status(200).json({ success: true, doc: null });
+        }
+        throw errDoc;
+      }
+    }
+
     // 0.1 Gravação direta idempotente na tabela unificada capri_collection_docs
     if (action === 'upsert_collection_doc') {
       const targetCollection = String(body.collection || '').replace(/[^a-zA-Z0-9_]/g, '');

@@ -151,6 +151,27 @@ export async function deleteCollectionDocFromTurso(collectionName: string, docId
   }
 }
 
+export async function fetchCollectionDocFromTurso<T = any>(
+  collectionName: string,
+  docId: string
+): Promise<T | null> {
+  try {
+    const headers = getTursoAuthHeaders();
+    const res = await fetch('/api/turso', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'fetch_collection_doc', collection: collectionName, docId })
+    });
+    if (res.ok) {
+      const json = await res.json();
+      if (json.success) {
+        return (json.doc as T) || null;
+      }
+    }
+  } catch (_) { }
+  return null;
+}
+
 export async function fetchCollectionFromTurso<T = any>(collectionName: string, limit = 5000): Promise<T[]> {
   try {
     const headers = getTursoAuthHeaders();
