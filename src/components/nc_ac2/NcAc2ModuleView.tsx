@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { db } from '../../services/firebaseConfig';
 import { systemSyncService } from '../../services/systemSyncService';
+import { notificationService } from '../../services/notificationService';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
@@ -27,6 +28,7 @@ import {
   syncNcAc2ToFirestore,
   deleteNcAc2FromFirestore,
   getPendingSyncRecordIds,
+  removePendingSyncRecordId,
   flushPendingSyncQueue,
   getNcAc2Tombstones,
   isNcAc2TestRecord,
@@ -698,12 +700,11 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         setSyncState('saved_cloud');
         isRemoteConfirmed = true;
         if (finalRecord.status === 'ENCERRADA' || finalRecord.workflowStage === 'encerrada') {
-          addNotification?.(
-            'NC encerrada e sincronizada com o servidor!',
-            'success',
-            'Encerramento Confirmado',
-            `nc-closed:${finalRecord.id}`
-          );
+          notificationService.emit('success', {
+            message: 'NC encerrada e sincronizada com o servidor!',
+            title: 'Encerramento Confirmado',
+            eventId: `nc-closed:${finalRecord.id}`
+          });
           void carregarDadosCloud();
         }
       } else {
