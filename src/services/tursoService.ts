@@ -128,6 +128,7 @@ export async function saveCollectionDocToTurso(
     const headers = getTursoAuthHeaders();
     const res = await fetch('/api/turso', {
       method: 'POST',
+      cache: 'no-store',
       headers,
       body: JSON.stringify({ action: 'upsert_collection_doc', collection: collectionName, docId, payload })
     });
@@ -177,6 +178,7 @@ export async function fetchCollectionFromTurso<T = any>(collectionName: string, 
     const headers = getTursoAuthHeaders();
     const res = await fetch('/api/turso', {
       method: 'POST',
+      cache: 'no-store',
       headers,
       body: JSON.stringify({ action: 'fetch_collection', collection: collectionName, limit })
     });

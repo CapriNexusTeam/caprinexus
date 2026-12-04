@@ -410,8 +410,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                 return;
               }
 
-              // Se o registro já existe no Firestore e no local (sem pendência), comparar timestamps para evitar sobrescrita cega
+              // Se o registro já existe no Turso/nuvem e no local (sem pendência), comparar timestamps e proteger ENCERRADA
               const cloudRec = map.get(r.id)!;
+              const isCloudClosed = cloudRec.status === 'ENCERRADA' || cloudRec.workflowStage === 'encerrada';
+              if (isCloudClosed) {
+                return;
+              }
               const cloudTime = new Date(cloudRec.atualizadoEm || cloudRec.criadoEm || 0).getTime();
               const localTime = new Date(r.atualizadoEm || r.criadoEm || 0).getTime();
               if (localTime > cloudTime && r.updatedBy === currentUserName) {

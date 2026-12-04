@@ -202,6 +202,35 @@ export default async function handler(req: any, res: any) {
           rawJson
         ]
       });
+      if (targetCollection === 'nc_ac2_records') {
+        await client.execute({
+          sql: `
+            INSERT INTO nc_ac2_records (
+              id, num_registro, tipo, departamento, workflow_stage, status, data_abertura, updated_at, raw_data
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              num_registro = excluded.num_registro,
+              tipo = excluded.tipo,
+              departamento = excluded.departamento,
+              workflow_stage = excluded.workflow_stage,
+              status = excluded.status,
+              data_abertura = excluded.data_abertura,
+              updated_at = excluded.updated_at,
+              raw_data = excluded.raw_data
+          `,
+          args: [
+            docId,
+            String(payload.numRegistro || docId),
+            String(payload.tipo || 'NC'),
+            String(payload.departamento || payload.setor || payload.area || ''),
+            String(payload.workflowStage || payload.workflow_stage || 'aberto'),
+            String(payload.status || 'ABERTA'),
+            String(payload.dataAbertura || payload.data_abertura || payload.criadoEm || nowIso.slice(0, 10)),
+            String(payload.atualizadoEm || payload.updatedAt || nowIso),
+            rawJson
+          ]
+        });
+      }
       return res.status(200).json({ success: true, docId });
     }
 
@@ -216,6 +245,12 @@ export default async function handler(req: any, res: any) {
         sql: 'DELETE FROM capri_collection_docs WHERE collection_name = ? AND doc_id = ?',
         args: [targetCollection, docId]
       });
+      if (targetCollection === 'nc_ac2_records') {
+        await client.execute({
+          sql: 'DELETE FROM nc_ac2_records WHERE id = ?',
+          args: [docId]
+        });
+      }
       return res.status(200).json({ success: true, deletedId: docId });
     }
 

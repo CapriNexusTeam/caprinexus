@@ -427,11 +427,19 @@ export async function syncNcAc2ToFirestore(
         cleanRecord.evidencias_externas = sanitizeEvidenciasList(cleanRecord.evidencias_externas);
       }
     }
-    await setDoc(docRef, cleanRecord, { merge: true });
+    // 1. Gravação oficial e atômica no Turso (/api/turso -> capri_collection_docs + nc_ac2_records)
+    const savedTurso = await saveCollectionDocToTurso(FIRESTORE_COLLECTION, record.id, cleanRecord);
+    if (!savedTurso) {
+      throw new Error('Falha ao gravar Não Conformidade no banco oficial Turso.');
+    }
+
+    // 2. Espelho best-effort no Firestore (nunca bloqueia ou falha o fluxo de usuários Turso)
+    setDoc(docRef, cleanRecord, { merge: true }).catch(() => { });
+
     removePendingSyncRecordId(record.id);
     return { success: true };
   } catch (err: any) {
-    const errorMsg = err?.message || 'Erro ao sincronizar com Firestore';
+    const errorMsg = err?.message || 'Erro ao sincronizar com Turso';
     console.warn(`[NCAC 2] Erro ao sincronizar registro ${record.numRegistro || record.id}:`, errorMsg);
     addPendingSyncRecordId(record.id);
     return { success: false, error: errorMsg };
@@ -443,8 +451,9 @@ export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ s
   const pendingDeletes = getPendingDeleteRecordIds();
   for (const delId of pendingDeletes) {
     try {
+      await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION, delId);
       const docRef = doc(db, FIRESTORE_COLLECTION, delId);
-      await deleteDoc(docRef);
+      await deleteDoc(docRef).catch(() => { });
       removePendingDeleteRecordId(delId);
     } catch (_) {}
   }
@@ -3232,6 +3241,7 @@ export async function deleteNcAc2ArquivoEvidencia(recordId: string, evidencia: N
       }
     }
     const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidencia.id}`);
+    await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION, recordId).catch(() => { });
     await withTimeout(deleteDoc(docRef), 3000, 'Timeout Firestore').catch(() => { });
   } catch (err) {
     console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
