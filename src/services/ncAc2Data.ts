@@ -1822,7 +1822,7 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
   if (exigencias.requerAprovacaoFormal) {
     const aprovada =
       nc.aprovacao?.status === 'Aprovado' ||
-      (nc as any).aprovacaoFormalStatus === 'APROVADA';
+      nc.aprovacaoFormalStatus === 'APROVADA';
     if (!aprovada) {
       bloqueios.push('Aprovação formal da liderança/gestão da qualidade pendente para encerramento de NC Crítica.');
     }
@@ -1841,7 +1841,7 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
       proximaAcao = 'Etapa 4: Avaliar e atestar a "Eficácia" na aba Plano 5W2H com evidências objetivas.';
     } else if (
       exigencias.requerAprovacaoFormal &&
-      !(nc.aprovacao?.status === 'Aprovado' || (nc as any).aprovacaoFormalStatus === 'APROVADA')
+      !(nc.aprovacao?.status === 'Aprovado' || nc.aprovacaoFormalStatus === 'APROVADA')
     ) {
       proximaAcao = 'Etapa 5: Realizar a aprovação formal da liderança da qualidade.';
     } else {
@@ -1913,7 +1913,7 @@ export function getEficaciaEAprovacaoStatus(nc: NcAc2Record): NcAc2EficaciaEApro
   const requerAprovacao = exigencias.requerAprovacaoFormal || nc.gravidade === 'Crítica';
   const aprovacaoPendente =
     requerAprovacao &&
-    !(nc.aprovacao?.status === 'Aprovado' || (nc as any).aprovacaoFormalStatus === 'APROVADA');
+    !(nc.aprovacao?.status === 'Aprovado' || nc.aprovacaoFormalStatus === 'APROVADA');
 
   if (isReavaliacao) {
     return {

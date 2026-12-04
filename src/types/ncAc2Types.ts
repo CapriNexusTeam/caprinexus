@@ -309,6 +309,10 @@ export interface NcAc2Record {
   planos5W2H: NcAc2Plano5W2HItem[];
   eficacia: NcAc2EficaciaData;
   aprovacao?: NcAc2AprovacaoData;
+  aprovacaoFormalStatus?: 'APROVADA' | 'REJEITADA' | 'PENDENTE';
+  aprovadoPor?: string;
+  parecerFormal?: string;
+  dataAprovacaoFormal?: string;
   evidencias?: NcAc2EvidenciaItem[];
   evidenciasInternas?: NcAc2EvidenciaItem[];
   evidenciasExternas?: NcAc2EvidenciaItem[];

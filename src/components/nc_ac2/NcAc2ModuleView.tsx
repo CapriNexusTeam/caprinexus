@@ -4,7 +4,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { db } from '../../services/firebaseConfig';
 import { systemSyncService } from '../../services/systemSyncService';
-import { notificationService } from '../../services/notificationService';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
@@ -24,17 +23,12 @@ import {
 import {
   loadStoredNcAc2Records,
   saveStoredNcAc2Records,
-  fetchNcAc2FromFirestore,
   fetchNcAc2FromFirestoreDetailed,
   syncNcAc2ToFirestore,
   deleteNcAc2FromFirestore,
   getPendingSyncRecordIds,
-  addPendingSyncRecordId,
-  removePendingSyncRecordId,
   flushPendingSyncQueue,
   getNcAc2Tombstones,
-  addNcAc2Tombstone,
-  isNcAc2Tombstone,
   isNcAc2TestRecord,
   loadStoredNcAc2Sugestoes,
   saveStoredNcAc2Sugestoes,
@@ -52,7 +46,6 @@ import {
   loadStoredNcAc2TiposFalha,
   saveStoredNcAc2TiposFalha,
   loadStoredNcAc2Reunioes,
-  saveStoredNcAc2Reunioes,
   fetchNcAc2ReunioesFromFirestore,
   fetchNcAc2CadastrosFromFirestore,
   subscribeNcAc2Cadastros,
@@ -60,8 +53,6 @@ import {
   repairAndDeduplicateNcAc2Records,
   validarEncerramentoNc,
   extractNcAc2Seq,
-  getMaxActiveNcAc2Seq,
-  setStoredNcAc2SeqCursor,
   updateStoredNcAc2SeqCursor,
   reconcileNcAc2SeqCursor
 } from '../../services/ncAc2Data';
@@ -77,9 +68,7 @@ import { NcAc2LogTab } from './tabs/NcAc2LogTab';
 
 // Componentes Auxiliares
 import { NcAc2NovaOcorrenciaModal } from './components/NcAc2NovaOcorrenciaModal';
-import { isWilianUser } from '../../context/UIContext';
 import { NcAc2NotificacoesPopover } from './components/NcAc2NotificacoesPopover';
-import { NcAc2ActiveContextBar } from './components/NcAc2ActiveContextBar';
 import { NcAc2DossieModal } from './components/NcAc2DossieModal';
 
 import {
@@ -87,15 +76,8 @@ import {
   FileSpreadsheet,
   Lightbulb,
   FileText,
-  ShieldCheck,
   Building2,
   Calendar,
-  Cloud,
-  CloudOff,
-  RotateCw,
-  CheckCircle2,
-  AlertTriangle,
-  Trash2,
   ClipboardCheck,
   Plus,
   TrendingUp,
@@ -334,13 +316,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const [isDossieModalOpen, setIsDossieModalOpen] = useState(false);
   const [dossieRecord, setDossieRecord] = useState<NcAc2Record | null>(null);
 
-  // Registro atualmente em foco
-  const activeRecord = records.find(r => r.id === activeRecordId) || records[0] || null;
-
   // Estado de sincronização e fila com a nuvem
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'saved_cloud' | 'saved_local' | 'error_cloud'>('saved_local');
   const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingSyncRecordIds().length);
+  const [, setPendingSyncCount] = useState<number>(() => getPendingSyncRecordIds().length);
 
   // Controle do menu popover do botão flutuante unificado (+ Nova Ocorrência / Oportunidade)
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
@@ -383,21 +362,21 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         const tombstones = new Set(getNcAc2Tombstones());
         const pendingIds = new Set(getPendingSyncRecordIds());
 
-          setRecords(prev => {
-            const map = new Map<string, NcAc2Record>();
-            // 1. Registros que já estão no Turso (ignorando tombstones de registros excluídos)
-            const closedCloudIds = new Set<string>();
-            cloudDocs.forEach(r => {
-              if (!tombstones.has(r.id)) {
-                map.set(r.id, r);
-                if (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') {
-                  closedCloudIds.add(r.id);
-                  if (pendingIds.has(r.id)) {
-                    removePendingSyncRecordId(r.id);
-                  }
+        setRecords(prev => {
+          const map = new Map<string, NcAc2Record>();
+          // 1. Registros que já estão no Turso (ignorando tombstones de registros excluídos)
+          const closedCloudIds = new Set<string>();
+          cloudDocs.forEach(r => {
+            if (!tombstones.has(r.id)) {
+              map.set(r.id, r);
+              if (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') {
+                closedCloudIds.add(r.id);
+                if (pendingIds.has(r.id)) {
+                  removePendingSyncRecordId(r.id);
                 }
               }
-            });
+            }
+          });
 
           // 2. Tratar registros locais de forma explícita
           const orphans: NcAc2Record[] = [];
@@ -407,10 +386,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               return;
             }
 
-              // Blindagem: se o Turso já registrou ENCERRADA, nunca sobrescrever com cópia local ABERTA
-              if (closedCloudIds.has(r.id)) {
-                return;
-              }
+            // Blindagem: se o Turso já registrou ENCERRADA, nunca sobrescrever com cópia local ABERTA
+            if (closedCloudIds.has(r.id)) {
+              return;
+            }
 
             // Se tem criação/edição offline pendente de envio, preservar local para publicação
             if (pendingIds.has(r.id)) {
@@ -584,21 +563,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     };
   }, []);
 
-  // Reenvio manual da fila de sincronização
-  const handleRetrySync = async () => {
-    setSyncState('syncing');
-    setSyncErrorMessage(null);
-    const flushRes = await flushPendingSyncQueue(records);
-    const remaining = getPendingSyncRecordIds().length;
-    setPendingSyncCount(remaining);
-    if (remaining === 0) {
-      setSyncState('saved_cloud');
-    } else {
-      setSyncState('error_cloud');
-      setSyncErrorMessage(flushRes.errors[0] || `${remaining} registro(s) ainda pendente(s)`);
-    }
-  };
-
   // Recarregar logs quando alterados
   const refreshLogs = () => {
     setLogs(loadStoredNcAc2Logs());
@@ -734,11 +698,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         setSyncState('saved_cloud');
         isRemoteConfirmed = true;
         if (finalRecord.status === 'ENCERRADA' || finalRecord.workflowStage === 'encerrada') {
-          notificationService.emit('success', {
-            message: 'NC encerrada e sincronizada com o servidor!',
-            title: 'Encerramento Confirmado',
-            eventId: `nc-closed:${finalRecord.id}`
-          });
+          addNotification?.(
+            'NC encerrada e sincronizada com o servidor!',
+            'success',
+            'Encerramento Confirmado',
+            `nc-closed:${finalRecord.id}`
+          );
           void carregarDadosCloud();
         }
       } else {
@@ -760,7 +725,6 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   const handleDeleteRecord = async (id: string) => {
     const currentYear = new Date().getFullYear();
     const targetRecord = records.find(r => r.id === id);
-    const previousSnapshot = records;
     const deletedSeq = targetRecord ? extractNcAc2Seq(targetRecord.numRegistro, currentYear) : null;
 
     setRecords(prev => {
