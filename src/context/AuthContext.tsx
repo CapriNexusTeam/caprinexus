@@ -1064,6 +1064,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const handlePasswordChange = useCallback(async (newPass: string) => {
     if (!user) return;
+
+    // 1. Grava nova senha e limpa force_password_change = 0 atomicamente no Turso (/api/user-access)
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    try {
+      const sessionToken = localStorage.getItem('capri_session_token_v1');
+      if (sessionToken) {
+        headers['Authorization'] = `Bearer ${sessionToken}`;
+      }
+      headers['X-Capri-User'] = encodeURIComponent(JSON.stringify({
+        id: user.id || '',
+        username: user.username || '',
+        email: user.email || '',
+        role: user.role || ''
+      }));
+    } catch (_) {}
+
+    const apiRes = await fetch('/api/user-access', {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify({
+        action: 'change_own_password',
+        newPassword: newPass
+      })
+    });
+    const apiJson = await apiRes.json().catch(() => ({}));
+    if (!apiRes.ok || !apiJson?.success) {
+      throw new Error(apiJson?.error || `Falha ao atualizar senha no servidor (HTTP ${apiRes.status}).`);
+    }
+
     const accounts = getStoredAccounts();
     const acc = accounts.find(a => a.user.id === user.id || a.user.username?.toLowerCase() === (user.username || '').toLowerCase());
     if (acc) {
@@ -1078,13 +1108,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveStoredAccounts(accounts);
     }
 
-    // 1. Atualização imediata no estado local e sessão salva para romper qualquer loop na interface
-    const updatedUser = { ...user, forcePasswordChange: false };
+    // 2. Atualização imediata no estado local e sessão salva para romper qualquer loop na interface
+    const updatedUser: AppUser = {
+      ...user,
+      ...(apiJson.user || {}),
+      id: user.id,
+      forcePasswordChange: false
+    };
     setUser(updatedUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
     setForcePasswordChange(false);
 
-    // 2. Sincroniza senha no Firebase Auth e no documento espelho se houver sessão ativa
+    // 3. Sincroniza senha no Firebase Auth e no documento espelho best-effort
     try {
       if (auth.currentUser) {
         if (newPass.length >= 6) {
@@ -1097,20 +1132,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (_) {}
 
-    // 3. Atualização no Firestore com timeout resiliente
     try {
-      const updateFirestorePromise = db.collection('users').doc(user.id).update({
+      await db.collection('users').doc(user.id).update({
         password: newPass,
         senha: newPass,
         forcePasswordChange: false
-      });
-      const timeoutPromise = new Promise<void>((_, reject) => 
-        setTimeout(() => reject(new Error('FIRESTORE_UPDATE_TIMEOUT')), 3500)
-      );
-      await Promise.race([updateFirestorePromise, timeoutPromise]);
-    } catch (err) {
-      console.warn('[AuthContext] Atualização remota de senha processada localmente/offline:', err);
-    }
+      }).catch(() => {});
+    } catch (_) {}
   }, [user, getStoredAccounts, saveStoredAccounts]);
 
   const clearLoginError = () => setLoginError(null);

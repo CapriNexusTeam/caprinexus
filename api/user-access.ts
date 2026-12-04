@@ -478,6 +478,116 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
       }
 
+      if (rawAction === 'change_own_password') {
+        const nextPass = String(body.newPassword || body.password || '').trim();
+        if (nextPass.length < 3) {
+          return res.status(400).json({ error: 'A nova senha deve ter pelo menos 3 caracteres.' });
+        }
+        if (nextPass === '000' || nextPass === '0000' || nextPass === '000000') {
+          return res.status(400).json({ error: 'Escolha uma senha pessoal diferente da senha temporária padrão.' });
+        }
+
+        const nowIso = new Date().toISOString();
+        const targetId = String(authedUser.id || '').trim();
+        const targetUsername = normalizeUsernameValue(authedUser.username);
+
+        const capriRs = await client.execute({
+          sql: `
+            SELECT * FROM capri_users
+            WHERE id = ? OR LOWER(TRIM(REPLACE(username, '@', ''))) = ?
+            LIMIT 1
+          `,
+          args: [targetId, targetUsername]
+        });
+        const capriRow: any = capriRs.rows?.[0] || null;
+        if (!capriRow) {
+          return res.status(404).json({ error: 'Usuário não localizado no Turso.' });
+        }
+
+        let capriRaw: Record<string, any> = {};
+        try {
+          if (capriRow.raw_data) capriRaw = JSON.parse(String(capriRow.raw_data));
+        } catch {}
+        delete capriRaw.password;
+        delete capriRaw.senha;
+        const nextCapriRaw = {
+          ...capriRaw,
+          forcePasswordChange: false,
+          mustChangePassword: false,
+          updatedAt: nowIso
+        };
+
+        await client.execute({
+          sql: `
+            UPDATE capri_users
+            SET password_plain = ?, force_password_change = 0, raw_data = ?, updated_at = ?
+            WHERE id = ?
+          `,
+          args: [nextPass, JSON.stringify(nextCapriRaw), nowIso, String(capriRow.id)]
+        });
+
+        try {
+          const uRs = await client.execute({
+            sql: `
+              SELECT id, raw_data FROM users
+              WHERE id = ? OR LOWER(TRIM(REPLACE(username, '@', ''))) = ?
+              LIMIT 1
+            `,
+            args: [String(capriRow.id), targetUsername]
+          });
+          const uRow: any = uRs.rows?.[0];
+          if (uRow) {
+            let uRaw: Record<string, any> = {};
+            try {
+              if (uRow.raw_data) uRaw = JSON.parse(String(uRow.raw_data));
+            } catch {}
+            delete uRaw.password;
+            delete uRaw.senha;
+            const nextURaw = {
+              ...uRaw,
+              forcePasswordChange: false,
+              mustChangePassword: false,
+              updatedAt: nowIso
+            };
+            await client.execute({
+              sql: `UPDATE users SET raw_data = ?, updated_at = ? WHERE id = ?`,
+              args: [JSON.stringify(nextURaw), nowIso, String(uRow.id)]
+            });
+          }
+        } catch (_) {}
+
+        try {
+          const dRs = await client.execute({
+            sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users' AND doc_id = ? LIMIT 1`,
+            args: [String(capriRow.id)]
+          });
+          const dRow: any = dRs.rows?.[0];
+          if (dRow?.raw_data) {
+            const dRaw = JSON.parse(String(dRow.raw_data));
+            delete dRaw.password;
+            delete dRaw.senha;
+            dRaw.forcePasswordChange = false;
+            dRaw.mustChangePassword = false;
+            dRaw.updatedAt = nowIso;
+            await client.execute({
+              sql: `UPDATE capri_collection_docs SET raw_data = ?, updated_at = ? WHERE collection_name = 'users' AND doc_id = ?`,
+              args: [JSON.stringify(dRaw), nowIso, String(dRow.doc_id)]
+            });
+          }
+        } catch (_) {}
+
+        const freshRs = await client.execute({
+          sql: `SELECT * FROM capri_users WHERE id = ? LIMIT 1`,
+          args: [String(capriRow.id)]
+        });
+        const freshRow = freshRs.rows?.[0] || capriRow;
+
+        return res.status(200).json({
+          success: true,
+          user: mapTursoRowToUser(freshRow)
+        });
+      }
+
       if (!authedUser.isAdmin) {
         return res.status(403).json({
           error: 'Acesso negado (403): Apenas administradores podem alterar permissões ou redefinir senhas.'
