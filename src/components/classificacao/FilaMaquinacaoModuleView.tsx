@@ -333,16 +333,41 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     notify.info(`Aspecto "${asp?.nome || ''}" excluído.`);
   };
 
-  // Sub-aba ativa na Fila de Maquinação (recuperada do cache local para não perder ao atualizar a página)
+  const VALID_SUBTABS: FilaSubTab[] = ['pcp_dashboard', 'sequencia_fila', 'produtividade', 'sugestoes', 'logs', 'cadastros'];
+
+  const normalizeSubTab = (raw: string | null): FilaSubTab | null => {
+    if (!raw) return null;
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === 'sequencia' || normalized === 'sequencia_fila') return 'sequencia_fila';
+    if ((VALID_SUBTABS as string[]).includes(normalized)) return normalized as FilaSubTab;
+    return null;
+  };
+
+  // Sub-aba ativa na Fila de Maquinação (prioriza URL ?tab= / ?subtab= e faz fallback para cache local)
   const [currentSubTab, setCurrentSubTab] = useState<FilaSubTab>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_SUBTAB);
-      if (saved && ['pcp_dashboard', 'sequencia', 'produtividade', 'sugestoes', 'logs', 'cadastros'].includes(saved)) {
-        return saved as FilaSubTab;
-      }
+      const fromUrl = normalizeSubTab(searchParams.get('tab')) || normalizeSubTab(searchParams.get('subtab'));
+      if (fromUrl) return fromUrl;
+
+      const saved = normalizeSubTab(localStorage.getItem(STORAGE_KEY_SUBTAB));
+      if (saved) return saved;
     } catch {}
     return 'pcp_dashboard';
   });
+
+  useEffect(() => {
+    const fromUrl = normalizeSubTab(searchParams.get('tab')) || normalizeSubTab(searchParams.get('subtab'));
+    if (fromUrl && fromUrl !== currentSubTab) {
+      setCurrentSubTab(fromUrl);
+    }
+  }, [searchParams]);
+
+  const handleSetSubTab = (novaTab: FilaSubTab) => {
+    setCurrentSubTab(novaTab);
+    const newParams = new URLSearchParams(searchParams);
+    newParams.set('tab', novaTab);
+    setSearchParams(newParams, { replace: true });
+  };
 
   useEffect(() => {
     try {
@@ -1337,7 +1362,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
                 logs={logs}
                 onDeleteNotificacao={handleDeleteNotificacao}
                 onClearNotificacoes={handleClearNotificacoes}
-                onNavigateToTab={(tab) => setCurrentSubTab(tab)}
+                onNavigateToTab={(tab) => handleSetSubTab(tab)}
               />
             </div>
           }
@@ -1367,7 +1392,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             onClearLogs={handleClearLogs}
             currentUser={currentUserName}
             activeSubTab={currentSubTab}
-            onSubTabChange={setCurrentSubTab}
+            onSubTabChange={handleSetSubTab}
             depositantesCadastrados={depositantes}
             aspectosCadastrados={aspectos}
             onAddDepositante={handleAddDepositante}
