@@ -205,7 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             // Sincronização e revalidação imediata das permissões diretamente do Turso (sem cache)
-            fetchUserFromTursoByIdentity(parsedUser.id, parsedUser.username)
+            fetchUserFromTursoByIdentity(parsedUser.id, parsedUser.username, parsedUser.email, parsedUser.name || parsedUser.displayName)
               .then(tursoUser => {
                 if (!tursoUser) return;
                 setUser(prev => {
@@ -262,13 +262,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? false 
           : (data.forcePasswordChange !== undefined ? Boolean(data.forcePasswordChange) : prev.forcePasswordChange);
 
-        const newAllowedModules = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
-        const newSpecialCapabilities = data.specialCapabilities !== undefined ? data.specialCapabilities : (prev as any).specialCapabilities;
-        const resolvedPermissions = data.permissions !== undefined 
-          ? data.permissions 
-          : (Array.isArray(newAllowedModules) 
-              ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities || [])
-              : prev.permissions);
+        const parseArraySafe = (val: unknown, fallback: string[] = []): string[] => {
+          if (Array.isArray(val)) return val.map(x => String(x || '').trim()).filter(Boolean);
+          if (typeof val === 'string' && val.trim()) {
+            try {
+              const p = JSON.parse(val);
+              if (Array.isArray(p)) return p.map(x => String(x || '').trim()).filter(Boolean);
+            } catch {}
+          }
+          return fallback;
+        };
+
+        const parseRecordSafe = (val: unknown): Record<string, any> | undefined => {
+          if (val && typeof val === 'object' && !Array.isArray(val)) return val as Record<string, any>;
+          if (typeof val === 'string' && val.trim()) {
+            try {
+              const p = JSON.parse(val);
+              if (p && typeof p === 'object' && !Array.isArray(p)) return p;
+            } catch {}
+          }
+          return undefined;
+        };
+
+        const rawMods = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
+        const newSpecialCapabilities = data.specialCapabilities !== undefined
+          ? parseArraySafe(data.specialCapabilities, [])
+          : ((prev as any).specialCapabilities || []);
+        const parsedIncomingPerms = parseRecordSafe(data.permissions);
+        const permKeys = parsedIncomingPerms
+          ? Object.keys(parsedIncomingPerms).filter(k => Array.isArray(parsedIncomingPerms[k]) && parsedIncomingPerms[k].length > 0)
+          : [];
+        const newAllowedModules = getOperationalModules(
+          Array.from(new Set([...parseArraySafe(rawMods, []), ...permKeys]))
+        );
+        const resolvedPermissions = newAllowedModules.length > 0 || data.allowedModules !== undefined
+          ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities)
+          : (parsedIncomingPerms || prev.permissions);
 
         const isMismatchedUsername = Boolean(
           data.username &&
@@ -312,7 +341,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // 1. Sincronização inicial e sob demanda diretamente do Turso (/api/user-access, sem cache)
     const refreshCurrentUserFromTurso = () => {
-      void fetchUserFromTursoByIdentity(currentUserId, user?.username)
+      void fetchUserFromTursoByIdentity(currentUserId, user?.username, user?.email, user?.name || user?.displayName)
         .then(tursoUser => {
           if (tursoUser) {
             applyUserData(tursoUser, tursoUser.id || currentUserId);
@@ -782,23 +811,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const resolvedId = docData.sourceDocId || fbUser.uid;
         const resolvedName = docData.name || docData.nome || docData.displayName || docData.username || cleanId.split('@')[0];
         const resolvedDisplayName = docData.displayName || docData.name || docData.nome || docData.username || cleanId.split('@')[0];
+
+        // Garante cruzamento com a fonte oficial do Turso mesmo quando o login ocorreu via Firebase Auth (ex: wesley.costa -> wcosta)
+        const tursoMatchedUser = await fetchUserFromTursoByIdentity(
+          resolvedId,
+          docData.username || cleanId.split('@')[0],
+          fbUser.email || candidateEmails[0],
+          resolvedName
+        ).catch(() => null);
+
+        const mergedMods = getOperationalModules(
+          Array.isArray(tursoMatchedUser?.allowedModules)
+            ? tursoMatchedUser!.allowedModules
+            : (Array.isArray(docData.allowedModules) ? docData.allowedModules : [])
+        );
+        const mergedCaps = Array.isArray(tursoMatchedUser?.specialCapabilities)
+          ? tursoMatchedUser!.specialCapabilities
+          : (Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : []);
+
         const loggedUser: AppUser = {
-          id: resolvedId,
-          name: resolvedName,
-          displayName: resolvedDisplayName,
-          username: docData.username || cleanId.split('@')[0],
-          email: docData.email || candidateEmails[0],
-          role: (docData.role as UserRole) || 'requester',
+          id: tursoMatchedUser?.id || resolvedId,
+          name: tursoMatchedUser?.name || resolvedName,
+          displayName: tursoMatchedUser?.displayName || resolvedDisplayName,
+          username: String(tursoMatchedUser?.username || docData.username || cleanId.split('@')[0]).trim().toLowerCase().replace(/^@+/, ''),
+          email: tursoMatchedUser?.email || docData.email || candidateEmails[0],
+          role: ((tursoMatchedUser?.role || docData.role) as UserRole) || 'requester',
           specialty: docData.specialty || '',
-          cargo: docData.cargo || '',
-          status: docData.status || 'Ativo',
-          useCustomPermissions: docData.useCustomPermissions !== undefined ? Boolean(docData.useCustomPermissions) : true,
-          permissions: docData.permissions || {},
-          allowedModules: Array.isArray(docData.allowedModules) ? docData.allowedModules : undefined,
-          specialCapabilities: Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : undefined,
+          cargo: (tursoMatchedUser as any)?.cargo || docData.cargo || '',
+          status: tursoMatchedUser?.status || docData.status || 'Ativo',
+          useCustomPermissions: true,
+          permissions: mergedMods.length > 0 ? convertAllowedModulesToPermissions(mergedMods, mergedCaps) : (tursoMatchedUser?.permissions || docData.permissions || {}),
+          allowedModules: mergedMods,
+          specialCapabilities: mergedCaps,
           forcePasswordChange: isMustChange,
           favoriteAssets: docData.favoriteAssets || [],
-          rdvAccess: docData.rdvAccess
+          rdvAccess: tursoMatchedUser?.rdvAccess || docData.rdvAccess
         };
 
         if (isMustChange) {

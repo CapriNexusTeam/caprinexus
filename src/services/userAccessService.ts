@@ -508,20 +508,37 @@ function normalizeFetchedUser(u: any): AppUser {
         ? (u.status as AppUser['status'])
         : 'Ativo');
 
-  const permObj = u?.permissions && typeof u.permissions === 'object' && !Array.isArray(u.permissions)
-    ? u.permissions
-    : {};
+  const parseJsonValue = <T,>(val: unknown, fallback: T): T => {
+    let cur: unknown = val;
+    for (let i = 0; i < 2; i++) {
+      if (typeof cur !== 'string') break;
+      const trimmed = cur.trim();
+      if (!trimmed) return fallback;
+      try {
+        cur = JSON.parse(trimmed);
+      } catch {
+        return fallback;
+      }
+    }
+    if (Array.isArray(fallback)) return (Array.isArray(cur) ? cur : fallback) as T;
+    return (cur && typeof cur === 'object' && !Array.isArray(cur) ? cur : fallback) as T;
+  };
+
+  const permObj = parseJsonValue<Record<string, string[]>>(u?.permissions, {});
   const permKeys = Object.keys(permObj).filter(k => Array.isArray(permObj[k]) && permObj[k].length > 0);
-  const rawModules = Array.isArray(u?.allowedModules)
-    ? u.allowedModules
-    : (Array.isArray(u?.modules) ? u.modules : []);
+  const parsedAllowed = parseJsonValue<string[]>(u?.allowedModules, []);
+  const parsedModules = parseJsonValue<string[]>(u?.modules, []);
+  const rawModules = parsedAllowed.length > 0 ? parsedAllowed : parsedModules;
+  const parsedCaps = parseJsonValue<string[]>(u?.specialCapabilities, []);
   const mergedModules = Array.from(new Set([...rawModules, ...permKeys]));
 
   return {
     ...u,
+    username: String(u?.username || '').trim().toLowerCase().replace(/^@+/, ''),
     status: normalizedStatus,
     permissions: permObj,
     allowedModules: mergedModules,
+    specialCapabilities: parsedCaps,
     useCustomPermissions: u?.useCustomPermissions !== undefined ? Boolean(u.useCustomPermissions) : true
   };
 }
@@ -565,11 +582,24 @@ export async function fetchUsersFromTurso(): Promise<AppUser[]> {
 /**
  * Busca os dados e permissões atualizados de um usuário específico no Turso (/api/user-access) sem cache.
  */
-export async function fetchUserFromTursoByIdentity(id?: string, username?: string, email?: string): Promise<AppUser | null> {
+export async function fetchUserFromTursoByIdentity(
+  id?: string,
+  username?: string,
+  email?: string,
+  name?: string
+): Promise<AppUser | null> {
   const cleanId = String(id || '').trim();
   const cleanUsername = String(username || '').trim().toLowerCase().replace(/^@+/, '');
   const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!cleanId && !cleanUsername && !cleanEmail) return null;
+  const normWords = (v?: string) =>
+    String(v || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[._-]+/g, ' ')
+      .trim();
+  const cleanNameWords = normWords(name || cleanUsername.split('@')[0]);
+  if (!cleanId && !cleanUsername && !cleanEmail && !cleanNameWords) return null;
 
   const list = await fetchUsersFromTurso();
   return (
@@ -577,10 +607,12 @@ export async function fetchUserFromTursoByIdentity(id?: string, username?: strin
       const uId = String(u?.id || '').trim();
       const uName = String(u?.username || '').trim().toLowerCase().replace(/^@+/, '');
       const uEmail = String(u?.email || '').trim().toLowerCase();
+      const uDisplayWords = normWords(u?.name || u?.displayName);
       return (
         (cleanId && uId === cleanId) ||
         (cleanUsername && uName === cleanUsername) ||
-        (cleanEmail && uEmail === cleanEmail)
+        (cleanEmail && uEmail === cleanEmail) ||
+        (cleanNameWords && uDisplayWords && uDisplayWords === cleanNameWords)
       );
     }) || null
   );

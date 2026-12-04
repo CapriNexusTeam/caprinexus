@@ -379,7 +379,34 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           args: [cleanId, cleanId, rawEmailId, rawEmailId]
         });
 
-        const row: any = rs.rows?.[0] || null;
+        let row: any = rs.rows?.[0] || null;
+
+        // Fallback resiliente: cruza login estilo "nome.sobrenome" ou e-mail corporativo com name/display_name ou aliases
+        if (!row) {
+          const allRs = await client.execute({ sql: `SELECT * FROM capri_users`, args: [] });
+          const idAsWords = normalizeText(cleanId.split('@')[0]).replace(/[._-]+/g, ' ').trim();
+          const emailLocalAsWords = normalizeText(rawEmailId.split('@')[0]).replace(/[._-]+/g, ' ').trim();
+          row = (allRs.rows || []).find((r: any) => {
+            const rUser = normalizeUsernameValue(r.username);
+            const rEmail = normalizeEmailValue(r.email);
+            const rNameWords = normalizeText(r.name || r.display_name || '').replace(/[._-]+/g, ' ').trim();
+            let rawAliases: string[] = [];
+            try {
+              const parsedRaw = r.raw_data ? JSON.parse(String(r.raw_data)) : {};
+              if (Array.isArray(parsedRaw.aliases)) rawAliases = parsedRaw.aliases.map((a: any) => normalizeText(a));
+              if (parsedRaw.secondaryEmail) rawAliases.push(normalizeEmailValue(parsedRaw.secondaryEmail));
+            } catch {}
+            return (
+              (cleanId && rUser === cleanId) ||
+              (rawEmailId && rEmail === rawEmailId) ||
+              (idAsWords && rNameWords && rNameWords === idAsWords) ||
+              (emailLocalAsWords && rNameWords && rNameWords === emailLocalAsWords) ||
+              rawAliases.includes(cleanId) ||
+              (rawEmailId && rawAliases.includes(rawEmailId))
+            );
+          }) || null;
+        }
+
         if (!row) {
           return res.status(200).json({ success: false, code: 'NOT_FOUND' });
         }
