@@ -114,6 +114,54 @@ export default async function handler(req: any, res: any) {
           };
         });
 
+        if (targetCollection === 'nc_ac2_records') {
+          try {
+            const tblRs = await client.execute({
+              sql: `SELECT id, num_registro, tipo, departamento, workflow_stage, status, data_abertura, updated_at, raw_data FROM nc_ac2_records`,
+              args: []
+            });
+            const byId = new Map<string, any>();
+            for (const item of parsedRows) {
+              if (item?.id) byId.set(String(item.id), item);
+            }
+            const isClosed = (rec: any) =>
+              String(rec?.status || '').toUpperCase() === 'ENCERRADA' ||
+              String(rec?.workflowStage || rec?.workflow_stage || '').toLowerCase() === 'encerrada';
+
+            for (const tr of tblRs.rows || []) {
+              let tParsed: Record<string, any> = {};
+              if ((tr as any).raw_data) {
+                try {
+                  tParsed = JSON.parse(String((tr as any).raw_data));
+                } catch (_) {}
+              }
+              const tid = String(tParsed.id || (tr as any).id || '');
+              if (!tid) continue;
+              const normalizedTbl = {
+                ...tParsed,
+                id: tid,
+                numRegistro: tParsed.numRegistro || String((tr as any).num_registro || tid),
+                status: (tr as any).status ? String((tr as any).status) : tParsed.status,
+                workflowStage: (tr as any).workflow_stage ? String((tr as any).workflow_stage) : tParsed.workflowStage,
+                updatedAt: String((tr as any).updated_at || tParsed.updatedAt || '')
+              };
+              const existing = byId.get(tid);
+              if (!existing) {
+                byId.set(tid, normalizedTbl);
+              } else if (isClosed(normalizedTbl) && !isClosed(existing)) {
+                byId.set(tid, normalizedTbl);
+              } else if (isClosed(existing) && !isClosed(normalizedTbl)) {
+                // Mantém ENCERRADA de capri_collection_docs
+              } else if (String(normalizedTbl.updatedAt || '') > String(existing.updatedAt || '')) {
+                byId.set(tid, normalizedTbl);
+              }
+            }
+            parsedRows = Array.from(byId.values());
+          } catch (_) {
+            // Se a tabela dedicada ainda não existir, mantém parsedRows de capri_collection_docs
+          }
+        }
+
         if (targetCollection === 'patio_checklists' && !verifiedUser.isAdmin) {
           parsedRows = filterChecklistRowsForUser(parsedRows, verifiedUser.allowedChecklists);
         }

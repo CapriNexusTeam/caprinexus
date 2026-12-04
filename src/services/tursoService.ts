@@ -176,7 +176,7 @@ export async function fetchCollectionDocFromTurso<T = any>(
 export async function fetchCollectionFromTurso<T = any>(collectionName: string, limit = 5000): Promise<T[]> {
   try {
     const headers = getTursoAuthHeaders();
-    const res = await fetch('/api/turso', {
+    const res = await fetch(`/api/turso?_t=${Date.now()}`, {
       method: 'POST',
       cache: 'no-store',
       headers,

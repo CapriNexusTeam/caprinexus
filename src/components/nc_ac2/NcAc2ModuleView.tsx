@@ -4,12 +4,13 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { db } from '../../services/firebaseConfig';
 import { systemSyncService } from '../../services/systemSyncService';
+import { notificationService } from '../../services/notificationService';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
-import { 
-  NcAc2Record, 
-  NcAc2SubTab, 
+import {
+  NcAc2Record,
+  NcAc2SubTab,
   NcAc2Sugestao,
   NcAc2Setor,
   NcAc2Local,
@@ -20,15 +21,16 @@ import {
   NcAc2DisposicaoItem,
   NcAc2TipoFalhaItem
 } from '../../types/ncAc2Types';
-import { 
-  loadStoredNcAc2Records, 
-  saveStoredNcAc2Records, 
-  fetchNcAc2FromFirestore, 
+import {
+  loadStoredNcAc2Records,
+  saveStoredNcAc2Records,
+  fetchNcAc2FromFirestore,
   fetchNcAc2FromFirestoreDetailed,
-  syncNcAc2ToFirestore, 
+  syncNcAc2ToFirestore,
   deleteNcAc2FromFirestore,
   getPendingSyncRecordIds,
   addPendingSyncRecordId,
+  removePendingSyncRecordId,
   flushPendingSyncQueue,
   getNcAc2Tombstones,
   addNcAc2Tombstone,
@@ -80,12 +82,12 @@ import { NcAc2NotificacoesPopover } from './components/NcAc2NotificacoesPopover'
 import { NcAc2ActiveContextBar } from './components/NcAc2ActiveContextBar';
 import { NcAc2DossieModal } from './components/NcAc2DossieModal';
 
-import { 
-  LayoutDashboard, 
-  FileSpreadsheet, 
-  Lightbulb, 
-  FileText, 
-  ShieldCheck, 
+import {
+  LayoutDashboard,
+  FileSpreadsheet,
+  Lightbulb,
+  FileText,
+  ShieldCheck,
   Building2,
   Calendar,
   Cloud,
@@ -146,7 +148,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       if (savedTab && ['lista_mestre', 'analises', 'plano_5w2h'].includes(savedTab)) {
         return 'registros';
       }
-    } catch (_) {}
+    } catch (_) { }
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     return isMobile ? 'registros' : 'visao_geral';
   });
@@ -154,14 +156,14 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
   // NC/OM em tratamento individual (Página Única da NC/OM) - persistência contínua entre abas e sessões
   const [tratamentoRecordId, setTratamentoRecordId] = useState<string | null>(() => {
     try {
-      const savedTratamentoId = 
+      const savedTratamentoId =
         sessionStorage.getItem('capri_ncac2_tratamento_record_id') ||
         localStorage.getItem('capri_ncac2_tratamento_record_id');
       if (savedTratamentoId) {
         const initial = loadStoredNcAc2Records();
         if (initial.some(r => r.id === savedTratamentoId)) return savedTratamentoId;
       }
-    } catch (_) {}
+    } catch (_) { }
     return null;
   });
 
@@ -175,7 +177,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
         localStorage.removeItem('capri_ncac2_tratamento_record_id');
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [tratamentoRecordId]);
 
   // Se o registro em tratamento for excluído ou não existir mais na base, resetar com segurança
@@ -187,7 +189,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         try {
           sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
           localStorage.removeItem('capri_ncac2_tratamento_record_id');
-        } catch (_) {}
+        } catch (_) { }
       }
     }
   }, [records, tratamentoRecordId]);
@@ -200,7 +202,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         const initial = loadStoredNcAc2Records();
         if (initial.some(r => r.id === savedId)) return savedId;
       }
-    } catch (_) {}
+    } catch (_) { }
     const initial = loadStoredNcAc2Records();
     return initial[0]?.id || null;
   });
@@ -212,7 +214,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       if (saved) {
         return JSON.parse(saved);
       }
-    } catch (_) {}
+    } catch (_) { }
     return {
       searchTerm: '',
       statusFilter: 'TODOS',
@@ -234,7 +236,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setActiveFiltrosLista(novosFiltros);
     try {
       sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(novosFiltros));
-    } catch (_) {}
+    } catch (_) { }
   }, []);
 
   const handleConsumeKpiNavigationIntent = React.useCallback(() => {
@@ -322,7 +324,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       } else {
         deepLinkHandledRef.current = true;
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [records]);
 
   // Modal de Nova Ocorrência
@@ -372,111 +374,123 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Reconciliação e sincronização inicial com Firestore (sem sobrescrita destrutiva e sem ressuscitar exclusões)
   const carregarDadosCloud = useCallback(async () => {
-      setSyncState('syncing');
-      setSyncErrorMessage(null);
-      try {
-        const res = await fetchNcAc2FromFirestoreDetailed();
-        if (res.success && res.data) {
-          const cloudDocs = res.data;
-          const tombstones = new Set(getNcAc2Tombstones());
-          const pendingIds = new Set(getPendingSyncRecordIds());
+    setSyncState('syncing');
+    setSyncErrorMessage(null);
+    try {
+      const res = await fetchNcAc2FromFirestoreDetailed();
+      if (res.success && res.data) {
+        const cloudDocs = res.data;
+        const tombstones = new Set(getNcAc2Tombstones());
+        const pendingIds = new Set(getPendingSyncRecordIds());
 
           setRecords(prev => {
             const map = new Map<string, NcAc2Record>();
-            // 1. Registros que já estão no Firestore (ignorando tombstones de registros excluídos)
+            // 1. Registros que já estão no Turso (ignorando tombstones de registros excluídos)
+            const closedCloudIds = new Set<string>();
             cloudDocs.forEach(r => {
               if (!tombstones.has(r.id)) {
                 map.set(r.id, r);
+                if (r.status === 'ENCERRADA' || r.workflowStage === 'encerrada') {
+                  closedCloudIds.add(r.id);
+                  if (pendingIds.has(r.id)) {
+                    removePendingSyncRecordId(r.id);
+                  }
+                }
               }
             });
 
-            // 2. Tratar registros locais de forma explícita
-            const orphans: NcAc2Record[] = [];
-            prev.forEach(r => {
-              // Se foi excluído (tombstone), descartar da cópia local
-              if (tombstones.has(r.id)) {
-                return;
-              }
-
-              // Se tem criação/edição offline pendente de envio, preservar local para publicação
-              if (pendingIds.has(r.id)) {
-                map.set(r.id, r);
-                return;
-              }
-
-              // Se o registro não está no Firestore e não tem pendência ativa, é um legado local não publicado
-              if (!map.has(r.id)) {
-                orphans.push(r);
-                return;
-              }
-
-              // Se o registro já existe no Turso/nuvem e no local (sem pendência), comparar timestamps e proteger ENCERRADA
-              const cloudRec = map.get(r.id)!;
-              const isCloudClosed = cloudRec.status === 'ENCERRADA' || cloudRec.workflowStage === 'encerrada';
-              if (isCloudClosed) {
-                return;
-              }
-              const cloudTime = new Date(cloudRec.atualizadoEm || cloudRec.criadoEm || 0).getTime();
-              const localTime = new Date(r.atualizadoEm || r.criadoEm || 0).getTime();
-              if (localTime > cloudTime && r.updatedBy === currentUserName) {
-                // Modificação local recente não enviada
-                map.set(r.id, r);
-              }
-            });
-
-            if (orphans.length > 0) {
-              // PRESERVAÇÃO ADMINISTRATIVA DE REGISTROS LEGADOS (ITEM 2):
-              // Registros legados encontrados no LocalStorage deste navegador que não estão no Firestore
-              // são salvos com segurança em chave de contingência dedicada (talos_ncac2_legacy_archive_v1).
-              // Não são apagados do navegador, não são publicados na nuvem sem autorização e o banner
-              // de migração é retirado da rotina operacional do usuário.
-              try {
-                const archiveKey = 'talos_ncac2_legacy_archive_v1';
-                const existingArchiveRaw = localStorage.getItem(archiveKey);
-                const existingArchive: NcAc2Record[] = existingArchiveRaw ? JSON.parse(existingArchiveRaw) : [];
-                const archiveMap = new Map<string, NcAc2Record>();
-                existingArchive.forEach(a => archiveMap.set(a.id, a));
-                orphans.forEach(o => archiveMap.set(o.id, o));
-                localStorage.setItem(archiveKey, JSON.stringify(Array.from(archiveMap.values())));
-              } catch (_) {}
+          // 2. Tratar registros locais de forma explícita
+          const orphans: NcAc2Record[] = [];
+          prev.forEach(r => {
+            // Se foi excluído (tombstone), descartar da cópia local
+            if (tombstones.has(r.id)) {
+              return;
             }
 
-            const merged = Array.from(map.values());
-            const { repairedRecords, correctionsCount } = repairAndDeduplicateNcAc2Records(merged, currentUserName);
-            saveStoredNcAc2Records(repairedRecords);
-            if (correctionsCount > 0) {
-              refreshLogs();
+              // Blindagem: se o Turso já registrou ENCERRADA, nunca sobrescrever com cópia local ABERTA
+              if (closedCloudIds.has(r.id)) {
+                return;
+              }
+
+            // Se tem criação/edição offline pendente de envio, preservar local para publicação
+            if (pendingIds.has(r.id)) {
+              map.set(r.id, r);
+              return;
             }
-            // Sincroniza o cursor anual com os registros ativos reais (garante início em 001 se base limpa
-            // e devolve sequência se a NC da vez tiver sido excluída)
-            reconcileNcAc2SeqCursor(repairedRecords, new Date().getFullYear());
-            return repairedRecords;
+
+            // Se o registro não está no Firestore e não tem pendência ativa, é um legado local não publicado
+            if (!map.has(r.id)) {
+              orphans.push(r);
+              return;
+            }
+
+            // Se o registro já existe no Turso/nuvem e no local (sem pendência), comparar timestamps e proteger ENCERRADA
+            const cloudRec = map.get(r.id)!;
+            const isCloudClosed = cloudRec.status === 'ENCERRADA' || cloudRec.workflowStage === 'encerrada';
+            if (isCloudClosed) {
+              return;
+            }
+            const cloudTime = new Date(cloudRec.atualizadoEm || cloudRec.criadoEm || 0).getTime();
+            const localTime = new Date(r.atualizadoEm || r.criadoEm || 0).getTime();
+            if (localTime > cloudTime && r.updatedBy === currentUserName) {
+              // Modificação local recente não enviada
+              map.set(r.id, r);
+            }
           });
 
-          // Tentar descarregar fila pendente legítima após reconexão bem-sucedida
-          const pendingIdsAtivos = getPendingSyncRecordIds();
-          if (pendingIdsAtivos.length > 0) {
-            const flushRes = await flushPendingSyncQueue(loadStoredNcAc2Records());
-            const remaining = getPendingSyncRecordIds().length;
-            setPendingSyncCount(remaining);
-            if (remaining === 0) {
-              setSyncState('saved_cloud');
-            } else {
-              setSyncState('error_cloud');
-              setSyncErrorMessage(flushRes.errors[0] || `${remaining} registro(s) pendente(s) de envio`);
-            }
-          } else {
-            setPendingSyncCount(0);
+          if (orphans.length > 0) {
+            // PRESERVAÇÃO ADMINISTRATIVA DE REGISTROS LEGADOS (ITEM 2):
+            // Registros legados encontrados no LocalStorage deste navegador que não estão no Firestore
+            // são salvos com segurança em chave de contingência dedicada (talos_ncac2_legacy_archive_v1).
+            // Não são apagados do navegador, não são publicados na nuvem sem autorização e o banner
+            // de migração é retirado da rotina operacional do usuário.
+            try {
+              const archiveKey = 'talos_ncac2_legacy_archive_v1';
+              const existingArchiveRaw = localStorage.getItem(archiveKey);
+              const existingArchive: NcAc2Record[] = existingArchiveRaw ? JSON.parse(existingArchiveRaw) : [];
+              const archiveMap = new Map<string, NcAc2Record>();
+              existingArchive.forEach(a => archiveMap.set(a.id, a));
+              orphans.forEach(o => archiveMap.set(o.id, o));
+              localStorage.setItem(archiveKey, JSON.stringify(Array.from(archiveMap.values())));
+            } catch (_) { }
+          }
+
+          const merged = Array.from(map.values());
+          const { repairedRecords, correctionsCount } = repairAndDeduplicateNcAc2Records(merged, currentUserName);
+          saveStoredNcAc2Records(repairedRecords);
+          if (correctionsCount > 0) {
+            refreshLogs();
+          }
+          // Sincroniza o cursor anual com os registros ativos reais (garante início em 001 se base limpa
+          // e devolve sequência se a NC da vez tiver sido excluída)
+          reconcileNcAc2SeqCursor(repairedRecords, new Date().getFullYear());
+          return repairedRecords;
+        });
+
+        // Tentar descarregar fila pendente legítima após reconexão bem-sucedida
+        const pendingIdsAtivos = getPendingSyncRecordIds();
+        if (pendingIdsAtivos.length > 0) {
+          const flushRes = await flushPendingSyncQueue(loadStoredNcAc2Records());
+          const remaining = getPendingSyncRecordIds().length;
+          setPendingSyncCount(remaining);
+          if (remaining === 0) {
             setSyncState('saved_cloud');
+          } else {
+            setSyncState('error_cloud');
+            setSyncErrorMessage(flushRes.errors[0] || `${remaining} registro(s) pendente(s) de envio`);
           }
         } else {
-          setSyncState('error_cloud');
-          setSyncErrorMessage(res.error || 'Falha ao consultar Firestore');
+          setPendingSyncCount(0);
+          setSyncState('saved_cloud');
         }
-      } catch (err: any) {
+      } else {
         setSyncState('error_cloud');
-        setSyncErrorMessage(err?.message || 'Erro na conexão remota');
+        setSyncErrorMessage(res.error || 'Falha ao consultar Firestore');
       }
+    } catch (err: any) {
+      setSyncState('error_cloud');
+      setSyncErrorMessage(err?.message || 'Erro na conexão remota');
+    }
   }, [currentUserName]);
 
   const isInitialCloudSnapshotRef = useRef(true);
@@ -486,9 +500,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     carregarDadosCloud();
     fetchNcAc2ReunioesFromFirestore().then(res => {
       if (res.success && res.list) setReunioes(res.list);
-    }).catch(() => {});
+    }).catch(() => { });
 
-    let unsubRecords = () => {};
+    let unsubRecords = () => { };
     try {
       unsubRecords = db.collection('nc_ac2_records').onSnapshot(
         () => {
@@ -501,9 +515,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           lastRemoteSyncAtRef.current = now;
           carregarDadosCloud();
         },
-        () => {}
+        () => { }
       );
-    } catch (_) {}
+    } catch (_) { }
 
     const handleRevalidate = () => {
       const now = Date.now();
@@ -549,7 +563,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       try {
         const localRecords = loadStoredNcAc2Records();
         await flushPendingSyncQueue(localRecords);
-      } catch (_) {}
+      } catch (_) { }
       finally {
         isFlushing = false;
       }
@@ -595,7 +609,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setActiveTab(tabId as NcAc2SubTab);
     try {
       sessionStorage.setItem('capri_ncac2_active_tab', tabId);
-    } catch (_) {}
+    } catch (_) { }
     setIsNovaOcorrenciaModalOpen(false);
     // Preserva o scroll caso esteja retornando para a aba de registros com tratamento ativo
     if (tabId !== 'registros' || !tratamentoRecordId) {
@@ -616,13 +630,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     // Impede alterações diretas silenciosas em ocorrências já ENCERRADAS a menos que seja
     // uma retificação auditada (aditivo no histórico) ou reabertura formal autorizada
     const isRecordEncerrado = existing && (
-      existing.status === 'ENCERRADA' || 
-      existing.workflowStage === 'encerrada' || 
+      existing.status === 'ENCERRADA' ||
+      existing.workflowStage === 'encerrada' ||
       existing.statusGeral === 'Concluído'
     );
 
     if (isRecordEncerrado && !isAuthorizedOverride) {
-      const isOnlyAddingRetificacao = 
+      const isOnlyAddingRetificacao =
         (savedRecord.retificacoesPosEncerramento?.length || 0) > (existing?.retificacoesPosEncerramento?.length || 0);
 
       if (!isOnlyAddingRetificacao) {
@@ -630,10 +644,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         const errorMsg = `Bloqueio de Segurança SGQ: A ocorrência ${savedRecord.numRegistro} está encerrada e protegida contra alterações. Para registrar ajustes, utilize o fluxo formal de Aditivo de Retificação ou Reabertura Formal.`;
         setSyncState('error_cloud');
         setSyncErrorMessage(errorMsg);
-        return { 
-          success: false, 
-          isRemoteConfirmed: false, 
-          error: errorMsg 
+        return {
+          success: false,
+          isRemoteConfirmed: false,
+          error: errorMsg
         };
       }
     }
@@ -647,10 +661,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         const errorMsg = `Bloqueio de Segurança SGQ — Encerramento Rejeitado para ${savedRecord.numRegistro}: ${validacao.bloqueios.join('; ')}. Próxima ação requerida: ${validacao.proximaAcao}`;
         setSyncState('error_cloud');
         setSyncErrorMessage(errorMsg);
-        return { 
-          success: false, 
-          isRemoteConfirmed: false, 
-          error: errorMsg 
+        return {
+          success: false,
+          isRemoteConfirmed: false,
+          error: errorMsg
         };
       }
     }
@@ -705,7 +719,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setActiveRecordId(finalRecord.id);
     try {
       sessionStorage.setItem('capri_ncac2_active_record_id', finalRecord.id);
-    } catch (_) {}
+    } catch (_) { }
 
     // 5. Persistência Remota real com feedback e tratamento de erros
     setSyncState('syncing');
@@ -719,6 +733,14 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       if (syncRes.success) {
         setSyncState('saved_cloud');
         isRemoteConfirmed = true;
+        if (finalRecord.status === 'ENCERRADA' || finalRecord.workflowStage === 'encerrada') {
+          notificationService.emit('success', {
+            message: 'NC encerrada e sincronizada com o servidor!',
+            title: 'Encerramento Confirmado',
+            eventId: `nc-closed:${finalRecord.id}`
+          });
+          void carregarDadosCloud();
+        }
       } else {
         setSyncState('error_cloud');
         setSyncErrorMessage(syncRes.error || 'Erro ao sincronizar com nuvem');
@@ -756,7 +778,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         try {
           if (nextId) sessionStorage.setItem('capri_ncac2_active_record_id', nextId);
           else sessionStorage.removeItem('capri_ncac2_active_record_id');
-        } catch (_) {}
+        } catch (_) { }
       }
 
       if (tratamentoRecordId === id) {
@@ -767,7 +789,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           sessionStorage.removeItem(`capri_ncac2_etapa_${id}`);
           sessionStorage.removeItem(`capri_ncac2_accordion_${id}`);
           sessionStorage.removeItem(`capri_ncac2_scroll_${id}`);
-        } catch (_) {}
+        } catch (_) { }
       }
       return updated;
     });
@@ -775,9 +797,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     // Dispara exclusão remota silenciosa em segundo plano (preserva Optimistic UI sem rollback destrutivo)
     deleteNcAc2FromFirestore(id).then(delRes => {
       if (delRes.success) {
-        systemSyncService.publishSystemUpdate('CONFIG', 'nc_ac2', { deletedId: id }).catch(() => {});
+        systemSyncService.publishSystemUpdate('CONFIG', 'nc_ac2', { deletedId: id }).catch(() => { });
       }
-    }).catch(() => {});
+    }).catch(() => { });
 
     refreshLogs();
   };
@@ -788,26 +810,26 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setTratamentoRecordId(recordId);
     try {
       sessionStorage.setItem('capri_ncac2_active_record_id', recordId);
-    } catch (_) {}
+    } catch (_) { }
     if (targetTab) {
       const finalTab = (targetTab as string) === 'lista_mestre' || (targetTab as string) === 'analises' || (targetTab as string) === 'plano_5w2h' ? 'registros' : targetTab;
       setActiveTab(finalTab);
       try {
         sessionStorage.setItem('capri_ncac2_active_tab', finalTab);
-      } catch (_) {}
+      } catch (_) { }
       resetModuleScroll();
     }
   };
 
   // Filtro disparado por clique nos KPIs da Visão Geral (base unificada oficial)
   const handleFilterNavigateFromKpi = (
-    filterKey: string, 
+    filterKey: string,
     filterValue: string
   ) => {
     setTratamentoRecordId(null);
     try {
       sessionStorage.removeItem('capri_ncac2_tratamento_record_id');
-    } catch (_) {}
+    } catch (_) { }
 
     const newIntent: Partial<NcAc2FiltrosState> = {
       searchTerm: '',
@@ -849,7 +871,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     setActiveFiltrosLista(newIntent as NcAc2FiltrosState);
     try {
       sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(newIntent));
-    } catch (_) {}
+    } catch (_) { }
 
     setActiveTab('registros');
     resetModuleScroll();
@@ -1050,7 +1072,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                           sessionStorage.removeItem(`capri_ncac2_etapa_${recEmTratamento.id}`);
                           sessionStorage.removeItem(`capri_ncac2_accordion_${recEmTratamento.id}`);
                           sessionStorage.removeItem(`capri_ncac2_scroll_${recEmTratamento.id}`);
-                        } catch (_) {}
+                        } catch (_) { }
                         resetModuleScroll();
                       }}
                       onSaveRecord={handleSaveRecord}
@@ -1202,7 +1224,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             setActiveFiltrosLista(resetFiltros);
             try {
               sessionStorage.setItem('capri_ncac2_filtros_lista', JSON.stringify(resetFiltros));
-            } catch (_) {}
+            } catch (_) { }
 
             setActiveRecordId(recordId);
             if ((tab as string) === 'lista_mestre' || (tab as string) === 'registros') {
@@ -1235,13 +1257,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         {/* Desktop: Botão circular com Popover                                 */}
         {/* =================================================================== */}
         {(activeTab === 'visao_geral' || activeTab === 'registros') && !tratamentoRecordId && (
-          <div 
+          <div
             ref={createMenuRef}
             className="fixed bottom-24 sm:bottom-8 right-5 sm:right-7 z-50 flex flex-col items-end gap-2 print:hidden"
           >
             {/* Popover Desktop de Seleção de Tipo */}
             {isCreateMenuOpen && (
-              <div 
+              <div
                 role="menu"
                 aria-orientation="vertical"
                 className="hidden sm:block w-72 sm:w-80 p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-1.5 animate-fadeIn mb-1 backdrop-blur-md"
@@ -1305,18 +1327,18 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             {/* Bottom Sheet Mobile para Iniciar Registro */}
             {isCreateMenuOpen && (
               <>
-                <div 
+                <div
                   className="sm:hidden fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs animate-fadeIn"
                   onClick={() => setIsCreateMenuOpen(false)}
                 />
-                <div 
+                <div
                   role="dialog"
                   aria-modal="true"
                   aria-label="Selecionar tipo de registro"
                   className="sm:hidden fixed inset-x-0 bottom-0 z-[70] bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-3xl shadow-2xl p-5 space-y-4 animate-slideUp max-h-[85vh] overflow-y-auto"
                 >
                   <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto" />
-                  
+
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                     <div>
                       <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
@@ -1326,8 +1348,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
                         Selecione a modalidade do registro
                       </p>
                     </div>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       onClick={() => setIsCreateMenuOpen(false)}
                       className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       aria-label="Fechar"
@@ -1407,11 +1429,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               aria-expanded={isCreateMenuOpen}
               aria-label="Nova ocorrência ou melhoria"
               title="Nova Ocorrência ou Oportunidade de Melhoria"
-              className={`hidden sm:flex w-14 h-14 rounded-full items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 z-50 ${
-                isCreateMenuOpen 
-                  ? 'bg-emerald-700 ring-emerald-500/40 rotate-45 shadow-emerald-600/50' 
-                  : 'bg-emerald-600 hover:bg-emerald-500 ring-emerald-500/20 shadow-emerald-500/30'
-              } focus:outline-hidden focus:ring-4 focus:ring-emerald-500/50`}
+              className={`hidden sm:flex w-14 h-14 rounded-full items-center justify-center shadow-2xl transition-all duration-300 active:scale-90 cursor-pointer text-white ring-4 hover:scale-105 z-50 ${isCreateMenuOpen
+                ? 'bg-emerald-700 ring-emerald-500/40 rotate-45 shadow-emerald-600/50'
+                : 'bg-emerald-600 hover:bg-emerald-500 ring-emerald-500/20 shadow-emerald-500/30'
+                } focus:outline-hidden focus:ring-4 focus:ring-emerald-500/50`}
             >
               <Plus size={30} className="stroke-[2.5] transition-transform duration-300" />
             </button>
