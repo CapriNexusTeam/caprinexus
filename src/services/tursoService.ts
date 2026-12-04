@@ -138,6 +138,25 @@ export async function saveCollectionDocToTurso(
   }
 }
 
+export async function batchSaveCollectionDocsToTurso(
+  collectionName: string,
+  items: { docId: string; payload: Record<string, any> }[]
+): Promise<boolean> {
+  if (!items || items.length === 0) return true;
+  try {
+    const headers = getTursoAuthHeaders();
+    const res = await fetch(`/api/turso?_t=${Date.now()}`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify({ action: 'batch_upsert_collection_docs', collection: collectionName, items })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function deleteCollectionDocFromTurso(collectionName: string, docId: string): Promise<boolean> {
   try {
     const headers = getTursoAuthHeaders();

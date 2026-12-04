@@ -162,6 +162,15 @@ export default async function handler(req: any, res: any) {
           }
         }
 
+        if (targetCollection === 'rebeneficio_guias') {
+          parsedRows.sort((a: any, b: any) => {
+            const ordA = Number(a?.ordem ?? a?.posicao ?? Number.MAX_SAFE_INTEGER);
+            const ordB = Number(b?.ordem ?? b?.posicao ?? Number.MAX_SAFE_INTEGER);
+            if (ordA !== ordB) return ordA - ordB;
+            return String(a?.id || '').localeCompare(String(b?.id || ''));
+          });
+        }
+
         if (targetCollection === 'patio_checklists' && !verifiedUser.isAdmin) {
           parsedRows = filterChecklistRowsForUser(parsedRows, verifiedUser.allowedChecklists);
         }
@@ -280,6 +289,55 @@ export default async function handler(req: any, res: any) {
         });
       }
       return res.status(200).json({ success: true, docId });
+    }
+
+    // 0.15 Gravação em lote atômica na tabela unificada capri_collection_docs (ex: reordenação de fila)
+    if (action === 'batch_upsert_collection_docs') {
+      const targetCollection = String(body.collection || '').replace(/[^a-zA-Z0-9_]/g, '');
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (!targetCollection || items.length === 0) {
+        return res.status(400).json({ error: 'collection e items são obrigatórios.' });
+      }
+      const nowIso = new Date().toISOString();
+      const statements = items
+        .filter((it: any) => it && (it.docId || it.id || it.payload?.id) && it.payload && typeof it.payload === 'object')
+        .map((it: any) => {
+          const docId = String(it.docId || it.id || it.payload.id).trim();
+          const payload = it.payload;
+          const rawJson = JSON.stringify({ ...payload, id: docId, updatedAt: payload.updatedAt || nowIso });
+          return {
+            sql: `
+              INSERT INTO capri_collection_docs (
+                collection_name, doc_id, area, status, created_at, updated_at, raw_data
+              ) VALUES (?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(collection_name, doc_id) DO UPDATE SET
+                area = excluded.area,
+                status = excluded.status,
+                updated_at = excluded.updated_at,
+                raw_data = excluded.raw_data
+            `,
+            args: [
+              targetCollection,
+              docId,
+              payload.area ? String(payload.area) : (payload.setor ? String(payload.setor) : null),
+              payload.status ? String(payload.status) : null,
+              payload.createdAt ? String(payload.createdAt) : nowIso,
+              String(payload.updatedAt || nowIso),
+              rawJson
+            ]
+          };
+        });
+
+      if (statements.length === 0) {
+        return res.status(400).json({ error: 'Nenhum item válido para gravação em lote.' });
+      }
+
+      const chunkSize = 100;
+      for (let i = 0; i < statements.length; i += chunkSize) {
+        await client.batch(statements.slice(i, i + chunkSize));
+      }
+
+      return res.status(200).json({ success: true, updatedCount: statements.length });
     }
 
     // 0.2 Exclusão direta por docId na tabela unificada capri_collection_docs

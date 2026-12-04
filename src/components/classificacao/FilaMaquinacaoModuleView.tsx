@@ -20,6 +20,7 @@ import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../services/firebaseConfig';
+import { batchSaveCollectionDocsToTurso } from '../../services/tursoService';
 import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial, sincronizarConclusaoGuia, normalizarDataParaIso, normalizarNomeCliente } from './calculations';
 import { useSearchParams } from 'react-router-dom';
 import { Layers, ArrowLeft } from 'lucide-react';
@@ -163,6 +164,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     updateDoc: firestoreUpdateDoc,
     deleteDoc: firestoreDeleteDoc,
     batchAdd: firestoreBatchAdd,
+    refreshFromServer: refreshGuiasFromServer,
   } = useFirestoreCollection<GuiaRebeneficio>('rebeneficio_guias');
 
   // 2. Conexão Firestore: Apontamentos de Produção
@@ -400,7 +402,9 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
 
   // Guias consolidadas: estritamente dados reais com normalização instantânea em memória (Reação 0ms)
   const guias = useMemo<GuiaRebeneficio[]>(() => {
-    const rawList = (firestoreGuias && firestoreGuias.length > 0) ? firestoreGuias : localGuias;
+    const rawList = (isReorderingRef.current || !firestoreGuias || firestoreGuias.length === 0)
+      ? localGuias
+      : firestoreGuias;
     const hoje = getHojeStr();
     const list = rawList
       .filter(g => !isMockGuia(g))
@@ -940,52 +944,26 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
   };
 
-  // Handler Reordenar Fila com persistência atômica ultra-rápida (Reação 0ms instantânea)
+  // Handler Reordenar Fila com persistência atômica no Turso + Read-After-Write
   const handleReorderGuias = (reordered: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => {
     isReorderingRef.current = true;
+    const previousSnapshot = localGuias;
+    const nowIso = new Date().toISOString();
     const updated = reordered.map((g, idx) => ({
       ...g,
-      ordem: idx + 1
+      ordem: idx + 1,
+      atualizadoEm: nowIso
     }));
 
-    // 1. Atualização instantânea em memória e cache local (0ms - zero delay)
+    // 1. Atualização instantânea em memória e cache local
     setLocalGuias(updated);
     saveStoredGuias(updated);
 
-    // 2. Registro imediato de auditoria e notificação visual sem travar a interface
-    registrarLog(
-      'ORDEM',
-      detalheMovimento
-        ? `Guia ${detalheMovimento.guiaNumero} movida da posição #${detalheMovimento.fromPos} para #${detalheMovimento.toPos}`
-        : 'Sequência da fila de maquinação reordenada',
-      detalheMovimento
-        ? `Cliente: ${detalheMovimento.depositante} • Responsável: ${currentUserName}`
-        : `${updated.length} guias na sequência programada • Responsável: ${currentUserName}`
-    );
-
-    notify.success({
-      title: 'Sequência Reordenada',
-      message: detalheMovimento
-        ? `Guia ${detalheMovimento.guiaNumero} agora está na posição #${detalheMovimento.toPos}.`
-        : 'A sequência da fila de maquinação foi atualizada com sucesso.'
-    });
-
-    if (detalheMovimento) {
-      dispararNotificacao(
-        'FILA',
-        `Guia #${detalheMovimento.guiaNumero} Reordenada`,
-        `Posição alterada de #${detalheMovimento.fromPos} para #${detalheMovimento.toPos} (${detalheMovimento.depositante}).`,
-        'sequencia_fila',
-        `Responsável: ${currentUserName}`
-      );
-    }
-
-    // 3. Persistência assíncrona em background: atualiza CIRURGICAMENTE apenas os documentos
-    // cuja ordem efetivamente mudou (ao invés de atualizar 989 documentos a cada clique)
+    // 2. Persistência atômica no Turso (/api/turso) para todas as guias que mudaram de posição
     (async () => {
       try {
         const ordemAntigaMap = new Map<string, number>();
-        localGuias.forEach(g => {
+        previousSnapshot.forEach(g => {
           if (g.id) ordemAntigaMap.set(String(g.id), g.ordem || 0);
         });
 
@@ -995,26 +973,75 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
         });
 
         if (docsModificados.length > 0) {
-          const colRef = db.collection('rebeneficio_guias');
-          const chunkSize = 400;
-          for (let i = 0; i < docsModificados.length; i += chunkSize) {
-            const chunk = docsModificados.slice(i, i + chunkSize);
-            const batch = db.batch();
-            for (const g of chunk) {
-              batch.set(colRef.doc(String(g.id)), { 
-                ordem: g.ordem,
-                atualizadoEm: new Date().toISOString()
-              }, { merge: true });
-            }
-            await batch.commit();
+          const tursoOk = await batchSaveCollectionDocsToTurso(
+            'rebeneficio_guias',
+            docsModificados.map(g => ({
+              docId: String(g.id),
+              payload: { ...g, ordem: g.ordem, atualizadoEm: nowIso }
+            }))
+          );
+
+          if (!tursoOk) {
+            throw new Error('Falha ao gravar nova sequência da fila no servidor Turso.');
           }
+
+          // Espelho best-effort no Firestore legado (sem bloquear ou falhar)
+          try {
+            const colRef = db.collection('rebeneficio_guias');
+            const chunkSize = 400;
+            for (let i = 0; i < docsModificados.length; i += chunkSize) {
+              const chunk = docsModificados.slice(i, i + chunkSize);
+              const batch = db.batch();
+              for (const g of chunk) {
+                batch.set(colRef.doc(String(g.id)), {
+                  ordem: g.ordem,
+                  atualizadoEm: nowIso
+                }, { merge: true });
+              }
+              await batch.commit().catch(() => {});
+            }
+          } catch (_) {}
+
+          // Read-After-Write oficial do Turso antes de liberar revalidações
+          await refreshGuiasFromServer();
         }
-      } catch (err) {
-        console.error('Erro ao persistir ordem no Firestore:', err);
+
+        registrarLog(
+          'ORDEM',
+          detalheMovimento
+            ? `Guia ${detalheMovimento.guiaNumero} movida da posição #${detalheMovimento.fromPos} para #${detalheMovimento.toPos}`
+            : 'Sequência da fila de maquinação reordenada',
+          detalheMovimento
+            ? `Cliente: ${detalheMovimento.depositante} • Responsável: ${currentUserName}`
+            : `${updated.length} guias na sequência programada • Responsável: ${currentUserName}`
+        );
+
+        notify.success({
+          title: 'Sequência Reordenada',
+          message: detalheMovimento
+            ? `Guia ${detalheMovimento.guiaNumero} agora está na posição #${detalheMovimento.toPos}.`
+            : 'A sequência da fila de maquinação foi atualizada com sucesso.'
+        });
+
+        if (detalheMovimento) {
+          dispararNotificacao(
+            'FILA',
+            `Guia #${detalheMovimento.guiaNumero} Reordenada`,
+            `Posição alterada de #${detalheMovimento.fromPos} para #${detalheMovimento.toPos} (${detalheMovimento.depositante}).`,
+            'sequencia_fila',
+            `Responsável: ${currentUserName}`
+          );
+        }
+      } catch (err: any) {
+        console.error('Erro ao persistir ordem no Turso:', err);
+        setLocalGuias(previousSnapshot);
+        saveStoredGuias(previousSnapshot);
+        notify.error({
+          title: 'Falha ao Salvar Sequência',
+          message: err?.message || 'Não foi possível salvar a nova ordem no servidor. A sequência anterior foi restaurada.'
+        });
       } finally {
-        setTimeout(() => {
-          isReorderingRef.current = false;
-        }, 1200);
+        isReorderingRef.current = false;
       }
     })();
   };
