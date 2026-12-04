@@ -39,7 +39,13 @@ export const EtiquetaQrModal: React.FC<EtiquetaQrModalProps> = ({
   const [localQrUrl, setLocalQrUrl] = useState<string>('');
 
   // URL pública direta para escaneamento
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://talos-capricornio-app.web.app';
+  const origin =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.startsWith('192.168.'))
+      ? window.location.origin
+      : 'https://capri-nexus.vercel.app';
   const publicUrl = asset ? `${origin}/#/ativo/${encodeURIComponent(asset.tag)}` : '';
   
   // URL da imagem do QR Code de fallback com alta resolução

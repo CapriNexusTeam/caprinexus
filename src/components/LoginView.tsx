@@ -530,14 +530,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
           )}
 
           {/* Rodapé Padronizado da Marca Caprinexus */}
-          <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <ShieldCheck size={14} className="text-emerald-500" />
-              <span className="text-[11px] font-semibold">Acesso Seguro</span>
-            </span>
-            <span className="font-sans font-black tracking-widest uppercase text-slate-300 text-xs">
-              CAPRINEXUS
-            </span>
+          <div className="pt-3 border-t border-slate-800/80 space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="flex items-center gap-1.5 text-slate-400">
+                <ShieldCheck size={14} className="text-emerald-500" />
+                <span className="text-[11px] font-semibold">Acesso Seguro</span>
+              </span>
+              <span className="font-sans font-black tracking-widest uppercase text-slate-300 text-xs">
+                CAPRINEXUS
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 text-center">
+              Acesso Oficial: <span className="text-slate-300 font-medium">capri-nexus.vercel.app</span>
+            </p>
           </div>
 
         </div>

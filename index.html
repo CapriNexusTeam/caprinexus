@@ -24,6 +24,26 @@
     <script>
       (function() {
         try {
+          var host = window.location.hostname || '';
+          var isLocal =
+            host === 'localhost' ||
+            host === '127.0.0.1' ||
+            host.indexOf('192.168.') === 0 ||
+            host.indexOf('10.') === 0 ||
+            host === '';
+          var isOfficialOrPreview =
+            host === 'capri-nexus.vercel.app' ||
+            host === 'caprinexus.vercel.app' ||
+            (host.slice(-11) === '.vercel.app' && host.indexOf('capri') !== -1);
+          if (!isLocal && !isOfficialOrPreview) {
+            window.location.replace(
+              'https://capri-nexus.vercel.app' +
+                window.location.pathname +
+                window.location.search +
+                window.location.hash
+            );
+            return;
+          }
           var p = window.location.pathname;
           if (p && p !== '/' && !window.location.hash) {
             window.location.replace('/#' + p + window.location.search);

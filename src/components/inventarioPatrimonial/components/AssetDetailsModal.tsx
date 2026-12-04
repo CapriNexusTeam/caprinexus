@@ -1716,7 +1716,7 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                     Ficha Digital do Ativo (Mobile-First)
                   </span>
                   <a
-                    href={`${typeof window !== 'undefined' ? window.location.origin : 'https://talos-capricornio-app.web.app'}/#/ativo/${encodeURIComponent(asset.tag)}`}
+                    href={`${typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.')) ? window.location.origin : 'https://capri-nexus.vercel.app'}/#/ativo/${encodeURIComponent(asset.tag)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
@@ -1727,14 +1727,14 @@ export const AssetDetailsModal: React.FC<AssetDetailsModalProps> = ({
                 </div>
 
                 <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-xs text-slate-700 dark:text-slate-300 truncate">
-                  {`${typeof window !== 'undefined' ? window.location.origin : 'https://talos-capricornio-app.web.app'}/#/ativo/${encodeURIComponent(asset.tag)}`}
+                  {`${typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.')) ? window.location.origin : 'https://capri-nexus.vercel.app'}/#/ativo/${encodeURIComponent(asset.tag)}`}
                 </div>
 
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(`${typeof window !== 'undefined' ? window.location.origin : 'https://talos-capricornio-app.web.app'}/#/ativo/${encodeURIComponent(asset.tag)}`);
+                      navigator.clipboard.writeText(`${typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.startsWith('192.168.')) ? window.location.origin : 'https://capri-nexus.vercel.app'}/#/ativo/${encodeURIComponent(asset.tag)}`);
                       setCopiedLink(true);
                       setTimeout(() => setCopiedLink(false), 2000);
                     }}

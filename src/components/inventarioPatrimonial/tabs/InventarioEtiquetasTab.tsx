@@ -52,7 +52,13 @@ export const InventarioEtiquetasTab: React.FC<InventarioEtiquetasTabProps> = ({
     return assets.filter(a => a.status === 'ATIVO').slice(0, 5).map(a => a.id);
   });
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://talos-capricornio-app.web.app';
+  const origin =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.startsWith('192.168.'))
+      ? window.location.origin
+      : 'https://capri-nexus.vercel.app';
 
   // Pré-computa QR Codes locais offline para garantir impressão instantânea de alta fidelidade
   useEffect(() => {
