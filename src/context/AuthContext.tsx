@@ -386,24 +386,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.addEventListener('storage', handleStorageChange);
       unsubs.push(() => window.removeEventListener('storage', handleStorageChange));
 
-      // 6. Revalidação ativa ao retomar foco, visibilidade ou rede (especialmente Mobile/PWA)
+      // 6. Revalidação ativa ao retomar foco, visibilidade ou rede (exclusivamente via Turso, sem sobrescrever com Firestore legado)
       let lastRevalidateAt = 0;
       const handleRevalidateSession = () => {
         if (!currentUserId) return;
         const now = Date.now();
         if (now - lastRevalidateAt < 4000) return;
         lastRevalidateAt = now;
-        const targetId = auth.currentUser?.uid && auth.currentUser.uid !== currentUserId
-          ? auth.currentUser.uid
-          : currentUserId;
-        db.collection('users').doc(targetId).get({ source: 'server' }).catch(() => db.collection('users').doc(targetId).get()).then(snap => {
-          if (snap && snap.exists) {
-            const data = snap.data();
-            if (data) {
-              applyUserData(data, snap.id);
-            }
-          }
-        }).catch(() => {});
+        refreshCurrentUserFromTurso();
       };
 
       window.addEventListener('focus', handleRevalidateSession);
@@ -438,7 +428,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sessionStorage.setItem('redirect_after_login', savedRedirect);
       }
     } catch (_) {}
-    const cleanId = identifier.trim().toLowerCase();
+    const cleanId = identifier.trim().toLowerCase().replace(/^@+/, '');
 
     let hadNetworkOrServerFailure = false;
     let foundExistingUserInDbOrAuth = false;
@@ -465,7 +455,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw new Error('Usuário ou senha inválidos.');
         }
         if (tursoLoginJson?.success && tursoLoginJson?.user) {
-          const tursoUser = tursoLoginJson.user as AppUser;
+          const rawTursoUser = tursoLoginJson.user as AppUser;
+          const cleanMods = getOperationalModules(
+            Array.isArray(rawTursoUser.allowedModules) ? rawTursoUser.allowedModules : []
+          );
+          const cleanCaps = Array.isArray(rawTursoUser.specialCapabilities)
+            ? rawTursoUser.specialCapabilities
+            : [];
+          const tursoUser: AppUser = {
+            ...rawTursoUser,
+            username: String(rawTursoUser.username || cleanId).trim().toLowerCase().replace(/^@+/, ''),
+            allowedModules: cleanMods,
+            specialCapabilities: cleanCaps,
+            permissions: convertAllowedModulesToPermissions(cleanMods, cleanCaps),
+            useCustomPermissions: true
+          };
           const isMustChange =
             pass === '000' ||
             pass === '0000' ||
