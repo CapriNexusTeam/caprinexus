@@ -1640,6 +1640,84 @@ export function isCausaRaizConfirmada(nc: NcAc2Record): boolean {
   return false;
 }
 
+const CRITICAL_NC_APPROVAL_CAPS = new Set([
+  'aprovador_nc_critica',
+  'nc_ac2_aprovar_critica',
+  'aprovador_qualidade',
+  'qualidade_aprovar',
+  'aprovador_etapa8_limpeza'
+]);
+
+function parseStringListField(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map(v => String(v || '').trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map(v => String(v || '').trim()).filter(Boolean);
+      }
+    } catch (_) {}
+  }
+  return [];
+}
+
+/**
+ * Verifica se o utilizador (carregado via Turso) possui permissão para homologar
+ * Aprovação Formal de NC Crítica (Administradores ou Aprovadores de Qualidade/Liderança).
+ */
+export function canApproveCriticalNc(user: unknown): boolean {
+  if (!user || typeof user !== 'object') return false;
+  const u = user as Record<string, unknown>;
+
+  const role = String(u.role || '').trim().toLowerCase();
+  if (
+    role === 'admin' ||
+    role === 'administrador' ||
+    role === 'master' ||
+    role === 'qualidade' ||
+    u.isAdmin === true ||
+    u.isMaster === true
+  ) {
+    return true;
+  }
+
+  const caps = [
+    ...parseStringListField(u.approvals),
+    ...parseStringListField(u.specialCapabilities),
+    ...parseStringListField(u.special_capabilities),
+    ...parseStringListField(u.allowedModules)
+  ];
+  if (caps.some(c => CRITICAL_NC_APPROVAL_CAPS.has(c.toLowerCase()))) {
+    return true;
+  }
+
+  let perms: Record<string, unknown> | null = null;
+  if (u.permissions && typeof u.permissions === 'object' && !Array.isArray(u.permissions)) {
+    perms = u.permissions as Record<string, unknown>;
+  } else if (typeof u.permissions === 'string' && u.permissions.trim().startsWith('{')) {
+    try {
+      perms = JSON.parse(u.permissions) as Record<string, unknown>;
+    } catch (_) {}
+  }
+
+  if (perms) {
+    const ncPerms = perms['nc_ac2'];
+    if (Array.isArray(ncPerms) && ncPerms.some(a => a === 'validate' || a === 'approve')) {
+      return true;
+    }
+    for (const capKey of CRITICAL_NC_APPROVAL_CAPS) {
+      const val = perms[capKey] ?? perms[`nc_ac2:${capKey}`] ?? perms[`nc_ac2:subtab:${capKey}`];
+      if (val === true || (Array.isArray(val) && val.length > 0)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 /**
  * Valida todos os critérios de encerramento seguro de uma Não Conformidade:
  * - Ações 5W2H vencidas ou pendentes
@@ -1742,7 +1820,10 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
 
   // 5. Aprovação Formal (para Crítica)
   if (exigencias.requerAprovacaoFormal) {
-    if (!nc.aprovacao || nc.aprovacao.status !== 'Aprovado') {
+    const aprovada =
+      nc.aprovacao?.status === 'Aprovado' ||
+      (nc as any).aprovacaoFormalStatus === 'APROVADA';
+    if (!aprovada) {
       bloqueios.push('Aprovação formal da liderança/gestão da qualidade pendente para encerramento de NC Crítica.');
     }
   }
@@ -1758,7 +1839,10 @@ export function validarEncerramentoNc(nc: NcAc2Record): NcAc2ValidacaoEncerramen
       proximaAcao = 'Etapa 3: Acessar "Plano 5W2H" para elaborar e concluir a execução das ações.';
     } else if (!nc.eficacia || nc.eficacia.status !== 'Eficaz') {
       proximaAcao = 'Etapa 4: Avaliar e atestar a "Eficácia" na aba Plano 5W2H com evidências objetivas.';
-    } else if (exigencias.requerAprovacaoFormal && (!nc.aprovacao || nc.aprovacao.status !== 'Aprovado')) {
+    } else if (
+      exigencias.requerAprovacaoFormal &&
+      !(nc.aprovacao?.status === 'Aprovado' || (nc as any).aprovacaoFormalStatus === 'APROVADA')
+    ) {
       proximaAcao = 'Etapa 5: Realizar a aprovação formal da liderança da qualidade.';
     } else {
       proximaAcao = `Resolver pendências: ${bloqueios[0]}`;
@@ -1827,7 +1911,9 @@ export function getEficaciaEAprovacaoStatus(nc: NcAc2Record): NcAc2EficaciaEApro
 
   // Exigência de aprovação formal para ocorrências críticas ou que possuem a flag
   const requerAprovacao = exigencias.requerAprovacaoFormal || nc.gravidade === 'Crítica';
-  const aprovacaoPendente = requerAprovacao && (!nc.aprovacao || nc.aprovacao.status !== 'Aprovado');
+  const aprovacaoPendente =
+    requerAprovacao &&
+    !(nc.aprovacao?.status === 'Aprovado' || (nc as any).aprovacaoFormalStatus === 'APROVADA');
 
   if (isReavaliacao) {
     return {

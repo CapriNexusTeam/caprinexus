@@ -53,7 +53,8 @@ import {
   formatEvidenceUrl,
   getLocalDateStr,
   formatLocalDateBr,
-  isCausaRaizConfirmada
+  isCausaRaizConfirmada,
+  canApproveCriticalNc
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 
@@ -61,7 +62,7 @@ interface NcAc2Plano5W2HTabProps {
   records: NcAc2Record[];
   activeRecordId: string | null;
   onSelectRecord: (id: string) => void;
-  onSaveRecord: (record: NcAc2Record) => void;
+  onSaveRecord: (record: NcAc2Record) => Promise<{ success: boolean; isRemoteConfirmed?: boolean; error?: string } | void> | void;
   onNavigateTab: (tab: 'visao_geral' | 'analises' | 'plano_5w2h' | 'lista_mestre' | 'sugestoes' | 'log') => void;
   onOpenDossieModal?: (record: NcAc2Record) => void;
   currentUser?: {
@@ -761,10 +762,17 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
   // Salvar Aprovação Formal da Qualidade (Liderança / SGQ)
   const handleSalvarAprovacao = async (decisao: 'Aprovado' | 'Rejeitado') => {
     if (isSavingEficacia) return;
+    if (!canApproveCriticalNc(currentUser)) {
+      alert('Sem permissão: apenas Administradores ou Aprovadores de Qualidade/Liderança podem homologar a aprovação formal de NC Crítica.');
+      return;
+    }
 
     try {
       setIsSavingEficacia(true);
       setAprovacaoStatus(decisao);
+
+      const nowIso = new Date().toISOString();
+      const parecerFinal = aprovacaoParecer.trim() || undefined;
 
       const evidenciasAtuais = activeRecord.evidencias || [];
       const novasEvidencias = [...evidenciasAtuais];
@@ -773,7 +781,7 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           id: `evid-aprov-${Date.now()}`,
           etapa: 'validacao_eficacia',
           autor: currentUserName,
-          dataHora: new Date().toISOString(),
+          dataHora: nowIso,
           finalidade: 'Evidência anexada durante a aprovação formal de eficácia',
           urlOuDescricao: eficaciaEvidencias.trim()
         });
@@ -787,8 +795,12 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           status: decisao,
           aprovador: currentUserName,
           dataAprovacao: hojeStr,
-          parecer: aprovacaoParecer.trim() || undefined
+          parecer: parecerFinal
         },
+        aprovacaoFormalStatus: decisao === 'Aprovado' ? 'APROVADA' : 'REJEITADA',
+        aprovadoPor: currentUserName,
+        parecerFormal: parecerFinal || (decisao === 'Aprovado' ? 'Aprovado formalmente para encerramento.' : 'Encerramento rejeitado.'),
+        dataAprovacaoFormal: nowIso,
         eficacia: {
           status: eficaciaStatus,
           dataValidacao: hojeStr,
@@ -796,11 +808,15 @@ export const NcAc2Plano5W2HTab: React.FC<NcAc2Plano5W2HTabProps> = ({
           parecer: eficaciaParecer.trim() || activeRecord.eficacia?.parecer || undefined,
           evidencias: eficaciaEvidencias.trim() || activeRecord.eficacia?.evidencias || undefined
         },
-        atualizadoEm: new Date().toISOString(),
+        atualizadoEm: nowIso,
         atualizadoPor: currentUserName
-      };
+      } as NcAc2Record;
 
-      onSaveRecord(updatedRecord);
+      const saveRes = await onSaveRecord(updatedRecord);
+      if (saveRes && saveRes.success === false) {
+        alert(`Erro ao gravar aprovação formal no servidor: ${saveRes.error || 'Falha de sincronização com o Turso.'}`);
+        return;
+      }
       addNcAc2Log(
         'Aprovação da Qualidade',
         `Ocorrência ${activeRecord.numRegistro}: Parecer da liderança definido como "${decisao}"`,

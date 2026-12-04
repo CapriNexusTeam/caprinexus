@@ -88,6 +88,7 @@ import {
   recomendarNivelNc,
   encontrarOcorrenciasSemelhantes,
   validarEncerramentoNc,
+  canApproveCriticalNc,
   getExigenciasCriticidade,
   calcularProximaEntrega,
   uploadNcAc2FotoEvidencia,
@@ -125,7 +126,7 @@ interface NcAc2TratamentoViewProps {
   record: NcAc2Record;
   records: NcAc2Record[];
   onBack: () => void;
-  onSaveRecord: (record: NcAc2Record, isAuthorizedOverride?: boolean) => void;
+  onSaveRecord: (record: NcAc2Record, isAuthorizedOverride?: boolean) => Promise<{ success: boolean; isRemoteConfirmed?: boolean; error?: string } | void> | void;
   onOpenDossieModal?: (record: NcAc2Record) => void;
   reunioes?: NcAc2Reuniao[];
   onNavigateToReunioes?: (recordId: string) => void;
@@ -235,6 +236,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     (currentUser as any)?.isAdmin === true ||
     isWilianUser(currentUser?.email)
   );
+  const podeHomologarAprovacao = useMemo(() => canApproveCriticalNc(currentUser), [currentUser]);
   const isEmitente = Boolean(
     (record.opened_by_user_id && (currentUser as any)?.id && String(record.opened_by_user_id) === String((currentUser as any)?.id)) ||
     (record.opened_by_name && currentUserName && record.opened_by_name.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
@@ -1580,10 +1582,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     // Aprovação Formal State (obrigatória para NCs críticas)
     const [aprovacaoStatus, setAprovacaoStatus] = useState<'Aprovado' | 'Rejeitado' | 'Pendente'>(
-      record.aprovacao?.status === 'Aprovado' ? 'Aprovado' : record.aprovacao?.status === 'Rejeitado' ? 'Rejeitado' : 'Pendente'
+      record.aprovacao?.status === 'Aprovado' || (record as any).aprovacaoFormalStatus === 'APROVADA'
+        ? 'Aprovado'
+        : record.aprovacao?.status === 'Rejeitado' || (record as any).aprovacaoFormalStatus === 'REJEITADA'
+          ? 'Rejeitado'
+          : 'Pendente'
     );
-    const [aprovadorNome, setAprovadorNome] = useState(record.aprovacao?.aprovador || currentUserName);
-    const [aprovacaoParecer, setAprovacaoParecer] = useState(record.aprovacao?.parecer || '');
+    const [aprovadorNome, setAprovadorNome] = useState(record.aprovacao?.aprovador || (record as any).aprovadoPor || currentUserName);
+    const [aprovacaoParecer, setAprovacaoParecer] = useState(record.aprovacao?.parecer || (record as any).parecerFormal || '');
+    const [salvandoAprovacao, setSalvandoAprovacao] = useState(false);
+
+    useEffect(() => {
+      const nextStatus =
+        record.aprovacao?.status === 'Aprovado' || (record as any).aprovacaoFormalStatus === 'APROVADA'
+          ? 'Aprovado'
+          : record.aprovacao?.status === 'Rejeitado' || (record as any).aprovacaoFormalStatus === 'REJEITADA'
+            ? 'Rejeitado'
+            : 'Pendente';
+      setAprovacaoStatus(nextStatus);
+      setAprovadorNome(record.aprovacao?.aprovador || (record as any).aprovadoPor || currentUserName);
+      setAprovacaoParecer(record.aprovacao?.parecer || (record as any).parecerFormal || '');
+    }, [record.id, record.aprovacao?.status, record.aprovacao?.aprovador, record.aprovacao?.parecer, (record as any).aprovacaoFormalStatus, currentUserName]);
 
     // Mensagem de feedback
     const [feedbackMsg, setFeedbackMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
@@ -2573,48 +2592,79 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     // ---------------------------------------------------------------------------
     // APROVAÇÃO FORMAL DA QUALIDADE / GESTÃO (OBRIGATÓRIA PARA CRÍTICAS)
     // ---------------------------------------------------------------------------
-    const handleSalvarAprovacaoFormal = (decisao: 'Aprovado' | 'Rejeitado') => {
+    const handleSalvarAprovacaoFormal = async (decisao: 'Aprovado' | 'Rejeitado') => {
+      if (salvandoAprovacao) return;
+
+      if (!podeHomologarAprovacao) {
+        showMsg('Sem permissão: apenas Administradores ou Aprovadores de Qualidade/Liderança podem homologar a aprovação formal de NC Crítica.', 'erro');
+        return;
+      }
+
       if (decisao === 'Rejeitado' && !aprovacaoParecer.trim()) {
         showMsg('Informe a justificativa/parecer da não aprovação.', 'erro');
         return;
       }
 
+      const aprovadorFinal = aprovadorNome.trim() || currentUserName;
+      const parecerFinal =
+        aprovacaoParecer.trim() ||
+        (decisao === 'Aprovado'
+          ? 'Aprovado formalmente para encerramento após análise e verificação de eficácia.'
+          : 'Encerramento rejeitado.');
+      const nowIso = new Date().toISOString();
+
       const updatedAprovacao = {
         status: decisao,
-        aprovador: aprovadorNome.trim() || currentUserName,
+        aprovador: aprovadorFinal,
         dataAprovacao: hojeStr,
-        parecer: aprovacaoParecer.trim() || (decisao === 'Aprovado' ? 'Aprovado formalmente para encerramento após análise e verificação de eficácia.' : 'Encerramento rejeitado.')
+        parecer: parecerFinal
       };
 
       const updated: NcAc2Record = {
         ...record,
         aprovacao: updatedAprovacao,
-        atualizadoEm: new Date().toISOString(),
+        aprovacaoFormalStatus: decisao === 'Aprovado' ? 'APROVADA' : 'REJEITADA',
+        aprovadoPor: aprovadorFinal,
+        parecerFormal: parecerFinal,
+        dataAprovacaoFormal: nowIso,
+        atualizadoEm: nowIso,
         atualizadoPor: currentUserName
-      };
+      } as NcAc2Record;
 
-      onSaveRecord(updated);
-      limparRascunhoAberturaSeDestaNc();
-      addNcAc2Log(
-        'Aprovação Formal Registrada',
-        `Aprovação formal da NC ${record.numRegistro}: ${decisao}`,
-        `Aprovador: ${updatedAprovacao.aprovador}. Status: ${decisao}. Parecer: "${updatedAprovacao.parecer}".`,
-        currentUserName,
-        record.id
-      );
+      setSalvandoAprovacao(true);
+      try {
+        const saveRes = await onSaveRecord(updated);
+        if (saveRes && saveRes.success === false) {
+          showMsg(`Erro ao gravar aprovação formal no servidor: ${saveRes.error || 'Falha de sincronização com o Turso.'}`, 'erro');
+          return;
+        }
 
-      setAprovacaoStatus(decisao);
-      if (decisao === 'Aprovado') {
-        showMsg('Aprovação formal homologada com sucesso! NC liberada para encerramento.');
-      } else {
-        showMsg('Aprovação formal rejeitada.', 'erro');
+        limparRascunhoAberturaSeDestaNc();
+        addNcAc2Log(
+          'Aprovação Formal Registrada',
+          `Aprovação formal da NC ${record.numRegistro}: ${decisao}`,
+          `Aprovador: ${updatedAprovacao.aprovador}. Status: ${decisao}. Parecer: "${updatedAprovacao.parecer}".`,
+          currentUserName,
+          record.id
+        );
+
+        setAprovacaoStatus(decisao);
+        if (decisao === 'Aprovado') {
+          showMsg('Aprovação formal homologada e gravada no servidor! NC liberada para encerramento.');
+        } else {
+          showMsg('Aprovação formal rejeitada.', 'erro');
+        }
+      } catch (err: any) {
+        showMsg(`Falha ao homologar aprovação formal: ${err?.message || 'Erro inesperado'}`, 'erro');
+      } finally {
+        setSalvandoAprovacao(false);
       }
     };
 
     // ---------------------------------------------------------------------------
     // ETAPA 5 - ENCERRAMENTO DEFINITIVO DA NC
     // ---------------------------------------------------------------------------
-    const handleEncerrarNc = () => {
+    const handleEncerrarNc = async () => {
       // Validação estrita oficial do SGQ (Causa, FMEA para Críticas, 5W2H, Eficácia e Aprovação Formal)
       const validacao = validarEncerramentoNc(record);
       if (!validacao.podeEncerrar) {
@@ -2653,7 +2703,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         atualizadoPor: currentUserName
       };
 
-      onSaveRecord(updated);
+      const saveRes = await onSaveRecord(updated);
+      if (saveRes && saveRes.success === false) {
+        showMsg(`Erro ao gravar encerramento no servidor: ${saveRes.error || 'Falha de sincronização com o Turso.'}`, 'erro');
+        return;
+      }
+
       limparRascunhoAberturaSeDestaNc();
       addNcAc2Log(
         isOM ? 'Melhoria Concluída' : 'NC Encerrada',
@@ -5997,21 +6052,28 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
+                        disabled={salvandoAprovacao || !podeHomologarAprovacao}
                         onClick={() => handleSalvarAprovacaoFormal('Aprovado')}
-                        className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-sm flex items-center gap-1.5"
+                        className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-sm flex items-center gap-1.5"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Homologar Aprovação Formal</span>
+                        {salvandoAprovacao ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                        <span>{salvandoAprovacao ? 'Homologando...' : 'Homologar Aprovação Formal'}</span>
                       </button>
                       <button
                         type="button"
+                        disabled={salvandoAprovacao || !podeHomologarAprovacao}
                         onClick={() => handleSalvarAprovacaoFormal('Rejeitado')}
-                        className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 flex items-center gap-1.5"
+                        className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-100 hover:bg-rose-200 disabled:opacity-50 disabled:cursor-not-allowed text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 flex items-center gap-1.5"
                       >
                         <X className="w-3.5 h-3.5" />
                         <span>Rejeitar Aprovação</span>
                       </button>
                     </div>
+                    {!podeHomologarAprovacao && (
+                      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        Apenas Administradores ou utilizadores com permissão de Qualidade/Liderança podem homologar a aprovação formal de NC Crítica.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
