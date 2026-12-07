@@ -32,7 +32,10 @@ import {
   X,
   Filter,
   AlertCircle,
-  Copy
+  Copy,
+  History,
+  RotateCcw,
+  Calendar
 } from 'lucide-react';
 
 import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
@@ -109,8 +112,14 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     return loadStoredAspectos().filter(a => a.ativo).map(a => a.nome);
   }, [aspectosCadastrados]);
 
+  const [viewMode, setViewMode] = useState<'ativa' | 'historico'>('ativa');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'Fila' | 'Todos' | GuiaStatus>('Todos');
+  const [statusFilter, setStatusFilter] = useState<'Fila' | 'Todos' | GuiaStatus>('Fila');
+  const [histDepositanteFilter, setHistDepositanteFilter] = useState<string>('Todos');
+  const [histAspectoFilter, setHistAspectoFilter] = useState<string>('Todos');
+  const [histDataInicial, setHistDataInicial] = useState<string>('');
+  const [histDataFinal, setHistDataFinal] = useState<string>('');
+  const [histTipoServicoFilter, setHistTipoServicoFilter] = useState<string>('Todas');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingGuia, setEditingGuia] = useState<GuiaRebeneficio | null>(null);
   const [isExcelMenuOpen, setIsExcelMenuOpen] = useState(false);
@@ -326,9 +335,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [excelPasswordError, setExcelPasswordError] = useState(false);
   const [showExcelPassword, setShowExcelPassword] = useState(false);
 
-  // Paginação da tabela (até 12 registros por página - Padrão Oficial)
+  const isHistoricoView = viewMode === 'historico' || statusFilter === 'Concluído';
+
+  // Paginação da tabela (50 registros no Histórico Geral; 12 na Fila Ativa)
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 12;
+  const pageSize = isHistoricoView ? 50 : 12;
 
   // Estado para Confirmação de Alteração da Ordem na Fila (Dupla Confirmação: Passo 1 e Passo 2)
   const [pendingReorder, setPendingReorder] = useState<{
@@ -385,26 +396,136 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     return 'Pendente';
   };
 
+  const obterDataTerminoIsoLocal = (g: GuiaRebeneficio): string => {
+    if (g.dataTermino) {
+      const iso = normalizarDataParaIso(g.dataTermino, g.numeroGuia);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    }
+    if (g.concluidaEm) {
+      const raw = String(g.concluidaEm).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+      const d = new Date(raw);
+      if (!isNaN(d.getTime())) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+    }
+    if (g.previsaoTermino) {
+      const iso = normalizarDataParaIso(g.previsaoTermino, g.numeroGuia);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    }
+    return '';
+  };
+
+  const hasActiveHistFilters = Boolean(
+    searchTerm.trim() ||
+    histDepositanteFilter !== 'Todos' ||
+    histAspectoFilter !== 'Todos' ||
+    histDataInicial ||
+    histDataFinal ||
+    histTipoServicoFilter !== 'Todas'
+  );
+
+  const handleClearHistFilters = () => {
+    setSearchTerm('');
+    setHistDepositanteFilter('Todos');
+    setHistAspectoFilter('Todos');
+    setHistDataInicial('');
+    setHistDataFinal('');
+    setHistTipoServicoFilter('Todas');
+    setCurrentPage(1);
+  };
+
+  const handleSwitchViewMode = (mode: 'ativa' | 'historico') => {
+    setViewMode(mode);
+    setStatusFilter(mode === 'historico' ? 'Concluído' : 'Fila');
+    setCurrentPage(1);
+  };
+
+  const depositantesHistorico = useMemo(() => {
+    const set = new Set<string>();
+    guias.forEach(g => {
+      if (normalizarStatus(g.status) === 'Concluído' && g.depositante?.trim()) {
+        set.add(g.depositante.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [guias]);
+
+  const aspectosHistorico = useMemo(() => {
+    const set = new Set<string>(['Bica', 'Peliculado']);
+    guias.forEach(g => {
+      if (normalizarStatus(g.status) === 'Concluído' && g.aspecto?.trim()) {
+        set.add(g.aspecto.trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [guias]);
+
   // Filtragem e Ordenação das guias
   const filteredGuias = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
     const list = guias.filter(g => {
-      const matchSearch = 
-        g.depositante.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        g.numeroGuia.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (g.certificado && g.certificado.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (g.observacoes && g.observacoes.toLowerCase().includes(searchTerm.toLowerCase()));
+      const matchSearch =
+        !term ||
+        g.depositante.toLowerCase().includes(term) ||
+        g.numeroGuia.toLowerCase().includes(term) ||
+        (g.certificado && g.certificado.toLowerCase().includes(term)) ||
+        (g.observacoes && g.observacoes.toLowerCase().includes(term));
 
+      const normStatus = normalizarStatus(g.status);
       let matchStatus = true;
-      if (statusFilter === 'Fila') {
-        const norm = normalizarStatus(g.status);
-        matchStatus = norm === 'Em execução' || norm === 'Pendente' || norm === 'Pausado';
+      if (isHistoricoView) {
+        matchStatus = normStatus === 'Concluído';
+      } else if (statusFilter === 'Fila') {
+        matchStatus = normStatus === 'Em execução' || normStatus === 'Pendente' || normStatus === 'Pausado';
       } else if (statusFilter === 'Todos') {
         matchStatus = true;
       } else {
-        matchStatus = normalizarStatus(g.status) === statusFilter;
+        matchStatus = normStatus === statusFilter;
       }
 
-      return matchSearch && matchStatus;
+      if (!matchSearch || !matchStatus) return false;
+
+      if (isHistoricoView) {
+        if (histDepositanteFilter !== 'Todos' && (g.depositante || '').trim().toLowerCase() !== histDepositanteFilter.trim().toLowerCase()) {
+          return false;
+        }
+
+        if (histAspectoFilter !== 'Todos') {
+          const asp = (g.aspecto || '').trim().toLowerCase();
+          if (asp !== histAspectoFilter.trim().toLowerCase()) return false;
+        }
+
+        if (histDataInicial || histDataFinal) {
+          const dataTerminoIso = obterDataTerminoIsoLocal(g);
+          if (!dataTerminoIso) return false;
+          if (histDataInicial && dataTerminoIso < histDataInicial) return false;
+          if (histDataFinal && dataTerminoIso > histDataFinal) return false;
+        }
+
+        if (histTipoServicoFilter !== 'Todas') {
+          const obsNorm = (g.observacoes || '').toLowerCase();
+          if (histTipoServicoFilter === 'Limpeza Padrão') {
+            const isPadrao =
+              g.tipoLimpezaQualidade === 'padrao' ||
+              (g.necessarioLimparLinha && g.tipoLimpezaQualidade !== 'completa') ||
+              (obsNorm.includes('limpeza') && !obsNorm.includes('completa'));
+            if (!isPadrao) return false;
+          } else if (histTipoServicoFilter === 'Limpeza Completa') {
+            const isCompleta =
+              g.tipoLimpezaQualidade === 'completa' ||
+              (obsNorm.includes('limpeza') && obsNorm.includes('completa'));
+            if (!isCompleta) return false;
+          } else if (histTipoServicoFilter === 'Aproveitamento') {
+            if (!obsNorm.includes('aproveitamento')) return false;
+          }
+        }
+      }
+
+      return true;
     });
 
     // Caso 1: Se o usuário clicou para ordenar pela coluna "Data Envio", aplica a ordenação em toda a lista filtrada
@@ -422,8 +543,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       });
     }
 
-    // Caso 2: Na aba específica "Concluído", os mais novos/recentemente finalizados aparecem no topo (página 1)
-    if (statusFilter === 'Concluído') {
+    // Caso 2: Na aba específica "Concluído" / Histórico Geral, os mais novos/recentemente finalizados aparecem no topo (página 1)
+    if (isHistoricoView) {
       return [...list].sort((a, b) => {
         const timeA = obterTimeConclusaoGuia(a);
         const timeB = obterTimeConclusaoGuia(b);
@@ -482,12 +603,37 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
       return (a.criadoEm || '').localeCompare(b.criadoEm || '');
     });
-  }, [guias, searchTerm, statusFilter, sortDataEnvio]);
+  }, [
+    guias,
+    searchTerm,
+    statusFilter,
+    sortDataEnvio,
+    isHistoricoView,
+    histDepositanteFilter,
+    histAspectoFilter,
+    histDataInicial,
+    histDataFinal,
+    histTipoServicoFilter
+  ]);
 
-  // Reseta para a página 1 ao alterar busca ou filtro de status
+  // Reseta para a página 1 ao alterar busca ou qualquer filtro
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter]);
+  }, [
+    searchTerm,
+    statusFilter,
+    viewMode,
+    histDepositanteFilter,
+    histAspectoFilter,
+    histDataInicial,
+    histDataFinal,
+    histTipoServicoFilter
+  ]);
+
+  // Soma total de sacas do conjunto atualmente filtrado
+  const totalSacasFiltradas = useMemo(() => {
+    return filteredGuias.reduce((acc, g) => acc + (Number(g.quantidadeSacas) || 0), 0);
+  }, [filteredGuias]);
 
   // Se uma guia for concluída e estivermos na aba Concluído, assegura exibição no topo da página 1
   const lastTopConcluidaIdRef = useRef<string | null>(null);
@@ -506,7 +652,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const paginatedGuias = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredGuias.slice(start, start + pageSize);
-  }, [filteredGuias, currentPage]);
+  }, [filteredGuias, currentPage, pageSize]);
 
   // Guias selecionadas para soma de sacas que estão visíveis no conjunto atualmente filtrado
   const guiasSelecionadasVisiveis = useMemo(() => {
@@ -738,8 +884,8 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
       ];
 
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Fila de Maquinação');
-      XLSX.writeFile(wb, `fila_maquinacao_${getHojeStr()}.xlsx`);
+      XLSX.utils.book_append_sheet(wb, ws, isHistoricoView ? 'Histórico Geral' : 'Fila de Maquinação');
+      XLSX.writeFile(wb, `${isHistoricoView ? 'historico_rebeneficio' : 'fila_maquinacao'}_${getHojeStr()}.xlsx`);
     } catch (err) {
       console.error('Erro ao exportar XLSX:', err);
       alert('Erro ao exportar planilha Excel.');
@@ -1012,8 +1158,60 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         </div>
       </div>
 
+      {/* Alternador Principal: Fila Ativa vs Histórico Geral (Concluídas) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1.5 p-1.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+          <button
+            type="button"
+            onClick={() => handleSwitchViewMode('ativa')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              !isHistoricoView
+                ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Layers size={15} />
+            <span>Fila Ativa</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+              !isHistoricoView ? 'bg-white/25 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+            }`}>
+              {stats.filaCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSwitchViewMode('historico')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              isHistoricoView
+                ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <History size={15} />
+            <span>Histórico Geral (Concluídas)</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+              isHistoricoView ? 'bg-white/25 text-white' : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+            }`}>
+              {stats.concluidasCount}
+            </span>
+          </button>
+        </div>
+
+        {isHistoricoView && (
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+            <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>
+              Resultado Filtrado: <strong className="font-mono">{filteredGuias.length}</strong> {filteredGuias.length === 1 ? 'guia' : 'guias'} •{' '}
+              <strong className="font-mono">{totalSacasFiltradas.toLocaleString('pt-BR')} sacas</strong>
+            </span>
+          </div>
+        )}
+      </div>
+
       {/* Barra de Filtros e Ações */}
-      <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col 2xl:flex-row 2xl:flex-wrap items-stretch 2xl:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-3">
+        <div className="flex flex-col 2xl:flex-row 2xl:flex-wrap items-stretch 2xl:items-center justify-between gap-3">
         {/* Busca e Abas Táteis de Status */}
         <div className="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
           {/* Campo de Busca */}
@@ -1023,76 +1221,91 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
               type="text"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Buscar por guia, depositante..."
+              placeholder={isHistoricoView ? "Buscar por guia, depositante, certificado ou observação..." : "Buscar por guia, depositante..."}
               className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 outline-none"
             />
           </div>
 
-          {/* Mobile: Seletor Suspenso de Status (Dropdown/Select) */}
-          <div className="relative w-full md:hidden shrink-0">
-            <div className="relative flex items-center">
-              <Filter size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
-              <select
-                value={statusFilter}
-                onChange={e => {
-                  setStatusFilter(e.target.value as any);
-                  setCurrentPage(1);
-                }}
-                className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
-                title="Filtrar por Status"
-              >
-                <option value="Fila">Status: Fila ({stats.filaCount})</option>
-                <option value="Todos">Status: Todos ({stats.total})</option>
-                <option value="Pendente">Status: Pendentes ({stats.pendentesCount})</option>
-                <option value="Em execução">Status: Em execução ({stats.emExecucaoCount})</option>
-                <option value="Pausado">Status: Pausadas ({stats.pausadasCount})</option>
-                <option value="Concluído">Status: Concluídos ({stats.concluidasCount})</option>
-                <option value="Cancelado">Status: Cancelados ({stats.canceladasCount})</option>
-              </select>
-              <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Desktop: Filtros Visíveis Lado a Lado como Abas/Botões Horizontais */}
-          <div className="hidden md:flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 min-w-0 max-w-full">
-            {[
-              { id: 'Fila', label: 'Fila', count: stats.filaCount },
-              { id: 'Todos', label: 'Todos', count: stats.total },
-              { id: 'Pendente', label: 'Pendente', count: stats.pendentesCount },
-              { id: 'Em execução', label: 'Em execução', count: stats.emExecucaoCount },
-              { id: 'Pausado', label: 'Pausada', count: stats.pausadasCount },
-              { id: 'Concluído', label: 'Concluído', count: stats.concluidasCount },
-              { id: 'Cancelado', label: 'Cancelado', count: stats.canceladasCount },
-            ].map(f => {
-              const isSelected = statusFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(f.id as any);
-                    setCurrentPage(1);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap ${
-                    isSelected
-                      ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/30 font-black'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/80'
-                  }`}
-                >
-                  <span>{f.label}</span>
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
-                      isSelected
-                        ? 'bg-white/25 text-white'
-                        : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
-                    }`}
+          {!isHistoricoView && (
+            <>
+              {/* Mobile: Seletor Suspenso de Status (Dropdown/Select) */}
+              <div className="relative w-full md:hidden shrink-0">
+                <div className="relative flex items-center">
+                  <Filter size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
+                  <select
+                    value={statusFilter}
+                    onChange={e => {
+                      const val = e.target.value as any;
+                      if (val === 'Concluído') {
+                        handleSwitchViewMode('historico');
+                      } else {
+                        setViewMode('ativa');
+                        setStatusFilter(val);
+                        setCurrentPage(1);
+                      }
+                    }}
+                    className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-amber-500 outline-none cursor-pointer appearance-none transition-all shadow-xs"
+                    title="Filtrar por Status"
                   >
-                    {f.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                    <option value="Fila">Status: Fila ({stats.filaCount})</option>
+                    <option value="Todos">Status: Todos ({stats.total})</option>
+                    <option value="Pendente">Status: Pendentes ({stats.pendentesCount})</option>
+                    <option value="Em execução">Status: Em execução ({stats.emExecucaoCount})</option>
+                    <option value="Pausado">Status: Pausadas ({stats.pausadasCount})</option>
+                    <option value="Concluído">Status: Concluídos ({stats.concluidasCount})</option>
+                    <option value="Cancelado">Status: Cancelados ({stats.canceladasCount})</option>
+                  </select>
+                  <ChevronDown size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Desktop: Filtros Visíveis Lado a Lado como Abas/Botões Horizontais */}
+              <div className="hidden md:flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 min-w-0 max-w-full">
+                {[
+                  { id: 'Fila', label: 'Fila', count: stats.filaCount },
+                  { id: 'Todos', label: 'Todos', count: stats.total },
+                  { id: 'Pendente', label: 'Pendente', count: stats.pendentesCount },
+                  { id: 'Em execução', label: 'Em execução', count: stats.emExecucaoCount },
+                  { id: 'Pausado', label: 'Pausada', count: stats.pausadasCount },
+                  { id: 'Concluído', label: 'Concluído', count: stats.concluidasCount },
+                  { id: 'Cancelado', label: 'Cancelado', count: stats.canceladasCount },
+                ].map(f => {
+                  const isSelected = statusFilter === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        if (f.id === 'Concluído') {
+                          handleSwitchViewMode('historico');
+                        } else {
+                          setViewMode('ativa');
+                          setStatusFilter(f.id as any);
+                          setCurrentPage(1);
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap ${
+                        isSelected
+                          ? 'bg-amber-600 text-white shadow-sm shadow-amber-600/30 font-black'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-700/80'
+                      }`}
+                    >
+                      <span>{f.label}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                          isSelected
+                            ? 'bg-white/25 text-white'
+                            : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {f.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Botões de Ações: Menu Excel Unificado (.xlsx) + Nova Guia */}
@@ -1177,6 +1390,110 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             <span>Nova Guia</span>
           </button>
         </div>
+        </div>
+
+        {/* Painel de Filtros Específicos Combináveis no Histórico Geral */}
+        {isHistoricoView && (
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 items-end">
+            {/* Depositante */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="hist-depositante" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Depositante
+              </label>
+              <select
+                id="hist-depositante"
+                value={histDepositanteFilter}
+                onChange={e => setHistDepositanteFilter(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
+              >
+                <option value="Todos">Todos os Depositantes</option>
+                {depositantesHistorico.map(dep => (
+                  <option key={dep} value={dep}>{dep}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Aspecto */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="hist-aspecto" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Aspecto
+              </label>
+              <select
+                id="hist-aspecto"
+                value={histAspectoFilter}
+                onChange={e => setHistAspectoFilter(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
+              >
+                <option value="Todos">Todos</option>
+                {aspectosHistorico.map(asp => (
+                  <option key={asp} value={asp}>{asp}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Data Inicial */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="hist-data-inicial" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Calendar size={11} />
+                <span>Término De</span>
+              </label>
+              <input
+                id="hist-data-inicial"
+                type="date"
+                value={histDataInicial}
+                onChange={e => setHistDataInicial(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none"
+              />
+            </div>
+
+            {/* Data Final */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="hist-data-final" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Calendar size={11} />
+                <span>Término Até</span>
+              </label>
+              <input
+                id="hist-data-final"
+                type="date"
+                value={histDataFinal}
+                onChange={e => setHistDataFinal(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none"
+              />
+            </div>
+
+            {/* Tipo de Serviço / Observação */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="hist-tipo-servico" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Serviço / Observação
+              </label>
+              <select
+                id="hist-tipo-servico"
+                value={histTipoServicoFilter}
+                onChange={e => setHistTipoServicoFilter(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
+              >
+                <option value="Todas">Todas</option>
+                <option value="Limpeza Padrão">Limpeza Padrão</option>
+                <option value="Limpeza Completa">Limpeza Completa</option>
+                <option value="Aproveitamento">Aproveitamento</option>
+              </select>
+            </div>
+
+            {/* Limpar Filtros */}
+            <div className="flex items-end">
+              {hasActiveHistFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearHistFilters}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <RotateCcw size={13} />
+                  <span>Limpar Filtros</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Barra de Resumo de Soma Seletiva da Coluna Quantidade de Sacas */}
@@ -1265,13 +1582,36 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
               {filteredGuias.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-12 text-center text-slate-400">
-                    <Layers size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
-                    <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
-                      Nenhuma guia de {labelGuiaTipo} encontrada.
-                    </p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                      Cadastre uma nova guia manualmente ou importe sua planilha do Excel.
-                    </p>
+                    {isHistoricoView ? (
+                      <div className="space-y-2">
+                        <History size={36} className="mx-auto text-slate-400 dark:text-slate-600" />
+                        <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
+                          {hasActiveHistFilters
+                            ? 'Nenhuma guia concluída encontrada para a combinação de filtros aplicada.'
+                            : `Nenhuma guia concluída de ${labelGuiaTipo} encontrada no histórico.`}
+                        </p>
+                        {hasActiveHistFilters && (
+                          <button
+                            type="button"
+                            onClick={handleClearHistFilters}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all cursor-pointer mt-1"
+                          >
+                            <RotateCcw size={13} />
+                            <span>Limpar Filtros</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <Layers size={36} className="mx-auto mb-2 text-slate-400 dark:text-slate-600" />
+                        <p className="font-semibold text-xs text-slate-600 dark:text-slate-400">
+                          Nenhuma guia de {labelGuiaTipo} encontrada.
+                        </p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                          Cadastre uma nova guia manualmente ou importe sua planilha do Excel.
+                        </p>
+                      </>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -1718,9 +2058,15 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           )}
 
           <div className="flex items-center gap-4 flex-wrap">
-            <span>
-              Fila Ativa: <strong className="text-amber-600 dark:text-amber-400 font-mono text-xs">{stats.sacasFilaAtiva.toLocaleString('pt-BR')} sacas</strong>
-            </span>
+            {isHistoricoView ? (
+              <span>
+                TOTAL: <strong className="text-emerald-600 dark:text-emerald-400 font-mono text-xs">{totalSacasFiltradas.toLocaleString('pt-BR')} sacas</strong>
+              </span>
+            ) : (
+              <span>
+                Fila Ativa: <strong className="text-amber-600 dark:text-amber-400 font-mono text-xs">{stats.sacasFilaAtiva.toLocaleString('pt-BR')} sacas</strong>
+              </span>
+            )}
             <span>
               Em Execução: <strong className="text-indigo-600 dark:text-indigo-400">{stats.emExecucaoCount}</strong>
             </span>
