@@ -1211,11 +1211,11 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
       {/* Barra de Filtros e Ações */}
       <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-3">
-        <div className="flex flex-col 2xl:flex-row 2xl:flex-wrap items-stretch 2xl:items-center justify-between gap-3">
+        <div className={isHistoricoView ? 'flex flex-col gap-3' : 'flex flex-col 2xl:flex-row 2xl:flex-wrap items-stretch 2xl:items-center justify-between gap-3'}>
         {/* Busca e Abas Táteis de Status */}
-        <div className="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
+        <div className={isHistoricoView ? 'w-full' : 'flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5 sm:gap-3 flex-1 min-w-0'}>
           {/* Campo de Busca */}
-          <div className="relative w-full md:w-72 lg:w-80 shrink-0">
+          <div className={isHistoricoView ? 'relative w-full' : 'relative w-full md:w-72 lg:w-80 shrink-0'}>
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -1309,7 +1309,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         </div>
 
         {/* Botões de Ações: Menu Excel Unificado (.xlsx) + Nova Guia */}
-        <div className="flex items-center gap-2 flex-wrap justify-end shrink-0 pt-2 2xl:pt-0 border-t 2xl:border-t-0 border-slate-100 dark:border-slate-800/80">
+        <div className={isHistoricoView
+          ? 'flex justify-end items-center gap-3 flex-wrap'
+          : 'flex items-center gap-2 flex-wrap justify-end shrink-0 pt-2 2xl:pt-0 border-t 2xl:border-t-0 border-slate-100 dark:border-slate-800/80'
+        }>
           {/* Input oculto para importação */}
           <input
             type="file"
