@@ -35,11 +35,15 @@ import {
   Copy,
   History,
   RotateCcw,
-  Calendar
+  Calendar,
+  RefreshCw
 } from 'lucide-react';
 
 import { ItemCadastroFila, loadStoredDepositantes, loadStoredAspectos } from '../cadastrosData';
 import { useNotify } from '../../../context/NotificationContext';
+import { useAuth, syncFirebaseAuthSession } from '../../../context/AuthContext';
+import { db } from '../../../services/firebaseConfig';
+import { fetchCollectionFromTurso, batchSaveCollectionDocsToTurso } from '../../../services/tursoService';
 import { FilaLogAcao } from '../types';
 
 // Senha oficial única para operações restritas na Fila
@@ -128,6 +132,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
   const [guiaDetalhesTempo, setGuiaDetalhesTempo] = useState<GuiaRebeneficio | null>(null);
 
   const { notify } = useNotify();
+  const { user } = useAuth();
+  const [isSyncingFirestoreLegacy, setIsSyncingFirestoreLegacy] = useState(false);
+  const [legacySyncReport, setLegacySyncReport] = useState<string | null>(null);
 
   // 1. Confirmação obrigatória de alteração de Aspecto
   const [pendingAspectoChange, setPendingAspectoChange] = useState<{
@@ -442,6 +449,119 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
     setViewMode(mode);
     setStatusFilter(mode === 'historico' ? 'Concluído' : 'Fila');
     setCurrentPage(1);
+  };
+
+  const handleImportLegacyFromFirestore = async () => {
+    if (isSyncingFirestoreLegacy) return;
+    setIsSyncingFirestoreLegacy(true);
+    setLegacySyncReport(null);
+    try {
+      if (user) {
+        try {
+          await syncFirebaseAuthSession(user);
+        } catch (authErr) {
+          console.warn('[Rebeneficio Legacy Import] Aviso ao sincronizar sessão Firebase Auth:', authErr);
+        }
+      }
+
+      const candidateCollections = [
+        'rebeneficio_guias',
+        'fila_rebeneficio',
+        'guias_rebeneficio',
+        'classificacao_fila',
+        'rebeneficio_historico'
+      ];
+
+      const foundRaw: Array<{ collection: string; id: string; data: any }> = [];
+      const errors: string[] = [];
+
+      for (const colName of candidateCollections) {
+        try {
+          const snap = await db.collection(colName).get();
+          if (!snap.empty) {
+            snap.docs.forEach(docSnap => {
+              const d = docSnap.data() || {};
+              foundRaw.push({ collection: colName, id: docSnap.id, data: d });
+            });
+          }
+        } catch (colErr: any) {
+          errors.push(`${colName}: ${colErr?.code || colErr?.message || 'erro'}`);
+        }
+      }
+
+      // Ler base atual do Turso para garantir idempotência absoluta (sem sobrescrever/duplicar)
+      const tursoExisting = await fetchCollectionFromTurso<GuiaRebeneficio>('rebeneficio_guias', 5000);
+      const existingIds = new Set<string>(tursoExisting.map(g => String(g.id || '').trim()).filter(Boolean));
+      const existingNumeros = new Set<string>([
+        'RC078526',
+        'CEV078226',
+        'TRC528926',
+        'VEP078626',
+        'RC078426',
+        ...tursoExisting.map(g => String(g.numeroGuia || '').trim().toUpperCase()).filter(Boolean)
+      ]);
+
+      const toImport: Array<{ docId: string; payload: any }> = [];
+      let skippedCount = 0;
+
+      for (const item of foundRaw) {
+        const d = item.data || {};
+        const docId = String(d.id || item.id || '').trim();
+        const numeroGuia = String(d.numeroGuia || d.numero_guia || '').trim();
+        const numeroNorm = numeroGuia.toUpperCase();
+
+        if (!docId || (!numeroGuia && !d.depositante)) {
+          continue;
+        }
+        if (existingIds.has(docId) || (numeroNorm && existingNumeros.has(numeroNorm))) {
+          skippedCount++;
+          continue;
+        }
+
+        existingIds.add(docId);
+        if (numeroNorm) existingNumeros.add(numeroNorm);
+
+        const payload: GuiaRebeneficio = {
+          ...d,
+          id: docId,
+          numeroGuia: numeroGuia || docId,
+          depositante: String(d.depositante || '').trim() || 'SEM DEPOSITANTE',
+          quantidadeSacas: Number(d.quantidadeSacas ?? d.qtd_sacas ?? d.sacas ?? 0) || 0,
+          status: normalizarStatus(d.status),
+          dataEnvio: String(d.dataEnvio || d.data_envio || d.criadoEm || '').slice(0, 10) || getHojeStr(),
+          previsaoTermino: d.previsaoTermino || d.data_prev_termino || undefined,
+          dataTermino: d.dataTermino || d.data_termino || undefined,
+          observacoes: d.observacoes || undefined,
+          aspecto: d.aspecto || undefined,
+          certificado: d.certificado || undefined,
+          criadoEm: d.criadoEm || new Date().toISOString()
+        };
+
+        toImport.push({ docId, payload });
+      }
+
+      if (toImport.length > 0) {
+        const ok = await batchSaveCollectionDocsToTurso('rebeneficio_guias', toImport);
+        if (!ok) {
+          throw new Error('Falha ao gravar guias inéditas no Turso.');
+        }
+        const msg = `Firestore: ${foundRaw.length} encontrada(s) | ${toImport.length} guia(s) inédita(s) importada(s) para o Turso | ${skippedCount} já existente(s) preservada(s).`;
+        setLegacySyncReport(msg);
+        notify.success({ title: 'Importação Concluída', message: msg });
+        window.dispatchEvent(new CustomEvent('capri:turso-sync-refresh'));
+      } else {
+        const errSuffix = errors.length > 0 && foundRaw.length === 0 ? ` (Erros: ${errors.join('; ')})` : '';
+        const msg = `Firestore: ${foundRaw.length} encontrada(s) | 0 guia(s) inédita(s) para importar | ${skippedCount} já existente(s) no Turso.${errSuffix}`;
+        setLegacySyncReport(msg);
+        notify.info({ title: 'Auditoria Firestore Concluída', message: msg });
+      }
+    } catch (err: any) {
+      const msg = `Erro na leitura/importação do Firestore: ${err?.message || 'Falha inesperada'}`;
+      setLegacySyncReport(msg);
+      notify.error({ title: 'Falha na Importação', message: msg });
+    } finally {
+      setIsSyncingFirestoreLegacy(false);
+    }
   };
 
   const depositantesHistorico = useMemo(() => {
@@ -1199,15 +1319,34 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
         </div>
 
         {isHistoricoView && (
-          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-            <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>
-              Resultado Filtrado: <strong className="font-mono">{filteredGuias.length}</strong> {filteredGuias.length === 1 ? 'guia' : 'guias'} •{' '}
-              <strong className="font-mono">{totalSacasFiltradas.toLocaleString('pt-BR')} sacas</strong>
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+              <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                Resultado Filtrado: <strong className="font-mono">{filteredGuias.length}</strong> {filteredGuias.length === 1 ? 'guia' : 'guias'} •{' '}
+                <strong className="font-mono">{totalSacasFiltradas.toLocaleString('pt-BR')} sacas</strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={isSyncingFirestoreLegacy}
+              onClick={handleImportLegacyFromFirestore}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+              title="Ler guias antigas do Firestore legado (somente leitura) e importar apenas as inéditas para o Turso"
+            >
+              <RefreshCw size={13} className={isSyncingFirestoreLegacy ? 'animate-spin' : ''} />
+              <span>{isSyncingFirestoreLegacy ? 'Verificando Firestore...' : 'Importar Histórico Firestore'}</span>
+            </button>
           </div>
         )}
       </div>
+
+      {isHistoricoView && legacySyncReport && (
+        <div className="px-4 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs font-medium text-indigo-900 dark:text-indigo-200">
+          {legacySyncReport}
+        </div>
+      )}
 
       {/* Barra de Filtros e Ações */}
       <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-3">
