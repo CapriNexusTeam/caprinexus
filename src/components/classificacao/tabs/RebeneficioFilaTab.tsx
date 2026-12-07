@@ -1211,9 +1211,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
       {/* Barra de Filtros e Ações */}
       <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col gap-3">
-        <div className={isHistoricoView ? 'flex flex-col gap-3' : 'flex flex-col 2xl:flex-row 2xl:flex-wrap items-stretch 2xl:items-center justify-between gap-3'}>
+        <div className={isHistoricoView ? 'flex flex-wrap md:flex-nowrap items-center justify-between gap-3' : 'flex flex-col 2xl:flex-row 2xl:flex-wrap items-stretch 2xl:items-center justify-between gap-3'}>
         {/* Busca e Abas Táteis de Status */}
-        <div className={isHistoricoView ? 'w-full' : 'flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5 sm:gap-3 flex-1 min-w-0'}>
+        <div className={isHistoricoView ? 'w-full md:flex-1 md:max-w-md lg:max-w-lg min-w-0' : 'flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5 sm:gap-3 flex-1 min-w-0'}>
           {/* Campo de Busca */}
           <div className={isHistoricoView ? 'relative w-full' : 'relative w-full md:w-72 lg:w-80 shrink-0'}>
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1222,7 +1222,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               placeholder={isHistoricoView ? "Buscar por guia, depositante, certificado ou observação..." : "Buscar por guia, depositante..."}
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 outline-none"
+              className={isHistoricoView
+                ? 'w-full h-9 pl-9 pr-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 outline-none'
+                : 'w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 outline-none'
+              }
             />
           </div>
 
@@ -1310,7 +1313,7 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
         {/* Botões de Ações: Menu Excel Unificado (.xlsx) + Nova Guia */}
         <div className={isHistoricoView
-          ? 'flex justify-end items-center gap-3 flex-wrap'
+          ? 'flex items-center gap-2.5 flex-wrap md:flex-nowrap justify-end shrink-0'
           : 'flex items-center gap-2 flex-wrap justify-end shrink-0 pt-2 2xl:pt-0 border-t 2xl:border-t-0 border-slate-100 dark:border-slate-800/80'
         }>
           {/* Input oculto para importação */}
@@ -1327,7 +1330,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             <button
               type="button"
               onClick={handleExcelButtonClick}
-              className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700/80 text-xs font-semibold rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-2xs"
+              className={isHistoricoView
+                ? 'h-9 px-3.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700/80 text-xs sm:text-sm font-semibold rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-2xs whitespace-nowrap shrink-0'
+                : 'px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700/80 text-xs font-semibold rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-2xs whitespace-nowrap shrink-0'
+              }
               title={isExcelUnlocked ? "Opções de Planilha Excel (.xlsx) - Acesso Liberado" : "Opções de Planilha Excel (.xlsx) - Requer Senha"}
             >
               <FileSpreadsheet size={15} className="text-emerald-600 dark:text-emerald-400" />
@@ -1387,7 +1393,10 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
           <button
             type="button"
             onClick={() => { setEditingGuia(null); setIsModalOpen(true); }}
-            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+            className={isHistoricoView
+              ? 'h-9 px-3.5 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0'
+              : 'px-4 py-2 bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0'
+            }
           >
             <Plus size={15} />
             <span>Nova Guia</span>
