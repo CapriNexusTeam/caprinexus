@@ -1394,17 +1394,17 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
 
         {/* Painel de Filtros Específicos Combináveis no Histórico Geral */}
         {isHistoricoView && (
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 items-end">
+          <div className={`pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 ${hasActiveHistFilters ? 'xl:grid-cols-6' : 'xl:grid-cols-5'} gap-3 items-end`}>
             {/* Depositante */}
-            <div className="flex flex-col gap-1">
-              <label htmlFor="hist-depositante" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <label htmlFor="hist-depositante" className="h-4 flex items-center text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
                 Depositante
               </label>
               <select
                 id="hist-depositante"
                 value={histDepositanteFilter}
                 onChange={e => setHistDepositanteFilter(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
+                className="w-full h-9 px-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
               >
                 <option value="Todos">Todos os Depositantes</option>
                 {depositantesHistorico.map(dep => (
@@ -1414,15 +1414,15 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             </div>
 
             {/* Aspecto */}
-            <div className="flex flex-col gap-1">
-              <label htmlFor="hist-aspecto" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <label htmlFor="hist-aspecto" className="h-4 flex items-center text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
                 Aspecto
               </label>
               <select
                 id="hist-aspecto"
                 value={histAspectoFilter}
                 onChange={e => setHistAspectoFilter(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
+                className="w-full h-9 px-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
               >
                 <option value="Todos">Todos</option>
                 {aspectosHistorico.map(asp => (
@@ -1432,9 +1432,9 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             </div>
 
             {/* Data Inicial */}
-            <div className="flex flex-col gap-1">
-              <label htmlFor="hist-data-inicial" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <Calendar size={11} />
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <label htmlFor="hist-data-inicial" className="h-4 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
+                <Calendar size={11} className="shrink-0" />
                 <span>Término De</span>
               </label>
               <input
@@ -1442,14 +1442,14 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 type="date"
                 value={histDataInicial}
                 onChange={e => setHistDataInicial(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full h-9 px-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none"
               />
             </div>
 
             {/* Data Final */}
-            <div className="flex flex-col gap-1">
-              <label htmlFor="hist-data-final" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <Calendar size={11} />
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <label htmlFor="hist-data-final" className="h-4 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
+                <Calendar size={11} className="shrink-0" />
                 <span>Término Até</span>
               </label>
               <input
@@ -1457,20 +1457,20 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
                 type="date"
                 value={histDataFinal}
                 onChange={e => setHistDataFinal(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full h-9 px-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none"
               />
             </div>
 
             {/* Tipo de Serviço / Observação */}
-            <div className="flex flex-col gap-1">
-              <label htmlFor="hist-tipo-servico" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <label htmlFor="hist-tipo-servico" className="h-4 flex items-center text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
                 Serviço / Observação
               </label>
               <select
                 id="hist-tipo-servico"
                 value={histTipoServicoFilter}
                 onChange={e => setHistTipoServicoFilter(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
+                className="w-full h-9 px-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer"
               >
                 <option value="Todas">Todas</option>
                 <option value="Limpeza Padrão">Limpeza Padrão</option>
@@ -1480,18 +1480,18 @@ export const RebeneficioFilaTab: React.FC<RebeneficioFilaTabProps> = ({
             </div>
 
             {/* Limpar Filtros */}
-            <div className="flex items-end">
-              {hasActiveHistFilters && (
+            {hasActiveHistFilters && (
+              <div className="flex items-end">
                 <button
                   type="button"
                   onClick={handleClearHistFilters}
-                  className="w-full px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  className="w-full h-9 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                 >
                   <RotateCcw size={13} />
                   <span>Limpar Filtros</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
       </div>
