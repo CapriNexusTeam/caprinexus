@@ -66,6 +66,19 @@ function sanitizeUserRow(row: any) {
     row?.rdv_access ?? cleanRaw.rdvAccess,
     {}
   );
+  const rawAvatarSource = row?.avatar_config_json ?? cleanRaw.avatar_config_json ?? cleanRaw.avatarConfig ?? null;
+  let avatarConfig: Record<string, any> | null = null;
+  let avatarConfigJson: string | null = null;
+  if (typeof rawAvatarSource === 'string' && rawAvatarSource.trim().startsWith('{')) {
+    const parsedAvatar = parseJsonSafe<Record<string, any> | null>(rawAvatarSource, null);
+    if (parsedAvatar) {
+      avatarConfig = parsedAvatar;
+      avatarConfigJson = JSON.stringify(parsedAvatar);
+    }
+  } else if (rawAvatarSource && typeof rawAvatarSource === 'object' && !Array.isArray(rawAvatarSource)) {
+    avatarConfig = rawAvatarSource as Record<string, any>;
+    avatarConfigJson = JSON.stringify(avatarConfig);
+  }
 
   const rawStatus = String(row?.status ?? cleanRaw.status ?? '').trim().toLowerCase();
   const isInactive =
@@ -100,6 +113,8 @@ function sanitizeUserRow(row: any) {
     specialCapabilities,
     approvals: specialCapabilities,
     rdvAccess,
+    avatarConfig,
+    avatar_config_json: avatarConfigJson,
     updatedAt: String(row?.updated_at || cleanRaw.updatedAt || '')
   };
 }
@@ -111,7 +126,9 @@ async function ensureApprovalColumns(client: any): Promise<void> {
   const alterStatements = [
     'ALTER TABLE users ADD COLUMN special_capabilities TEXT',
     'ALTER TABLE users ADD COLUMN approvals TEXT',
-    'ALTER TABLE capri_users ADD COLUMN approvals TEXT'
+    'ALTER TABLE users ADD COLUMN avatar_config_json TEXT',
+    'ALTER TABLE capri_users ADD COLUMN approvals TEXT',
+    'ALTER TABLE capri_users ADD COLUMN avatar_config_json TEXT'
   ];
   for (const sql of alterStatements) {
     try {

@@ -1,6 +1,8 @@
 // src/context/AuthContext.tsx - Provedor Oficial de Autenticação e Controle de Sessão CAPRI NEXUS
 import React, { createContext, useState, useContext, useCallback, useEffect } from 'react';
 import { AppUser, UserRole } from '../types';
+import { AvatarConfig } from '../types/avatar';
+import { loadLocalAvatarProfile, parseAvatarConfigJson, saveLocalAvatarProfile } from '../services/avatarStorage';
 import { db, auth } from '../services/firebaseConfig';
 import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
@@ -150,6 +152,7 @@ interface AuthContextType {
   clearLoginError: () => void;
   setForcePasswordChange: (force: boolean) => void;
   toggleAssetFavorite: (assetId: string) => Promise<void>;
+  updateUserProfileLocal: (updates: { fullName?: string; avatarConfig: AvatarConfig | null }) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -199,7 +202,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (savedSession) {
           const parsedUser = JSON.parse(savedSession) as AppUser;
           if (parsedUser && parsedUser.id) {
-            setUser(parsedUser);
+            const localAvatar = loadLocalAvatarProfile(parsedUser);
+            const hydratedUser: AppUser = localAvatar
+              ? {
+                  ...parsedUser,
+                  name: localAvatar.fullName || parsedUser.name,
+                  avatarConfig: localAvatar.avatarConfig,
+                  avatar_config_json: localAvatar.avatarConfig ? JSON.stringify(localAvatar.avatarConfig) : null
+                }
+              : parsedUser;
+            setUser(hydratedUser);
             if (parsedUser.forcePasswordChange) {
               setForcePasswordChange(true);
             }
@@ -217,16 +229,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     ? tursoUser.specialCapabilities
                     : prev.specialCapabilities || [];
                   const resolvedPerms = convertAllowedModulesToPermissions(newAllowed, newCaps);
+                  const hasTursoAvatar =
+                    tursoUser.avatarConfig !== undefined || tursoUser.avatar_config_json !== undefined;
+                  const resolvedAvatarConfig = hasTursoAvatar
+                    ? parseAvatarConfigJson(tursoUser.avatarConfig ?? tursoUser.avatar_config_json)
+                    : (prev.avatarConfig ?? null);
+                  const resolvedName = String(tursoUser.displayName || tursoUser.name || prev.name || '').trim() || prev.name;
                   const freshUser: AppUser = {
                     ...prev,
                     ...tursoUser,
                     id: prev.id || tursoUser.id,
+                    name: resolvedName,
                     permissions: resolvedPerms,
                     allowedModules: newAllowed,
                     specialCapabilities: newCaps,
                     useCustomPermissions: true,
-                    role: (tursoUser.role as UserRole) || prev.role
+                    role: (tursoUser.role as UserRole) || prev.role,
+                    avatarConfig: resolvedAvatarConfig,
+                    avatar_config_json: resolvedAvatarConfig ? JSON.stringify(resolvedAvatarConfig) : null
                   };
+                  if (hasTursoAvatar) {
+                    saveLocalAvatarProfile(freshUser, resolvedAvatarConfig, resolvedName);
+                  }
                   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
                   return freshUser;
                 });
@@ -1162,6 +1186,87 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [user]);
 
+  const updateUserProfileLocal = useCallback((updates: { fullName?: string; avatarConfig: AvatarConfig | null }) => {
+    let targetSnapshot: AppUser | null = null;
+    let payloadSnapshot: { avatar_config_json: string | null; full_name: string } | null = null;
+
+    setUser(prev => {
+      if (!prev) return prev;
+      const payload = saveLocalAvatarProfile(prev, updates.avatarConfig, updates.fullName);
+      payloadSnapshot = payload;
+      const nextUser: AppUser = {
+        ...prev,
+        name: payload.full_name || prev.name,
+        displayName: payload.full_name || prev.displayName,
+        avatarConfig: updates.avatarConfig,
+        avatar_config_json: payload.avatar_config_json
+      };
+      targetSnapshot = nextUser;
+      try {
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
+      } catch (_) {}
+      return nextUser;
+    });
+
+    if (!targetSnapshot || !payloadSnapshot) return;
+
+    const currentSnap: AppUser = targetSnapshot;
+    const currentPayload: { avatar_config_json: string | null; full_name: string } = payloadSnapshot;
+
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    try {
+      const sessionToken = localStorage.getItem('capri_session_token_v1');
+      if (sessionToken) {
+        headers['Authorization'] = `Bearer ${sessionToken}`;
+      }
+      headers['X-Capri-User'] = encodeURIComponent(JSON.stringify({
+        id: currentSnap.id || '',
+        username: currentSnap.username || '',
+        email: currentSnap.email || '',
+        role: currentSnap.role || ''
+      }));
+    } catch (_) {}
+
+    fetch('/api/user-access', {
+      method: 'PUT',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify({
+        action: 'update_own_profile',
+        full_name: currentPayload.full_name,
+        avatar_config_json: currentPayload.avatar_config_json,
+        avatarConfig: updates.avatarConfig
+      })
+    })
+      .then(async res => {
+        if (!res.ok) return null;
+        return res.json().catch(() => null);
+      })
+      .then(data => {
+        if (!data?.success || !data?.user) return;
+        const confirmedAvatar = parseAvatarConfigJson(data.user.avatarConfig ?? data.user.avatar_config_json);
+        const confirmedName = String(data.user.displayName || data.user.name || currentPayload.full_name).trim();
+        setUser(prev => {
+          if (!prev) return prev;
+          const synced: AppUser = {
+            ...prev,
+            name: confirmedName || prev.name,
+            displayName: confirmedName || prev.displayName,
+            avatarConfig: confirmedAvatar,
+            avatar_config_json: confirmedAvatar ? JSON.stringify(confirmedAvatar) : null
+          };
+          saveLocalAvatarProfile(synced, confirmedAvatar, synced.name);
+          try {
+            localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(synced));
+          } catch (_) {}
+          return synced;
+        });
+      })
+      .catch(err => {
+        console.warn('[AuthContext] Falha ao sincronizar avatar no Turso:', err);
+      });
+  }, []);
+
   const value: AuthContextType = {
     user,
     isAuthLoading,
@@ -1175,6 +1280,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     clearLoginError,
     setForcePasswordChange,
     toggleAssetFavorite,
+    updateUserProfileLocal,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
