@@ -3,9 +3,6 @@ import { Menu, Bell, Moon, Sun, Palette, Settings, Key, LogOut, ChevronDown, Use
 import { UserRole, View } from '../types';
 import { TalosBrainLogo } from './TalosBrainLogo';
 import RoleAvatar from './RoleAvatar';
-import { useAuth } from '../context/AuthContext';
-import { loadLocalAvatarProfile } from '../services/avatarStorage';
-import AvatarStudioModal from './avatar/AvatarStudioModal';
 
 interface HeaderProps {
     isWelcome: boolean;
@@ -36,10 +33,8 @@ const Header: React.FC<HeaderProps> = ({
     onLogout,
     setProfileModalOpen
 }) => {
-    const { user, updateUserProfileLocal } = useAuth();
     const [themeMenuOpen, setThemeMenuOpen] = useState(false);
     const [userMenuOpen, setUserMenuOpen] = useState(false);
-    const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
 
     const themeMenuRef = useRef<HTMLDivElement>(null);
     const userMenuRef = useRef<HTMLDivElement>(null);
@@ -58,8 +53,7 @@ const Header: React.FC<HeaderProps> = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const displayName = user?.name || username || userEmail.split('@')[0] || 'Usuário';
-    const currentAvatarConfig = user?.avatarConfig ?? loadLocalAvatarProfile(user || username || userEmail)?.avatarConfig ?? null;
+    const displayName = username || userEmail.split('@')[0] || 'Usuário';
 
     let headerClass = "";
     if (isWelcome) {
@@ -230,14 +224,7 @@ const Header: React.FC<HeaderProps> = ({
                         title="Meu Perfil e Opções"
                         aria-label="Abrir menu do usuário"
                     >
-                        <RoleAvatar
-                            role={userRole}
-                            email={userEmail}
-                            username={displayName}
-                            avatarConfig={currentAvatarConfig}
-                            hideExtraBadge
-                            size="w-7 h-7"
-                        />
+                        <RoleAvatar role={userRole} username={displayName} size="w-7 h-7" />
                         <span className="text-xs font-bold max-w-[90px] sm:max-w-[130px] truncate hidden sm:inline">
                             {displayName}
                         </span>
@@ -258,17 +245,6 @@ const Header: React.FC<HeaderProps> = ({
 
                             {/* Itens do Menu */}
                             <div className="py-1 space-y-0.5">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setUserMenuOpen(false);
-                                        setAvatarStudioOpen(true);
-                                    }}
-                                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer"
-                                >
-                                    <User size={14} className="text-indigo-500" />
-                                    <span>Personalizar Perfil / Avatar</span>
-                                </button>
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -300,16 +276,6 @@ const Header: React.FC<HeaderProps> = ({
                     )}
                 </div>
             </div>
-
-            <AvatarStudioModal
-                isOpen={avatarStudioOpen}
-                onClose={() => setAvatarStudioOpen(false)}
-                currentName={displayName}
-                currentConfig={currentAvatarConfig}
-                onSave={({ fullName, avatarConfig }) => {
-                    updateUserProfileLocal({ fullName, avatarConfig });
-                }}
-            />
         </header>
     );
 };

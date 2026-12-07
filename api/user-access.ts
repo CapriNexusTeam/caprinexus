@@ -100,7 +100,6 @@ async function ensureUsersTable(client: TursoQueryExecutor): Promise<void> {
         special_capabilities TEXT DEFAULT '[]',
         permissions TEXT DEFAULT '{}',
         rdv_access TEXT DEFAULT '{}',
-        avatar_config_json TEXT,
         raw_data TEXT,
         created_at TEXT,
         updated_at TEXT
@@ -108,24 +107,6 @@ async function ensureUsersTable(client: TursoQueryExecutor): Promise<void> {
     `,
     args: []
   });
-}
-
-let avatarColumnEnsured = false;
-
-async function ensureAvatarColumn(client: TursoQueryExecutor): Promise<void> {
-  if (avatarColumnEnsured) return;
-  const alterStatements = [
-    'ALTER TABLE capri_users ADD COLUMN avatar_config_json TEXT',
-    'ALTER TABLE users ADD COLUMN avatar_config_json TEXT'
-  ];
-  for (const sql of alterStatements) {
-    try {
-      await client.execute({ sql, args: [] });
-    } catch {
-      // Coluna já existe ou tabela ainda não criada — ignorado de forma idempotente
-    }
-  }
-  avatarColumnEnsured = true;
 }
 
 function extractRequestIdentity(req: any, body: any): RequestIdentity | null {
@@ -261,25 +242,6 @@ function mapTursoRowToUser(row: any) {
   delete rawExtra.password;
   delete rawExtra.senha;
 
-  const rawAvatarSource = row?.avatar_config_json ?? rawExtra?.avatar_config_json ?? rawExtra?.avatarConfig ?? null;
-  let avatarConfig: Record<string, any> | null = null;
-  let avatarConfigJson: string | null = null;
-  if (typeof rawAvatarSource === 'string' && rawAvatarSource.trim().startsWith('{')) {
-    try {
-      const parsedAvatar = JSON.parse(rawAvatarSource);
-      if (parsedAvatar && typeof parsedAvatar === 'object' && !Array.isArray(parsedAvatar)) {
-        avatarConfig = parsedAvatar;
-        avatarConfigJson = JSON.stringify(parsedAvatar);
-      }
-    } catch {
-      avatarConfig = null;
-      avatarConfigJson = null;
-    }
-  } else if (rawAvatarSource && typeof rawAvatarSource === 'object' && !Array.isArray(rawAvatarSource)) {
-    avatarConfig = rawAvatarSource as Record<string, any>;
-    avatarConfigJson = JSON.stringify(avatarConfig);
-  }
-
   const cleanU = normalizeUsernameValue(row.username);
   return {
     ...rawExtra,
@@ -295,8 +257,6 @@ function mapTursoRowToUser(row: any) {
     specialCapabilities: parseJson(row.special_capabilities, []),
     permissions: parseJson(row.permissions, {}),
     rdvAccess: parseJson(row.rdv_access, {}),
-    avatarConfig,
-    avatar_config_json: avatarConfigJson,
     forcePasswordChange: Boolean(Number(row.force_password_change)),
     updatedAt: String(row.updated_at || '')
   };
@@ -306,7 +266,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
   return async function userAccessHandler(req: any, res: any) {
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,PUT,PATCH,DELETE');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,DELETE');
     res.setHeader(
       'Access-Control-Allow-Headers',
       'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
@@ -319,14 +279,8 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       return res.status(200).end();
     }
 
-    if (
-      req.method !== 'POST' &&
-      req.method !== 'GET' &&
-      req.method !== 'PUT' &&
-      req.method !== 'PATCH' &&
-      req.method !== 'DELETE'
-    ) {
-      return res.status(405).json({ error: 'Método não permitido. Utilize GET, POST, PUT, PATCH ou DELETE.' });
+    if (req.method !== 'POST' && req.method !== 'GET' && req.method !== 'DELETE') {
+      return res.status(405).json({ error: 'Método não permitido. Utilize GET, POST ou DELETE.' });
     }
 
     try {
@@ -336,8 +290,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           error: 'Configuração do banco Turso indisponível no servidor (TURSO_DATABASE_URL / TURSO_AUTH_TOKEN).'
         });
       }
-
-      await ensureAvatarColumn(client);
 
       if (req.method === 'GET') {
         const authedUser = await authenticateAndLoadUser(req, client as any, {});
@@ -524,137 +476,6 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       const authedUser = await authenticateAndLoadUser(req, client as any, body);
       if (!authedUser) {
         return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
-      }
-
-      if (rawAction === 'update_own_profile' || req.method === 'PUT' || req.method === 'PATCH') {
-        const nowIso = new Date().toISOString();
-        const targetId = String(authedUser.id || '').trim();
-        const targetUsername = normalizeUsernameValue(authedUser.username);
-
-        const capriRs = await client.execute({
-          sql: `
-            SELECT * FROM capri_users
-            WHERE id = ? OR LOWER(TRIM(REPLACE(username, '@', ''))) = ?
-            LIMIT 1
-          `,
-          args: [targetId, targetUsername]
-        });
-        const capriRow: any = capriRs.rows?.[0] || null;
-        if (!capriRow) {
-          return res.status(404).json({ error: 'Usuário não localizado no Turso.' });
-        }
-
-        const rawFullName = String(body.full_name ?? body.fullName ?? body.name ?? body.displayName ?? '').trim();
-        const nextFullName = rawFullName || String(capriRow.display_name || capriRow.name || targetUsername);
-
-        let nextAvatarConfig: Record<string, any> | null = null;
-        let nextAvatarJson: string | null = null;
-        const incomingAvatar = body.avatar_config_json !== undefined ? body.avatar_config_json : body.avatarConfig;
-        if (incomingAvatar !== null && incomingAvatar !== undefined && incomingAvatar !== '') {
-          if (typeof incomingAvatar === 'string' && incomingAvatar.trim().startsWith('{')) {
-            try {
-              const parsed = JSON.parse(incomingAvatar);
-              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                nextAvatarConfig = parsed;
-                nextAvatarJson = JSON.stringify(parsed);
-              }
-            } catch {
-              return res.status(400).json({ error: 'Formato inválido de avatar_config_json.' });
-            }
-          } else if (typeof incomingAvatar === 'object' && !Array.isArray(incomingAvatar)) {
-            nextAvatarConfig = incomingAvatar as Record<string, any>;
-            nextAvatarJson = JSON.stringify(nextAvatarConfig);
-          }
-        }
-
-        let capriRaw: Record<string, any> = {};
-        try {
-          if (capriRow.raw_data) capriRaw = JSON.parse(String(capriRow.raw_data));
-        } catch {}
-        delete capriRaw.password;
-        delete capriRaw.senha;
-        const nextCapriRaw = {
-          ...capriRaw,
-          name: nextFullName,
-          displayName: nextFullName,
-          avatarConfig: nextAvatarConfig,
-          avatar_config_json: nextAvatarJson,
-          updatedAt: nowIso
-        };
-
-        await client.execute({
-          sql: `
-            UPDATE capri_users
-            SET name = ?, display_name = ?, avatar_config_json = ?, raw_data = ?, updated_at = ?
-            WHERE id = ?
-          `,
-          args: [nextFullName, nextFullName, nextAvatarJson, JSON.stringify(nextCapriRaw), nowIso, String(capriRow.id)]
-        });
-
-        try {
-          const uRs = await client.execute({
-            sql: `
-              SELECT id, raw_data FROM users
-              WHERE id = ? OR LOWER(TRIM(REPLACE(username, '@', ''))) = ?
-              LIMIT 1
-            `,
-            args: [String(capriRow.id), targetUsername]
-          });
-          const uRow: any = uRs.rows?.[0];
-          if (uRow) {
-            let uRaw: Record<string, any> = {};
-            try {
-              if (uRow.raw_data) uRaw = JSON.parse(String(uRow.raw_data));
-            } catch {}
-            delete uRaw.password;
-            delete uRaw.senha;
-            const nextURaw = {
-              ...uRaw,
-              name: nextFullName,
-              displayName: nextFullName,
-              avatarConfig: nextAvatarConfig,
-              avatar_config_json: nextAvatarJson,
-              updatedAt: nowIso
-            };
-            await client.execute({
-              sql: `UPDATE users SET name = ?, avatar_config_json = ?, raw_data = ?, updated_at = ? WHERE id = ?`,
-              args: [nextFullName, nextAvatarJson, JSON.stringify(nextURaw), nowIso, String(uRow.id)]
-            });
-          }
-        } catch (_) {}
-
-        try {
-          const dRs = await client.execute({
-            sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users' AND doc_id = ? LIMIT 1`,
-            args: [String(capriRow.id)]
-          });
-          const dRow: any = dRs.rows?.[0];
-          if (dRow?.raw_data) {
-            const dRaw = JSON.parse(String(dRow.raw_data));
-            delete dRaw.password;
-            delete dRaw.senha;
-            dRaw.name = nextFullName;
-            dRaw.displayName = nextFullName;
-            dRaw.avatarConfig = nextAvatarConfig;
-            dRaw.avatar_config_json = nextAvatarJson;
-            dRaw.updatedAt = nowIso;
-            await client.execute({
-              sql: `UPDATE capri_collection_docs SET raw_data = ?, updated_at = ? WHERE collection_name = 'users' AND doc_id = ?`,
-              args: [JSON.stringify(dRaw), nowIso, String(dRow.doc_id)]
-            });
-          }
-        } catch (_) {}
-
-        const freshRs = await client.execute({
-          sql: `SELECT * FROM capri_users WHERE id = ? LIMIT 1`,
-          args: [String(capriRow.id)]
-        });
-        const freshRow = freshRs.rows?.[0] || capriRow;
-
-        return res.status(200).json({
-          success: true,
-          user: mapTursoRowToUser(freshRow)
-        });
       }
 
       if (rawAction === 'change_own_password') {

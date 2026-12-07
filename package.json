@@ -11,8 +11,6 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@dicebear/avataaars": "^9.4.2",
-    "@dicebear/core": "^9.4.3",
     "@libsql/client": "^0.18.0",
     "@types/three": "^0.186.0",
     "firebase": "^12.19.0",

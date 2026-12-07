@@ -1,6 +1,5 @@
 
 import { Timestamp } from 'firebase/firestore';
-import { AvatarConfig } from './types/avatar';
 
 export type UserRole = 'requester' | 'manutencao' | 'admin' | 'control' | 'qualidade' | 'portaria' | 'balanca' | 'armazem' | 'logistica';
 
@@ -496,10 +495,6 @@ export interface AppUser {
     
     // Favorites System
     favoriteAssets?: string[]; // IDs of favorite assets
-
-    // Avatar Studio (Opcional)
-    avatarConfig?: AvatarConfig | null;
-    avatar_config_json?: string | null;
 
     // RDV Access Roles (Perfis de Acesso ao Módulo RDV)
     rdvAccess?: {
