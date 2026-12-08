@@ -3,6 +3,9 @@ import { Menu, Bell, Moon, Sun, Palette, Settings, Key, LogOut, ChevronDown, Use
 import { UserRole, View } from '../types';
 import { TalosBrainLogo } from './TalosBrainLogo';
 import RoleAvatar from './RoleAvatar';
+import { AVATAR_UPDATED_EVENT, loadUserAvatar, saveUserAvatar } from '../services/avatarStorage';
+import { AvatarConfig } from '../types/avatar';
+import AvatarStudioModal from './avatar/AvatarStudioModal';
 
 interface HeaderProps {
     isWelcome: boolean;
@@ -35,9 +38,25 @@ const Header: React.FC<HeaderProps> = ({
 }) => {
     const [themeMenuOpen, setThemeMenuOpen] = useState(false);
     const [userMenuOpen, setUserMenuOpen] = useState(false);
+    const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
 
     const themeMenuRef = useRef<HTMLDivElement>(null);
     const userMenuRef = useRef<HTMLDivElement>(null);
+
+    const displayName = username || userEmail.split('@')[0] || 'Usuário';
+    const avatarIdentity = username || userEmail || displayName;
+    const [customAvatarConfig, setCustomAvatarConfig] = useState<AvatarConfig | null>(() =>
+        loadUserAvatar(avatarIdentity)
+    );
+
+    useEffect(() => {
+        const syncAvatar = () => {
+            setCustomAvatarConfig(loadUserAvatar(avatarIdentity));
+        };
+        syncAvatar();
+        window.addEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
+        return () => window.removeEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
+    }, [avatarIdentity]);
 
     // Fecha dropdowns ao clicar fora
     useEffect(() => {
@@ -52,8 +71,6 @@ const Header: React.FC<HeaderProps> = ({
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
-
-    const displayName = username || userEmail.split('@')[0] || 'Usuário';
 
     let headerClass = "";
     if (isWelcome) {
@@ -224,7 +241,13 @@ const Header: React.FC<HeaderProps> = ({
                         title="Meu Perfil e Opções"
                         aria-label="Abrir menu do usuário"
                     >
-                        <RoleAvatar role={userRole} username={displayName} size="w-7 h-7" />
+                        <RoleAvatar
+                            role={userRole}
+                            email={userEmail}
+                            username={displayName}
+                            size="w-7 h-7"
+                            avatarConfig={customAvatarConfig}
+                        />
                         <span className="text-xs font-bold max-w-[90px] sm:max-w-[130px] truncate hidden sm:inline">
                             {displayName}
                         </span>
@@ -245,6 +268,17 @@ const Header: React.FC<HeaderProps> = ({
 
                             {/* Itens do Menu */}
                             <div className="py-1 space-y-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setUserMenuOpen(false);
+                                        setAvatarStudioOpen(true);
+                                    }}
+                                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                >
+                                    <User size={14} className="text-indigo-500" />
+                                    <span>Personalizar Avatar (Opcional)</span>
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -276,6 +310,17 @@ const Header: React.FC<HeaderProps> = ({
                     )}
                 </div>
             </div>
+
+            <AvatarStudioModal
+                isOpen={avatarStudioOpen}
+                onClose={() => setAvatarStudioOpen(false)}
+                currentName={displayName}
+                currentConfig={customAvatarConfig}
+                onSave={nextConfig => {
+                    saveUserAvatar(avatarIdentity, nextConfig);
+                    setCustomAvatarConfig(nextConfig);
+                }}
+            />
         </header>
     );
 };

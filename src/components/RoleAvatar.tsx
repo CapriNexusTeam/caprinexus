@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { UserRole } from '../types';
+import { AvatarConfig } from '../types/avatar';
 import { getUserCoffeeAvatar, COFFEE_AVATAR_STYLES } from './coffeeAvatars';
+import { AVATAR_UPDATED_EVENT, loadUserAvatar } from '../services/avatarStorage';
+import AvatarRenderer from './avatar/AvatarRenderer';
 
 interface RoleAvatarProps {
   role: UserRole;
@@ -8,12 +11,24 @@ interface RoleAvatarProps {
   username?: string;
   size?: string;
   avatarStyleId?: string;
+  avatarConfig?: AvatarConfig | null;
+  hideExtraBadge?: boolean;
 }
 
-const RoleAvatar: React.FC<RoleAvatarProps> = ({ email, username, size = "w-9 h-9", avatarStyleId }) => {
+const RoleAvatar: React.FC<RoleAvatarProps> = ({
+  email,
+  username,
+  size = "w-9 h-9",
+  avatarStyleId,
+  avatarConfig,
+  hideExtraBadge = true
+}) => {
   const [currentStyleId, setCurrentStyleId] = useState<string>(() => {
     if (avatarStyleId) return avatarStyleId;
     return getUserCoffeeAvatar(username || email);
+  });
+  const [storedCustomAvatar, setStoredCustomAvatar] = useState<AvatarConfig | null>(() => {
+    return loadUserAvatar(username || email);
   });
 
   useEffect(() => {
@@ -29,12 +44,34 @@ const RoleAvatar: React.FC<RoleAvatarProps> = ({ email, username, size = "w-9 h-
     return () => window.removeEventListener('talos_avatar_changed', update);
   }, [avatarStyleId, username, email]);
 
+  useEffect(() => {
+    const syncCustomAvatar = () => {
+      setStoredCustomAvatar(loadUserAvatar(username || email));
+    };
+    syncCustomAvatar();
+    window.addEventListener(AVATAR_UPDATED_EVENT, syncCustomAvatar);
+    return () => window.removeEventListener(AVATAR_UPDATED_EVENT, syncCustomAvatar);
+  }, [username, email]);
+
   // System AI / TALOS special bot avatar
   if (username === 'TALOS' || username === 'CAPRI NEXUS' || username === 'NEXUS CAPRI') {
     return (
       <div className={`${size} rounded-full bg-slate-900 border-2 border-indigo-500 flex items-center justify-center relative overflow-visible shrink-0 shadow-md`}>
         <img src="https://img.icons8.com/fluency/96/artificial-intelligence.png" alt="CAPRI NEXUS" className="w-2/3 h-2/3 object-contain" />
       </div>
+    );
+  }
+
+  const effectiveCustomAvatar = avatarConfig !== undefined ? avatarConfig : storedCustomAvatar;
+  if (effectiveCustomAvatar) {
+    return (
+      <AvatarRenderer
+        config={effectiveCustomAvatar}
+        name={username || email}
+        sizeClass={size}
+        className="ring-2 ring-amber-400/70"
+        hideExtraBadge={hideExtraBadge}
+      />
     );
   }
 
