@@ -4,6 +4,7 @@
 import {
   authenticateAndLoadUser,
   getSharedTursoClient,
+  hasModuleAccess,
   normalizeAuthText
 } from './_lib/authMiddleware.js';
 
@@ -213,14 +214,19 @@ export default async function handler(req: any, res: any) {
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH' || req.method === 'POST') {
-      if (!verifiedUser.isAdmin && !verifiedUser.isMaster) {
+      const canManageUsers =
+        verifiedUser.isAdmin ||
+        verifiedUser.isMaster ||
+        hasModuleAccess(verifiedUser, 'user_management');
+      if (!canManageUsers) {
         console.warn('[API /api/users] 403 Forbidden:', {
           id: verifiedUser.id,
           username: verifiedUser.username,
           email: verifiedUser.email,
           role: verifiedUser.role,
           isAdmin: verifiedUser.isAdmin,
-          isMaster: verifiedUser.isMaster
+          isMaster: verifiedUser.isMaster,
+          allowedModules: verifiedUser.allowedModules
         });
         return res.status(403).json({
           error: `Acesso negado (403): Apenas administradores podem editar usuários. (caller=${verifiedUser.username || verifiedUser.id}, role=${verifiedUser.role})`

@@ -262,18 +262,33 @@ export async function authenticateAndLoadUser(
     let capriRow: any = capriRs.rows?.[0] || null;
     let usersRow: any = usersRs.rows?.[0] || null;
 
-    if (!capriRow && !usersRow && (cleanUsername || cleanEmail)) {
+    if ((!capriRow || !usersRow) && (cleanUsername || cleanEmail || cleanId)) {
       const [allCapri, allUsers] = await Promise.all([
         client.execute({ sql: `SELECT * FROM capri_users`, args: [] }).catch(() => ({ rows: [] as any[] })),
         client.execute({ sql: `SELECT * FROM users`, args: [] }).catch(() => ({ rows: [] as any[] }))
       ]);
       const matchRow = (r: any) => {
+        const dbId = String(r.id || '').trim();
         const dbU = normalizeAuthText(r.username).replace(/^@+/, '');
-        const dbE = String(r.email || '').trim().toLowerCase();
-        return (cleanUsername && dbU === cleanUsername) || (cleanEmail && dbE === cleanEmail);
+        const dbE = normalizeAuthText(r.email);
+        return (
+          (cleanId && dbId === cleanId) ||
+          (cleanUsername && dbU === cleanUsername) ||
+          (cleanEmail && dbE === cleanEmail)
+        );
       };
-      capriRow = (allCapri.rows || []).find(matchRow) || null;
-      usersRow = (allUsers.rows || []).find(matchRow) || null;
+      const pickBestRow = (rowsList: any[]) => {
+        const matches = (rowsList || []).filter(matchRow);
+        if (matches.length === 0) return null;
+        return (
+          matches.find((r: any) => {
+            const rRole = normalizeAuthText(r.role);
+            return ADMIN_ROLES.has(rRole) || Boolean(r.is_admin) || Boolean(r.is_master);
+          }) || matches[0]
+        );
+      };
+      if (!capriRow) capriRow = pickBestRow(allCapri.rows || []);
+      if (!usersRow) usersRow = pickBestRow(allUsers.rows || []);
     }
 
     const row: any = capriRow || usersRow;
