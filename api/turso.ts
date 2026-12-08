@@ -44,6 +44,57 @@ function filterChecklistRowsForUser(rows: any[], allowedAcessos: string[]): any[
   });
 }
 
+const FINANCIAL_RDV_STATUSES = new Set([
+  'Aprovado',
+  'Aprovado pelo gestor',
+  'Rejeitado',
+  'Reprovado',
+  'Reembolsado',
+  'Finalizado',
+  'Pago',
+  'Devolvido para correção',
+  'Devolvido para Correção',
+  'Devolvido para Ajuste',
+  'Glosado',
+  'Auditado'
+]);
+
+function canPerformFinanceRdvAction(user: any): boolean {
+  if (!user) return false;
+  if (user.isAdmin || user.isMaster) return true;
+  const roleNorm = String(user.role || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (['admin', 'administrador', 'adm', 'control', 'controladoria', 'financeiro'].includes(roleNorm)) {
+    return true;
+  }
+  if (user.rdvAccess?.financeiro === true) return true;
+  const despesasPerms = Array.isArray(user.permissions?.despesas_viagem) ? user.permissions.despesas_viagem : [];
+  if (despesasPerms.includes('approve') || despesasPerms.includes('validate')) return true;
+  const caps = Array.isArray(user.specialCapabilities) ? user.specialCapabilities : [];
+  if (caps.includes('despesas_aprovar')) return true;
+  return false;
+}
+
+function hasFinancialAuditPayload(targetCollection: string, payload: any): boolean {
+  if (!payload || typeof payload !== 'object') return false;
+  if (targetCollection === 'despesas_viagem_rdvs') {
+    const status = String(payload.status || '').trim();
+    if (FINANCIAL_RDV_STATUSES.has(status)) return true;
+    if (payload.reimbursementStatus === 'Pago' || payload.isReconciled === true) return true;
+  }
+  if (targetCollection === 'despesas_viagem_expenses') {
+    if (payload.auditStatus && ['Aprovado', 'Glosado', 'Reprovado'].includes(String(payload.auditStatus))) {
+      return true;
+    }
+    if (typeof payload.glosaAmount === 'number' && payload.glosaAmount > 0) return true;
+    if (payload.isGlosada === true) return true;
+  }
+  return false;
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -236,6 +287,11 @@ export default async function handler(req: any, res: any) {
       if (!targetCollection || !docId || !payload || typeof payload !== 'object') {
         return res.status(400).json({ error: 'collection, docId e payload são obrigatórios.' });
       }
+      if (hasFinancialAuditPayload(targetCollection, payload) && !canPerformFinanceRdvAction(verifiedUser)) {
+        return res.status(403).json({
+          error: 'Acesso negado: apenas Conferência Financeira ou Administrador pode aprovar, reprovar, glosar, devolver ou pagar despesas de viagem.'
+        });
+      }
       const nowIso = new Date().toISOString();
       const rawJson = JSON.stringify({ ...payload, id: docId, updatedAt: payload.updatedAt || nowIso });
       await client.execute({
@@ -297,6 +353,15 @@ export default async function handler(req: any, res: any) {
       const items = Array.isArray(body.items) ? body.items : [];
       if (!targetCollection || items.length === 0) {
         return res.status(400).json({ error: 'collection e items são obrigatórios.' });
+      }
+      if (
+        (targetCollection === 'despesas_viagem_rdvs' || targetCollection === 'despesas_viagem_expenses') &&
+        items.some((it: any) => hasFinancialAuditPayload(targetCollection, it?.payload ?? it)) &&
+        !canPerformFinanceRdvAction(verifiedUser)
+      ) {
+        return res.status(403).json({
+          error: 'Acesso negado: apenas Conferência Financeira ou Administrador pode aprovar, reprovar, glosar, devolver ou pagar despesas de viagem.'
+        });
       }
       const nowIso = new Date().toISOString();
       const statements = items

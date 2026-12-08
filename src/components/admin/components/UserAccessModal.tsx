@@ -247,11 +247,16 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     setSaveStatus(null);
 
     try {
+      const capsArray = Array.from(selectedCaps);
+      const extraModulesForCaps: string[] = [];
+      if (capsArray.includes('despesas_viagem_viajante') || capsArray.includes('despesas_aprovar')) {
+        extraModulesForCaps.push('despesas_viagem');
+      }
       const allowedArray = Array.from(new Set([
         ...getOperationalModules(Array.from(selectedModules)),
-        ...Array.from(selectedModules).map(m => normalizeNavigationId(m)).filter(Boolean)
+        ...Array.from(selectedModules).map(m => normalizeNavigationId(m)).filter(Boolean),
+        ...extraModulesForCaps
       ]));
-      const capsArray = Array.from(selectedCaps);
       const cleanUsername = String(user.username || '').trim().replace(/^@+/, '').toLowerCase();
 
       const result = await saveUserAccess(

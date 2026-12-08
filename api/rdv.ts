@@ -197,11 +197,27 @@ export default async function handler(req: any, res: any) {
       const { action = 'save_rdv', user, record, updateColabPix, log, sugestao, id } = body;
 
       const isAdmin = authedUser.isAdmin || checkIsAdmin(authedUser);
+      const isFinanceAuth =
+        isAdmin ||
+        authedUser.rdvAccess?.financeiro === true ||
+        (Array.isArray(authedUser.permissions?.despesas_viagem) &&
+          (authedUser.permissions.despesas_viagem.includes('approve') ||
+            authedUser.permissions.despesas_viagem.includes('validate')));
 
       // 3.1 Gravação / Atualização de RDV
       if (action === 'save_rdv') {
         if (!record || !record.id) {
           return res.status(400).json({ error: 'Dados do registro de RDV inválidos.' });
+        }
+
+        const requestedPayStatus = String(record.paymentStatus || '').toUpperCase();
+        if (
+          !isFinanceAuth &&
+          (['PAID', 'APPROVED', 'REJECTED'].includes(requestedPayStatus) || Boolean(record.paidAt || record.paidBy))
+        ) {
+          return res.status(403).json({
+            error: 'Acesso negado: apenas Conferência Financeira ou Administrador pode validar pagamento, aprovar ou reprovar RDV.'
+          });
         }
 
         // Regra de Permissão:

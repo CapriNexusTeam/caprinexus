@@ -20,9 +20,14 @@ export const SPECIAL_CAPABILITIES: NavigationSpecialCapability[] = [
     description: 'Permissão de validação e aprovação operacional de jornadas extraordinárias'
   },
   {
+    id: 'despesas_viagem_viajante',
+    label: 'Viajante — Despesas de Viagem',
+    description: 'Permite criar, editar e enviar seus próprios relatórios de despesas de viagem (RDVs) e anexar comprovantes'
+  },
+  {
     id: 'despesas_aprovar',
-    label: 'Aprovar Despesas de Viagem',
-    description: 'Permissão de aprovação corporativa de relatórios de despesas e adiantamentos'
+    label: 'Conferência Financeira — Despesas de Viagem',
+    description: 'Permite acessar a Mesa de Conferência, conferir, aprovar, glosar ou devolver relatórios de despesas e adiantamentos'
   },
   {
     id: 'aprovador_etapa8_limpeza',
@@ -137,7 +142,8 @@ export const NAVIGATION_CONFIG: NavigationItemConfig[] = [
     iconName: 'DollarSign',
     permissionNode: true,
     specialCapabilities: [
-      { id: 'despesas_aprovar', label: 'Aprovar Despesas', description: 'Autorização financeira para aprovação de reembolsos' }
+      { id: 'despesas_viagem_viajante', label: 'Viajante — Despesas de Viagem', description: 'Permite lançar e gerenciar apenas os próprios RDVs e despesas de viagem' },
+      { id: 'despesas_aprovar', label: 'Conferência Financeira — Despesas de Viagem', description: 'Autorização financeira para conferência, glosa e aprovação de reembolsos' }
     ]
   },
   {

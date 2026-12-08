@@ -58,13 +58,18 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
     if (capriUser) {
       const roleStr = (capriUser.role || '').toLowerCase().trim();
       const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm';
+      const caps = Array.isArray((capriUser as any).specialCapabilities)
+        ? ((capriUser as any).specialCapabilities as string[])
+        : [];
+      const hasFinCap = caps.includes('despesas_aprovar');
+      const hasTravCap = caps.includes('despesas_viagem_viajante');
       const hasRdvAccess = capriUser.rdvAccess;
-      const isFin = hasRdvAccess?.financeiro !== undefined
+      const isFin = isAdmin || hasFinCap || (hasRdvAccess?.financeiro !== undefined
         ? Boolean(hasRdvAccess.financeiro)
-        : (isAdmin || roleStr === 'control' || roleStr === 'qualidade');
-      const isTrav = hasRdvAccess?.viajante !== undefined
+        : (roleStr === 'control' || roleStr === 'qualidade'));
+      const isTrav = isAdmin || hasTravCap || (hasRdvAccess?.viajante !== undefined
         ? Boolean(hasRdvAccess.viajante)
-        : (isAdmin || (!isFin));
+        : (!isFin));
 
       const initialRole: ActiveUser['role'] = isAdmin
         ? 'Administrador'
@@ -277,6 +282,26 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
       });
       return;
     }
+    const financialStatuses: Array<RDVReport['status']> = [
+      'Aprovado',
+      'Aprovado pelo gestor',
+      'Rejeitado',
+      'Reembolsado',
+      'Finalizado',
+      'Devolvido para correção',
+      'Devolvido para Correção'
+    ];
+    const previous = rdvs.find(r => r.id === savedRdv.id);
+    const isChangingToFinancialStatus =
+      financialStatuses.includes(savedRdv.status) && previous?.status !== savedRdv.status;
+    if (isChangingToFinancialStatus && !StorageService.canApproveRDV(activeUser)) {
+      toast({
+        type: 'warning',
+        title: 'Acesso Restrito',
+        description: 'Apenas a Conferência Financeira ou Administradores podem aprovar, reprovar, devolver ou pagar relatórios.'
+      });
+      return;
+    }
     const updated = exists
       ? rdvs.map(r => (r.id === savedRdv.id ? savedRdv : r))
       : [savedRdv, ...rdvs];
@@ -342,11 +367,77 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
     StorageService.saveMileage(updated);
   };
 
+  // Isolamento estrito de dados para Viajantes (visualizam apenas suas próprias viagens e despesas)
+  const isTravelerRestricted = StorageService.isOnlyTraveler(activeUser);
+
+  const visibleRdvs = useMemo(() => {
+    if (!isTravelerRestricted) return rdvs;
+    const norm = (val?: string | null) =>
+      String(val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    const userIdentifiers = new Set(
+      [
+        activeUser.id,
+        activeUser.email,
+        activeUser.name,
+        capriUser?.id,
+        capriUser?.email,
+        capriUser?.username,
+        capriUser?.name,
+        capriUser?.displayName
+      ]
+        .map(norm)
+        .filter(Boolean)
+    );
+    return rdvs.filter(rdv => {
+      const rdvAny = rdv as any;
+      const ownerCandidates = [
+        rdv.employeeEmail,
+        rdv.employeeName,
+        rdvAny.userId,
+        rdvAny.createdByUserId,
+        rdvAny.criadoPorUsuarioId,
+        rdvAny.createdBy
+      ]
+        .map(norm)
+        .filter(Boolean);
+      if (ownerCandidates.some(c => userIdentifiers.has(c))) return true;
+      if (Array.isArray(rdv.participants)) {
+        return rdv.participants.some(p => {
+          const pEmail = norm(p.email);
+          const pName = norm(p.name);
+          return (pEmail && userIdentifiers.has(pEmail)) || (pName && userIdentifiers.has(pName));
+        });
+      }
+      return false;
+    });
+  }, [rdvs, isTravelerRestricted, activeUser, capriUser]);
+
+  const visibleRdvIds = useMemo(() => new Set(visibleRdvs.map(r => r.id)), [visibleRdvs]);
+
+  const visibleExpenses = useMemo(() => {
+    if (!isTravelerRestricted) return expenses;
+    return expenses.filter(e => {
+      if (e.rdvId) return visibleRdvIds.has(e.rdvId);
+      const expAny = e as any;
+      if (expAny.userId && capriUser?.id) return String(expAny.userId) === String(capriUser.id);
+      return true;
+    });
+  }, [expenses, isTravelerRestricted, visibleRdvIds, capriUser]);
+
+  const visibleMileage = useMemo(() => {
+    if (!isTravelerRestricted) return mileage;
+    return mileage.filter(m => !m.rdvId || visibleRdvIds.has(m.rdvId));
+  }, [mileage, isTravelerRestricted, visibleRdvIds]);
+
   // Contagens para badges oficiais
-  const inProgressRdvsCount = rdvs.filter(r => StorageService.isRDVInProgress(r)).length;
-  const completedRdvsCount = rdvs.filter(r => StorageService.isRDVCompleted(r)).length;
-  const pendingApprovalsCount = rdvs.filter(r => r.status === 'Em Análise').length;
-  const currentSelectedRdv = selectedRdvId ? rdvs.find(r => r.id === selectedRdvId) : null;
+  const inProgressRdvsCount = visibleRdvs.filter(r => StorageService.isRDVInProgress(r)).length;
+  const completedRdvsCount = visibleRdvs.filter(r => StorageService.isRDVCompleted(r)).length;
+  const pendingApprovalsCount = visibleRdvs.filter(r => r.status === 'Em Análise').length;
+  const currentSelectedRdv = selectedRdvId ? visibleRdvs.find(r => r.id === selectedRdvId) : null;
 
   // Define as abas oficiais rigorosamente de acordo com o perfil estrito do usuário
   const moduleTabs: TabItem[] = useMemo(() => {
@@ -355,7 +446,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
     const tabsMap: Record<RdvTab, TabItem> = {
       dashboard: { id: 'dashboard', label: 'Painel Geral', icon: LayoutDashboard },
       rdvs: { id: 'rdvs', label: 'Viagens e Relatórios', icon: Plane, badge: inProgressRdvsCount },
-      expenses: { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: expenses.length },
+      expenses: { id: 'expenses', label: 'Notas e Comprovantes', icon: Receipt, badge: visibleExpenses.length },
       approvals: {
         id: 'approvals',
         label: 'Mesa de Conferência',
@@ -412,7 +503,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
     };
 
     return allowed.map(tabId => tabsMap[tabId]).filter(Boolean);
-  }, [inProgressRdvsCount, completedRdvsCount, expenses.length, activeUser, pendingApprovalsCount]);
+  }, [inProgressRdvsCount, completedRdvsCount, visibleExpenses.length, activeUser, pendingApprovalsCount]);
 
   return (
     <div className="space-y-3.5 sm:space-y-4">
@@ -469,8 +560,8 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         {currentSelectedRdv ? (
           <RDVDetailView
             rdv={currentSelectedRdv}
-            expenses={expenses}
-            mileage={mileage}
+            expenses={visibleExpenses}
+            mileage={visibleMileage}
             activeUser={activeUser}
             onBack={() => setSelectedRdvId(null)}
             onOpenScannerForRDV={rdvId => {
@@ -500,6 +591,14 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
               setIsPrintViewOpen(true);
             }}
             onOpenApprovalModal={rdv => {
+              if (!StorageService.canAuditRDV(activeUser)) {
+                toast({
+                  type: 'warning',
+                  title: 'Acesso Restrito',
+                  description: 'A conferência e auditoria financeira é exclusiva para Conferência Financeira ou Administrador.'
+                });
+                return;
+              }
               setAuditingRdv(rdv);
               setIsAuditModalOpen(true);
             }}
@@ -512,9 +611,9 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
           </div>
         ) : currentTab === 'dashboard' ? (
           <DashboardView
-            rdvs={rdvs}
-            expenses={expenses}
-            mileage={mileage}
+            rdvs={visibleRdvs}
+            expenses={visibleExpenses}
+            mileage={visibleMileage}
             activeUser={activeUser}
             onOpenScanner={() => handleOpenScanner(undefined)}
             onOpenNewRDV={handleOpenNewRDV}
@@ -527,9 +626,9 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
           />
         ) : currentTab === 'rdvs' ? (
           <RDVListView
-            rdvs={rdvs}
-            expenses={expenses}
-            mileage={mileage}
+            rdvs={visibleRdvs}
+            expenses={visibleExpenses}
+            mileage={visibleMileage}
             onSelectRDV={id => setSelectedRdvId(id)}
             onOpenNewRDV={handleOpenNewRDV}
             onDeleteRDVs={handleDeleteRDVs}
@@ -540,9 +639,9 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
           />
         ) : currentTab === 'completed' && StorageService.canAccessTab('completed', activeUser) ? (
           <RDVListView
-            rdvs={rdvs}
-            expenses={expenses}
-            mileage={mileage}
+            rdvs={visibleRdvs}
+            expenses={visibleExpenses}
+            mileage={visibleMileage}
             onSelectRDV={id => setSelectedRdvId(id)}
             onOpenNewRDV={handleOpenNewRDV}
             onDeleteRDVs={handleDeleteRDVs}
@@ -553,8 +652,8 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
           />
         ) : currentTab === 'expenses' ? (
           <AllExpensesView
-            expenses={expenses}
-            rdvs={rdvs}
+            expenses={visibleExpenses}
+            rdvs={visibleRdvs}
             activeUser={activeUser}
             onOpenScanner={() => {
               setScannerTargetRdvId(undefined);
@@ -582,15 +681,23 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
             activeUser={activeUser}
             onSelectRDV={id => setSelectedRdvId(id)}
             onOpenAuditCockpit={rdv => {
+              if (!StorageService.canAuditRDV(activeUser)) {
+                toast({
+                  type: 'warning',
+                  title: 'Acesso Restrito',
+                  description: 'A conferência e auditoria financeira é exclusiva para Conferência Financeira ou Administrador.'
+                });
+                return;
+              }
               setAuditingRdv(rdv);
               setIsAuditModalOpen(true);
             }}
           />
         ) : currentTab === 'reembolsos' && StorageService.canAccessTab('reembolsos', activeUser) ? (
           <ReembolsosAdiantamentosView
-            rdvs={rdvs}
-            expenses={expenses}
-            mileage={mileage}
+            rdvs={visibleRdvs}
+            expenses={visibleExpenses}
+            mileage={visibleMileage}
             activeUser={activeUser}
             onSelectRDV={id => setSelectedRdvId(id)}
             onUpdateRDV={handleSaveRDV}
@@ -621,8 +728,8 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         onClose={() => setIsScannerOpen(false)}
         onSaveExpense={handleSaveExpense}
         targetRdvId={scannerTargetRdvId}
-        availableRdvs={rdvs}
-        existingExpenses={expenses}
+        availableRdvs={visibleRdvs}
+        existingExpenses={visibleExpenses}
       />
 
       <RDVFormModal
@@ -645,7 +752,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         onSave={handleSaveExpense}
         editingExpense={editingExpense}
         targetRdvId={expenseTargetRdvId}
-        availableRdvs={rdvs}
+        availableRdvs={visibleRdvs}
       />
 
       <MileageModal
@@ -667,12 +774,12 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
             setPrintingRdv(null);
           }}
           rdv={printingRdv}
-          expenses={expenses}
-          mileage={mileage}
+          expenses={visibleExpenses}
+          mileage={visibleMileage}
         />
       )}
 
-      {approvingRdv && (
+      {approvingRdv && StorageService.canApproveRDV(activeUser) && (
         <ApprovalActionModal
           isOpen={isApprovalModalOpen}
           onClose={() => {
@@ -684,7 +791,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         />
       )}
 
-      {auditingRdv && (
+      {auditingRdv && StorageService.canAuditRDV(activeUser) && (
         <FinanceAuditModal
           isOpen={isAuditModalOpen}
           onClose={() => {
@@ -692,7 +799,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
             setAuditingRdv(null);
           }}
           rdv={auditingRdv}
-          expenses={expenses}
+          expenses={visibleExpenses}
           onUpdateRDV={handleSaveRDV}
           onUpdateExpense={handleSaveExpense}
         />

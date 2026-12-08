@@ -186,6 +186,15 @@ export function convertAllowedModulesToPermissions(
     }
   }
 
+  if (specialCapabilities.includes('despesas_viagem_viajante')) {
+    if (!perms['despesas_viagem']) perms['despesas_viagem'] = ['view'];
+    ['view', 'create', 'edit'].forEach(act => {
+      if (!perms['despesas_viagem'].includes(act as any)) {
+        perms['despesas_viagem'].push(act as any);
+      }
+    });
+  }
+
   if (specialCapabilities.includes('despesas_aprovar')) {
     if (!perms['despesas_viagem']) perms['despesas_viagem'] = ['view'];
     if (!perms['despesas_viagem'].includes('approve' as any)) {
@@ -290,6 +299,14 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
           }
           if (canonicalId === 'despesas_viagem' && acts.includes('approve' as any) && modulesSet.has('despesas_viagem')) {
             capsSet.add('despesas_aprovar');
+          }
+          if (
+            canonicalId === 'despesas_viagem' &&
+            (acts.includes('create' as any) || acts.includes('edit' as any) || acts.includes('view' as any)) &&
+            modulesSet.has('despesas_viagem') &&
+            !acts.includes('approve' as any)
+          ) {
+            capsSet.add('despesas_viagem_viajante');
           }
           if (
             (key === 'aprovador_etapa8_limpeza' ||
