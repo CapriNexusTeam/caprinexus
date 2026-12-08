@@ -65,13 +65,14 @@ const RoleAvatar: React.FC<RoleAvatarProps> = ({
   const effectiveCustomAvatar = avatarConfig !== undefined ? avatarConfig : storedCustomAvatar;
   if (effectiveCustomAvatar) {
     return (
-      <AvatarRenderer
-        config={effectiveCustomAvatar}
-        name={username || email}
-        sizeClass={size}
-        className="ring-2 ring-amber-400/70"
-        hideExtraBadge={hideExtraBadge}
-      />
+      <div className={`${size} rounded-full overflow-hidden flex items-center justify-center bg-slate-900 ring-2 ring-amber-400/70 shrink-0`}>
+        <AvatarRenderer
+          config={effectiveCustomAvatar}
+          name={username || email}
+          sizeClass="w-full h-full"
+          hideExtraBadge={hideExtraBadge}
+        />
+      </div>
     );
   }
 
