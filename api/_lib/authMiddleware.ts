@@ -188,11 +188,23 @@ function extractCallerIdentity(req: any, body?: any): {
     }
   }
 
+  const hdrId = String(req.headers?.['x-user-id'] || '').trim();
+  const hdrUsername = normalizeAuthText(req.headers?.['x-username']).replace(/^@+/, '');
+  const hdrEmail = String(req.headers?.['x-user-email'] || '').trim().toLowerCase();
+  if (hdrId || hdrUsername || hdrEmail) {
+    return {
+      id: hdrId,
+      username: hdrUsername,
+      email: hdrEmail,
+      verifiedByToken: false
+    };
+  }
+
   return null;
 }
 
 /**
- * Autentica a requisição e carrega as permissões reais do usuário diretamente da tabela `capri_users` no Turso.
+ * Autentica a requisição e carrega as permissões reais do usuário diretamente de `capri_users` e `users` no Turso.
  */
 export async function authenticateAndLoadUser(
   req: any,
@@ -209,53 +221,105 @@ export async function authenticateAndLoadUser(
   if (!cleanId && !cleanUsername && !cleanEmail) return null;
 
   try {
-    const rs = await client.execute({
-      sql: `
-        SELECT *
-        FROM capri_users
-        WHERE (? != '' AND id = ?)
-           OR (? != '' AND LOWER(REPLACE(TRIM(username), '@', '')) = ?)
-           OR (? != '' AND email IS NOT NULL AND LOWER(TRIM(email)) = ?)
-        LIMIT 1
-      `,
-      args: [cleanId, cleanId, cleanUsername, cleanUsername, cleanEmail, cleanEmail]
-    });
+    const [capriRs, usersRs] = await Promise.all([
+      client
+        .execute({
+          sql: `
+            SELECT *
+            FROM capri_users
+            WHERE (? != '' AND id = ?)
+               OR (? != '' AND LOWER(REPLACE(TRIM(username), '@', '')) = ?)
+               OR (? != '' AND email IS NOT NULL AND LOWER(TRIM(email)) = ?)
+            LIMIT 1
+          `,
+          args: [cleanId, cleanId, cleanUsername, cleanUsername, cleanEmail, cleanEmail]
+        })
+        .catch(() => ({ rows: [] as any[] })),
+      client
+        .execute({
+          sql: `
+            SELECT *
+            FROM users
+            WHERE (? != '' AND id = ?)
+               OR (? != '' AND LOWER(REPLACE(TRIM(username), '@', '')) = ?)
+               OR (? != '' AND email IS NOT NULL AND LOWER(TRIM(email)) = ?)
+            LIMIT 1
+          `,
+          args: [cleanId, cleanId, cleanUsername, cleanUsername, cleanEmail, cleanEmail]
+        })
+        .catch(() => ({ rows: [] as any[] }))
+    ]);
 
-    let row: any = rs.rows?.[0] || null;
-    if (!row && cleanUsername) {
-      const allRs = await client.execute({ sql: `SELECT * FROM capri_users`, args: [] });
-      row = (allRs.rows || []).find((r: any) => {
+    let capriRow: any = capriRs.rows?.[0] || null;
+    let usersRow: any = usersRs.rows?.[0] || null;
+
+    if (!capriRow && !usersRow && (cleanUsername || cleanEmail)) {
+      const [allCapri, allUsers] = await Promise.all([
+        client.execute({ sql: `SELECT * FROM capri_users`, args: [] }).catch(() => ({ rows: [] as any[] })),
+        client.execute({ sql: `SELECT * FROM users`, args: [] }).catch(() => ({ rows: [] as any[] }))
+      ]);
+      const matchRow = (r: any) => {
         const dbU = normalizeAuthText(r.username).replace(/^@+/, '');
         const dbE = String(r.email || '').trim().toLowerCase();
-        return dbU === cleanUsername || (cleanEmail && dbE === cleanEmail);
-      }) || null;
+        return (cleanUsername && dbU === cleanUsername) || (cleanEmail && dbE === cleanEmail);
+      };
+      capriRow = (allCapri.rows || []).find(matchRow) || null;
+      usersRow = (allUsers.rows || []).find(matchRow) || null;
     }
+
+    const row: any = capriRow || usersRow;
     if (!row) {
       return null;
     }
 
-    const st = normalizeAuthText(row.status);
-    if (st === 'inativo' || st === 'bloqueado') {
+    const st = normalizeAuthText(capriRow?.status ?? usersRow?.status ?? (usersRow?.active === 0 ? 'inativo' : 'ativo'));
+    if (st === 'inativo' || st === 'bloqueado' || usersRow?.active === 0) {
       return null;
     }
 
-    const rawExtra = parseJsonField<Record<string, any>>(row.raw_data, {});
-    const role = normalizeAuthText(row.role || rawExtra.role || 'requester');
-    const dbUsername = normalizeAuthText(row.username || cleanUsername).replace(/^@+/, '');
-    const dbEmail = String(row.email || cleanEmail).trim().toLowerCase();
+    const rawExtra = {
+      ...parseJsonField<Record<string, any>>(usersRow?.raw_data, {}),
+      ...parseJsonField<Record<string, any>>(capriRow?.raw_data, {})
+    };
+    const roleCapri = normalizeAuthText(capriRow?.role || '');
+    const roleUsers = normalizeAuthText(usersRow?.role || '');
+    const role = ADMIN_ROLES.has(roleCapri)
+      ? roleCapri
+      : ADMIN_ROLES.has(roleUsers)
+      ? roleUsers
+      : normalizeAuthText(capriRow?.role || usersRow?.role || rawExtra.role || 'requester');
 
-    const isMaster = Boolean(rawExtra.isMaster) || dbUsername === 'developments' || dbEmail === 'developments@capricorniocoffees.com.br';
+    const dbUsername = normalizeAuthText(capriRow?.username || usersRow?.username || cleanUsername).replace(/^@+/, '');
+    const dbEmail = String(capriRow?.email || usersRow?.email || cleanEmail).trim().toLowerCase();
+
+    const isMaster =
+      Boolean(rawExtra.isMaster) ||
+      Boolean(capriRow?.is_master) ||
+      Boolean(usersRow?.is_master) ||
+      dbUsername === 'developments' ||
+      dbEmail === 'developments@capricorniocoffees.com.br';
     const isAdmin =
       isMaster ||
       ADMIN_ROLES.has(role) ||
       ADMIN_IDS.has(normalizeAuthText(row.id)) ||
       ADMIN_USERNAMES.has(dbUsername) ||
       ADMIN_EMAILS.has(dbEmail) ||
+      Boolean(capriRow?.is_admin) ||
+      Boolean(usersRow?.is_admin) ||
       Boolean(rawExtra.isAdmin);
 
-    const allowedModules = parseJsonField<string[]>(row.allowed_modules, rawExtra.allowedModules || []);
-    const permissions = parseJsonField<Record<string, string[]>>(row.permissions, rawExtra.permissions || {});
-    const rdvAccess = parseJsonField<Record<string, boolean>>(row.rdv_access, rawExtra.rdvAccess || {});
+    const allowedModules = parseJsonField<string[]>(
+      capriRow?.allowed_modules ?? usersRow?.allowed_modules,
+      rawExtra.allowedModules || []
+    );
+    const permissions = parseJsonField<Record<string, string[]>>(
+      capriRow?.permissions ?? usersRow?.permissions_json ?? usersRow?.permissions,
+      rawExtra.permissions || {}
+    );
+    const rdvAccess = parseJsonField<Record<string, boolean>>(
+      capriRow?.rdv_access ?? usersRow?.rdv_access,
+      rawExtra.rdvAccess || {}
+    );
 
     const allowedChecklists = isAdmin
       ? [...ALL_CHECKLIST_ACESSOS]

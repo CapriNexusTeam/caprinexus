@@ -129,7 +129,7 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,PATCH,POST,OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User, x-user-id, x-username, x-user-email'
   );
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
@@ -144,9 +144,13 @@ export default async function handler(req: any, res: any) {
 
   try {
     await ensureApprovalColumns(client);
-    const verifiedUser = await authenticateAndLoadUser(req, client);
+    const parsedBody =
+      req.method === 'PUT' || req.method === 'PATCH' || req.method === 'POST'
+        ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
+        : undefined;
+    const verifiedUser = await authenticateAndLoadUser(req, client, parsedBody);
     if (!verifiedUser) {
-      return res.status(401).json({ error: 'Sessão não autenticada. Faça login novamente.' });
+      return res.status(401).json({ error: 'Sessão não autenticada ou expirada. Faça login novamente.' });
     }
 
     if (req.method === 'GET') {
@@ -202,7 +206,7 @@ export default async function handler(req: any, res: any) {
         return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem editar usuários.' });
       }
 
-      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const body = parsedBody || {};
       const targetId = String(body.id || body.targetUserId || req.query?.id || '').trim();
       const targetUsername = String(body.username || '').trim().toLowerCase().replace(/^@+/, '');
       const targetEmail = String(body.email || '').trim().toLowerCase();

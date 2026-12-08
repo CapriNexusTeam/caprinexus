@@ -1092,6 +1092,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 2. Limpeza profunda de tokens de sessão, rascunhos voláteis e caches operacionais entre usuários
     try {
       localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem('capri_session_token_v1');
       sessionRestoreService.clearUnsavedDraft();
       sessionStorage.clear();
       systemSyncService.invalidateAppCaches('logout');

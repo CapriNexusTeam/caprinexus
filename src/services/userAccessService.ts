@@ -40,6 +40,9 @@ function buildApiSessionHeaders(): Record<string, string> {
       const rawUser = localStorage.getItem(AUTH_STORAGE_KEY);
       if (rawUser) {
         const parsed = JSON.parse(rawUser);
+        if (parsed?.id) headers['x-user-id'] = String(parsed.id);
+        if (parsed?.username) headers['x-username'] = String(parsed.username);
+        if (parsed?.email) headers['x-user-email'] = String(parsed.email);
         headers['X-Capri-User'] = encodeURIComponent(JSON.stringify({
           id: parsed?.id || '',
           username: parsed?.username || '',
