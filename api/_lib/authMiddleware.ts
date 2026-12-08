@@ -299,20 +299,26 @@ export async function authenticateAndLoadUser(
       : normalizeAuthText(capriRow?.role || usersRow?.role || rawExtra.role || 'requester');
 
     const dbUsername = normalizeAuthText(capriRow?.username || usersRow?.username || cleanUsername).replace(/^@+/, '');
+    const usersUsername = normalizeAuthText(usersRow?.username || '').replace(/^@+/, '');
     const dbEmail = String(capriRow?.email || usersRow?.email || cleanEmail).trim().toLowerCase();
+    const usersEmail = String(usersRow?.email || '').trim().toLowerCase();
 
     const isMaster =
       Boolean(rawExtra.isMaster) ||
       Boolean(capriRow?.is_master) ||
       Boolean(usersRow?.is_master) ||
       dbUsername === 'developments' ||
-      dbEmail === 'developments@capricorniocoffees.com.br';
+      usersUsername === 'developments' ||
+      dbEmail === 'developments@capricorniocoffees.com.br' ||
+      usersEmail === 'developments@capricorniocoffees.com.br';
     const isAdmin =
       isMaster ||
       ADMIN_ROLES.has(role) ||
       ADMIN_IDS.has(normalizeAuthText(row.id)) ||
       ADMIN_USERNAMES.has(dbUsername) ||
+      ADMIN_USERNAMES.has(usersUsername) ||
       ADMIN_EMAILS.has(dbEmail) ||
+      ADMIN_EMAILS.has(usersEmail) ||
       Boolean(capriRow?.is_admin) ||
       Boolean(usersRow?.is_admin) ||
       Boolean(rawExtra.isAdmin);
