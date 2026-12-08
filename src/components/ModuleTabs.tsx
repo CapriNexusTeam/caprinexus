@@ -7,6 +7,7 @@ export interface TabItem {
   badge?: string | number;
   disabled?: boolean;
   highlightPulse?: boolean;
+  pulseTone?: 'amber' | 'emerald';
   href?: string;
 }
 
@@ -205,11 +206,13 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             const isSugestoes = tab.id === 'sugestoes' || tab.label.trim().toLowerCase() === 'sugestões' || tab.label.trim().toLowerCase() === 'sugestoes';
-            const isAuditQueuePending = Boolean(tab.highlightPulse) || (
+            const isEmeraldPulse = tab.pulseTone === 'emerald' && Boolean(tab.highlightPulse);
+            const isEmeraldActive = tab.pulseTone === 'emerald' && isActive;
+            const isAuditQueuePending = !isEmeraldPulse && (Boolean(tab.highlightPulse) || (
               (tab.id === 'approvals' || tab.label.trim().toLowerCase() === 'fila de auditoria') &&
               typeof tab.badge === 'number' &&
               tab.badge > 0
-            );
+            ));
             const pulseClass = isSugestoes
               ? (isActive ? 'btn-sugestoes-pulse-active' : 'btn-sugestoes-pulse')
               : isAuditQueuePending
@@ -228,14 +231,24 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                 aria-disabled={tab.disabled}
                 onClick={(e) => handleTabClick(e, tab)}
                 className={`h-8 sm:h-8.5 px-2.5 sm:px-3 lg:px-3.5 rounded-xl text-xs sm:text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
-                  isActive
+                  isEmeraldActive
+                    ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-md shadow-emerald-950/50 font-bold'
+                    : isEmeraldPulse
+                    ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200 hover:bg-emerald-500/15 hover:text-emerald-800 dark:hover:text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.22)] animate-pulse [animation-duration:3s]'
+                    : isActive
                     ? `${activeClass} border-transparent`
                     : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/90 hover:text-slate-900 dark:hover:text-slate-100 shadow-xs'
                 } ${pulseClass} ${tab.disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`}
               >
                 {tab.icon && (
-                  <span className={`shrink-0 flex items-center justify-center ${isAuditQueuePending && !isActive ? 'text-amber-500 dark:text-amber-400' : ''}`}>
+                  <span className={`shrink-0 flex items-center justify-center ${isAuditQueuePending && !isActive ? 'text-amber-500 dark:text-amber-400' : isEmeraldPulse && !isActive ? 'text-emerald-600 dark:text-emerald-300' : ''}`}>
                     {renderIcon(tab.icon)}
+                  </span>
+                )}
+                {isEmeraldPulse && !isActive && (
+                  <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
                   </span>
                 )}
                 <span>{tab.label}</span>
@@ -244,6 +257,10 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                     className={`px-1.5 py-0.5 rounded-full text-[10px] font-black transition-colors ${
                       isAuditQueuePending && !isActive
                         ? 'badge-audit-queue-pulse'
+                        : isEmeraldActive
+                        ? 'bg-white/20 text-white'
+                        : isEmeraldPulse && !isActive
+                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40'
                         : isActive
                         ? activeBadgeClass
                         : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-300'

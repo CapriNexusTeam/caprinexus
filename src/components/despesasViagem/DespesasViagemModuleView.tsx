@@ -516,6 +516,8 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         label: 'Finalizados',
         icon: CheckCircle2,
         badge: completedRdvsCount > 0 ? completedRdvsCount : undefined,
+        highlightPulse: completedRdvsCount > 0,
+        pulseTone: 'emerald',
       },
       admin: {
         id: 'admin',
