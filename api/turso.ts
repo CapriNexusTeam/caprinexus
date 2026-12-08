@@ -286,6 +286,31 @@ export default async function handler(req: any, res: any) {
           parsedRows = Array.from(byId.values());
         }
 
+        if (targetCollection === 'boletim_producao') {
+          const byId = new Map<string, any>();
+          for (const item of parsedRows) {
+            if (item?.id) byId.set(String(item.id), item);
+          }
+          try {
+            const tblRs = await client.execute({
+              sql: 'SELECT * FROM boletim_producao ORDER BY data DESC, id ASC',
+              args: []
+            });
+            for (const tr of tblRs.rows || []) {
+              let tParsed: Record<string, any> = {};
+              if ((tr as any).raw_data) {
+                try {
+                  tParsed = JSON.parse(String((tr as any).raw_data));
+                } catch (_) {}
+              }
+              const tid = String(tParsed.id || (tr as any).id || '');
+              if (!tid || byId.has(tid)) continue;
+              byId.set(tid, { ...tParsed, ...(tr as any), id: tid });
+            }
+          } catch (_) {}
+          parsedRows = Array.from(byId.values());
+        }
+
         if (targetCollection === 'rebeneficio_guias') {
           parsedRows.sort((a: any, b: any) => {
             const ordA = Number(a?.ordem ?? a?.posicao ?? Number.MAX_SAFE_INTEGER);

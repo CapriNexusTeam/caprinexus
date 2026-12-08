@@ -232,6 +232,95 @@ export async function fetchCollectionFromTurso<T = any>(collectionName: string, 
   }
 }
 
+export function normalizeEntryDateToISO(raw: unknown): string {
+  if (raw === null || raw === undefined) return '';
+
+  // Serial numérico do Excel (ex.: 46331 -> YYYY-MM-DD)
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 20000 && raw < 90000) {
+    const utcMs = Math.round((Math.floor(raw) - 25569) * 86400 * 1000);
+    const d = new Date(utcMs);
+    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  }
+
+  const str = String(raw).trim();
+  if (!str) return '';
+
+  if (/^\d{4,6}(\.\d+)?$/.test(str)) {
+    const num = Number(str);
+    if (num > 20000 && num < 90000) {
+      const utcMs = Math.round((Math.floor(num) - 25569) * 86400 * 1000);
+      const d = new Date(utcMs);
+      if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+  }
+
+  // YYYY-MM-DD ou ISO timestamp (ex.: 2026-11-05T03:00:00.000Z)
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+
+  // DD/MM/YYYY ou DD/MM/YYYY HH:mm
+  const brSlash = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (brSlash) {
+    return `${brSlash[3]}-${brSlash[2].padStart(2, '0')}-${brSlash[1].padStart(2, '0')}`;
+  }
+
+  // DD-MM-YYYY
+  const brDash = str.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
+  if (brDash) {
+    return `${brDash[3]}-${brDash[2].padStart(2, '0')}-${brDash[1].padStart(2, '0')}`;
+  }
+
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10);
+  }
+
+  return '';
+}
+
+function mapRawProductionEntry(row: any, parsed?: Record<string, any>): ProductionEntry {
+  const src = parsed ? { ...parsed, ...row } : row;
+  const rawDate =
+    src.data ??
+    src.Data ??
+    src.dataProducao ??
+    src.data_producao ??
+    src.date ??
+    parsed?.data ??
+    parsed?.Data ??
+    parsed?.dataProducao ??
+    parsed?.date ??
+    '';
+
+  return {
+    ...(parsed || {}),
+    ...src,
+    id: String(src.id || ''),
+    data: normalizeEntryDateToISO(rawDate),
+    turno: (src.turno ?? src.Turno ?? '1º') as '1º' | '2º',
+    horaEntrada: String(src.horaEntrada || '07:30'),
+    horaIntervalo: String(src.horaIntervalo || '01:08'),
+    horaSaida: String(src.horaSaida || '17:30'),
+    jornadaTotal: String(src.jornadaTotal || '08:52'),
+    setor: src.setor ?? src.Setor ?? '',
+    atividade: src.atividade ?? src.Atividade ?? '',
+    qtddSacas: Number(src.qtddSacas ?? src.Sacas ?? src.sacas ?? src.quantidadeSacas ?? 0),
+    numGuia: String(src.numGuia ?? ''),
+    horasProducao: String(src.horasProducao || '00:00'),
+    horasSemProducao: String(src.horasSemProducao || '00:00'),
+    motivoParada: String(src.motivoParada || ''),
+    numColab: Number(src.numColab || 0),
+    detalhes: String(src.detalhes || ''),
+    tipoOperacao: (src.tipoOperacao ?? src.Tipo ?? src.tipo ?? 'PROPRIA') as 'PROPRIA' | 'TERCEIRO',
+    clienteTerceiro: String(src.clienteTerceiro || ''),
+    sacasPorHora: Number(src.sacasPorHora || 0),
+    taxaUtilizacao: Number(src.taxaUtilizacao || 0),
+    createdAt: String(src.createdAt || new Date().toISOString()),
+    updatedAt: String(src.updatedAt || new Date().toISOString())
+  } as ProductionEntry;
+}
+
 export async function fetchProductionEntriesFromTurso(): Promise<ProductionEntry[]> {
   const client = getTursoClient();
   let rows: any[] = [];
@@ -249,83 +338,19 @@ export async function fetchProductionEntriesFromTurso(): Promise<ProductionEntry
 
   if (rows.length === 0) {
     const collDocs = await fetchCollectionFromTurso<any>('boletim_producao');
-    return collDocs.map((row: any) => ({
-      ...row,
-      id: String(row.id || ''),
-      data: String(row.data || ''),
-      turno: (row.turno || '1º') as '1º' | '2º',
-      horaEntrada: String(row.horaEntrada || '07:30'),
-      horaIntervalo: String(row.horaIntervalo || '01:08'),
-      horaSaida: String(row.horaSaida || '17:30'),
-      jornadaTotal: String(row.jornadaTotal || '08:52'),
-      setor: row.setor || '',
-      atividade: row.atividade || '',
-      qtddSacas: Number(row.qtddSacas ?? row.Sacas ?? 0),
-      numGuia: String(row.numGuia || ''),
-      horasProducao: String(row.horasProducao || '00:00'),
-      horasSemProducao: String(row.horasSemProducao || '00:00'),
-      motivoParada: String(row.motivoParada || ''),
-      numColab: Number(row.numColab || 0),
-      detalhes: String(row.detalhes || ''),
-      tipoOperacao: (row.tipoOperacao || 'PROPRIA') as 'PROPRIA' | 'TERCEIRO',
-      clienteTerceiro: String(row.clienteTerceiro || ''),
-      sacasPorHora: Number(row.sacasPorHora || 0),
-      taxaUtilizacao: Number(row.taxaUtilizacao || 0),
-      createdAt: String(row.createdAt || new Date().toISOString()),
-      updatedAt: String(row.updatedAt || new Date().toISOString())
-    } as ProductionEntry));
+    return collDocs.map((row: any) => mapRawProductionEntry(row));
   }
 
   return rows.map((row: any) => {
-      if (row.raw_data) {
-        try {
-          const parsed = JSON.parse(String(row.raw_data));
-          return {
-            ...parsed,
-            id: String(row.id),
-            data: String(row.data),
-            setor: row.setor,
-            atividade: row.atividade,
-            qtddSacas: Number(row.qtddSacas || 0),
-            horasProducao: String(row.horasProducao || '00:00'),
-            horasSemProducao: String(row.horasSemProducao || '00:00'),
-            tipoOperacao: (row.tipoOperacao || 'PROPRIA') as 'PROPRIA' | 'TERCEIRO',
-            clienteTerceiro: String(row.clienteTerceiro || ''),
-            sacasPorHora: Number(row.sacasPorHora || 0),
-            taxaUtilizacao: Number(row.taxaUtilizacao || 0),
-            numColab: Number(row.numColab || 0),
-            numGuia: String(row.numGuia || ''),
-            motivoParada: String(row.motivoParada || ''),
-            detalhes: String(row.detalhes || '')
-          } as ProductionEntry;
-        } catch (e) {
-          // Fallback para campos diretos da linha caso JSON falhe
-        }
+    if (row.raw_data) {
+      try {
+        const parsed = JSON.parse(String(row.raw_data));
+        return mapRawProductionEntry(row, parsed);
+      } catch (_) {
+        // Fallback para campos diretos da linha caso JSON falhe
       }
-      return {
-        id: String(row.id),
-        data: String(row.data),
-        turno: (row.turno || '1º') as '1º' | '2º',
-        horaEntrada: String(row.horaEntrada || '07:30'),
-        horaIntervalo: String(row.horaIntervalo || '01:08'),
-        horaSaida: String(row.horaSaida || '17:30'),
-        jornadaTotal: String(row.jornadaTotal || '08:52'),
-        setor: row.setor,
-        atividade: row.atividade,
-        qtddSacas: Number(row.qtddSacas || 0),
-        numGuia: String(row.numGuia || ''),
-        horasProducao: String(row.horasProducao || '00:00'),
-        horasSemProducao: String(row.horasSemProducao || '00:00'),
-        motivoParada: String(row.motivoParada || ''),
-        numColab: Number(row.numColab || 0),
-        detalhes: String(row.detalhes || ''),
-        tipoOperacao: (row.tipoOperacao || 'PROPRIA') as 'PROPRIA' | 'TERCEIRO',
-        clienteTerceiro: String(row.clienteTerceiro || ''),
-        sacasPorHora: Number(row.sacasPorHora || 0),
-        taxaUtilizacao: Number(row.taxaUtilizacao || 0),
-        createdAt: String(row.createdAt || new Date().toISOString()),
-      updatedAt: String(row.updatedAt || new Date().toISOString())
-    } as ProductionEntry;
+    }
+    return mapRawProductionEntry(row);
   });
 }
 

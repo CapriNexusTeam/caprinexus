@@ -66,11 +66,28 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
 
   // Shared Global Filters
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
+  const selectedDateRef = useRef<string>(selectedDate);
+  selectedDateRef.current = selectedDate;
+  const hasUserPickedDateRef = useRef<boolean>(false);
+
+  const handleSelectedDateChange = (nextDate: string) => {
+    hasUserPickedDateRef.current = true;
+    setSelectedDate(nextDate);
+  };
 
   // Central Production Entries State - Loaded from LocalStorage or empty by default
   const [entries, setEntries] = useState<ProductionEntry[]>(() => {
     return loadStoredProductionEntries();
   });
+
+  useEffect(() => {
+    if (entries.length === 0 || hasUserPickedDateRef.current) return;
+    if (entries.some(e => e.data === selectedDateRef.current)) return;
+    const maxDate = entries.reduce((max, e) => (e.data && e.data > max ? e.data : max), '');
+    if (maxDate) {
+      setSelectedDate(maxDate);
+    }
+  }, [entries]);
 
   // Dados de GLP sincronizados em tempo real no Cloud Firestore
   const { data: glpRecords } = useFirestoreCollection<GlpExchangeRecord>('consumo_glp', {
@@ -605,7 +622,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
   const tabs: TabItem[] = [
     { id: 'dashboard', label: 'Dashboard de Produção', icon: LayoutDashboard },
     { id: 'daily_entry', label: 'Registros Diários', icon: ClipboardList, badge: entries.length },
-    { id: 'indicadores_glp', label: 'Produtividade & GLP', icon: Flame },
+    { id: 'indicadores_glp', label: 'Produtividade e GLP', icon: Flame },
     { id: 'sugestoes', label: 'Sugestões', icon: Lightbulb, badge: sugestoes.filter(s => s.status === 'PENDENTE' || s.status === 'Pendente').length || undefined },
     { id: 'logs', label: 'Logs', icon: History, badge: logs.length || undefined },
   ];
@@ -644,7 +661,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           onImportEntries={handleImportEntries}
           onResetAllEntries={handleResetAllEntries}
           selectedDate={selectedDate}
-          setSelectedDate={setSelectedDate}
+          setSelectedDate={handleSelectedDateChange}
           addNotification={addNotification}
           isNewEntryModalOpen={isNewEntryModalOpen}
           setIsNewEntryModalOpen={setIsNewEntryModalOpen}
@@ -659,7 +676,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
           glpEquipments={glpEquipments}
           patrimonioAssets={patrimonioAssets || []}
           selectedDate={selectedDate}
-          onDateChange={setSelectedDate}
+          onDateChange={handleSelectedDateChange}
         />
       )}
 
@@ -667,7 +684,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
         <WarehouseDashboardTab
           entries={entries}
           selectedDate={selectedDate}
-          onDateChange={setSelectedDate}
+          onDateChange={handleSelectedDateChange}
           onOpenFechamentoModal={() => setIsFechamentoModalOpen(true)}
         />
       )}

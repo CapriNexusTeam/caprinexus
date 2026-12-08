@@ -458,6 +458,15 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
     if (!onDateChange) return;
     const d = parseDateSafe(selectedDate);
     const y = d.getFullYear();
+    const ymPrefix = `${y}-${newMonth}`;
+    const matchingDates = entries
+      .map(e => e.data)
+      .filter((dt): dt is string => Boolean(dt && dt.startsWith(ymPrefix)))
+      .sort();
+    if (matchingDates.length > 0) {
+      onDateChange(matchingDates[matchingDates.length - 1]);
+      return;
+    }
     const m = parseInt(newMonth, 10);
     const maxDays = new Date(y, m, 0).getDate();
     const currentDayNum = d.getDate();
@@ -467,6 +476,14 @@ export const WarehouseDashboardTab: React.FC<WarehouseDashboardTabProps> = ({
 
   const handleYearFilterChange = (newYear: string) => {
     if (!onDateChange) return;
+    const matchingDates = entries
+      .map(e => e.data)
+      .filter((dt): dt is string => Boolean(dt && dt.startsWith(newYear)))
+      .sort();
+    if (matchingDates.length > 0) {
+      onDateChange(matchingDates[matchingDates.length - 1]);
+      return;
+    }
     const d = parseDateSafe(selectedDate);
     const y = parseInt(newYear, 10);
     const m = d.getMonth() + 1;
