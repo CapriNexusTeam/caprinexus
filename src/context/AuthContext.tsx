@@ -217,6 +217,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     ? tursoUser.specialCapabilities
                     : prev.specialCapabilities || [];
                   const resolvedPerms = convertAllowedModulesToPermissions(newAllowed, newCaps);
+                  if (Array.isArray(tursoUser.permissions?.despesas_viagem)) {
+                    resolvedPerms.despesas_viagem = Array.from(
+                      new Set([...(resolvedPerms.despesas_viagem || []), ...tursoUser.permissions.despesas_viagem])
+                    ) as any;
+                  }
                   const freshUser: AppUser = {
                     ...prev,
                     ...tursoUser,
@@ -224,6 +229,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     permissions: resolvedPerms,
                     allowedModules: newAllowed,
                     specialCapabilities: newCaps,
+                    rdvAccess: tursoUser.rdvAccess ?? prev.rdvAccess,
                     useCustomPermissions: true,
                     role: (tursoUser.role as UserRole) || prev.role
                   };

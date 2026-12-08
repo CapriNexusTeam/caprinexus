@@ -901,14 +901,7 @@ export const StorageService = {
     if (!user) return 'Viajante';
     if (this.isAdminUser(user)) return 'Administrador';
 
-    const role = (user.role || '').toLowerCase().trim();
-    if (
-      role === 'financeiro' ||
-      role === 'auditor financeiro' ||
-      role === 'gestor aprovador' ||
-      role === 'control' ||
-      (user.rdvAccess?.financeiro && !user.rdvAccess?.viajante)
-    ) {
+    if (this.isFinanceUser(user)) {
       return 'Financeiro';
     }
 
@@ -916,23 +909,29 @@ export const StorageService = {
   },
 
   /**
-   * Retorna estritamente as abas homologadas e autorizadas para o perfil:
-   * - Viajante: Painel Geral, Viagens e Relatórios, Notas e Comprovantes
-   * - Financeiro: Notas e Comprovantes, Fila de Auditoria
-   * - Administrador: Todas as abas
+   * Retorna as abas autorizadas de forma aditiva:
+   * - Administrador: todas as abas
+   * - Viajante + Financeiro: abas do viajante + Mesa de Conferência e demais abas financeiras
+   * - Financeiro: abas financeiras (inclui Mesa de Conferência)
+   * - Apenas Viajante: Painel Geral, Viagens e Relatórios, Notas e Comprovantes, Reembolsos e Adiantamentos
    */
   getAllowedTabsForUser(user?: ActiveUser | null): RdvTab[] {
-    const profile = this.getEffectiveProfile(user);
-
-    if (profile === 'Administrador') {
+    if (this.isAdminUser(user)) {
       return ['dashboard', 'rdvs', 'expenses', 'approvals', 'reembolsos', 'cartoes', 'completed', 'admin', 'settings'];
     }
 
-    if (profile === 'Financeiro') {
+    const isFin = this.isFinanceUser(user);
+    const isTrav = this.isTraveler(user) || !isFin;
+
+    if (isTrav && isFin) {
+      return ['dashboard', 'rdvs', 'expenses', 'approvals', 'reembolsos', 'cartoes', 'completed', 'settings'];
+    }
+
+    if (isFin) {
       return ['approvals', 'reembolsos', 'cartoes', 'expenses', 'rdvs', 'completed', 'settings'];
     }
 
-    // Viajante
+    // Apenas Viajante
     return ['dashboard', 'rdvs', 'expenses', 'reembolsos'];
   },
 

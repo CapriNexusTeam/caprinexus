@@ -49,6 +49,68 @@ export interface DespesasViagemModuleViewProps {
 
 export type { RdvTab };
 
+export function hasDespesasConferenciaAccess(user: any): boolean {
+  if (!user) return false;
+  if (user.isMaster === true) return true;
+  const roleStr = String(user.role || '').toLowerCase().trim();
+  if (['admin', 'administrador', 'adm', 'control', 'controladoria', 'financeiro'].includes(roleStr)) {
+    return true;
+  }
+  const caps = Array.isArray(user.specialCapabilities) ? (user.specialCapabilities as string[]) : [];
+  if (caps.includes('despesas_aprovar') || caps.includes('rdv_validar_pagamento')) {
+    return true;
+  }
+  const perms = user.permissions?.despesas_viagem;
+  if (Array.isArray(perms) && (perms.includes('approve') || perms.includes('validate'))) {
+    return true;
+  }
+  const approvals = Array.isArray(user.approvals) ? (user.approvals as string[]) : [];
+  if (approvals.includes('despesas_aprovar') || approvals.includes('despesas_viagem')) {
+    return true;
+  }
+  const allowedMods = Array.isArray(user.allowedModules) ? (user.allowedModules as string[]) : [];
+  if (allowedMods.includes('despesas_aprovar') || allowedMods.includes('conferencia_despesas')) {
+    return true;
+  }
+  if (user.rdvAccess?.financeiro === true) {
+    return true;
+  }
+  return false;
+}
+
+function buildActiveUserFromCapri(capriUser: any): ActiveUser {
+  const roleStr = String(capriUser.role || '').toLowerCase().trim();
+  const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm' || capriUser.isMaster === true;
+  const caps = Array.isArray(capriUser.specialCapabilities)
+    ? (capriUser.specialCapabilities as string[])
+    : [];
+  const hasTravCap = caps.includes('despesas_viagem_viajante');
+  const hasRdvAccess = capriUser.rdvAccess;
+  const isFin = isAdmin || hasDespesasConferenciaAccess(capriUser);
+  const isTrav = isAdmin || hasTravCap || (hasRdvAccess?.viajante !== undefined
+    ? Boolean(hasRdvAccess.viajante)
+    : (!isFin));
+
+  const resolvedRole: ActiveUser['role'] = isAdmin
+    ? 'Administrador'
+    : isFin && !isTrav
+    ? 'Financeiro'
+    : 'Viajante';
+
+  return {
+    id: capriUser.id || 'usr-capri',
+    name: capriUser.username || capriUser.email || 'Colaborador Capri',
+    email: capriUser.email || 'usuario@capricornio.com.br',
+    role: resolvedRole,
+    department: capriUser.departamento || 'Operações e Logística',
+    status: 'Ativo',
+    rdvAccess: {
+      viajante: isTrav,
+      financeiro: isFin
+    }
+  };
+}
+
 const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, initialRdvId }) => {
   const { user: capriUser } = useAuth();
   const { toast } = useToast();
@@ -56,39 +118,7 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
   // Active User State - sincronizado com o usuário do CapriNexus ou memória local
   const [activeUser, setActiveUser] = useState<ActiveUser>(() => {
     if (capriUser) {
-      const roleStr = (capriUser.role || '').toLowerCase().trim();
-      const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm';
-      const caps = Array.isArray((capriUser as any).specialCapabilities)
-        ? ((capriUser as any).specialCapabilities as string[])
-        : [];
-      const hasFinCap = caps.includes('despesas_aprovar');
-      const hasTravCap = caps.includes('despesas_viagem_viajante');
-      const hasRdvAccess = capriUser.rdvAccess;
-      const isFin = isAdmin || hasFinCap || (hasRdvAccess?.financeiro !== undefined
-        ? Boolean(hasRdvAccess.financeiro)
-        : (roleStr === 'control' || roleStr === 'qualidade'));
-      const isTrav = isAdmin || hasTravCap || (hasRdvAccess?.viajante !== undefined
-        ? Boolean(hasRdvAccess.viajante)
-        : (!isFin));
-
-      const initialRole: ActiveUser['role'] = isAdmin
-        ? 'Administrador'
-        : isFin && !isTrav
-        ? 'Financeiro'
-        : 'Viajante';
-
-      const initial: ActiveUser = {
-        id: capriUser.id || 'usr-capri',
-        name: capriUser.username || capriUser.email || 'Colaborador Capri',
-        email: capriUser.email || 'usuario@capricornio.com.br',
-        role: initialRole,
-        department: capriUser.departamento || 'Operações e Logística',
-        status: 'Ativo',
-        rdvAccess: {
-          viajante: isTrav,
-          financeiro: isFin
-        }
-      };
+      const initial = buildActiveUserFromCapri(capriUser);
       StorageService.saveActiveUser(initial);
       return initial;
     }
@@ -98,6 +128,13 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
 
     return DEFAULT_USER;
   });
+
+  useEffect(() => {
+    if (!capriUser) return;
+    const synced = buildActiveUserFromCapri(capriUser);
+    StorageService.saveActiveUser(synced);
+    setActiveUser(synced);
+  }, [capriUser]);
 
   // Global domain state
   const [rdvs, setRdvs] = useState<RDVReport[]>(() => StorageService.getRDVs());
