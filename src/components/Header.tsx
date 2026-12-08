@@ -5,6 +5,7 @@ import { TalosBrainLogo } from './TalosBrainLogo';
 import RoleAvatar from './RoleAvatar';
 import { AVATAR_UPDATED_EVENT, loadUserAvatar, saveUserAvatar } from '../services/avatarStorage';
 import { AvatarConfig } from '../types/avatar';
+import AvatarRenderer from './avatar/AvatarRenderer';
 import AvatarStudioModal from './avatar/AvatarStudioModal';
 
 interface HeaderProps {
@@ -257,13 +258,22 @@ const Header: React.FC<HeaderProps> = ({
                     {userMenuOpen && (
                         <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
                             {/* Cabeçalho do usuário */}
-                            <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800">
-                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                                    {displayName}
-                                </p>
-                                <span className="inline-block mt-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">
-                                    {userRole}
-                                </span>
+                            <div className="px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
+                                <AvatarRenderer
+                                    config={customAvatarConfig}
+                                    name={displayName}
+                                    sizeClass="w-11 h-11"
+                                    className="rounded-full ring-2 ring-amber-400/50 shrink-0"
+                                    hideExtraBadge
+                                />
+                                <div className="min-w-0">
+                                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                        {displayName}
+                                    </p>
+                                    <span className="inline-block mt-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide">
+                                        {userRole}
+                                    </span>
+                                </div>
                             </div>
 
                             {/* Itens do Menu */}
@@ -277,7 +287,7 @@ const Header: React.FC<HeaderProps> = ({
                                     className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 flex items-center gap-2.5 transition-colors cursor-pointer"
                                 >
                                     <User size={14} className="text-indigo-500" />
-                                    <span>Personalizar Avatar (Opcional)</span>
+                                    <span>Personalizar Avatar</span>
                                 </button>
                                 <button
                                     type="button"

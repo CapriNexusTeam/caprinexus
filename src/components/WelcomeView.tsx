@@ -1,12 +1,24 @@
-import React, { useState } from 'react';
-import { 
-  ExternalLink, 
-  ShieldCheck,
-  QrCode
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Search,
+  Star,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  Pencil,
+  QrCode,
+  X
 } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
+import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
+import { MENU_ITEMS_CONFIG, MenuItemConfig } from './Sidebar';
 import { QrCodeScannerModal } from './common/QrCodeScannerModal';
 import { manutencaoService } from '../services/manutencaoService';
+import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
+import { AVATAR_UPDATED_EVENT, loadUserAvatar, saveUserAvatar } from '../services/avatarStorage';
+import { AvatarConfig } from '../types/avatar';
+import AvatarRenderer from './avatar/AvatarRenderer';
+import AvatarStudioModal from './avatar/AvatarStudioModal';
 
 interface WelcomeViewProps {
   userRole?: UserRole;
@@ -14,137 +26,317 @@ interface WelcomeViewProps {
   setView?: (view: View) => void;
 }
 
-export const WelcomeView: React.FC<WelcomeViewProps> = () => {
+const GROUP_BADGE_STYLES: Record<MenuItemConfig['group'], string> = {
+  gestao: 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/25',
+  operacoes_armazem: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25',
+  operacoes_classificacao: 'bg-amber-500/15 text-amber-400 border border-amber-500/25',
+  operacoes_balanca: 'bg-sky-500/15 text-sky-400 border border-sky-500/25',
+  manutencao: 'bg-orange-500/15 text-orange-400 border border-orange-500/25',
+  admin: 'bg-rose-500/15 text-rose-400 border border-rose-500/25'
+};
+
+function formatarDataCompletaPtBr(date: Date): string {
+  const weekday = date.toLocaleDateString('pt-BR', { weekday: 'long' });
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = date.toLocaleDateString('pt-BR', { month: 'long' });
+  const year = date.getFullYear();
+  const weekdayCap = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  return `${weekdayCap}, ${day} de ${month} de ${year}`;
+}
+
+export const WelcomeView: React.FC<WelcomeViewProps> = ({
+  userRole = 'requester',
+  user,
+  setView
+}) => {
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAllModules, setShowAllModules] = useState(false);
+
+  const userOrRole = user || userRole;
+  const displayName = user?.name || user?.displayName || user?.username || user?.email?.split('@')[0] || 'Colaborador';
+  const avatarIdentity = user?.username || user?.email || user?.id || displayName;
+  const userIdentifier = String(user?.id || user?.username || user?.email || 'anon').toLowerCase().trim();
+  const storageKey = `talos_favorites_${userIdentifier}`;
+
+  const [customAvatar, setCustomAvatar] = useState<AvatarConfig | null>(() => loadUserAvatar(avatarIdentity));
+  const [favorites, setFavorites] = useState<View[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? (JSON.parse(saved) as View[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const syncAvatar = () => {
+      setCustomAvatar(loadUserAvatar(avatarIdentity));
+    };
+    syncAvatar();
+    window.addEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
+    return () => window.removeEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
+  }, [avatarIdentity]);
+
+  useEffect(() => {
+    if (!userIdentifier || userIdentifier === 'anon') return;
+    fetchUserFavoritesFromTurso(userIdentifier)
+      .then(cloudFavs => {
+        if (Array.isArray(cloudFavs) && cloudFavs.length > 0) {
+          setFavorites(cloudFavs as View[]);
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(cloudFavs));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, [userIdentifier, storageKey]);
+
+  const handleToggleFavorite = (targetView: View, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setFavorites(prev => {
+      const exists = prev.includes(targetView);
+      const next = exists ? prev.filter(v => v !== targetView) : [...prev, targetView];
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {}
+      if (userIdentifier && userIdentifier !== 'anon') {
+        saveUserFavoritesToTurso(userIdentifier, next).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const allowedModules = useMemo(() => {
+    const permitted = MENU_ITEMS_CONFIG.filter(item => hasPermission(userOrRole, item.view));
+    const favSet = new Set(favorites);
+    const favItems = permitted.filter(item => favSet.has(item.view));
+    const otherItems = permitted.filter(item => !favSet.has(item.view));
+    return [...favItems, ...otherItems];
+  }, [userOrRole, favorites]);
+
+  const filteredModules = useMemo(() => {
+    const q = searchQuery
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+    if (!q) return allowedModules;
+    return allowedModules.filter(item =>
+      item.label
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [allowedModules, searchQuery]);
+
+  const visibleModules = useMemo(() => {
+    if (searchQuery.trim() || showAllModules) return filteredModules;
+    return filteredModules.slice(0, 12);
+  }, [filteredModules, searchQuery, showAllModules]);
+
+  const setorLabel =
+    user?.department ||
+    ROLE_DISPLAY_NAMES[user?.role || userRole] ||
+    String(user?.role || userRole);
+
+  const formattedDate = useMemo(() => formatarDataCompletaPtBr(new Date()), []);
 
   const handleScanSuccess = (tag: string) => {
     manutencaoService.openNovaOsModal(tag);
   };
 
   return (
-    <div className="relative w-full min-h-[calc(100vh-4rem)] flex flex-col justify-between items-center text-white overflow-hidden animate-fade-in px-4 py-8 sm:py-12">
-      {/* Fundo limpo sem fotografia */}
-      <div className="fixed inset-0 z-0 pointer-events-none welcome-background-art" aria-hidden="true">
-        <div className="absolute inset-0 bg-slate-950"></div>
-        <div className="absolute inset-0 bg-radial from-amber-950/20 via-transparent to-slate-950"></div>
+    <div className="relative w-full min-h-[calc(100vh-4rem)] bg-slate-950 text-white animate-fade-in">
+      <div className="fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+        <div className="absolute inset-0 bg-slate-950" />
+        <div className="absolute inset-0 bg-radial from-amber-500/[0.04] via-transparent to-slate-950" />
       </div>
 
-      {/* Central Static Presentation Card */}
-      <div className="relative z-10 max-w-2xl w-full mx-auto my-auto text-center is-welcome-theme">
-        <div className="bg-slate-900/80 backdrop-blur-xl border border-white/10 p-8 sm:p-12 rounded-3xl shadow-2xl shadow-black/80 space-y-6 relative overflow-hidden">
-          {/* Subtle warm decorative glow */}
-          <div className="absolute top-0 right-0 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20"></div>
-
-          {/* Central Animated Brain Icon & Security Badge */}
-          <div className="flex justify-center items-center py-2">
-            <div className="relative w-36 h-36 sm:w-40 sm:h-40 flex items-center justify-center">
-              {/* Halo sutil de energia alinhado com o círculo */}
-              <div className="absolute inset-0 translate-x-2 rounded-full bg-radial from-sky-500/20 via-rose-500/10 to-transparent blur-2xl pointer-events-none animate-pulse"></div>
-
-              {/* Borda azul redonda com os tracinhos - Deslocada para o lado direito para centralizar perfeitamente com o desenho */}
-              <div className="absolute w-32 h-32 sm:w-36 sm:h-36 translate-x-2 rounded-full border border-sky-400/40 border-dashed animate-[spin_32s_linear_infinite] pointer-events-none"></div>
-
-              {/* Ícone Oficial TALOS perfeitamente centralizado com animação viva */}
-              <div className="relative flex items-center justify-center talos-brain-living select-none">
-                <img 
-                  src="/talos-logo.png" 
-                  alt="CAPRI NEXUS" 
-                  className="w-24 h-24 sm:w-28 sm:h-28 object-contain drop-shadow-[0_8px_20px_rgba(14,165,233,0.35)]"
-                  loading="eager"
-                  decoding="async"
-                />
-
-                {/* Pulso de sinapse no lado das conexões */}
-                <span className="absolute top-2 right-3.5 w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_10px_#38bdf8] talos-synapse-node pointer-events-none"></span>
-                <span className="absolute bottom-5 right-0.5 w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#38bdf8] talos-synapse-node pointer-events-none" style={{ animationDelay: '0.9s' }}></span>
-                <span className="absolute top-1/2 right-0 w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_6px_#38bdf8] talos-synapse-node pointer-events-none" style={{ animationDelay: '1.6s' }}></span>
-              </div>
-
-              {/* Selo de Segurança com Símbolo de Verificação (ShieldCheck) anterior */}
-              <div 
-                className="absolute bottom-1 right-1 sm:bottom-2 sm:right-2 p-1.5 sm:p-2 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/30 border border-amber-300 flex items-center justify-center cursor-default z-10 transform hover:scale-105 transition-transform"
-                title="CAPRI NEXUS • Sistema Homologado"
-              >
-                <ShieldCheck size={16} strokeWidth={2.6} />
-              </div>
-            </div>
+      <div className="relative z-10 max-w-6xl mx-auto px-6 pt-10 pb-12 space-y-8">
+        {/* Cabeçalho da Home com Avatar Integrado à Saudação */}
+        <div className="flex items-center gap-4">
+          <div className="relative w-14 h-14 shrink-0">
+            <AvatarRenderer
+              config={customAvatar}
+              name={displayName}
+              sizeClass="w-14 h-14 text-lg"
+              className="ring-2 ring-amber-500/40 bg-slate-900 rounded-full"
+              hideExtraBadge
+            />
+            <button
+              type="button"
+              onClick={() => setAvatarStudioOpen(true)}
+              title="Personalizar avatar"
+              aria-label="Personalizar avatar"
+              className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-slate-800 hover:bg-indigo-600 text-slate-200 border border-slate-700 shadow-md flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Pencil size={11} />
+            </button>
           </div>
 
-          {/* Título de Boas-Vindas */}
-          <div className="pt-1">
-            <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
-              Bem-vindo
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight truncate">
+              Olá, {displayName}
             </h1>
+            <p className="text-xs sm:text-sm text-slate-400 mt-0.5 truncate">
+              {formattedDate} • Setor: {setorLabel}
+            </p>
           </div>
+        </div>
 
-          {/* Esteira Operacional de Valor */}
-          <div className="max-w-xl mx-auto pt-1">
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold text-slate-300">
-              <span className="px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60 text-slate-200">
-                Registro de Dados
-              </span>
-              <span className="text-amber-400 font-bold">→</span>
-              <span className="px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60 text-slate-200">
-                Organização
-              </span>
-              <span className="text-amber-400 font-bold">→</span>
-              <span className="px-3 py-1 rounded-lg bg-slate-800/80 border border-slate-700/60 text-slate-200">
-                Análise
-              </span>
-              <span className="text-amber-400 font-bold">→</span>
-              <span className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold">
-                Tomada de Decisão
-              </span>
+        {/* Barra de Seção: ACESSO RÁPIDO + Busca */}
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              ACESSO RÁPIDO
+            </span>
+
+            <div className="relative w-full sm:w-64">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Pesquisar módulo..."
+                aria-label="Pesquisar módulo"
+                className="w-full h-9 pl-9 pr-8 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500/70 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpar pesquisa"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Botão de Destaque Mobile: Escanear QR Code para Abertura Rápida de O.S */}
-          <div className="pt-3 max-w-sm mx-auto w-full">
+          {/* Botão Mobile de QR Code: visível apenas no celular */}
+          <div className="block md:hidden">
             <button
               type="button"
               onClick={() => setIsScannerOpen(true)}
-              className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-blue-950/60 border border-blue-400/30 transition-all duration-200 active:scale-95 cursor-pointer"
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg border border-blue-400/30 transition-all cursor-pointer"
             >
-              <QrCode size={18} className="text-amber-300 shrink-0" />
+              <QrCode size={16} className="text-amber-300 shrink-0" />
               <span>Escanear QR Code (Abrir O.S.)</span>
             </button>
           </div>
 
-          {/* Action Links */}
-          <div className="pt-2 flex items-center justify-center max-w-xs mx-auto">
-            <a
-              href="https://www.capricorniocoffees.com.br/?lang=pt"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-6 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-bold flex items-center justify-center gap-2 border border-white/15 backdrop-blur-md transition-all hover:border-amber-400/40 shadow-lg"
-            >
-              <span>Visitar Site Oficial</span>
-              <ExternalLink size={14} />
-            </a>
-          </div>
+          {/* Grade Compacta de Módulos (4 colunas no desktop) */}
+          {visibleModules.length === 0 ? (
+            <div className="rounded-xl bg-slate-900/50 border border-slate-800/80 p-8 text-center text-xs text-slate-400">
+              Nenhum módulo encontrado para "{searchQuery}".
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {visibleModules.map(item => {
+                const isFav = favorites.includes(item.view);
+                const badgeClass = GROUP_BADGE_STYLES[item.group] || GROUP_BADGE_STYLES.gestao;
+
+                return (
+                  <div
+                    key={item.view}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setView?.(item.view)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setView?.(item.view);
+                      }
+                    }}
+                    className="group px-4 py-3.5 rounded-xl bg-slate-900/50 border border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/80 flex items-center justify-between gap-2.5 transition-all cursor-pointer select-none"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}>
+                        {item.icon}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-100 truncate">
+                        {item.label}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={e => handleToggleFavorite(item.view, e)}
+                        title={isFav ? 'Remover dos favoritos' : 'Fixar nos favoritos'}
+                        aria-label={isFav ? 'Remover dos favoritos' : 'Fixar nos favoritos'}
+                        className={`p-1 rounded-md transition-colors cursor-pointer ${
+                          isFav
+                            ? 'text-amber-400 hover:text-amber-300'
+                            : 'text-slate-600 hover:text-amber-400 opacity-70 group-hover:opacity-100'
+                        }`}
+                      >
+                        <Star size={13} className={isFav ? 'fill-amber-400' : ''} />
+                      </button>
+                      <ArrowUpRight
+                        size={14}
+                        className="text-slate-500 group-hover:text-slate-300 transition-colors"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Botão Expandir / Recolher quando houver mais de 12 módulos */}
+          {!searchQuery.trim() && filteredModules.length > 12 && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAllModules(prev => !prev)}
+                className="px-4 py-2 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {showAllModules ? (
+                  <>
+                    <ChevronUp size={14} />
+                    <span>Mostrar menos</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown size={14} />
+                    <span>Mostrar todos os {filteredModules.length} módulos</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Rodapé institucional discreto */}
+        <div className="pt-6 border-t border-slate-900 text-center text-[11px] text-slate-500">
+          Capricórnio Coffees • Ourinhos - SP
         </div>
       </div>
 
-      {/* Modal Integrado de Leitura de QR Code */}
+      {/* Modal Integrado de Leitura de QR Code (Mobile) */}
       <QrCodeScannerModal
         isOpen={isScannerOpen}
         onClose={() => setIsScannerOpen(false)}
         onScan={handleScanSuccess}
       />
 
-      {/* Static Footer with Capricornio Coffees Identity */}
-      <div className="relative z-10 text-center space-y-1.5 pt-6 text-slate-400 text-xs">
-        <p className="font-black text-slate-200 uppercase tracking-widest text-sm">
-          Capricornio Coffees
-        </p>
-        <p className="font-semibold text-amber-400/90 text-xs tracking-wider uppercase">
-          OURINHOS - SÃO PAULO - BRASIL
-        </p>
-        <p className="text-[11px] text-slate-400">
-          Excelência do produtor ao cliente final • Rua Hugo Luz, nº 361, Vila Santos Dumont, Ourinhos, SP 19908-120
-        </p>
-      </div>
+      {/* Estúdio Opcional de Avatar */}
+      <AvatarStudioModal
+        isOpen={avatarStudioOpen}
+        onClose={() => setAvatarStudioOpen(false)}
+        currentName={displayName}
+        currentConfig={customAvatar}
+        onSave={nextConfig => {
+          saveUserAvatar(avatarIdentity, nextConfig);
+          setCustomAvatar(nextConfig);
+        }}
+      />
     </div>
   );
 };
