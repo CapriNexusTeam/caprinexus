@@ -310,8 +310,8 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
 
   // 1. Produção Média Diária Oficial — Últimos 30 Dias Corridos
   const metricas30Dias = useMemo(() => {
-    return calcularMediaProducao30DiasOficial(apontamentos);
-  }, [apontamentos]);
+    return calcularMediaProducao30DiasOficial(apontamentos, 800, guias);
+  }, [apontamentos, guias]);
 
   const producaoMedia30Dias = metricas30Dias.mediaDiaria;
 

@@ -630,7 +630,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
   const handleAddGuia = async (guiaData: Omit<GuiaRebeneficio, 'id'>) => {
     const id = `guia-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
     const currentMaxOrdem = guias.reduce((max, g) => Math.max(max, g.ordem || 0), 0);
-    const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
+    const media = calcularMediaProducao30DiasOficial(apontamentos, 800, guias).mediaDiaria || 800;
     let dataInicio = guiaData.dataInicioProcessamento;
     if (guiaData.status === 'Em execução' && !dataInicio) {
       dataInicio = getHojeStr();
@@ -789,7 +789,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       if (!finalGuia.dataInicioProcessamento || finalGuia.dataInicioProcessamento === guiaAnterior.dataInicioProcessamento) {
         finalGuia.dataInicioProcessamento = getHojeStr();
       }
-      const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
+      const media = calcularMediaProducao30DiasOficial(apontamentos, 800, guias).mediaDiaria || 800;
       finalGuia.previsaoTermino = calcularPrevisaoTerminoAutomatica(
         { ...finalGuia, dataInicioProcessamento: finalGuia.dataInicioProcessamento },
         guias,
@@ -882,7 +882,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
       if (guiaAlvo.status !== 'Em execução' || !updatedDataInicio || guiaAlvo.numeroGuia === 'TRC359326') {
         updatedDataInicio = getHojeStr();
       }
-      const media = calcularMediaProducao30DiasOficial(apontamentos).mediaDiaria || 800;
+      const media = calcularMediaProducao30DiasOficial(apontamentos, 800, guias).mediaDiaria || 800;
       updatedPrevisao = calcularPrevisaoTerminoAutomatica(
         { ...guiaAlvo, status: newStatus, dataInicioProcessamento: updatedDataInicio },
         guias,

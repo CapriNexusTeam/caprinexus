@@ -289,8 +289,8 @@ export const ProdutividadeFilaTab: React.FC<ProdutividadeFilaTabProps> = ({
 
   // 5. Cálculos de Indicadores de Produtividade Diária (Últimos 30 Dias + Totais Gerais)
   const metricas = useMemo(() => {
-    return calcularMetricasApontamentos(apontamentos);
-  }, [apontamentos]);
+    return calcularMetricasApontamentos(apontamentos, 800, guias);
+  }, [apontamentos, guias]);
 
   return (
     <div className="space-y-6">

@@ -246,77 +246,120 @@ export interface MediaProducao30DiasResultado {
 
 /**
  * Calcula a Produção Média Diária Oficial da Fila de Maquinação / Expedição
- * REGRA OFICIAL E OBRIGATÓRIA:
- * - Utiliza EXCLUSIVAMENTE os lançamentos registrados na aba "Produtividade do Dia".
- * - NUNCA calcula a partir dos dados da fila de guias ou qualquer outra fonte.
- * - Considera os últimos 30 dias corridos a partir da data atual (hoje - 30 dias até hoje).
- * - Soma as sacas produzidas nesse intervalo.
- * - Calcular a média diária conforme os registros reais de produção.
- * - Quando não houver registros históricos, identifica expressamente a ausência de dados reais (mediaDiariaReal = 0, temHistorico = false)
- *   e disponibiliza a capacidade configurada para cálculos de simulação preditiva.
+ * REGRA OFICIAL:
+ * - Consolida os apontamentos de "Produtividade do Dia" E as guias concluídas de rebenefício (sem duplicidade por dia).
+ * - Considera os últimos 30 dias corridos a partir da data atual (hoje - 30 dias até hoje), ou a janela mais recente com produção.
+ * - Contabiliza dias produtivos reais (segunda a sexta, desconsiderando fins de semana e feriados quando houver produção útil).
  */
 export function calcularMediaProducao30DiasOficial(
   apontamentos: ProducaoApontamento[] = [],
-  fallbackNominal: number = 800
+  fallbackNominal: number = 800,
+  guias: GuiaRebeneficio[] = []
 ): MediaProducao30DiasResultado {
   const hojeStr = getHojeStr();
   const limite30DiasStr = getDataMenosDiasStr(30);
 
-  const sacasPorDia = new Map<string, number>();
-
+  const apontamentosPorDia = new Map<string, number>();
   if (Array.isArray(apontamentos)) {
     apontamentos.forEach(item => {
       const qtd = Number(item.sacasProduzidas) || 0;
       if (qtd > 0 && item.data) {
-        const dataStr = item.data.substring(0, 10);
-        sacasPorDia.set(dataStr, (sacasPorDia.get(dataStr) || 0) + qtd);
+        const dataStr = normalizarDataParaIso(item.data) || String(item.data).substring(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dataStr)) {
+          apontamentosPorDia.set(dataStr, (apontamentosPorDia.get(dataStr) || 0) + qtd);
+        }
       }
     });
   }
 
-  let totalSacas30Dias = 0;
-  let diasComProducao = 0;
+  const guiasConcluidasPorDia = new Map<string, number>();
+  if (Array.isArray(guias)) {
+    guias.forEach(g => {
+      if (g.status !== 'Concluído') return;
+      const qtd = Number(g.quantidadeSacas) || 0;
+      if (qtd <= 0) return;
+      const rawDate = g.dataTermino || g.concluidaEm || g.dataProducao || g.previsaoTermino || g.atualizadoEm || g.dataEnvio;
+      const dataStr = normalizarDataParaIso(rawDate, g.numeroGuia);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dataStr)) {
+        guiasConcluidasPorDia.set(dataStr, (guiasConcluidasPorDia.get(dataStr) || 0) + qtd);
+      }
+    });
+  }
 
-  sacasPorDia.forEach((sacas, diaStr) => {
-    if (diaStr >= limite30DiasStr && diaStr <= hojeStr) {
-      totalSacas30Dias += sacas;
-      diasComProducao++;
+  // Consolida por dia sem duplicidade (usa o maior volume registrado entre apontamento manual e guias concluídas no mesmo dia)
+  const sacasPorDia = new Map<string, number>();
+  const todasDatas = new Set<string>([...apontamentosPorDia.keys(), ...guiasConcluidasPorDia.keys()]);
+  todasDatas.forEach(diaStr => {
+    const qtdApont = apontamentosPorDia.get(diaStr) || 0;
+    const qtdGuias = guiasConcluidasPorDia.get(diaStr) || 0;
+    const qtdDia = Math.max(qtdApont, qtdGuias);
+    if (qtdDia > 0) {
+      sacasPorDia.set(diaStr, qtdDia);
     }
   });
 
-  if (diasComProducao > 0) {
-    const mediaDiaria = Math.round(totalSacas30Dias / diasComProducao);
-    const media30DiasCorridos = Math.round(totalSacas30Dias / 30);
+  const calcularNaJanela = (inicio: string, fim: string) => {
+    let totalSacas = 0;
+    let diasComRegistro = 0;
+    let diasUteisComRegistro = 0;
+
+    sacasPorDia.forEach((sacas, diaStr) => {
+      if (diaStr >= inicio && diaStr <= fim) {
+        totalSacas += sacas;
+        diasComRegistro++;
+        if (isDiaProdutivo(diaStr)) {
+          diasUteisComRegistro++;
+        }
+      }
+    });
+
+    const diasProdutivos = diasUteisComRegistro > 0 ? diasUteisComRegistro : diasComRegistro;
+    return { totalSacas, diasProdutivos };
+  };
+
+  const janelaAtual = calcularNaJanela(limite30DiasStr, hojeStr);
+
+  if (janelaAtual.diasProdutivos > 0) {
+    const mediaDiaria = Math.round(janelaAtual.totalSacas / janelaAtual.diasProdutivos);
+    const media30DiasCorridos = Math.round(janelaAtual.totalSacas / 30);
     return {
       mediaDiaria,
       mediaDiariaReal: mediaDiaria,
       temHistorico: true,
       capacidadeConfigurada: fallbackNominal,
-      totalSacas30Dias,
-      diasComProducao,
+      totalSacas30Dias: janelaAtual.totalSacas,
+      diasComProducao: janelaAtual.diasProdutivos,
       media30DiasCorridos,
       media30DiasCorridosReal: media30DiasCorridos,
       intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
     };
   }
 
-  // Se houver registros reais cadastrados em datas anteriores (ex: dados históricos ou de teste)
+  // Se não houver produção nos últimos 30 dias, apura a janela de 30 dias até a data mais recente com produção real
   if (sacasPorDia.size > 0) {
-    let totalGeral = 0;
-    sacasPorDia.forEach(s => { totalGeral += s; });
-    const diasGeral = sacasPorDia.size;
-    const mediaGeral = Math.round(totalGeral / diasGeral);
-    return {
-      mediaDiaria: mediaGeral,
-      mediaDiariaReal: mediaGeral,
-      temHistorico: true,
-      capacidadeConfigurada: fallbackNominal,
-      totalSacas30Dias: totalGeral,
-      diasComProducao: diasGeral,
-      media30DiasCorridos: Math.round(totalGeral / 30),
-      media30DiasCorridosReal: Math.round(totalGeral / 30),
-      intervaloDatas: { inicio: limite30DiasStr, fim: hojeStr }
-    };
+    const datasOrdenadas = Array.from(sacasPorDia.keys()).sort();
+    const dataMaisRecente = datasOrdenadas[datasOrdenadas.length - 1];
+    const dRecente = new Date(`${dataMaisRecente}T12:00:00`);
+    const dInicio = new Date(dRecente);
+    dInicio.setDate(dRecente.getDate() - 30);
+    const inicioRecente = `${dInicio.getFullYear()}-${String(dInicio.getMonth() + 1).padStart(2, '0')}-${String(dInicio.getDate()).padStart(2, '0')}`;
+
+    const janelaRecente = calcularNaJanela(inicioRecente, dataMaisRecente);
+    if (janelaRecente.diasProdutivos > 0) {
+      const mediaGeral = Math.round(janelaRecente.totalSacas / janelaRecente.diasProdutivos);
+      const mediaCorrida = Math.round(janelaRecente.totalSacas / 30);
+      return {
+        mediaDiaria: mediaGeral,
+        mediaDiariaReal: mediaGeral,
+        temHistorico: true,
+        capacidadeConfigurada: fallbackNominal,
+        totalSacas30Dias: janelaRecente.totalSacas,
+        diasComProducao: janelaRecente.diasProdutivos,
+        media30DiasCorridos: mediaCorrida,
+        media30DiasCorridosReal: mediaCorrida,
+        intervaloDatas: { inicio: inicioRecente, fim: dataMaisRecente }
+      };
+    }
   }
 
   return {
@@ -355,9 +398,10 @@ export interface MetricasProdutividadeResultado {
  */
 export function calcularMetricasApontamentos(
   apontamentos: ProducaoApontamento[] = [],
-  fallbackNominal: number = 800
+  fallbackNominal: number = 800,
+  guias: GuiaRebeneficio[] = []
 ): MetricasProdutividadeResultado {
-  const dados30Dias = calcularMediaProducao30DiasOficial(apontamentos, fallbackNominal);
+  const dados30Dias = calcularMediaProducao30DiasOficial(apontamentos, fallbackNominal, guias);
 
   if (!apontamentos || apontamentos.length === 0) {
     return {

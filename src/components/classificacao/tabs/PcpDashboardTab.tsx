@@ -108,10 +108,10 @@ export const PcpDashboardTab: React.FC<PcpDashboardTabProps> = ({
   // Controle de abertura do modal de visualização do calendário de feriados
   const [modalFeriadosAberto, setModalFeriadosAberto] = useState(false);
 
-  // Média Oficial Calculada dos últimos 30 dias com base EXCLUSIVAMENTE nos apontamentos da aba "Produtividade do Dia"
+  // Média Oficial Calculada dos últimos 30 dias consolidando apontamentos e guias concluídas
   const dadosMediaOficial = useMemo(() => {
-    return calcularMediaProducao30DiasOficial(apontamentos);
-  }, [apontamentos]);
+    return calcularMediaProducao30DiasOficial(apontamentos, 800, guias);
+  }, [apontamentos, guias]);
 
   const producaoMediaOficial = dadosMediaOficial.mediaDiaria;
 
@@ -478,7 +478,7 @@ Equipe PCP / Armazém Caprinexus`;
             <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
               <span>Sacas produzidas:</span>
               <strong className="font-mono text-slate-900 dark:text-slate-200 font-bold">
-                {dadosMediaOficial.totalSacas30Dias.toLocaleString('pt-BR')} sc ({dadosMediaOficial.diasComProducao} {dadosMediaOficial.diasComProducao === 1 ? 'dia' : 'dias'})
+                {dadosMediaOficial.totalSacas30Dias.toLocaleString('pt-BR')} sc ({dadosMediaOficial.diasComProducao} {dadosMediaOficial.diasComProducao === 1 ? 'dia produtivo' : 'dias produtivos'})
               </strong>
             </div>
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
