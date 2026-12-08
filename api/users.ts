@@ -356,7 +356,7 @@ export default async function handler(req: any, res: any) {
         ? true
         : Boolean(body.isMaster === true && resolvedUsername !== 'wilianjcr');
 
-      const mergedRaw = {
+      const mergedRaw: Record<string, any> = {
         ...existingRaw,
         id: resolvedUserId,
         username: resolvedUsername,

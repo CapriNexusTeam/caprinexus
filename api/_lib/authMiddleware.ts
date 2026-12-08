@@ -1,7 +1,7 @@
 // api/_lib/authMiddleware.ts
 // Middleware centralizado de Autenticação (Token Assinado HMAC-SHA256) e RBAC no servidor via Turso.
 
-import crypto from 'node:crypto';
+import * as crypto from 'node:crypto';
 import type { Client } from '@libsql/client/web';
 import { getServerTursoConfig, getSharedTursoClient } from './tursoClient.js';
 
