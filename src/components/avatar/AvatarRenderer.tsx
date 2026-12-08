@@ -49,8 +49,6 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
 
         const avatar = createAvatar(avataaars, {
             style: ['default'],
-            scale: 94,
-            translateY: 6,
             backgroundColor: [bgHex],
             skinColor: [skinHex],
             top: [config.hair || 'shortFlat'],
@@ -83,16 +81,21 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
         );
     }
 
+    const resolvedBgHex = config ? `#${stripHash(config.bgTone, 'e8edff')}` : '#E2E8F0';
+
     return (
         <div
             className={`${sizeClass} rounded-full relative shrink-0 select-none ${className}`}
             title={title || name || 'Avatar personalizado'}
         >
-            <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-slate-900 shadow-xs">
+            <div
+                className="w-full h-full rounded-full overflow-hidden flex items-center justify-center shadow-xs"
+                style={{ backgroundColor: resolvedBgHex }}
+            >
                 <img
                     src={dataUri}
                     alt={name ? `Avatar de ${name}` : 'Avatar personalizado'}
-                    className="w-full h-full object-cover object-center block scale-105"
+                    className="w-full h-full object-cover object-center block scale-100 translate-y-0.5"
                     draggable={false}
                 />
             </div>

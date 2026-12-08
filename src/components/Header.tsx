@@ -251,7 +251,7 @@ const Header: React.FC<HeaderProps> = ({
                             role={userRole}
                             email={userEmail}
                             username={displayName}
-                            size="w-8 h-8"
+                            size="w-9 h-9"
                             avatarConfig={customAvatarConfig}
                         />
                         <span className="text-xs font-bold max-w-[90px] sm:max-w-[130px] truncate hidden sm:inline">

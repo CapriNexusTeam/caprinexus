@@ -65,7 +65,7 @@ const RoleAvatar: React.FC<RoleAvatarProps> = ({
   const effectiveCustomAvatar = avatarConfig !== undefined ? avatarConfig : storedCustomAvatar;
   if (effectiveCustomAvatar) {
     return (
-      <div className={`${size} rounded-full overflow-hidden flex items-center justify-center bg-slate-900 ring-2 ring-amber-400/70 shrink-0`}>
+      <div className={`${size} rounded-full overflow-hidden flex items-center justify-center bg-[#E2E8F0] ring-2 ring-amber-400/70 shrink-0`}>
         <AvatarRenderer
           config={effectiveCustomAvatar}
           name={username || email}
