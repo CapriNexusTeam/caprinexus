@@ -2,6 +2,15 @@
 import firebase from 'firebase/compat/app';
 // FIX: Removed 'ProjectTask' from import as it does not exist in types.ts.
 import { UserRole, Ticket, Asset, AuditLog, AppUser, InventoryItem, MaintenancePlan, Project, RecycledItem, Guia, Boletim, ProductionEntry } from '../types';
+import {
+    SYSTEM_LOGS_UPDATED_EVENT,
+    logSystemEvent,
+    loadCachedSystemAuditLogs,
+    fetchSystemAuditLogsFromTurso,
+    fetchSystemAuditLogsCountFromTurso,
+    deleteSystemAuditLog,
+    batchDeleteSystemAuditLogs
+} from './systemLogService';
 import { db, auth, firebaseConfig } from './firebaseConfig';
 import { NcAcRecord } from '../types/ncAcTypes';
 import {
@@ -772,12 +781,11 @@ export const toggleUserAssetFavorite = async (userId: string, assetId: string, i
 // --- Auditing ---
 export const createAuditLog = async (logData: Omit<AuditLog, 'id' | 'createdAt'>) => {
     try {
-        const sanitizedDetails = logData.details ? JSON.parse(JSON.stringify(logData.details)) : {};
-        // Fix: Use v8 firestore add syntax
-        await db.collection('auditLogs').add({
-            ...logData,
-            details: sanitizedDetails,
-            createdAt: firestoreDate(),
+        await logSystemEvent({
+            action: logData.action,
+            username: logData.userEmail,
+            level: logData.userRole,
+            details: logData.details
         });
     } catch (e) {
         console.warn("Falha silenciosa ao criar log de auditoria:", e);
@@ -785,47 +793,44 @@ export const createAuditLog = async (logData: Omit<AuditLog, 'id' | 'createdAt'>
 };
 
 export const getAuditLogsSubscription = (callback: (logs: AuditLog[]) => void, limitCount: number) => {
-    // Fix: Use v8 firestore query syntax
-    const q = db.collection('auditLogs').orderBy('createdAt', 'desc').limit(limitCount);
-    return q.onSnapshot((snapshot) => {
-        const logs = snapshot.docs.map(doc => mapDocToData<AuditLog>(doc));
-        callback(logs);
-    }, (error) => {
-        console.error("Error fetching audit logs", error);
-    });
+    let active = true;
+    const targetLimit = Math.max(limitCount || 300, 300);
+
+    const deliverCached = () => {
+        if (!active) return;
+        callback(loadCachedSystemAuditLogs().slice(0, targetLimit));
+    };
+
+    deliverCached();
+    fetchSystemAuditLogsFromTurso(targetLimit)
+        .then((logs) => {
+            if (active) callback(logs);
+        })
+        .catch(() => {});
+
+    const onUpdated = () => deliverCached();
+    if (typeof window !== 'undefined') {
+        window.addEventListener(SYSTEM_LOGS_UPDATED_EVENT, onUpdated);
+    }
+
+    return () => {
+        active = false;
+        if (typeof window !== 'undefined') {
+            window.removeEventListener(SYSTEM_LOGS_UPDATED_EVENT, onUpdated);
+        }
+    };
 };
 
 export const getAuditLogsTotalCount = async (): Promise<number> => {
-    try {
-        const snap = await db.collection('auditLogs').get();
-        return snap.size;
-    } catch {
-        return 0;
-    }
+    return fetchSystemAuditLogsCountFromTurso();
 };
 
 export const deleteAuditLog = async (logId: string): Promise<void> => {
-    try {
-        await db.collection('auditLogs').doc(logId).delete();
-    } catch (e) {
-        handleFirestoreError(e, OperationType.DELETE, `auditLogs/${logId}`);
-    }
+    await deleteSystemAuditLog(logId);
 };
 
 export const batchDeleteAuditLogs = async (logIds: string[]): Promise<void> => {
-    try {
-        const batchSize = 400;
-        for (let i = 0; i < logIds.length; i += batchSize) {
-            const chunk = logIds.slice(i, i + batchSize);
-            const batch = db.batch();
-            chunk.forEach(id => {
-                batch.delete(db.collection('auditLogs').doc(id));
-            });
-            await batch.commit();
-        }
-    } catch (e) {
-        handleFirestoreError(e, OperationType.DELETE, 'auditLogs/batch');
-    }
+    await batchDeleteSystemAuditLogs(logIds);
 };
 
 export interface SystemBackupRecord {

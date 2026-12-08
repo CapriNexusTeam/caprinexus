@@ -21,6 +21,7 @@ import { FinanceAuditModal } from './components/FinanceAuditModal';
 import { RDVReport, Expense, MileageRecord } from './types/rdv';
 import { StorageService, ActiveUser, DEFAULT_USER, RdvTab } from './services/storage';
 import { useAuth } from '../../context/AuthContext';
+import { logSystemEvent } from '../../services/systemLogService';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabs, TabItem } from '../ModuleTabs';
@@ -345,6 +346,21 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
 
     setRdvs(updated);
     StorageService.saveRDVs(updated);
+    try {
+      if (!exists || previous?.status !== savedRdv.status) {
+        void logSystemEvent({
+          action: isChangingToFinancialStatus ? 'rdv_conferencia_financeira' : exists ? 'rdv_atualizado' : 'rdv_criado',
+          category: 'ASSET',
+          details: {
+            summary: `${savedRdv.code || savedRdv.id} (${savedRdv.status})`,
+            rdvId: savedRdv.id,
+            code: savedRdv.code,
+            status: savedRdv.status,
+            employeeName: savedRdv.employeeName
+          }
+        });
+      }
+    } catch (_) {}
   };
 
   const handleDeleteRDVs = (idsToDelete: string[]) => {

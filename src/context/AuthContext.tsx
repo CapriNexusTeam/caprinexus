@@ -11,6 +11,7 @@ import {
   fetchUserFromTursoByIdentity
 } from '../services/userAccessService';
 import { isAdminOrMaster } from '../rbac';
+import { logSystemEvent } from '../services/systemLogService';
 
 /**
  * Garante sessão autenticada real no Firebase Auth para prover request.auth
@@ -625,6 +626,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           setUser(loggedUser);
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+          try {
+            void logSystemEvent({
+              action: 'login',
+              category: 'AUTH',
+              userId: loggedUser.id,
+              username: loggedUser.email || loggedUser.username,
+              userName: loggedUser.name || loggedUser.displayName,
+              level: loggedUser.role,
+              details: {
+                username: loggedUser.username,
+                email: loggedUser.email,
+                role: loggedUser.role
+              },
+              userSnapshot: loggedUser
+            });
+          } catch (_) {}
           await syncFirebaseAuthSession(loggedUser, pass);
 
           // Atualiza catálogo local para manter sincronizado
@@ -862,6 +879,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         setUser(loggedUser);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+        try {
+          void logSystemEvent({
+            action: 'login',
+            category: 'AUTH',
+            userId: loggedUser.id,
+            username: loggedUser.email || loggedUser.username,
+            userName: loggedUser.name || loggedUser.displayName,
+            level: loggedUser.role,
+            details: {
+              username: loggedUser.username,
+              email: loggedUser.email,
+              role: loggedUser.role
+            },
+            userSnapshot: loggedUser
+          });
+        } catch (_) {}
 
         const accounts = getStoredAccounts();
         const existingIdx = accounts.findIndex(a =>
@@ -1035,6 +1068,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       );
       if (!proceed) return;
     }
+
+    // 1.5 Registra evento de logout antes da limpeza da sessão
+    try {
+      if (user) {
+        void logSystemEvent({
+          action: 'logout',
+          category: 'AUTH',
+          userId: user.id,
+          username: user.email || user.username,
+          userName: user.name || user.displayName,
+          level: user.role,
+          details: {
+            username: user.username,
+            email: user.email,
+            role: user.role
+          },
+          userSnapshot: user
+        });
+      }
+    } catch (_) {}
 
     // 2. Limpeza profunda de tokens de sessão, rascunhos voláteis e caches operacionais entre usuários
     try {

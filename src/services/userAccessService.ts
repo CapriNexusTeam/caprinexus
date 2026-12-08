@@ -13,6 +13,7 @@ import firebase from 'firebase/compat/app';
 import 'firebase/compat/auth';
 import { db, auth, firebaseConfig } from './firebaseConfig';
 import { systemSyncService } from './systemSyncService';
+import { logSystemEvent } from './systemLogService';
 
 export interface EffectiveAccessResult {
   userId: string;
@@ -775,6 +776,20 @@ export async function saveUserAccess(
 
   const broadcastUsername = readBackUser?.username || extraUpdates?.username || payload.username || '';
   const broadcastEmail = readBackUser?.email || extraUpdates?.email || payload.email || '';
+
+  try {
+    void logSystemEvent({
+      action: 'update_permissions',
+      category: 'USER',
+      details: {
+        targetUserId: userId,
+        username: broadcastUsername,
+        email: broadcastEmail,
+        allowedModules: normalizedModules,
+        specialCapabilities: normalizedCapabilities
+      }
+    });
+  } catch (_) {}
 
     // 4. Invalida e sincroniza o armazenamento local (localStorage)
     try {

@@ -29,6 +29,7 @@ import { Card, Spinner, Badge, Button } from '../../ui';
 import { AuditLog, UserRole } from '../../../types';
 import { ROLE_DISPLAY_NAMES } from '../../../rbac';
 import { deleteAuditLog, batchDeleteAuditLogs, getAuditLogsTotalCount } from '../../../services/firebaseService';
+import { fetchSystemAuditLogsFromTurso, fetchSystemAuditLogsCountFromTurso } from '../../../services/systemLogService';
 import { StandardDetailModal } from '../../common';
 
 export interface AuditingTabProps {
@@ -67,9 +68,26 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
 
   // Contagem global total de eventos no banco de dados
   const [totalBancoCount, setTotalBancoCount] = useState<number>(0);
+  const [isRefreshingTurso, setIsRefreshingTurso] = useState<boolean>(false);
+
+  const handleRefreshFromTurso = async () => {
+    setIsRefreshingTurso(true);
+    try {
+      const [, total] = await Promise.all([
+        fetchSystemAuditLogsFromTurso(300),
+        fetchSystemAuditLogsCountFromTurso()
+      ]);
+      setTotalBancoCount(total);
+    } catch (_) {
+      // Silencioso
+    } finally {
+      setIsRefreshingTurso(false);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
+    fetchSystemAuditLogsFromTurso(300).catch(() => {});
     getAuditLogsTotalCount().then((count) => {
       if (isMounted && count > 0) {
         setTotalBancoCount(count);
@@ -450,10 +468,10 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
               className="px-3 py-2 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
             >
               <option value="ALL">Todas as Categorias</option>
-              <option value="AUTH">Logins & Sessões</option>
+              <option value="AUTH">Logins e Sessões</option>
               <option value="TICKET">Ordens de Serviço</option>
-              <option value="ASSET">Ativos & Cadastros</option>
-              <option value="USER">Segurança & Usuários</option>
+              <option value="ASSET">Ativos e Cadastros</option>
+              <option value="USER">Segurança e Usuários</option>
               <option value="OTHER">Outras Ações</option>
             </select>
           </div>
@@ -475,8 +493,18 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
           </div>
         </div>
 
-        {/* Botões de Ação: Limpeza por Período & Exportar CSV */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Botões de Ação: Atualizar, Limpeza por Período e Exportar CSV */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={handleRefreshFromTurso}
+            disabled={isRefreshingTurso}
+            className="px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title="Atualizar logs diretamente do Turso"
+          >
+            <RotateCcw size={14} className={isRefreshingTurso ? 'animate-spin' : ''} /> Atualizar
+          </button>
+
           <button
             type="button"
             onClick={() => setIsPeriodCleanModalOpen(true)}

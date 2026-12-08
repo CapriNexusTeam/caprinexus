@@ -66,7 +66,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [hasMoreUsers, setHasMoreUsers] = useState(false);
   
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
-  const [auditLogLimit, setAuditLogLimit] = useState(100);
+  const [auditLogLimit, setAuditLogLimit] = useState(300);
   const [hasMoreAuditLogs, setHasMoreAuditLogs] = useState(true);
   
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -233,10 +233,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [user?.id, userRole, userEmail, ticketLimit, userLimit, auditLogLimit, inventoryLimit, maintenancePlanLimit]);
   
   const logAction = useCallback((action: string, details?: Record<string, any>) => {
-    if (userEmail && userRole) {
-      firebaseService.createAuditLog({ userEmail, userRole, action, details });
-    }
-  }, [userEmail, userRole]);
+    const actor = userEmail || user?.username || user?.name || 'sistema';
+    const role: UserRole = userRole || (user?.role as UserRole) || 'requester';
+    firebaseService.createAuditLog({ userEmail: actor, userRole: role, action, details });
+  }, [userEmail, userRole, user?.username, user?.name, user?.role]);
 
   const loadMore = (collection: 'tickets' | 'users' | 'auditLogs' | 'inventory' | 'maintenancePlans') => {
     switch (collection) {
