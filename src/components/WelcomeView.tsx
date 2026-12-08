@@ -112,9 +112,17 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   const allowedModules = useMemo(() => {
     const permitted = MENU_ITEMS_CONFIG.filter(item => hasPermission(userOrRole, item.view));
-    const favSet = new Set(favorites);
-    const favItems = permitted.filter(item => favSet.has(item.view));
-    const otherItems = permitted.filter(item => !favSet.has(item.view));
+    const permittedMap = new Map(permitted.map(item => [item.view, item]));
+    const favItems: MenuItemConfig[] = [];
+    const seenFavs = new Set<View>();
+    favorites.forEach(favView => {
+      const match = permittedMap.get(favView);
+      if (match && !seenFavs.has(favView)) {
+        seenFavs.add(favView);
+        favItems.push(match);
+      }
+    });
+    const otherItems = permitted.filter(item => !seenFavs.has(item.view));
     return [...favItems, ...otherItems];
   }, [userOrRole, favorites]);
 
@@ -136,8 +144,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
   const visibleModules = useMemo(() => {
     if (searchQuery.trim() || showAllModules) return filteredModules;
-    return filteredModules.slice(0, 12);
-  }, [filteredModules, searchQuery, showAllModules]);
+    const favCount = filteredModules.filter(item => favorites.includes(item.view)).length;
+    return filteredModules.slice(0, Math.max(12, favCount));
+  }, [filteredModules, searchQuery, showAllModules, favorites]);
 
   const setorLabel =
     user?.department ||
@@ -254,7 +263,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         setView?.(item.view);
                       }
                     }}
-                    className="group px-4 py-3.5 rounded-xl bg-slate-900/50 border border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/80 flex items-center justify-between gap-2.5 transition-all cursor-pointer select-none"
+                    className={`group px-4 py-3.5 rounded-xl border flex items-center justify-between gap-2.5 transition-all cursor-pointer select-none ${
+                      isFav
+                        ? 'border-amber-400/60 hover:border-amber-400/90 bg-gradient-to-br from-amber-500/[0.06] to-slate-900/60 shadow-sm shadow-amber-950/30'
+                        : 'bg-slate-900/50 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/80'
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}>
@@ -274,10 +287,10 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                         className={`p-1 rounded-md transition-colors cursor-pointer ${
                           isFav
                             ? 'text-amber-400 hover:text-amber-300'
-                            : 'text-slate-600 hover:text-amber-400 opacity-70 group-hover:opacity-100'
+                            : 'text-slate-500 hover:text-amber-300 opacity-70 group-hover:opacity-100'
                         }`}
                       >
-                        <Star size={13} className={isFav ? 'fill-amber-400' : ''} />
+                        <Star size={13} className={isFav ? 'text-amber-400 fill-amber-400' : ''} />
                       </button>
                       <ArrowUpRight
                         size={14}
