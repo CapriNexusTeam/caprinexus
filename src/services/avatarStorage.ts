@@ -7,8 +7,14 @@ import {
     AVATAR_SKIN_TONES,
     DEFAULT_AVATAR_CONFIG
 } from '../types/avatar';
+import {
+    fetchCollectionDocFromTurso,
+    saveCollectionDocToTurso
+} from './tursoService';
 
 export const AVATAR_UPDATED_EVENT = 'caprinexus:avatar-updated';
+const AVATAR_TURSO_COLLECTION = 'user_preferences';
+const pendingSyncMap = new Map<string, Promise<AvatarConfig | null>>();
 
 const VALID_FEMALE_HAIRS = new Set([
     'straight01',
@@ -55,6 +61,11 @@ function normalizeIdentity(identity?: string | null): string {
 export function getUserAvatarStorageKey(identity?: string | null): string {
     const clean = normalizeIdentity(identity);
     return clean ? `caprinexus_avatar_v1:${clean}` : '';
+}
+
+function getUserAvatarTursoDocId(identity?: string | null): string {
+    const clean = normalizeIdentity(identity);
+    return clean ? `avatar_${clean}` : '';
 }
 
 export function parseAvatarConfigJson(raw: unknown): AvatarConfig | null {
@@ -124,6 +135,60 @@ export function saveUserAvatar(identity: string | null | undefined, config: Avat
     } catch {
         // Falha silenciosa de armazenamento local sem afetar sessão
     }
+
+    const docId = getUserAvatarTursoDocId(identity);
+    const normalizedUsername = normalizeIdentity(identity);
+    if (docId && normalizedUsername && normalizedUsername !== 'anon' && normalizedUsername !== 'usuário') {
+        void saveCollectionDocToTurso(AVATAR_TURSO_COLLECTION, docId, {
+            id: docId,
+            username: normalizedUsername,
+            avatarConfig: config,
+            updatedAt: new Date().toISOString()
+        }).catch(() => {});
+    }
+}
+
+export async function syncUserAvatarFromTurso(identity?: string | null): Promise<AvatarConfig | null> {
+    const key = getUserAvatarStorageKey(identity);
+    const docId = getUserAvatarTursoDocId(identity);
+    const normalizedUsername = normalizeIdentity(identity);
+    if (!key || !docId || !normalizedUsername || normalizedUsername === 'anon' || normalizedUsername === 'usuário') {
+        return loadUserAvatar(identity);
+    }
+
+    const existingPromise = pendingSyncMap.get(docId);
+    if (existingPromise) return existingPromise;
+
+    const task = (async () => {
+        try {
+            const doc = await fetchCollectionDocFromTurso<{ avatarConfig?: unknown }>(
+                AVATAR_TURSO_COLLECTION,
+                docId
+            );
+            if (doc && Object.prototype.hasOwnProperty.call(doc, 'avatarConfig')) {
+                const remoteConfig = doc.avatarConfig ? parseAvatarConfigJson(doc.avatarConfig) : null;
+                const currentRaw = localStorage.getItem(key);
+                const nextRaw = remoteConfig ? JSON.stringify(remoteConfig) : null;
+                if (currentRaw !== nextRaw) {
+                    if (nextRaw) {
+                        localStorage.setItem(key, nextRaw);
+                    } else {
+                        localStorage.removeItem(key);
+                    }
+                    window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT, { detail: { key } }));
+                }
+                return remoteConfig;
+            }
+        } catch {
+            // Fallback silencioso para o cache local em caso de instabilidade de rede
+        } finally {
+            pendingSyncMap.delete(docId);
+        }
+        return loadUserAvatar(identity);
+    })();
+
+    pendingSyncMap.set(docId, task);
+    return task;
 }
 
 function pickRandom<T>(arr: readonly T[]): T {

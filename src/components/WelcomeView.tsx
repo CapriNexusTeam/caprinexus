@@ -15,7 +15,7 @@ import { MENU_ITEMS_CONFIG, MenuItemConfig } from './Sidebar';
 import { QrCodeScannerModal } from './common/QrCodeScannerModal';
 import { manutencaoService } from '../services/manutencaoService';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
-import { AVATAR_UPDATED_EVENT, loadUserAvatar, saveUserAvatar } from '../services/avatarStorage';
+import { AVATAR_UPDATED_EVENT, loadUserAvatar, saveUserAvatar, syncUserAvatarFromTurso } from '../services/avatarStorage';
 import { AvatarConfig } from '../types/avatar';
 import AvatarRenderer from './avatar/AvatarRenderer';
 import AvatarStudioModal from './avatar/AvatarStudioModal';
@@ -75,6 +75,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       setCustomAvatar(loadUserAvatar(avatarIdentity));
     };
     syncAvatar();
+    void syncUserAvatarFromTurso(avatarIdentity);
     window.addEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
     return () => window.removeEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
   }, [avatarIdentity]);
