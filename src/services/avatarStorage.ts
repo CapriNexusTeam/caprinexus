@@ -7,14 +7,83 @@ import {
     AVATAR_SKIN_TONES,
     DEFAULT_AVATAR_CONFIG
 } from '../types/avatar';
-import {
-    fetchCollectionDocFromTurso,
-    saveCollectionDocToTurso
-} from './tursoService';
 
 export const AVATAR_UPDATED_EVENT = 'caprinexus:avatar-updated';
 const AVATAR_TURSO_COLLECTION = 'user_preferences';
 const pendingSyncMap = new Map<string, Promise<AvatarConfig | null>>();
+
+function buildIsolatedTursoHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    try {
+        if (typeof window !== 'undefined') {
+            const sessionToken = localStorage.getItem('capri_session_token_v1');
+            if (sessionToken) {
+                headers['Authorization'] = `Bearer ${sessionToken}`;
+            }
+            const rawUser = localStorage.getItem('talos_auth_user_v2');
+            if (rawUser) {
+                const parsed = JSON.parse(rawUser);
+                headers['X-Capri-User'] = encodeURIComponent(
+                    JSON.stringify({
+                        id: parsed?.id || '',
+                        username: parsed?.username || '',
+                        email: parsed?.email || '',
+                        role: parsed?.role || '',
+                        isMaster: Boolean(parsed?.isMaster),
+                        permissions: parsed?.permissions || {},
+                        allowedModules: Array.isArray(parsed?.allowedModules) ? parsed.allowedModules : []
+                    })
+                );
+            }
+        }
+    } catch {
+        // Silencioso para nunca interferir na sessão
+    }
+    return headers;
+}
+
+async function saveAvatarDocIsolated(docId: string, normalizedUsername: string, config: AvatarConfig | null): Promise<void> {
+    try {
+        await fetch(`/api/turso?_t=${Date.now()}`, {
+            method: 'POST',
+            cache: 'no-store',
+            headers: buildIsolatedTursoHeaders(),
+            body: JSON.stringify({
+                action: 'save_collection_doc',
+                collection: AVATAR_TURSO_COLLECTION,
+                docId,
+                doc: {
+                    id: docId,
+                    username: normalizedUsername,
+                    avatarConfig: config,
+                    updatedAt: new Date().toISOString()
+                }
+            })
+        });
+    } catch {
+        // Falha silenciosa de rede sem impactar UI ou autenticação
+    }
+}
+
+async function fetchAvatarDocIsolated(docId: string): Promise<{ avatarConfig?: unknown } | null> {
+    try {
+        const res = await fetch(`/api/turso?_t=${Date.now()}`, {
+            method: 'POST',
+            cache: 'no-store',
+            headers: buildIsolatedTursoHeaders(),
+            body: JSON.stringify({
+                action: 'fetch_collection_doc',
+                collection: AVATAR_TURSO_COLLECTION,
+                docId
+            })
+        });
+        if (!res.ok) return null;
+        const json = await res.json().catch(() => null);
+        return json?.success && json?.doc ? (json.doc as { avatarConfig?: unknown }) : null;
+    } catch {
+        return null;
+    }
+}
 
 const VALID_FEMALE_HAIRS = new Set([
     'straight01',
@@ -139,12 +208,7 @@ export function saveUserAvatar(identity: string | null | undefined, config: Avat
     const docId = getUserAvatarTursoDocId(identity);
     const normalizedUsername = normalizeIdentity(identity);
     if (docId && normalizedUsername && normalizedUsername !== 'anon' && normalizedUsername !== 'usuário') {
-        void saveCollectionDocToTurso(AVATAR_TURSO_COLLECTION, docId, {
-            id: docId,
-            username: normalizedUsername,
-            avatarConfig: config,
-            updatedAt: new Date().toISOString()
-        }).catch(() => {});
+        void saveAvatarDocIsolated(docId, normalizedUsername, config);
     }
 }
 
@@ -161,10 +225,7 @@ export async function syncUserAvatarFromTurso(identity?: string | null): Promise
 
     const task = (async () => {
         try {
-            const doc = await fetchCollectionDocFromTurso<{ avatarConfig?: unknown }>(
-                AVATAR_TURSO_COLLECTION,
-                docId
-            );
+            const doc = await fetchAvatarDocIsolated(docId);
             if (doc && Object.prototype.hasOwnProperty.call(doc, 'avatarConfig')) {
                 const remoteConfig = doc.avatarConfig ? parseAvatarConfigJson(doc.avatarConfig) : null;
                 const currentRaw = localStorage.getItem(key);
