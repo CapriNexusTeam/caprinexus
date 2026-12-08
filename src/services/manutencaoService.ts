@@ -1,7 +1,13 @@
 // src/services/manutencaoService.ts - Serviço Central de Manutenção (CMMS) TALOS
 
 import { db, auth } from './firebaseConfig';
-import { fetchCollectionFromTurso } from './tursoService';
+import {
+  fetchCollectionFromTurso,
+  saveCollectionDocToTurso,
+  batchSaveCollectionDocsToTurso,
+  deleteCollectionDocFromTurso,
+  fetchCollectionDocFromTurso
+} from './tursoService';
 import { 
   OrdemServico, 
   PlanoPreventiva, 
@@ -255,23 +261,44 @@ class ManutencaoService {
 
   private async loadOrdensFromTursoFallback() {
     try {
-      const tursoOrdens = await fetchCollectionFromTurso<any>(COLS.ORDENS);
-      if (Array.isArray(tursoOrdens) && tursoOrdens.length > 0 && this.ordens.length === 0) {
-        const loaded = tursoOrdens
-          .filter(d => d && d.excluido !== true)
-          .map(d => this.mapRawOrdem(String(d.id), d));
+      const [tursoOrdens, tursoPreventivas] = await Promise.all([
+        fetchCollectionFromTurso<any>(COLS.ORDENS),
+        fetchCollectionFromTurso<any>(COLS.PREVENTIVAS)
+      ]);
+
+      if (Array.isArray(tursoOrdens) && tursoOrdens.length > 0) {
+        const byId = new Map<string, OrdemServico>();
+        for (const d of tursoOrdens) {
+          if (!d || d.excluido === true) continue;
+          const mapped = this.mapRawOrdem(String(d.id), d);
+          if (!byId.has(mapped.id)) {
+            byId.set(mapped.id, mapped);
+          }
+        }
+        const loaded = Array.from(byId.values());
         loaded.sort((a, b) => (b.numeroOs || 0) - (a.numeroOs || 0));
         this.ordens = loaded;
-        this.saveToCache();
-        this.notify();
       }
+
+      if (Array.isArray(tursoPreventivas) && tursoPreventivas.length > 0) {
+        const prevById = new Map<string, PlanoPreventiva>();
+        for (const p of tursoPreventivas) {
+          if (!p || !p.id || p.excluido === true) continue;
+          if (!prevById.has(String(p.id))) {
+            prevById.set(String(p.id), p as PlanoPreventiva);
+          }
+        }
+        this.preventivas = Array.from(prevById.values());
+      }
+
+      this.saveToCache();
+      this.notify();
     } catch (err) {
-      console.warn('[ManutencaoService] Aviso ao ler Turso ordens_servico:', err);
+      console.warn('[ManutencaoService] Aviso ao ler Turso ordens_servico/preventivas:', err);
     }
   }
 
   private initRealtimeFirestore() {
-    if (this.isInitialized) return;
     this.isInitialized = true;
 
     // Fonte única de verdade: Turso via /api/turso (sem listeners onSnapshot do Firestore)
@@ -415,37 +442,29 @@ class ManutencaoService {
     return Math.max(max + 1, 1);
   }
 
-  // Consulta ou reserva atomicamente o próximo número de O.S. usando system_config (autorizado para todos) + fallback indexado
+  // Consulta ou reserva atomicamente o próximo número de O.S. usando Turso + memória local
   public async fetchUltimoNumeroOsFirestore(): Promise<number> {
     try {
-      try {
-        const seqSnap = await db.collection('system_config').doc('sequenciador_os').get();
-        if (seqSnap.exists) {
-          const prox = seqSnap.data()?.proximoNumero;
-          if (typeof prox === 'number' && prox > 0) {
-            return prox;
-          }
-        }
-      } catch (_) {}
+      const seqDoc = await fetchCollectionDocFromTurso<any>('system_config', 'sequenciador_os');
+      const proxTurso = Number(seqDoc?.proximoNumero || 0);
+      const localMax = this.getProximoNumeroOs();
+      if (proxTurso > 0) {
+        return Math.max(proxTurso, localMax);
+      }
 
-      // Fallback de leitura na coleção ordens_servico
-      const snap = await db.collection(COLS.ORDENS).orderBy('numeroOs', 'desc').limit(1).get();
-      if (!snap.empty) {
-        const data = snap.docs[0].data();
-        let num = 0;
-        if (typeof data.numeroOs === 'number' && !isNaN(data.numeroOs)) {
-          num = data.numeroOs;
-        } else {
-          const raw = String(data.numeroOS || snap.docs[0].id || '').replace(/\D/g, '');
-          num = parseInt(raw, 10) || 0;
-        }
-        if (num > 0) {
-          return Math.max(num + 1, 1);
+      const tursoOrdens = await fetchCollectionFromTurso<any>(COLS.ORDENS);
+      if (Array.isArray(tursoOrdens) && tursoOrdens.length > 0) {
+        const maxNum = tursoOrdens.reduce((max, item) => {
+          const n = Number(item?.numeroOs || String(item?.numeroOS || item?.id || '').replace(/\D/g, '')) || 0;
+          return n > max ? n : max;
+        }, 0);
+        if (maxNum > 0) {
+          return Math.max(maxNum + 1, localMax);
         }
       }
-      return this.getProximoNumeroOs();
+      return localMax;
     } catch (err) {
-      console.warn('Erro ao consultar Firestore para próximo número de O.S:', err);
+      console.warn('Erro ao consultar Turso para próximo número de O.S:', err);
       return this.getProximoNumeroOs();
     }
   }
@@ -517,17 +536,23 @@ class ManutencaoService {
       ],
     };
 
-    // Salva no Firestore com payload sanitizado contra undefined e merge: true para persistência segura
+    // Salva no Turso (fonte oficial) + espelho legado opcional
     const payloadSanitizado = sanitizeFirestoreDoc(novaOrdem);
-    await db.collection(COLS.ORDENS).doc(id).set(payloadSanitizado, { merge: true });
-
-    // Atualiza sequenciador mestre em system_config para sincronizar entre PC e Mobile
+    await saveCollectionDocToTurso(COLS.ORDENS, id, payloadSanitizado);
     try {
-      await db.collection('system_config').doc('sequenciador_os').set({
-        proximoNumero: numeroOs + 1,
-        ultimoNumero: numeroOs,
-        atualizadoEm: nowIso
-      }, { merge: true });
+      await db.collection(COLS.ORDENS).doc(id).set(payloadSanitizado, { merge: true });
+    } catch (_) {}
+
+    // Atualiza sequenciador mestre em system_config no Turso
+    const seqPayload = {
+      id: 'sequenciador_os',
+      proximoNumero: numeroOs + 1,
+      ultimoNumero: numeroOs,
+      atualizadoEm: nowIso
+    };
+    void saveCollectionDocToTurso('system_config', 'sequenciador_os', seqPayload);
+    try {
+      await db.collection('system_config').doc('sequenciador_os').set(seqPayload, { merge: true });
     } catch (_) {}
 
     // Atualiza cache local imediatamente
@@ -627,18 +652,28 @@ class ManutencaoService {
       };
 
       const payload = sanitizeFirestoreDoc(ordem);
-      await db.collection(COLS.ORDENS).doc(id).set(payload, { merge: true });
+      try {
+        await db.collection(COLS.ORDENS).doc(id).set(payload, { merge: true });
+      } catch (_) {}
       batchOrders.push(ordem);
       curNum++;
     }
 
+    await batchSaveCollectionDocsToTurso(
+      COLS.ORDENS,
+      batchOrders.map(o => ({ docId: o.id, payload: sanitizeFirestoreDoc(o) }))
+    );
+
     // Atualiza sequenciador mestre
+    const seqBatchPayload = {
+      id: 'sequenciador_os',
+      proximoNumero: curNum,
+      ultimoNumero: curNum - 1,
+      atualizadoEm: nowIso
+    };
+    void saveCollectionDocToTurso('system_config', 'sequenciador_os', seqBatchPayload);
     try {
-      await db.collection('system_config').doc('sequenciador_os').set({
-        proximoNumero: curNum,
-        ultimoNumero: curNum - 1,
-        atualizadoEm: nowIso
-      }, { merge: true });
+      await db.collection('system_config').doc('sequenciador_os').set(seqBatchPayload, { merge: true });
     } catch (_) {}
 
     // Atualiza estado local em memória e cache
@@ -942,13 +977,19 @@ class ManutencaoService {
       }
     }
 
-    const docRef = db.collection(COLS.ORDENS).doc(docId);
     const updateData = sanitizeFirestoreDoc({
       ...updates,
       atualizadoEm: new Date().toISOString()
     });
 
-    await docRef.set(updateData, { merge: true });
+    const mergedOrdem = ord ? sanitizeFirestoreDoc({ ...ord, ...updateData }) : { id: docId, ...updateData };
+    await saveCollectionDocToTurso(COLS.ORDENS, docId, mergedOrdem);
+
+    try {
+      const docRef = db.collection(COLS.ORDENS).doc(docId);
+      await docRef.set(updateData, { merge: true });
+    } catch (_) {}
+
     if (ord) {
       Object.assign(ord, updateData);
     }
@@ -1265,34 +1306,18 @@ class ManutencaoService {
     if (!ord) return;
 
     const nowIso = new Date().toISOString();
-    const ordRef = db.collection(COLS.ORDENS).doc(ord.id);
+    await deleteCollectionDocFromTurso(COLS.ORDENS, ord.id);
 
-    // 0. Garante primeiro no servidor (via transação) que a ordem não foi excluída por outro dispositivo antes de estornar estoque
-    let jaExcluidaNoServidor = false;
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(ordRef);
-      if (!snap.exists || snap.data()?.excluido === true) {
-        jaExcluidaNoServidor = true;
-        return;
-      }
-      tx.update(ordRef, sanitizeFirestoreDoc({
+    // Espelho legado opcional (sem bloquear caso Firestore esteja desabilitado)
+    try {
+      const ordRef = db.collection(COLS.ORDENS).doc(ord.id);
+      await ordRef.set(sanitizeFirestoreDoc({
         excluido: true,
         status: 'CANCELADA',
         excluidoEm: nowIso,
         excluidoPor: usuarioResponsavel,
         atualizadoEm: nowIso,
-      }));
-    });
-
-    if (jaExcluidaNoServidor) {
-      this.ordens = this.ordens.filter(o => o.id !== ord.id);
-      this.saveToCache();
-      this.notify();
-      return;
-    }
-
-    // 1. Tenta remover fisicamente se permitido pelas regras; se bloqueado (allow delete: if false), mantém soft-delete sincronizado acima
-    try {
+      }), { merge: true });
       await ordRef.delete();
     } catch (_) {}
 
@@ -1345,7 +1370,10 @@ class ManutencaoService {
       ativo: dados.ativo ?? true,
     };
 
-    await db.collection(COLS.PREVENTIVAS).doc(id).set(novoPlano, { merge: true });
+    await saveCollectionDocToTurso(COLS.PREVENTIVAS, id, sanitizeFirestoreDoc(novoPlano));
+    try {
+      await db.collection(COLS.PREVENTIVAS).doc(id).set(novoPlano, { merge: true });
+    } catch (_) {}
     this.preventivas.unshift(novoPlano);
     this.saveToCache();
     this.notify();
@@ -1362,14 +1390,21 @@ class ManutencaoService {
       atualizadoEm: new Date().toISOString()
     };
 
-    await db.collection(COLS.PREVENTIVAS).doc(id).set(updateData, { merge: true });
+    const mergedPlano = sanitizeFirestoreDoc({ ...plano, ...updateData });
+    await saveCollectionDocToTurso(COLS.PREVENTIVAS, id, mergedPlano);
+    try {
+      await db.collection(COLS.PREVENTIVAS).doc(id).set(updateData, { merge: true });
+    } catch (_) {}
     Object.assign(plano, updateData);
     this.saveToCache();
     this.notify();
   }
 
   public async excluirPlanoPreventivo(id: string): Promise<void> {
-    await db.collection(COLS.PREVENTIVAS).doc(id).delete();
+    await deleteCollectionDocFromTurso(COLS.PREVENTIVAS, id);
+    try {
+      await db.collection(COLS.PREVENTIVAS).doc(id).delete();
+    } catch (_) {}
     this.preventivas = this.preventivas.filter(p => p.id !== id);
     this.saveToCache();
     this.notify();
@@ -1440,17 +1475,14 @@ class ManutencaoService {
   // --- Tipos de Manutenção Customizáveis ---
   public async fetchTiposManutencao(): Promise<string[]> {
     try {
-      const snap = await db.collection('system_config').doc('tipos_manutencao').get();
-      if (snap.exists) {
-        const data = snap.data();
-        if (data && Array.isArray(data.tipos) && data.tipos.length > 0) {
-          const list = data.tipos as string[];
-          localStorage.setItem('talos_tipos_manutencao', JSON.stringify(list));
-          return list;
-        }
+      const tursoDoc = await fetchCollectionDocFromTurso<any>('system_config', 'tipos_manutencao');
+      if (tursoDoc && Array.isArray(tursoDoc.tipos) && tursoDoc.tipos.length > 0) {
+        const list = tursoDoc.tipos as string[];
+        localStorage.setItem('talos_tipos_manutencao', JSON.stringify(list));
+        return list;
       }
     } catch (err) {
-      console.warn('[ManutencaoService] Erro ao buscar tipos_manutencao do Firestore:', err);
+      console.warn('[ManutencaoService] Erro ao buscar tipos_manutencao do Turso:', err);
     }
     try {
       const cached = localStorage.getItem('talos_tipos_manutencao');
@@ -1461,10 +1493,15 @@ class ManutencaoService {
 
   public async salvarTiposManutencao(novosTipos: string[]): Promise<void> {
     const limpos = Array.from(new Set(novosTipos.map(t => t.trim()).filter(Boolean)));
-    await db.collection('system_config').doc('tipos_manutencao').set({
+    const docPayload = {
+      id: 'tipos_manutencao',
       tipos: limpos,
       atualizadoEm: new Date().toISOString()
-    }, { merge: true });
+    };
+    await saveCollectionDocToTurso('system_config', 'tipos_manutencao', docPayload);
+    try {
+      await db.collection('system_config').doc('tipos_manutencao').set(docPayload, { merge: true });
+    } catch (_) {}
     try {
       localStorage.setItem('talos_tipos_manutencao', JSON.stringify(limpos));
     } catch (_) {}
@@ -1479,31 +1516,22 @@ class ManutencaoService {
 
     const nowIso = new Date().toISOString();
 
-    // 1. Se for modo replace, remove as ordens anteriores do Firestore
+    // 1. Se for modo replace, remove as ordens anteriores do Turso
     if (mode === 'replace' && this.ordens.length > 0) {
-      const chunkSize = 400;
-      for (let i = 0; i < this.ordens.length; i += chunkSize) {
-        const chunk = this.ordens.slice(i, i + chunkSize);
-        const batch = db.batch();
-        for (const o of chunk) {
-          batch.delete(db.collection(COLS.ORDENS).doc(o.id));
-        }
-        await batch.commit();
+      for (const o of this.ordens) {
+        await deleteCollectionDocFromTurso(COLS.ORDENS, o.id);
       }
       this.ordens = [];
     }
 
-    // 2. Grava as novas ordens no Firestore em lotes de até 400
-    const chunkSize = 400;
-    for (let i = 0; i < novasOrdens.length; i += chunkSize) {
-      const chunk = novasOrdens.slice(i, i + chunkSize);
-      const batch = db.batch();
-      for (const ordem of chunk) {
-        const payload = sanitizeFirestoreDoc(ordem);
-        batch.set(db.collection(COLS.ORDENS).doc(ordem.id), payload, { merge: true });
-      }
-      await batch.commit();
-    }
+    // 2. Grava as novas ordens no Turso em lote
+    await batchSaveCollectionDocsToTurso(
+      COLS.ORDENS,
+      novasOrdens.map(ordem => ({
+        docId: ordem.id,
+        payload: sanitizeFirestoreDoc(ordem)
+      }))
+    );
 
     // 3. Atualiza sequenciador mestre para o maior número encontrado + 1
     const allNums = [
@@ -1512,13 +1540,12 @@ class ManutencaoService {
     ].filter(n => typeof n === 'number' && !isNaN(n) && n > 0);
     const maxNum = allNums.length > 0 ? Math.max(...allNums) : 1;
 
-    try {
-      await db.collection('system_config').doc('sequenciador_os').set({
-        proximoNumero: maxNum + 1,
-        ultimoNumero: maxNum,
-        atualizadoEm: nowIso
-      }, { merge: true });
-    } catch (_) {}
+    void saveCollectionDocToTurso('system_config', 'sequenciador_os', {
+      id: 'sequenciador_os',
+      proximoNumero: maxNum + 1,
+      ultimoNumero: maxNum,
+      atualizadoEm: nowIso
+    });
 
     // 4. Atualiza memória local e cache
     if (mode === 'replace') {

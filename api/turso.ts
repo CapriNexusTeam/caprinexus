@@ -214,6 +214,78 @@ export default async function handler(req: any, res: any) {
           }
         }
 
+        if (targetCollection === 'ordens_servico') {
+          const byId = new Map<string, any>();
+          for (const item of parsedRows) {
+            if (item?.id) byId.set(String(item.id), item);
+          }
+          for (const tblName of ['ordens_servico', 'tickets']) {
+            try {
+              const tblRs = await client.execute({ sql: `SELECT * FROM ${tblName}`, args: [] });
+              for (const tr of tblRs.rows || []) {
+                let tParsed: Record<string, any> = {};
+                if ((tr as any).raw_data) {
+                  try {
+                    tParsed = JSON.parse(String((tr as any).raw_data));
+                  } catch (_) {}
+                }
+                const tid = String(tParsed.id || (tr as any).id || '');
+                if (!tid || byId.has(tid)) continue;
+                byId.set(tid, { ...(tr as any), ...tParsed, id: tid });
+              }
+            } catch (_) {}
+          }
+          parsedRows = Array.from(byId.values());
+        }
+
+        if (targetCollection === 'manutencao_preventivas' || targetCollection === 'maintenance_plans') {
+          const byId = new Map<string, any>();
+          for (const item of parsedRows) {
+            if (item?.id) byId.set(String(item.id), item);
+          }
+          const altColl = targetCollection === 'manutencao_preventivas' ? 'maintenance_plans' : 'manutencao_preventivas';
+          try {
+            const altRs = await client.execute({
+              sql: `
+                SELECT doc_id, area, status, created_at, updated_at, raw_data
+                FROM capri_collection_docs
+                WHERE collection_name = ?
+                ORDER BY updated_at DESC, doc_id ASC
+                LIMIT ?
+              `,
+              args: [altColl, limit]
+            });
+            for (const row of altRs.rows || []) {
+              let parsed: Record<string, any> = {};
+              if ((row as any).raw_data) {
+                try {
+                  parsed = JSON.parse(String((row as any).raw_data));
+                } catch (_) {}
+              }
+              const tid = String(parsed.id ?? (row as any).doc_id ?? '');
+              if (!tid || byId.has(tid)) continue;
+              byId.set(tid, { ...parsed, id: tid });
+            }
+          } catch (_) {}
+          for (const tblName of ['manutencao_preventivas', 'maintenance_plans']) {
+            try {
+              const tblRs = await client.execute({ sql: `SELECT * FROM ${tblName}`, args: [] });
+              for (const tr of tblRs.rows || []) {
+                let tParsed: Record<string, any> = {};
+                if ((tr as any).raw_data) {
+                  try {
+                    tParsed = JSON.parse(String((tr as any).raw_data));
+                  } catch (_) {}
+                }
+                const tid = String(tParsed.id || (tr as any).id || '');
+                if (!tid || byId.has(tid)) continue;
+                byId.set(tid, { ...(tr as any), ...tParsed, id: tid });
+              }
+            } catch (_) {}
+          }
+          parsedRows = Array.from(byId.values());
+        }
+
         if (targetCollection === 'rebeneficio_guias') {
           parsedRows.sort((a: any, b: any) => {
             const ordA = Number(a?.ordem ?? a?.posicao ?? Number.MAX_SAFE_INTEGER);

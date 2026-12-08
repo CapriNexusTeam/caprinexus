@@ -35,6 +35,17 @@ interface ManutencaoDashboardTabProps {
   onNavigateToTab: (tabId: string) => void;
 }
 
+const normalizeDateToYmd = (raw?: string): string => {
+  if (!raw) return '';
+  const clean = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(clean)) return clean.substring(0, 10);
+  const brMatch = clean.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+  const parsed = new Date(clean);
+  if (!isNaN(parsed.getTime())) return parsed.toISOString().substring(0, 10);
+  return '';
+};
+
 export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
   orders,
   preventivas,
@@ -55,9 +66,9 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
   const anosDisponiveis = useMemo(() => {
     const set = new Set<string>();
     orders.forEach(o => {
-      const data = o.dataAbertura || o.criadoEm;
-      if (data) {
-        const ano = data.substring(0, 4);
+      const ymd = normalizeDateToYmd(o.dataAbertura || o.criadoEm);
+      if (ymd) {
+        const ano = ymd.substring(0, 4);
         if (ano && ano.length === 4 && !isNaN(Number(ano))) {
           set.add(ano);
         }
@@ -90,23 +101,21 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
   // Filtragem Dinâmica das Ordens de Serviço
   const filteredOrders = useMemo(() => {
     return orders.filter(o => {
-      const dataOrd = o.dataAbertura || o.criadoEm || '';
+      const dataYmd = normalizeDateToYmd(o.dataAbertura || o.criadoEm || '');
       
       // 1. Filtro por Ano
       if (filtroAno) {
-        if (!dataOrd.startsWith(filtroAno)) return false;
+        if (!dataYmd.startsWith(filtroAno)) return false;
       }
 
       // 2. Filtro por Data Início (YYYY-MM-DD)
       if (filtroDataInicio) {
-        const dataYmd = dataOrd.substring(0, 10);
-        if (dataYmd < filtroDataInicio) return false;
+        if (!dataYmd || dataYmd < filtroDataInicio) return false;
       }
 
       // 3. Filtro por Data Fim (YYYY-MM-DD)
       if (filtroDataFim) {
-        const dataYmd = dataOrd.substring(0, 10);
-        if (dataYmd > filtroDataFim) return false;
+        if (!dataYmd || dataYmd > filtroDataFim) return false;
       }
 
       // 4. Filtro por Tipo de Manutenção
