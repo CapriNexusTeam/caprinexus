@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { 
@@ -172,11 +172,19 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     data: firestoreApontamentos,
     addDoc: firestoreAddApontamento,
     updateDoc: firestoreUpdateApontamento,
-    deleteDoc: firestoreDeleteApontamento
+    deleteDoc: firestoreDeleteApontamento,
+    refreshFromServer: refreshApontamentosFromServer
   } = useFirestoreCollection<ProducaoApontamento>('rebeneficio_producao', {
     orderByField: 'data',
     orderDirection: 'desc'
   });
+
+  const refreshRebeneficioFromTurso = useCallback(async () => {
+    await Promise.all([
+      refreshGuiasFromServer(),
+      refreshApontamentosFromServer()
+    ]);
+  }, [refreshGuiasFromServer, refreshApontamentosFromServer]);
 
   // 3. Conexão Firestore: Logs de Auditoria
   const {
@@ -659,6 +667,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
     try {
       await firestoreAddDoc(newGuia, id);
+      window.dispatchEvent(new CustomEvent('capri:rebeneficio-updated'));
     } catch (_) {}
 
     registrarLog(
@@ -815,6 +824,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     });
     try {
       await firestoreUpdateDoc(finalGuia.id, finalGuia);
+      window.dispatchEvent(new CustomEvent('capri:rebeneficio-updated'));
     } catch (_) {}
 
     registrarLog(
@@ -937,6 +947,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
         concluidaEm: updatedConcluidaEm || null,
         atualizadoEm: updated.atualizadoEm 
       });
+      window.dispatchEvent(new CustomEvent('capri:rebeneficio-updated'));
     } catch (_) {}
 
     registrarLog(
@@ -1381,6 +1392,7 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             onDeleteGuia={handleDeleteGuia}
             onStatusChange={handleStatusChange}
             onReorderGuias={handleReorderGuias}
+            onRefreshData={refreshRebeneficioFromTurso}
             onAddApontamento={handleAddApontamento}
             onUpdateApontamento={handleUpdateApontamento}
             onDeleteApontamento={handleDeleteApontamento}

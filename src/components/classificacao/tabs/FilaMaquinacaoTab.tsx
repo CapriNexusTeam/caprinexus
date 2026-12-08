@@ -35,6 +35,7 @@ interface FilaMaquinacaoTabProps {
   onDeleteGuia: (id: string) => void;
   onStatusChange: (id: string, newStatus: GuiaStatus) => void;
   onReorderGuias?: (guias: GuiaRebeneficio[], detalheMovimento?: ReorderDetalhe) => void;
+  onRefreshData?: () => Promise<void> | void;
   onAddApontamento?: (apontamento: Omit<ProducaoApontamento, 'id'>) => void;
   onUpdateApontamento?: (apontamento: ProducaoApontamento) => void;
   onDeleteApontamento?: (id: string) => void;
@@ -78,6 +79,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
   onDeleteGuia,
   onStatusChange,
   onReorderGuias,
+  onRefreshData,
   onAddApontamento = () => {},
   onUpdateApontamento = () => {},
   onDeleteApontamento = () => {},
@@ -398,6 +400,7 @@ export const FilaMaquinacaoTab: React.FC<FilaMaquinacaoTabProps> = ({
         onClose={() => setIsApresentacaoOpen(false)}
         guias={guias}
         apontamentos={apontamentos}
+        onRefreshData={onRefreshData}
         themeColor={themeColor}
         tvLabel={`MODO APRESENTAÇÃO ${operacaoNome.toUpperCase()}`}
         tituloPainel={

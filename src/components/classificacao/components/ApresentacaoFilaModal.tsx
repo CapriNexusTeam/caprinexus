@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { GuiaRebeneficio, ProducaoApontamento } from '../types';
+import { fetchCollectionFromTurso } from '../../../services/tursoService';
 import { 
   formatarDataBr, 
   getHojeStr, 
@@ -25,6 +26,7 @@ interface ApresentacaoFilaModalProps {
   onClose: () => void;
   guias: GuiaRebeneficio[];
   apontamentos?: ProducaoApontamento[];
+  onRefreshData?: () => Promise<void> | void;
   tituloPainel?: string;
   tvLabel?: string;
   themeColor?: 'amber' | 'cyan' | 'emerald';
@@ -172,16 +174,88 @@ const DynamicObservationText: React.FC<DynamicObservationTextProps> = ({ text, c
 export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
   isOpen,
   onClose,
-  guias,
-  apontamentos = [],
+  guias: propGuias,
+  apontamentos: propApontamentos = [],
+  onRefreshData,
   tituloPainel,
   tvLabel,
   themeColor = 'amber'
 }) => {
+  const [guias, setGuias] = useState<GuiaRebeneficio[]>(propGuias);
+  const [apontamentos, setApontamentos] = useState<ProducaoApontamento[]>(propApontamentos);
+  const isSyncingRef = useRef(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   // Escala automática proporcional para compensar zoom do navegador (110%, 125%, 150%)
   // e resoluções com menor altura/largura, mantendo o layout uniforme e sem cortes
   const [scale, setScale] = useState(1);
+
+  useEffect(() => {
+    setGuias(propGuias);
+  }, [propGuias]);
+
+  useEffect(() => {
+    setApontamentos(propApontamentos);
+  }, [propApontamentos]);
+
+  // Polling silencioso em tempo real no Turso (6s) + foco/visibilidade + evento intra-aba
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let active = true;
+
+    const syncSilentlyFromTurso = async () => {
+      if (!active || isSyncingRef.current) return;
+      isSyncingRef.current = true;
+      try {
+        if (onRefreshData) {
+          await onRefreshData();
+        } else {
+          const [tursoGuias, tursoApontamentos] = await Promise.all([
+            fetchCollectionFromTurso<GuiaRebeneficio>('rebeneficio_guias'),
+            fetchCollectionFromTurso<ProducaoApontamento>('rebeneficio_producao')
+          ]);
+          if (!active) return;
+          if (Array.isArray(tursoGuias) && tursoGuias.length > 0) {
+            setGuias(tursoGuias);
+          }
+          if (Array.isArray(tursoApontamentos) && tursoApontamentos.length > 0) {
+            setApontamentos(tursoApontamentos);
+          }
+        }
+      } catch {
+        // Atualização silenciosa sem interromper o Painel TV
+      } finally {
+        isSyncingRef.current = false;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncSilentlyFromTurso();
+      }
+    };
+
+    const handleFocusOrCustom = () => {
+      void syncSilentlyFromTurso();
+    };
+
+    void syncSilentlyFromTurso();
+    const intervalId = window.setInterval(() => {
+      void syncSilentlyFromTurso();
+    }, 5000);
+
+    window.addEventListener('focus', handleFocusOrCustom);
+    window.addEventListener('capri:rebeneficio-updated', handleFocusOrCustom);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocusOrCustom);
+      window.removeEventListener('capri:rebeneficio-updated', handleFocusOrCustom);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isOpen, onRefreshData]);
 
   // Função centralizada para fechar com saída suave de tela cheia
   const handleClose = () => {
