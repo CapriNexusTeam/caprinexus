@@ -12,6 +12,7 @@ export const config = {
 };
 
 const ALL_CHECKLIST_ACESSOS = ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'] as const;
+let userPrefsAvatarColumnEnsured = false;
 
 function extractChecklistAcessoFromArgs(args: any[]): string {
   if (!Array.isArray(args)) return '';
@@ -451,6 +452,18 @@ export default async function handler(req: any, res: any) {
         if (/^\s*select\s+/i.test(sql) && !verifiedUser.isAdmin && verifiedUser.allowedChecklists.length === 0) {
           return res.status(403).json({ error: 'Acesso negado (403): Seu perfil não possui permissão para visualizar checklists do pátio.' });
         }
+      }
+
+      if (lowerSql.includes('user_preferences') && !isDdl && !userPrefsAvatarColumnEnsured) {
+        try {
+          await client.execute(
+            'CREATE TABLE IF NOT EXISTS user_preferences (user_email TEXT PRIMARY KEY, favorites TEXT, avatar_config TEXT, updated_at TEXT)'
+          );
+        } catch (_) {}
+        try {
+          await client.execute('ALTER TABLE user_preferences ADD COLUMN avatar_config TEXT');
+        } catch (_) {}
+        userPrefsAvatarColumnEnsured = true;
       }
 
       const result = await client.execute({ sql, args: Array.isArray(args) ? args : [] });

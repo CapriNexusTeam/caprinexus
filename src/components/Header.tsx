@@ -3,7 +3,7 @@ import { Menu, Bell, Moon, Sun, Palette, Settings, Key, LogOut, ChevronDown, Use
 import { UserRole, View } from '../types';
 import { TalosBrainLogo } from './TalosBrainLogo';
 import RoleAvatar from './RoleAvatar';
-import { AVATAR_UPDATED_EVENT, loadUserAvatar, saveUserAvatar, syncUserAvatarFromTurso } from '../services/avatarStorage';
+import { AVATAR_UPDATED_EVENT, fetchUserAvatarFromTurso, loadUserAvatar, saveUserAvatar } from '../services/avatarStorage';
 import { AvatarConfig } from '../types/avatar';
 import AvatarRenderer from './avatar/AvatarRenderer';
 import AvatarStudioModal from './avatar/AvatarStudioModal';
@@ -55,7 +55,7 @@ const Header: React.FC<HeaderProps> = ({
             setCustomAvatarConfig(loadUserAvatar(avatarIdentity));
         };
         syncAvatar();
-        void syncUserAvatarFromTurso(avatarIdentity);
+        void fetchUserAvatarFromTurso(avatarIdentity);
         window.addEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
         return () => window.removeEventListener(AVATAR_UPDATED_EVENT, syncAvatar);
     }, [avatarIdentity]);

@@ -9,8 +9,8 @@ import {
 } from '../types/avatar';
 
 export const AVATAR_UPDATED_EVENT = 'caprinexus:avatar-updated';
-const AVATAR_TURSO_COLLECTION = 'user_preferences';
 const pendingSyncMap = new Map<string, Promise<AvatarConfig | null>>();
+let userPrefsSchemaEnsured = false;
 
 function buildIsolatedTursoHeaders(): Record<string, string> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -42,46 +42,85 @@ function buildIsolatedTursoHeaders(): Record<string, string> {
     return headers;
 }
 
-async function saveAvatarDocIsolated(docId: string, normalizedUsername: string, config: AvatarConfig | null): Promise<void> {
-    try {
-        await fetch(`/api/turso?_t=${Date.now()}`, {
-            method: 'POST',
-            cache: 'no-store',
-            headers: buildIsolatedTursoHeaders(),
-            body: JSON.stringify({
-                action: 'save_collection_doc',
-                collection: AVATAR_TURSO_COLLECTION,
-                docId,
-                doc: {
-                    id: docId,
-                    username: normalizedUsername,
-                    avatarConfig: config,
-                    updatedAt: new Date().toISOString()
-                }
-            })
-        });
-    } catch {
-        // Falha silenciosa de rede sem impactar UI ou autenticação
-    }
+function normalizePreferenceKey(value?: string | null): string {
+    return String(value || '').trim().toLowerCase().replace(/^@+/, '');
 }
 
-async function fetchAvatarDocIsolated(docId: string): Promise<{ avatarConfig?: unknown } | null> {
+function resolveTursoPreferenceKeys(identity?: string | null): { primaryKey: string; lookupKeys: string[] } {
+    let authEmail = '';
+    let authUsername = '';
+    try {
+        if (typeof window !== 'undefined') {
+            const rawUser = localStorage.getItem('talos_auth_user_v2');
+            if (rawUser) {
+                const parsed = JSON.parse(rawUser);
+                authEmail = normalizePreferenceKey(parsed?.email);
+                authUsername = normalizePreferenceKey(parsed?.username);
+            }
+        }
+    } catch {
+        // Silencioso
+    }
+    const cleanIdentity = normalizePreferenceKey(identity);
+    const primaryKey = authEmail || cleanIdentity || authUsername;
+    const lookupKeys = Array.from(
+        new Set([primaryKey, cleanIdentity, authUsername, authEmail].filter(k => Boolean(k && k !== 'anon' && k !== 'usuário')))
+    );
+    return { primaryKey, lookupKeys };
+}
+
+async function executeTursoSqlIsolated(sql: string, args: unknown[] = []): Promise<any[] | null> {
     try {
         const res = await fetch(`/api/turso?_t=${Date.now()}`, {
             method: 'POST',
             cache: 'no-store',
             headers: buildIsolatedTursoHeaders(),
             body: JSON.stringify({
-                action: 'fetch_collection_doc',
-                collection: AVATAR_TURSO_COLLECTION,
-                docId
+                action: 'execute',
+                sql,
+                args
             })
         });
         if (!res.ok) return null;
         const json = await res.json().catch(() => null);
-        return json?.success && json?.doc ? (json.doc as { avatarConfig?: unknown }) : null;
+        return json?.success && Array.isArray(json?.rows) ? json.rows : null;
     } catch {
         return null;
+    }
+}
+
+async function ensureUserPreferencesAvatarColumn(): Promise<void> {
+    if (userPrefsSchemaEnsured) return;
+    try {
+        await executeTursoSqlIsolated(
+            'CREATE TABLE IF NOT EXISTS user_preferences (user_email TEXT PRIMARY KEY, favorites TEXT, avatar_config TEXT, updated_at TEXT)'
+        );
+    } catch {
+        // Silencioso
+    }
+    try {
+        await executeTursoSqlIsolated('ALTER TABLE user_preferences ADD COLUMN avatar_config TEXT');
+    } catch {
+        // Coluna já existente ou DDL bloqueada no proxy
+    }
+    userPrefsSchemaEnsured = true;
+}
+
+async function persistUserAvatarToTurso(identity: string | null | undefined, config: AvatarConfig | null): Promise<void> {
+    const { primaryKey } = resolveTursoPreferenceKeys(identity);
+    if (!primaryKey || primaryKey === 'anon' || primaryKey === 'usuário') return;
+    try {
+        await ensureUserPreferencesAvatarColumn();
+        await executeTursoSqlIsolated(
+            `INSERT INTO user_preferences (user_email, avatar_config, updated_at)
+             VALUES (?, ?, ?)
+             ON CONFLICT(user_email) DO UPDATE SET
+               avatar_config = excluded.avatar_config,
+               updated_at = excluded.updated_at`,
+            [primaryKey, config ? JSON.stringify(config) : null, new Date().toISOString()]
+        );
+    } catch {
+        // Falha silenciosa de rede sem impactar UI ou autenticação
     }
 }
 
@@ -130,11 +169,6 @@ function normalizeIdentity(identity?: string | null): string {
 export function getUserAvatarStorageKey(identity?: string | null): string {
     const clean = normalizeIdentity(identity);
     return clean ? `caprinexus_avatar_v1:${clean}` : '';
-}
-
-function getUserAvatarTursoDocId(identity?: string | null): string {
-    const clean = normalizeIdentity(identity);
-    return clean ? `avatar_${clean}` : '';
 }
 
 export function parseAvatarConfigJson(raw: unknown): AvatarConfig | null {
@@ -205,52 +239,60 @@ export function saveUserAvatar(identity: string | null | undefined, config: Avat
         // Falha silenciosa de armazenamento local sem afetar sessão
     }
 
-    const docId = getUserAvatarTursoDocId(identity);
-    const normalizedUsername = normalizeIdentity(identity);
-    if (docId && normalizedUsername && normalizedUsername !== 'anon' && normalizedUsername !== 'usuário') {
-        void saveAvatarDocIsolated(docId, normalizedUsername, config);
-    }
+    void persistUserAvatarToTurso(identity, config);
 }
 
-export async function syncUserAvatarFromTurso(identity?: string | null): Promise<AvatarConfig | null> {
+export async function fetchUserAvatarFromTurso(identity?: string | null): Promise<AvatarConfig | null> {
     const key = getUserAvatarStorageKey(identity);
-    const docId = getUserAvatarTursoDocId(identity);
-    const normalizedUsername = normalizeIdentity(identity);
-    if (!key || !docId || !normalizedUsername || normalizedUsername === 'anon' || normalizedUsername === 'usuário') {
+    const { primaryKey, lookupKeys } = resolveTursoPreferenceKeys(identity);
+    if (!key || lookupKeys.length === 0) {
         return loadUserAvatar(identity);
     }
 
-    const existingPromise = pendingSyncMap.get(docId);
+    const syncKey = primaryKey || lookupKeys[0];
+    const existingPromise = pendingSyncMap.get(syncKey);
     if (existingPromise) return existingPromise;
 
     const task = (async () => {
         try {
-            const doc = await fetchAvatarDocIsolated(docId);
-            if (doc && Object.prototype.hasOwnProperty.call(doc, 'avatarConfig')) {
-                const remoteConfig = doc.avatarConfig ? parseAvatarConfigJson(doc.avatarConfig) : null;
-                const currentRaw = localStorage.getItem(key);
-                const nextRaw = remoteConfig ? JSON.stringify(remoteConfig) : null;
-                if (currentRaw !== nextRaw) {
-                    if (nextRaw) {
-                        localStorage.setItem(key, nextRaw);
-                    } else {
-                        localStorage.removeItem(key);
+            await ensureUserPreferencesAvatarColumn();
+            const placeholders = lookupKeys.map(() => '?').join(', ');
+            const rows = await executeTursoSqlIsolated(
+                `SELECT user_email, avatar_config FROM user_preferences WHERE user_email IN (${placeholders})`,
+                lookupKeys
+            );
+            if (rows && rows.length > 0) {
+                const orderedRow =
+                    lookupKeys
+                        .map(k => rows.find(r => normalizePreferenceKey(r?.user_email) === k && r?.avatar_config))
+                        .find(Boolean) || null;
+
+                if (orderedRow && orderedRow.avatar_config) {
+                    const remoteConfig = parseAvatarConfigJson(orderedRow.avatar_config);
+                    if (remoteConfig) {
+                        const nextRaw = JSON.stringify(remoteConfig);
+                        const currentRaw = localStorage.getItem(key);
+                        if (currentRaw !== nextRaw) {
+                            localStorage.setItem(key, nextRaw);
+                            window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT, { detail: { key } }));
+                        }
+                        return remoteConfig;
                     }
-                    window.dispatchEvent(new CustomEvent(AVATAR_UPDATED_EVENT, { detail: { key } }));
                 }
-                return remoteConfig;
             }
         } catch {
             // Fallback silencioso para o cache local em caso de instabilidade de rede
         } finally {
-            pendingSyncMap.delete(docId);
+            pendingSyncMap.delete(syncKey);
         }
         return loadUserAvatar(identity);
     })();
 
-    pendingSyncMap.set(docId, task);
+    pendingSyncMap.set(syncKey, task);
     return task;
 }
+
+export const syncUserAvatarFromTurso = fetchUserAvatarFromTurso;
 
 function pickRandom<T>(arr: readonly T[]): T {
     return arr[Math.floor(Math.random() * arr.length)];
