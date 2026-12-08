@@ -92,7 +92,7 @@ export const AVATAR_HAIR_COLORS = [
 ] as const;
 
 export const AVATAR_OUTFIT_COLORS = [
-    { id: 'verde_capri', label: 'Verde Capricórnio', hex: '#1E6B5B' },
+    { id: 'verde_capri', label: 'Verde', hex: '#1E6B5B' },
     { id: 'vinho', label: 'Vinho / Bordô', hex: '#7F1D1D' },
     { id: 'azul_marinho', label: 'Azul Marinho', hex: '#25557C' },
     { id: 'grafite', label: 'Grafite', hex: '#3C4F5C' },
