@@ -158,12 +158,12 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
       <div className="relative z-10 max-w-6xl mx-auto px-6 pt-10 pb-12 space-y-8">
         {/* Cabeçalho da Home com Avatar Integrado à Saudação */}
-        <div className="flex items-center gap-4">
-          <div className="relative w-14 h-14 shrink-0">
+        <div className="flex items-center gap-5">
+          <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0">
             <AvatarRenderer
               config={customAvatar}
               name={displayName}
-              sizeClass="w-14 h-14 text-lg"
+              sizeClass="w-full h-full text-2xl"
               className="ring-2 ring-amber-500/40 bg-slate-900 rounded-full"
               hideExtraBadge
             />
@@ -172,9 +172,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               onClick={() => setAvatarStudioOpen(true)}
               title="Personalizar avatar"
               aria-label="Personalizar avatar"
-              className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-slate-800 hover:bg-indigo-600 text-slate-200 border border-slate-700 shadow-md flex items-center justify-center transition-colors cursor-pointer"
+              className="absolute -bottom-0.5 -right-0.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-800 hover:bg-indigo-600 text-slate-200 border border-slate-700 shadow-md flex items-center justify-center transition-colors cursor-pointer"
             >
-              <Pencil size={11} />
+              <Pencil className="w-3.5 h-3.5" />
             </button>
           </div>
 
