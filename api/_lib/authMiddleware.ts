@@ -176,16 +176,25 @@ function extractCallerIdentity(req: any, body?: any): {
     } catch {}
   }
 
-  if (body?.userContext && typeof body.userContext === 'object') {
-    const uc = body.userContext;
-    if (uc.id || uc.username || uc.email) {
+  const bodyCaller = body?.userContext || body?.actor;
+  if (bodyCaller && typeof bodyCaller === 'object') {
+    if (bodyCaller.id || bodyCaller.username || bodyCaller.email) {
       return {
-        id: String(uc.id || '').trim(),
-        username: normalizeAuthText(uc.username).replace(/^@+/, ''),
-        email: String(uc.email || '').trim().toLowerCase(),
+        id: String(bodyCaller.id || '').trim(),
+        username: normalizeAuthText(bodyCaller.username).replace(/^@+/, ''),
+        email: String(bodyCaller.email || '').trim().toLowerCase(),
         verifiedByToken: false
       };
     }
+  }
+
+  if (typeof body?.requesterUsername === 'string' && body.requesterUsername.trim()) {
+    return {
+      id: '',
+      username: normalizeAuthText(body.requesterUsername).replace(/^@+/, ''),
+      email: '',
+      verifiedByToken: false
+    };
   }
 
   const hdrId = String(req.headers?.['x-user-id'] || '').trim();

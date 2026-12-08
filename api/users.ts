@@ -203,7 +203,17 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'PUT' || req.method === 'PATCH' || req.method === 'POST') {
       if (!verifiedUser.isAdmin && !verifiedUser.isMaster) {
-        return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem editar usuários.' });
+        console.warn('[API /api/users] 403 Forbidden:', {
+          id: verifiedUser.id,
+          username: verifiedUser.username,
+          email: verifiedUser.email,
+          role: verifiedUser.role,
+          isAdmin: verifiedUser.isAdmin,
+          isMaster: verifiedUser.isMaster
+        });
+        return res.status(403).json({
+          error: `Acesso negado (403): Apenas administradores podem editar usuários. (caller=${verifiedUser.username || verifiedUser.id}, role=${verifiedUser.role})`
+        });
       }
 
       const body = parsedBody || {};

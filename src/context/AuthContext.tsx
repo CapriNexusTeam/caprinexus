@@ -627,6 +627,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(loggedUser);
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
           try {
+            localStorage.removeItem('capri_session_token_v1');
+          } catch (_) {}
+          try {
             void logSystemEvent({
               action: 'login',
               category: 'AUTH',
@@ -879,6 +882,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         setUser(loggedUser);
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
+        try {
+          localStorage.removeItem('capri_session_token_v1');
+        } catch (_) {}
         try {
           void logSystemEvent({
             action: 'login',

@@ -727,6 +727,12 @@ export async function saveUserAccess(
   }
 
   const headers = buildApiSessionHeaders();
+  let callerSnapshot: any = null;
+  try {
+    const rawCaller = typeof window !== 'undefined' ? localStorage.getItem(AUTH_STORAGE_KEY) : null;
+    if (rawCaller) callerSnapshot = JSON.parse(rawCaller);
+  } catch (_) {}
+
   const resolvedActive = extraUpdates?.status
     ? String(extraUpdates.status).trim().toLowerCase() !== 'inativo'
     : true;
@@ -749,7 +755,26 @@ export async function saveUserAccess(
       approvals: normalizedCapabilities,
       permissions: granularPermissions,
       rdvAccess: payload.rdvAccess,
-      isMaster: cleanU === 'developments'
+      isMaster: cleanU === 'developments',
+      requesterUsername: callerSnapshot?.username || undefined,
+      actor: callerSnapshot
+        ? {
+            id: callerSnapshot.id || '',
+            username: callerSnapshot.username || '',
+            email: callerSnapshot.email || '',
+            role: callerSnapshot.role || '',
+            isMaster: Boolean(callerSnapshot.isMaster)
+          }
+        : undefined,
+      userContext: callerSnapshot
+        ? {
+            id: callerSnapshot.id || '',
+            username: callerSnapshot.username || '',
+            email: callerSnapshot.email || '',
+            role: callerSnapshot.role || '',
+            isMaster: Boolean(callerSnapshot.isMaster)
+          }
+        : undefined
     })
   });
 
