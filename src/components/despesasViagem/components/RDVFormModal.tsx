@@ -109,6 +109,9 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const currentActiveUser = StorageService.getActiveUser();
+
     if (editingRdv) {
       setTitle(editingRdv.title);
       setDestination(editingRdv.destination);
@@ -131,10 +134,10 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
       setDestination('');
       setRoute('');
       setPurpose('');
-      setEmployeeName(activeUser.name);
-      setEmployeeEmail(activeUser.email);
-      setDepartment(activeUser.department);
-      setCostCenter(activeUser.department || '');
+      setEmployeeName(currentActiveUser.name);
+      setEmployeeEmail(currentActiveUser.email);
+      setDepartment(currentActiveUser.department);
+      setCostCenter(currentActiveUser.department || '');
       setManagerApprover('');
       setPixKey('');
       setProject('');
@@ -145,16 +148,16 @@ export const RDVFormModal: React.FC<RDVFormModalProps> = ({
       // Criador é inserido automaticamente como responsável e participante inicial
       setParticipants([
         {
-          name: activeUser.name,
-          email: activeUser.email,
-          department: activeUser.department,
-          role: activeUser.role,
+          name: currentActiveUser.name,
+          email: currentActiveUser.email,
+          department: currentActiveUser.department,
+          role: currentActiveUser.role,
           isCreator: true,
           joinedAt: new Date().toISOString()
         }
       ]);
     }
-  }, [editingRdv, isOpen, activeUser]);
+  }, [editingRdv, isOpen]);
 
   const handleAddParticipant = (userToAdd: { name: string; email: string; department?: string; role?: string }) => {
     const cleanEmail = userToAdd.email.toLowerCase().trim();
