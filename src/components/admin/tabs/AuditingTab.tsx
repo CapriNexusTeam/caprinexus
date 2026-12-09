@@ -74,7 +74,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
     setIsRefreshingTurso(true);
     try {
       const [, total] = await Promise.all([
-        fetchSystemAuditLogsFromTurso(300),
+        fetchSystemAuditLogsFromTurso(1000),
         fetchSystemAuditLogsCountFromTurso()
       ]);
       setTotalBancoCount(total);
@@ -86,8 +86,11 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
   };
 
   useEffect(() => {
+    fetchSystemAuditLogsFromTurso(1000).catch(() => {});
+  }, []);
+
+  useEffect(() => {
     let isMounted = true;
-    fetchSystemAuditLogsFromTurso(300).catch(() => {});
     getAuditLogsTotalCount().then((count) => {
       if (isMounted && count > 0) {
         setTotalBancoCount(count);

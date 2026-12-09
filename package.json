@@ -16,7 +16,6 @@
     "@libsql/client": "^0.18.0",
     "@types/three": "^0.186.0",
     "firebase": "^12.19.0",
-    "firebase-admin": "^14.5.1",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
     "lucide-react": "^0.554.0",

@@ -794,7 +794,7 @@ export const createAuditLog = async (logData: Omit<AuditLog, 'id' | 'createdAt'>
 
 export const getAuditLogsSubscription = (callback: (logs: AuditLog[]) => void, limitCount: number) => {
     let active = true;
-    const targetLimit = Math.max(limitCount || 300, 300);
+    const targetLimit = Math.max(limitCount || 1000, 1000);
 
     const deliverCached = () => {
         if (!active) return;

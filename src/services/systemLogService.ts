@@ -1,8 +1,9 @@
 import { AuditLog, UserRole } from '../types';
+import { fetchCollectionFromTurso } from './tursoService';
 
 export const SYSTEM_LOGS_UPDATED_EVENT = 'caprinexus:audit-logs-updated';
 const SYSTEM_LOGS_CACHE_KEY = 'caprinexus_system_audit_logs_v1';
-const MAX_CACHED_LOGS = 300;
+const MAX_CACHED_LOGS = 1000;
 
 let systemAuditSchemaEnsured = false;
 
@@ -279,21 +280,116 @@ export async function logSystemEvent(input: SystemLogInput): Promise<void> {
   }
 }
 
+function normalizeAuditTimestampToIso(rawTs: unknown, fallbackTs?: unknown): string {
+  const tryParse = (val: unknown): string => {
+    if (!val) return '';
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (!trimmed || trimmed === '[object Object]') return '';
+      const d = new Date(trimmed);
+      return isNaN(d.getTime()) ? '' : d.toISOString();
+    }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      const d = new Date(val > 1e12 ? val : val * 1000);
+      return isNaN(d.getTime()) ? '' : d.toISOString();
+    }
+    if (typeof val === 'object') {
+      const obj = val as any;
+      if (typeof obj.toDate === 'function') {
+        try {
+          const d = obj.toDate();
+          if (d instanceof Date && !isNaN(d.getTime())) return d.toISOString();
+        } catch {}
+      }
+      const sec = obj.seconds ?? obj._seconds;
+      if (sec !== undefined && sec !== null && !isNaN(Number(sec))) {
+        const d = new Date(Number(sec) * 1000);
+        return isNaN(d.getTime()) ? '' : d.toISOString();
+      }
+    }
+    return '';
+  };
+
+  return tryParse(rawTs) || tryParse(fallbackTs) || '';
+}
+
+function mapLegacyAuditRowToAuditLog(row: any): AuditLog {
+  let parsed: Record<string, any> = {};
+  if (row?.raw_data) {
+    try {
+      const p = JSON.parse(String(row.raw_data));
+      if (p && typeof p === 'object') parsed = p;
+    } catch {
+      // Silencioso
+    }
+  } else if (row && typeof row === 'object') {
+    parsed = row;
+  }
+
+  const action = String(parsed.action || row?.action || 'event');
+  const rawDetails =
+    parsed.details && typeof parsed.details === 'object'
+      ? parsed.details
+      : row?.details && typeof row.details === 'object'
+      ? row.details
+      : {};
+  const userEmail = String(
+    parsed.userEmail || row?.user_email || row?.userEmail || parsed.username || 'Sistema'
+  ).trim();
+  const userRole = (String(
+    parsed.userRole || row?.user_role || row?.userRole || 'requester'
+  ).trim() || 'requester') as UserRole;
+  const createdAtIso =
+    normalizeAuditTimestampToIso(
+      parsed.createdAt ?? row?.createdAt,
+      row?.created_at ?? row?.updatedAt
+    ) || new Date(0).toISOString();
+
+  return {
+    id: String(parsed.id || row?.id || `legacy_${Math.random().toString(36).slice(2, 8)}`),
+    userEmail,
+    userRole,
+    action,
+    details: {
+      ...rawDetails,
+      category: rawDetails.category || inferCategory(action)
+    },
+    createdAt: createdAtIso as any
+  };
+}
+
 export async function fetchSystemAuditLogsFromTurso(limit = MAX_CACHED_LOGS): Promise<AuditLog[]> {
   const cached = loadCachedSystemAuditLogs();
   try {
     await ensureSystemAuditLogsTable();
-    const res = await executeSystemLogSql(
-      `SELECT id, timestamp, user_id, username, user_name, category, level, action, details, metadata_json
-       FROM system_audit_logs
-       ORDER BY timestamp DESC
-       LIMIT ?`,
-      [limit]
-    );
-    if (res && Array.isArray(res.rows)) {
-      const remoteLogs = res.rows.map(mapTursoRowToAuditLog);
+    const [sysRes, legacyRes, collDocs] = await Promise.all([
+      executeSystemLogSql(
+        `SELECT id, timestamp, user_id, username, user_name, category, level, action, details, metadata_json
+         FROM system_audit_logs
+         ORDER BY timestamp DESC
+         LIMIT ?`,
+        [limit]
+      ),
+      executeSystemLogSql(
+        `SELECT id, user_email, user_role, action, created_at, raw_data
+         FROM audit_logs
+         LIMIT ?`,
+        [limit]
+      ),
+      fetchCollectionFromTurso<any>('auditLogs', limit).catch(() => [])
+    ]);
+
+    const sysLogs = sysRes && Array.isArray(sysRes.rows) ? sysRes.rows.map(mapTursoRowToAuditLog) : [];
+    const legacyTableLogs = legacyRes && Array.isArray(legacyRes.rows) ? legacyRes.rows.map(mapLegacyAuditRowToAuditLog) : [];
+    const legacyCollLogs = Array.isArray(collDocs) ? collDocs.map(mapLegacyAuditRowToAuditLog) : [];
+
+    const remoteLogs = [...sysLogs, ...legacyTableLogs, ...legacyCollLogs];
+    if (remoteLogs.length > 0) {
       const merged = mergeAuditLogs(remoteLogs, cached, limit);
       saveCachedSystemAuditLogs(merged);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(SYSTEM_LOGS_UPDATED_EVENT));
+      }
       return merged;
     }
   } catch {
@@ -306,9 +402,13 @@ export async function fetchSystemAuditLogsCountFromTurso(): Promise<number> {
   const cachedCount = loadCachedSystemAuditLogs().length;
   try {
     await ensureSystemAuditLogsTable();
-    const res = await executeSystemLogSql('SELECT COUNT(*) as total FROM system_audit_logs');
-    const total = Number(res?.rows?.[0]?.total ?? 0);
-    return Math.max(total, cachedCount);
+    const [sysRes, legacyRes] = await Promise.all([
+      executeSystemLogSql('SELECT COUNT(*) as total FROM system_audit_logs'),
+      executeSystemLogSql('SELECT COUNT(*) as total FROM audit_logs')
+    ]);
+    const sysTotal = Number(sysRes?.rows?.[0]?.total ?? 0);
+    const legacyTotal = Number(legacyRes?.rows?.[0]?.total ?? 0);
+    return Math.max(sysTotal + legacyTotal, cachedCount);
   } catch {
     return cachedCount;
   }
