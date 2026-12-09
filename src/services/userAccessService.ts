@@ -9,11 +9,9 @@ import {
   normalizeNavigationId
 } from '../constants/navigationConfig';
 import { ROLE_DEFAULT_PERMISSIONS, isMasterAdmin, isAdminOrMaster } from '../rbac';
-import firebase from 'firebase/compat/app';
-import 'firebase/compat/auth';
-import { db, auth, firebaseConfig } from './firebaseConfig';
 import { systemSyncService } from './systemSyncService';
 import { logSystemEvent } from './systemLogService';
+import { fetchCollectionDocFromTurso, saveCollectionDocToTurso } from './tursoService';
 
 export interface EffectiveAccessResult {
   userId: string;
@@ -64,34 +62,11 @@ export const DEFAULT_TEMPORARY_PASSWORD = '000000';
  * impedindo que o Administrador logado atualmente seja desconectado.
  */
 export async function provisionFirebaseAuthUser(
-  email: string,
-  pass: string = DEFAULT_TEMPORARY_PASSWORD
+  _email: string,
+  _pass: string = DEFAULT_TEMPORARY_PASSWORD
 ): Promise<{ success: boolean; uid?: string; error?: string }> {
-  const cleanEmail = email.trim().toLowerCase();
-  const safePass = pass && pass.length >= 6 ? pass : (DEFAULT_TEMPORARY_PASSWORD || '000000');
-  const tempAppName = `AdminUserProvisioner_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-  let tempApp: firebase.app.App | null = null;
-
-  try {
-    tempApp = firebase.initializeApp(firebaseConfig, tempAppName);
-    const cred = await tempApp.auth().createUserWithEmailAndPassword(cleanEmail, safePass);
-    const uid = cred.user?.uid;
-    await tempApp.auth().signOut().catch(() => { });
-    return { success: true, uid };
-  } catch (err: any) {
-    const code = err?.code || '';
-    if (code === 'auth/email-already-in-use') {
-      return { success: true };
-    }
-    console.error('[provisionFirebaseAuthUser] Erro ao provisionar usuário no Firebase Auth:', err);
-    return { success: false, error: err?.message || code };
-  } finally {
-    if (tempApp) {
-      try {
-        await tempApp.delete();
-      } catch (_) { }
-    }
-  }
+  // Provisionamento legado no Firebase Auth desativado; contas gerenciadas 100% no Turso
+  return { success: true };
 }
 
 /**
@@ -918,12 +893,6 @@ export async function permanentlyDeleteUserAccount(
 
   // 1. Exclusão autoritativa no Turso (/api/user-access)
   const headers = buildApiSessionHeaders();
-  if (auth.currentUser) {
-    try {
-      const idToken = await auth.currentUser.getIdToken(false);
-      if (idToken) headers.Authorization = `Bearer ${idToken}`;
-    } catch (_) {}
-  }
 
   const apiRes = await fetch('/api/user-access', {
     method: 'POST',
@@ -940,18 +909,7 @@ export async function permanentlyDeleteUserAccount(
     throw new Error(apiJson?.error || `Falha ao excluir usuário no servidor (HTTP ${apiRes.status}).`);
   }
 
-  // 2. Limpeza best-effort de espelhos legados no Firestore (sem bloquear a exclusão no Turso)
-  try {
-    await db.collection('users').doc(userId).delete().catch(() => {});
-    const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get().catch(() => null);
-    if (mirrorSnaps && !mirrorSnaps.empty) {
-      const batch = db.batch();
-      mirrorSnaps.docs.forEach(docSnap => batch.delete(docSnap.ref));
-      await batch.commit().catch(() => {});
-    }
-  } catch (_) {}
-
-  // 3. Limpeza rigorosa em todos os caches locais (localStorage)
+  // 2. Limpeza rigorosa em todos os caches locais (localStorage)
   try {
     const raw = localStorage.getItem(USERS_STORAGE_KEY);
     if (raw) {
@@ -1011,12 +969,6 @@ export async function permanentlyDeleteUserAccount(
 
     // 1. Executa reset via endpoint seguro /api/user-access (Turso libSQL)
     const headers = buildApiSessionHeaders();
-    if (auth.currentUser) {
-      try {
-        const idToken = await auth.currentUser.getIdToken(false);
-        if (idToken) headers.Authorization = `Bearer ${idToken}`;
-      } catch (_) {}
-    }
 
     const apiRes = await fetch('/api/user-access', {
       method: 'POST',
@@ -1079,11 +1031,7 @@ export async function permanentlyDeleteUserAccount(
     }
 
     const generatedEmail = `${cleanLogin.toLowerCase()}@caprinexus.local`;
-    const fallbackId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-    // 1. Provisiona no Firebase Auth com instância secundária temporária
-    const authProvision = await provisionFirebaseAuthUser(generatedEmail, DEFAULT_TEMPORARY_PASSWORD);
-    const targetId = authProvision.uid || fallbackId;
+    const targetId = `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
     const newUser: AppUser = {
       id: targetId,
@@ -1101,11 +1049,9 @@ export async function permanentlyDeleteUserAccount(
       updatedAt: new Date().toISOString()
     } as any;
 
-    // 2. Grava no Firestore
-    await db.collection('users').doc(targetId).set({
+    await saveCollectionDocToTurso('users', targetId, {
       ...newUser,
-      password: DEFAULT_TEMPORARY_PASSWORD,
-      senha: DEFAULT_TEMPORARY_PASSWORD
+      password: DEFAULT_TEMPORARY_PASSWORD
     });
 
     // 3. Grava na persistência local
@@ -1190,17 +1136,6 @@ export async function approvePendingUser(
       }));
     }
 
-    await db.collection('users').doc(userId).set(updates, { merge: true }).catch(() => {});
-
-    try {
-      const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-      if (!mirrorSnaps.empty) {
-        const batch = db.batch();
-        mirrorSnaps.docs.forEach(docSnap => batch.set(docSnap.ref, updates, { merge: true }));
-        await batch.commit();
-      }
-    } catch (_) { }
-
     try {
       const raw = localStorage.getItem(USERS_STORAGE_KEY);
       if (raw) {
@@ -1246,14 +1181,12 @@ export async function approvePendingUser(
       : getModuleLabel(normalizedModule);
     const now = new Date().toISOString();
 
-    // 1. Busca solicitações atuais do usuário
+    // 1. Busca solicitações atuais do usuário no Turso
     let currentRequested: ModuleAccessRequestItem[] = [];
     try {
-      const userDocRef = db.collection('users').doc(userId);
-      const snap = await userDocRef.get();
-      if (snap.exists) {
-        const data = snap.data();
-        currentRequested = Array.isArray(data?.requestedModules) ? data.requestedModules : [];
+      const remoteReq = await fetchCollectionDocFromTurso<any>('module_access_requests', userId);
+      if (remoteReq && Array.isArray(remoteReq.requestedModules)) {
+        currentRequested = remoteReq.requestedModules;
       }
     } catch (err) {
       console.warn('[UserAccessService] Erro ao ler solicitações de acesso existentes:', err);
@@ -1291,24 +1224,14 @@ export async function approvePendingUser(
     if (user?.username) payload.username = user.username;
     if (user?.email) payload.email = user.email;
 
-    // Persistência resiliente de solicitação:
-    // 1. Grava no documento da sessão auth.currentUser.uid para total conformidade com as regras de segurança
-    const currentAuthUid = auth.currentUser?.uid;
-    if (currentAuthUid) {
-      try {
-        await db.collection('users').doc(currentAuthUid).set(payload, { merge: true });
-      } catch (authErr) {
-        console.warn('[UserAccessService] Gravação em users/{authUid} avisou:', authErr);
-      }
-    }
-
-    // 2. Tenta gravar também no documento primário original caso o ID seja diferente
-    if (!currentAuthUid || currentAuthUid !== userId) {
-      try {
-        await db.collection('users').doc(userId).set(payload, { merge: true });
-      } catch (userErr) {
-        console.warn('[UserAccessService] Gravação em users/{userId} tolerada para perfil restrito:', userErr);
-      }
+    // Persistência no Turso (capri_collection_docs -> module_access_requests)
+    try {
+      await saveCollectionDocToTurso('module_access_requests', userId, {
+        id: userId,
+        ...payload
+      });
+    } catch (tursoErr) {
+      console.warn('[UserAccessService] Aviso ao gravar solicitação de acesso no Turso:', tursoErr);
     }
 
     // 3. Atualiza cache local de usuários (USERS_STORAGE_KEY)
@@ -1373,32 +1296,47 @@ export async function approvePendingUser(
   ): Promise<UserAccessMutationResult> {
     const normalizedModule = normalizeNavigationId(moduleKey);
 
-    const userDocRef = db.collection('users').doc(userId);
-    const snap = await userDocRef.get();
-    if (!snap.exists) {
+    const tursoUser = await fetchUserFromTursoByIdentity(userId);
+    if (!tursoUser) {
       throw new Error('Usuário não encontrado para aprovação de módulo.');
     }
 
-    const data = snap.data() as any;
-    const currentModules: string[] = Array.isArray(data.allowedModules) ? data.allowedModules : Object.keys(data.permissions || {});
-    const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
+    const reqDoc = await fetchCollectionDocFromTurso<any>('module_access_requests', userId);
+    const currentModules: string[] = Array.isArray(tursoUser.allowedModules)
+      ? tursoUser.allowedModules
+      : Object.keys(tursoUser.permissions || {});
+    const currentRequests: ModuleAccessRequestItem[] = Array.isArray(reqDoc?.requestedModules)
+      ? reqDoc.requestedModules
+      : Array.isArray((tursoUser as any).requestedModules)
+      ? (tursoUser as any).requestedModules
+      : [];
 
     const newAllowedModules = Array.from(new Set([...currentModules, normalizedModule]));
-    // Remove da lista de pendências (some da aba após aprovação)
     const updatedRequests = currentRequests.filter(
       r => r.moduleKey !== normalizedModule && r.moduleKey !== moduleKey
     );
-
     const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
+
+    await saveCollectionDocToTurso('module_access_requests', userId, {
+      id: userId,
+      requestedModules: updatedRequests,
+      hasPendingAccessRequest: hasRemainingPending,
+      updatedAt: new Date().toISOString()
+    });
 
     return saveUserAccess(
       userId,
       newAllowedModules,
-      data.specialCapabilities || [],
+      tursoUser.specialCapabilities || [],
       {
         requestedModules: updatedRequests,
         hasPendingAccessRequest: hasRemainingPending,
-        status: data.status === 'Inativo' ? 'Inativo' : 'Ativo'
+        status: tursoUser.status === 'Inativo' ? 'Inativo' : 'Ativo',
+        username: tursoUser.username,
+        email: tursoUser.email,
+        name: tursoUser.name,
+        displayName: tursoUser.displayName,
+        role: tursoUser.role
       }
     );
   }
@@ -1412,14 +1350,8 @@ export async function approvePendingUser(
     moduleKey: string
   ): Promise<{ success: boolean; message: string }> {
     const normalizedModule = normalizeNavigationId(moduleKey);
-    const userDocRef = db.collection('users').doc(userId);
-    const snap = await userDocRef.get();
-    if (!snap.exists) {
-      throw new Error('Usuário não encontrado.');
-    }
-
-    const data = snap.data() as any;
-    const currentRequests: ModuleAccessRequestItem[] = Array.isArray(data.requestedModules) ? data.requestedModules : [];
+    const reqDoc = await fetchCollectionDocFromTurso<any>('module_access_requests', userId);
+    const currentRequests: ModuleAccessRequestItem[] = Array.isArray(reqDoc?.requestedModules) ? reqDoc.requestedModules : [];
 
     // Remove a solicitação recusada da lista para que suma e possa ser pedida novamente
     const updatedRequests = currentRequests.filter(
@@ -1429,26 +1361,13 @@ export async function approvePendingUser(
     const hasRemainingPending = updatedRequests.some(r => r.status === 'PENDENTE');
     const now = new Date().toISOString();
     const updates = {
+      id: userId,
       requestedModules: updatedRequests,
       hasPendingAccessRequest: hasRemainingPending,
       updatedAt: now
     };
 
-    await userDocRef.set(updates, { merge: true });
-
-    // Espelhos
-    try {
-      const mirrorSnaps = await db.collection('users').where('sourceDocId', '==', userId).get();
-      if (!mirrorSnaps.empty) {
-        const batch = db.batch();
-        mirrorSnaps.docs.forEach(docSnap => {
-          batch.set(docSnap.ref, updates, { merge: true });
-        });
-        await batch.commit();
-      }
-    } catch (err) {
-      console.warn('[UserAccessService] Falha ao sincronizar espelhos na recusa:', err);
-    }
+    await saveCollectionDocToTurso('module_access_requests', userId, updates);
 
     // LocalStorage USERS_STORAGE_KEY
     try {
@@ -1469,7 +1388,7 @@ export async function approvePendingUser(
       const rawAuth = localStorage.getItem(AUTH_STORAGE_KEY);
       if (rawAuth) {
         const authUser = JSON.parse(rawAuth);
-        if (authUser.id === userId || authUser.username === data.username) {
+        if (authUser.id === userId || (reqDoc?.username && authUser.username === reqDoc.username)) {
           authUser.requestedModules = updatedRequests;
           authUser.hasPendingAccessRequest = hasRemainingPending;
           localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
@@ -1482,7 +1401,7 @@ export async function approvePendingUser(
       await systemSyncService.publishSystemUpdate('PERMISSIONS', 'module_access_rejected', {
         userId,
         moduleKey: normalizedModule,
-        username: data.username
+        username: reqDoc?.username || ''
       });
     } catch (_) { }
 

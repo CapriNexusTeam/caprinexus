@@ -1,7 +1,12 @@
-// src/services/almoxarifadoService.ts - Serviço Central Firestore do Almoxarifado TALOS
+// src/services/almoxarifadoService.ts - Serviço Central do Almoxarifado CAPRINEXUS (100% Turso)
 
-import { db, auth } from './firebaseConfig';
-import { fetchCollectionFromTurso } from './tursoService';
+import {
+  fetchCollectionFromTurso,
+  fetchCollectionDocFromTurso,
+  saveCollectionDocToTurso,
+  deleteCollectionDocFromTurso
+} from './tursoService';
+import { manutencaoService } from './manutencaoService';
 import { 
   AlmoxarifadoItem, 
   AlmoxarifadoMovimentacao, 
@@ -445,17 +450,7 @@ class AlmoxarifadoService {
   constructor() {
     if (typeof window !== 'undefined') {
       this.loadFromCache();
-      if (auth.currentUser) {
-        this.initRealtimeFirestore();
-      }
-      try {
-        auth.onAuthStateChanged((fbUser) => {
-          if (fbUser) {
-            this.resetListeners();
-            this.initRealtimeFirestore();
-          }
-        });
-      } catch (_) {}
+      this.initRealtimeFirestore();
       const handleReset = () => {
         this.resetListeners();
         this.itens = [];
@@ -572,18 +567,18 @@ class AlmoxarifadoService {
 
   private async loadFromTursoFallback() {
     try {
-      const [tursoItens, tursoMovs] = await Promise.all([
+      const [tursoItens, tursoMovs, tursoSols, tursoConfig] = await Promise.all([
         fetchCollectionFromTurso<any>(COLS.ITENS),
         fetchCollectionFromTurso<any>(COLS.MOVIMENTACOES),
+        fetchCollectionFromTurso<any>(COLS.SOLICITACOES),
+        fetchCollectionDocFromTurso<any>(COLS.CONFIG, 'global'),
       ]);
-      let changed = false;
-      if (Array.isArray(tursoItens) && tursoItens.length > 0 && this.itens.length === 0) {
+      if (Array.isArray(tursoItens)) {
         this.itens = tursoItens
           .filter(d => d && d.status !== 'EXCLUIDO')
           .map(d => this.mapRawItem(String(d.id), d));
-        changed = true;
       }
-      if (Array.isArray(tursoMovs) && tursoMovs.length > 0 && this.movimentacoes.length === 0) {
+      if (Array.isArray(tursoMovs)) {
         const mapped = tursoMovs
           .filter(d => d && d.statusEstorno !== 'EXCLUIDO_LOGICO')
           .map(d => this.mapRawMovimentacao(String(d.id), d));
@@ -593,12 +588,20 @@ class AlmoxarifadoService {
           return tB - tA;
         });
         this.movimentacoes = mapped;
-        changed = true;
       }
-      if (changed) {
-        this.saveToCache();
-        this.notify();
+      if (Array.isArray(tursoSols) && tursoSols.length > 0) {
+        this.solicitacoes = tursoSols.map(d => ({
+          ...d,
+          id: String(d.id),
+          data: d.data || d.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
+          justificativa: d.justificativa || d.observacoes,
+        } as AlmoxarifadoSolicitacao));
       }
+      if (tursoConfig && typeof tursoConfig === 'object') {
+        this.config = { ...DEFAULT_ALMOXARIFADO_CONFIG, ...(tursoConfig as AlmoxarifadoConfig) };
+      }
+      this.saveToCache();
+      this.notify();
     } catch (err) {
       console.warn('[AlmoxarifadoService] Aviso ao ler Turso:', err);
     }
@@ -608,89 +611,8 @@ class AlmoxarifadoService {
     if (this.isInitialized) return;
     this.isInitialized = true;
 
-    // Fonte única de verdade: Turso via /api/turso (sem listeners onSnapshot do Firestore)
+    // Fonte única de verdade: Turso via /api/turso
     void this.loadFromTursoFallback();
-  }
-
-  private _legacyDisabledSnapshots() {
-    try {
-      // 1. Catálogo de Itens
-      const unsubItens = db.collection(COLS.ITENS).onSnapshot(snap => {
-        if (snap.empty) {
-          if (this.itens.length > 0) return;
-          this.itens = [];
-        } else {
-          const loaded = snap.docs
-            .filter(doc => doc.data()?.status !== 'EXCLUIDO')
-            .map(doc => this.mapRawItem(doc.id, doc.data()));
-
-          this.itens = loaded;
-        }
-        this.saveToCache();
-        this.notify();
-      }, err => console.warn('[AlmoxarifadoService] Itens offline/sync:', err));
-
-      this.unsubs.push(unsubItens);
-
-      // 2. Movimentações Transacionais (Leitura completa sem restrição de orderBy e ordenação em memória)
-      const unsubMovs = db.collection(COLS.MOVIMENTACOES).onSnapshot(snap => {
-        if (snap.empty && this.movimentacoes.length > 0) {
-          return;
-        }
-        const seenIds = new Set<string>();
-        const uniqueMovs: AlmoxarifadoMovimentacao[] = [];
-
-        snap.docs.forEach(doc => {
-          if (seenIds.has(doc.id)) return;
-          seenIds.add(doc.id);
-          const data = doc.data();
-          if (data?.statusEstorno === 'EXCLUIDO_LOGICO') return;
-          uniqueMovs.push(this.mapRawMovimentacao(doc.id, data));
-        });
-
-        // Ordenação cronológica estável e resiliente (mais recentes primeiro)
-        uniqueMovs.sort((a, b) => {
-          const tA = new Date(a.dataHora || a.data || 0).getTime() || 0;
-          const tB = new Date(b.dataHora || b.data || 0).getTime() || 0;
-          return tB - tA;
-        });
-
-        this.movimentacoes = uniqueMovs;
-        this.saveToCache();
-        this.notify();
-      }, err => console.warn('[AlmoxarifadoService] Movimentações offline/sync:', err));
-
-      this.unsubs.push(unsubMovs);
-
-      // 3. Solicitações
-      const unsubSols = db.collection(COLS.SOLICITACOES).orderBy('dataHora', 'desc').onSnapshot(snap => {
-        this.solicitacoes = snap.docs.map(doc => {
-          const data = doc.data();
-          return {
-            id: doc.id,
-            ...data,
-            data: data.data || data.dataHora?.split('T')[0] || new Date().toISOString().split('T')[0],
-            justificativa: data.justificativa || data.observacoes,
-          } as AlmoxarifadoSolicitacao;
-        });
-        this.saveToCache();
-        this.notify();
-      }, err => console.warn('[AlmoxarifadoService] Solicitações offline/sync:', err));
-      this.unsubs.push(unsubSols);
-
-      // 4. Configuração
-      const unsubCfg = db.collection(COLS.CONFIG).doc('global').onSnapshot(doc => {
-        if (doc.exists) {
-          this.config = { ...DEFAULT_ALMOXARIFADO_CONFIG, ...(doc.data() as AlmoxarifadoConfig) };
-          this.saveToCache();
-          this.notify();
-        }
-      }, err => console.warn('[AlmoxarifadoService] Config offline/sync:', err));
-      this.unsubs.push(unsubCfg);
-
-    } catch (err) {
-      console.warn('[AlmoxarifadoService] Erro ao iniciar listeners Firestore:', err);
-    }
   }
 
   // --- CONSULTAS ---
@@ -801,9 +723,12 @@ class AlmoxarifadoService {
       is_test: Boolean(itemData.is_test || existingItem?.is_test || false),
     };
 
-    // Salva no Firestore tratando todos os campos undefined com sanitizeFirestoreDoc
+    // Salva no Turso
     const payloadSanitizado = sanitizeFirestoreDoc(itemFinal);
-    await db.collection(COLS.ITENS).doc(id).set(payloadSanitizado, { merge: true });
+    const saved = await saveCollectionDocToTurso(COLS.ITENS, id, payloadSanitizado);
+    if (!saved) {
+      throw new Error('Falha ao salvar item do almoxarifado no servidor Turso.');
+    }
 
     // Atualiza cache em memória
     const idx = this.itens.findIndex(i => i.id === id);
@@ -819,20 +744,7 @@ class AlmoxarifadoService {
   }
 
   public async deleteItem(id: string): Promise<void> {
-    try {
-      await db.collection(COLS.ITENS).doc(id).delete();
-    } catch (err: any) {
-      const code = String(err?.code || err?.message || '').toLowerCase();
-      if (code.includes('permission') || code.includes('denied')) {
-        // Fallback compatível com firestore.rules (allow delete: if false): inativação lógica sincronizada
-        await db.collection(COLS.ITENS).doc(id).update(sanitizeFirestoreDoc({
-          status: 'EXCLUIDO',
-          atualizadoEm: new Date().toISOString(),
-        }));
-      } else {
-        throw err;
-      }
-    }
+    await deleteCollectionDocFromTurso(COLS.ITENS, id);
     this.itens = this.itens.filter(i => i.id !== id);
     this.saveToCache();
     this.notify();
@@ -923,10 +835,9 @@ class AlmoxarifadoService {
 
     const novoStatus = calcularStatusEstoque(saldoResultante, item.estoqueMinimo);
 
-    // Atualiza saldo e grava movimentação em transação atômica no Firestore (evita lost update PC + Mobile)
-    let saldoAnteriorFinal = item.estoqueAtual || 0;
-    let saldoResultanteFinal = saldoResultante;
-    let custoMedioFinal = novoCustoMedio;
+    // Atualiza saldo e grava movimentação no Turso
+    const saldoResultanteFinal = saldoResultante;
+    const custoMedioFinal = novoCustoMedio;
 
     const nowTx = new Date();
     const movId = `mov_${nowTx.getTime()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -939,9 +850,6 @@ class AlmoxarifadoService {
     const equipamentoFinal = hasOsVinculo ? (params.equipamento || undefined) : undefined;
     const ativoTagFinal = hasOsVinculo ? (params.ativoTag || undefined) : undefined;
     const ativoIdFinal = hasOsVinculo ? (params.ativoId || undefined) : undefined;
-
-    const itemRef = db.collection(COLS.ITENS).doc(item.id);
-    const movRef = db.collection(COLS.MOVIMENTACOES).doc(movId);
 
     const buildMovPayload = (sAnt: number, sRes: number): AlmoxarifadoMovimentacao => ({
       id: movId,
@@ -978,67 +886,27 @@ class AlmoxarifadoService {
       is_test: Boolean(params.is_test || (item as any)?.is_test || false),
     });
 
-    let novaMovimentacao: AlmoxarifadoMovimentacao;
+    const novaMovimentacao = buildMovPayload(saldoAnterior, saldoResultanteFinal);
+    const updatedItemPayload = sanitizeFirestoreDoc({
+      ...item,
+      estoqueAtual: saldoResultanteFinal,
+      quantidade: saldoResultanteFinal,
+      custoMedio: custoMedioFinal,
+      precoMedio: custoMedioFinal,
+      custoUnitario: custoInformado > 0 ? custoInformado : item.custoUnitario,
+      status: novoStatus,
+      atualizadoEm: dataHoraIsoTx,
+      atualizadoPor: params.usuario,
+      ...(params.tipo === 'ENTRADA' && params.lote ? { lote: params.lote } : {}),
+      ...(params.tipo === 'ENTRADA' && params.validade ? { dataValidade: params.validade, validade: params.validade } : {}),
+    });
 
-    const hasCustomMockTx = Object.prototype.hasOwnProperty.call(db, 'runTransaction');
-    const isRealFirestoreRef = Boolean((itemRef as any)?.firestore && (movRef as any)?.firestore);
-
-    if (typeof db.runTransaction === 'function' && (hasCustomMockTx || isRealFirestoreRef)) {
-      novaMovimentacao = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(itemRef);
-        const serverData = snap.exists ? (snap.data() || {}) : {};
-        const sAnt = snap.exists ? Number(serverData.estoqueAtual ?? serverData.quantidade ?? 0) : (item.estoqueAtual || 0);
-        const custoMedioAtual = snap.exists ? Number(serverData.custoMedio ?? serverData.precoMedio ?? item.custoMedio ?? 0) : (item.custoMedio || 0);
-        let sRes = sAnt;
-        let cMedio = custoMedioAtual || custoInformado;
-
-        if (params.tipo === 'ENTRADA') {
-          sRes = sAnt + qtd;
-          if (sRes > 0) {
-            cMedio = ((sAnt * custoMedioAtual) + (qtd * custoInformado)) / sRes;
-          }
-        } else if (params.tipo === 'SAIDA') {
-          if (sAnt < qtd) {
-            throw new Error(`Saldo insuficiente para saída no servidor. Disponível: ${sAnt} ${item.unidade}, Solicitado: ${qtd} ${item.unidade}.`);
-          }
-          sRes = sAnt - qtd;
-        } else if (params.tipo === 'AJUSTE') {
-          sRes = Number(params.quantidade);
-        }
-
-        const st = calcularStatusEstoque(sRes, Number(serverData.estoqueMinimo ?? item.estoqueMinimo ?? 0));
-        const movObj = buildMovPayload(sAnt, sRes);
-
-        tx.update(itemRef, sanitizeFirestoreDoc({
-          estoqueAtual: sRes,
-          custoMedio: cMedio,
-          custoUnitario: custoInformado > 0 ? custoInformado : (serverData.custoUnitario ?? item.custoUnitario),
-          status: st,
-          atualizadoEm: dataHoraIsoTx,
-          atualizadoPor: params.usuario,
-          ...(params.tipo === 'ENTRADA' && params.lote ? { lote: params.lote } : {}),
-          ...(params.tipo === 'ENTRADA' && params.validade ? { dataValidade: params.validade, validade: params.validade } : {}),
-        }));
-        tx.set(movRef, sanitizeFirestoreDoc(movObj));
-
-        saldoAnteriorFinal = sAnt;
-        saldoResultanteFinal = sRes;
-        custoMedioFinal = cMedio;
-        return movObj;
-      });
-    } else {
-      novaMovimentacao = buildMovPayload(saldoAnteriorFinal, saldoResultanteFinal);
-      await itemRef.update(sanitizeFirestoreDoc({
-        estoqueAtual: saldoResultanteFinal,
-        custoMedio: custoMedioFinal,
-        custoUnitario: custoInformado > 0 ? custoInformado : item.custoUnitario,
-        status: novoStatus,
-        atualizadoEm: dataHoraIsoTx,
-        atualizadoPor: params.usuario,
-        ...(params.tipo === 'ENTRADA' && params.lote ? { lote: params.lote } : {}),
-        ...(params.tipo === 'ENTRADA' && params.validade ? { dataValidade: params.validade, validade: params.validade } : {}),
-      }));
-      await movRef.set(sanitizeFirestoreDoc(novaMovimentacao));
+    const [okItem, okMov] = await Promise.all([
+      saveCollectionDocToTurso(COLS.ITENS, item.id, updatedItemPayload),
+      saveCollectionDocToTurso(COLS.MOVIMENTACOES, movId, sanitizeFirestoreDoc(novaMovimentacao)),
+    ]);
+    if (!okItem || !okMov) {
+      throw new Error('Falha ao gravar movimentação de almoxarifado no Turso.');
     }
 
     const statusFinalItem = calcularStatusEstoque(saldoResultanteFinal, item.estoqueMinimo);
@@ -1091,73 +959,29 @@ class AlmoxarifadoService {
       return { novoSaldo, qtd, novoStatus };
     };
 
-    const executarTransacaoExclusao = async (usarSoftDelete: boolean) => {
-      await db.runTransaction(async (tx) => {
-        const movRef = db.collection(COLS.MOVIMENTACOES).doc(id);
-        const movSnap = await tx.get(movRef);
-        const movData = (movSnap.exists ? movSnap.data() : mov) as any;
-
-        if (!movData || movData.statusEstorno === 'EXCLUIDO_LOGICO') {
-          return;
-        }
-
-        const itemIdTarget = movData.itemId || mov?.itemId || this.getItem(movData.codigo || mov?.codigo || '')?.id;
-        let qtdMov = Math.abs(Number(movData.quantidade || 0));
-
-        if (reverterSaldo && itemIdTarget && !movData.isEstornadoTotal) {
-          const itemRef = db.collection(COLS.ITENS).doc(itemIdTarget);
-          const itemSnap = await tx.get(itemRef);
-          if (itemSnap.exists) {
-            const itemData = itemSnap.data() || {};
-            const calc = resolverNovoSaldo(movData, itemData);
-            qtdMov = calc.qtd;
-            tx.update(itemRef, sanitizeFirestoreDoc({
-              estoqueAtual: calc.novoSaldo,
-              quantidade: calc.novoSaldo,
-              status: calc.novoStatus,
-              atualizadoEm: nowIso,
-              atualizadoPor: 'Estorno Operacional',
-            }));
-          }
-        }
-
-        if (usarSoftDelete) {
-          if (movSnap.exists) {
-            tx.update(movRef, sanitizeFirestoreDoc({
-              quantidadeEstornada: qtdMov,
-              saldoEstornavel: 0,
-              isEstornadoTotal: true,
-              statusEstorno: 'EXCLUIDO_LOGICO',
-              motivoEstornoHistorico: 'Exclusão operacional sincronizada',
-              updatedAt: nowIso,
-            }));
-          }
-        } else {
-          tx.delete(movRef);
-        }
-      });
-    };
-
-    try {
-      await executarTransacaoExclusao(false);
-    } catch (err: any) {
-      const code = String(err?.code || err?.message || '').toLowerCase();
-      if (code.includes('permission') || code.includes('denied')) {
-        // Regras atuais bloqueiam delete físico em almoxarifado_movimentacoes: usa estorno lógico atômico permitido
-        await executarTransacaoExclusao(true);
-      } else {
-        throw err;
-      }
-    }
-
     if (mov && reverterSaldo && !(mov as any).isEstornadoTotal) {
       const item = this.getItem(mov.itemId || mov.codigo || '');
       if (item) {
         const calc = resolverNovoSaldo(mov, item);
         item.estoqueAtual = calc.novoSaldo;
+        item.quantidade = calc.novoSaldo;
         item.status = calc.novoStatus as AlmoxarifadoItem['status'];
+        await saveCollectionDocToTurso(
+          COLS.ITENS,
+          item.id,
+          sanitizeFirestoreDoc({
+            ...item,
+            estoqueAtual: calc.novoSaldo,
+            quantidade: calc.novoSaldo,
+            status: calc.novoStatus,
+            atualizadoEm: nowIso,
+            atualizadoPor: 'Estorno Operacional',
+          })
+        );
       }
     }
+
+    await deleteCollectionDocFromTurso(COLS.MOVIMENTACOES, id);
 
     // Remove do cache local apenas após confirmação transacional no servidor
     this.movimentacoes = this.movimentacoes.filter(m => m.id !== id);
@@ -1226,16 +1050,21 @@ class AlmoxarifadoService {
     const nowIso = new Date().toISOString();
     const dataFormatada = nowIso.split('T')[0];
 
-    await db.collection(COLS.ITENS).doc(item.id).update(sanitizeFirestoreDoc({
-      estoqueAtual: novoSaldoItem,
-      status: novoStatusItem,
-      atualizadoEm: nowIso,
-      atualizadoPor: params.usuario || 'Estorno Parcial',
-    }));
-
     item.estoqueAtual = novoSaldoItem;
     item.quantidade = novoSaldoItem;
     item.status = novoStatusItem;
+    await saveCollectionDocToTurso(
+      COLS.ITENS,
+      item.id,
+      sanitizeFirestoreDoc({
+        ...item,
+        estoqueAtual: novoSaldoItem,
+        quantidade: novoSaldoItem,
+        status: novoStatusItem,
+        atualizadoEm: nowIso,
+        atualizadoPor: params.usuario || 'Estorno Parcial',
+      })
+    );
 
     // 2. Criar a nova movimentação oficial de Devolução (ENTRADA vinculada)
     const movDevolucaoId = `mov_estorno_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -1273,24 +1102,28 @@ class AlmoxarifadoService {
       observacao: `Estorno de ${qtdDevolver} un da saída original de ${qtdOriginal} un realizada em ${movOriginal.dataHora || movOriginal.data}. Motivo: ${motivoInformado}`
     };
 
-    await db.collection(COLS.MOVIMENTACOES).doc(movDevolucaoId).set(sanitizeFirestoreDoc(novaDevolucao));
+    await saveCollectionDocToTurso(COLS.MOVIMENTACOES, movDevolucaoId, sanitizeFirestoreDoc(novaDevolucao));
 
     // 3. Atualizar a movimentação de saída original com os dados do estorno
     const novaQtdEstornada = jaEstornado + qtdDevolver;
     const novoSaldoEstornavel = Math.max(0, qtdOriginal - novaQtdEstornada);
     const novosEstornosIds = [...(movOriginal.estornosIds || []), movDevolucaoId];
 
-    await db.collection(COLS.MOVIMENTACOES).doc(movOriginal.id).update(sanitizeFirestoreDoc({
-      quantidadeEstornada: novaQtdEstornada,
-      saldoEstornavel: novoSaldoEstornavel,
-      estornosIds: novosEstornosIds,
-      atualizadoEm: nowIso,
-      atualizadoPor: params.usuario,
-    }));
-
     movOriginal.quantidadeEstornada = novaQtdEstornada;
     movOriginal.saldoEstornavel = novoSaldoEstornavel;
     movOriginal.estornosIds = novosEstornosIds;
+    await saveCollectionDocToTurso(
+      COLS.MOVIMENTACOES,
+      movOriginal.id,
+      sanitizeFirestoreDoc({
+        ...movOriginal,
+        quantidadeEstornada: novaQtdEstornada,
+        saldoEstornavel: novoSaldoEstornavel,
+        estornosIds: novosEstornosIds,
+        atualizadoEm: nowIso,
+        atualizadoPor: params.usuario,
+      })
+    );
 
     // Adiciona a nova devolução no cache local
     if (!this.movimentacoes.some(m => m.id === movDevolucaoId)) {
@@ -1303,7 +1136,6 @@ class AlmoxarifadoService {
     // 4. Integração com O.S e Patrimônio (se houver número de O.S vinculado)
     if (movOriginal.numeroOs) {
       try {
-        const { manutencaoService } = await import('./manutencaoService');
         await manutencaoService.ajustarCustoPecaPorEstorno({
           numeroOs: movOriginal.numeroOs,
           itemIdOrCodigo: movOriginal.itemId || movOriginal.codigo || item.id,
@@ -1365,7 +1197,7 @@ class AlmoxarifadoService {
   }
 
   public async deleteSolicitacao(id: string): Promise<void> {
-    await db.collection(COLS.SOLICITACOES).doc(id).delete();
+    await deleteCollectionDocFromTurso(COLS.SOLICITACOES, id);
     this.solicitacoes = this.solicitacoes.filter(s => s.id !== id);
     this.saveToCache();
     this.notify();
@@ -1433,7 +1265,7 @@ class AlmoxarifadoService {
       observacoes: params.observacoes || '',
     };
 
-    await db.collection(COLS.SOLICITACOES).doc(id).set(novaSolicitacao);
+    await saveCollectionDocToTurso(COLS.SOLICITACOES, id, sanitizeFirestoreDoc(novaSolicitacao));
     this.solicitacoes.unshift(novaSolicitacao);
     this.saveToCache();
     this.notify();
@@ -1454,8 +1286,8 @@ class AlmoxarifadoService {
       updateData.atendidoEm = new Date().toISOString();
     }
 
-    await db.collection(COLS.SOLICITACOES).doc(id).update(updateData);
     Object.assign(sol, updateData);
+    await saveCollectionDocToTurso(COLS.SOLICITACOES, id, sanitizeFirestoreDoc(sol));
     this.saveToCache();
     this.notify();
   }
@@ -1498,7 +1330,7 @@ class AlmoxarifadoService {
     };
 
     this.config = configPronta;
-    await db.collection(COLS.CONFIG).doc('global').set(sanitizeFirestoreDoc(this.config), { merge: true });
+    await saveCollectionDocToTurso(COLS.CONFIG, 'global', sanitizeFirestoreDoc(this.config));
     this.saveToCache();
     this.notify();
   }
@@ -1520,17 +1352,11 @@ class AlmoxarifadoService {
     const novoStatus = calcularStatusEstoque(item.estoqueAtual, min);
     const now = new Date().toISOString();
 
-    await db.collection(COLS.ITENS).doc(item.id).update({
-      estoqueMinimo: min,
-      status: novoStatus,
-      atualizadoEm: now,
-      atualizadoPor: usuario,
-    });
-
     item.estoqueMinimo = min;
     item.status = novoStatus;
     item.atualizadoEm = now;
     item.atualizadoPor = usuario;
+    await saveCollectionDocToTurso(COLS.ITENS, item.id, sanitizeFirestoreDoc(item));
 
     this.saveToCache();
     this.notify();
@@ -1932,10 +1758,10 @@ class AlmoxarifadoService {
       }
     });
 
-    const batch = db.batch();
-    itensParaExcluir.forEach(id => batch.delete(db.collection(COLS.ITENS).doc(id)));
-    movsParaExcluir.forEach(id => batch.delete(db.collection(COLS.MOVIMENTACOES).doc(id)));
-    await batch.commit();
+    await Promise.all([
+      ...itensParaExcluir.map(id => deleteCollectionDocFromTurso(COLS.ITENS, id)),
+      ...movsParaExcluir.map(id => deleteCollectionDocFromTurso(COLS.MOVIMENTACOES, id)),
+    ]);
 
     this.itens = this.itens.filter(i => !itensParaExcluir.includes(i.id));
     this.movimentacoes = this.movimentacoes.filter(m => !movsParaExcluir.includes(m.id));
@@ -1961,13 +1787,9 @@ class AlmoxarifadoService {
       this.solicitacoes = [];
 
       const deleteCollection = async (colName: string) => {
-        const snap = await db.collection(colName).get();
-        const chunkSize = 400;
-        for (let i = 0; i < snap.docs.length; i += chunkSize) {
-          const chunk = snap.docs.slice(i, i + chunkSize);
-          const batch = db.batch();
-          chunk.forEach(doc => batch.delete(doc.ref));
-          await batch.commit();
+        const docs = await fetchCollectionFromTurso<any>(colName);
+        for (const doc of docs) {
+          if (doc?.id) await deleteCollectionDocFromTurso(colName, String(doc.id));
         }
       };
 

@@ -1,6 +1,5 @@
-// src/services/manutencaoService.ts - Serviço Central de Manutenção (CMMS) TALOS
+// src/services/manutencaoService.ts - Serviço Central de Manutenção (CMMS) CAPRINEXUS (100% Turso)
 
-import { db, auth } from './firebaseConfig';
 import {
   fetchCollectionFromTurso,
   saveCollectionDocToTurso,
@@ -160,17 +159,7 @@ class ManutencaoService {
   constructor() {
     this.loadFromCache();
     if (typeof window !== 'undefined') {
-      if (auth.currentUser) {
-        this.initRealtimeFirestore();
-      }
-      try {
-        auth.onAuthStateChanged((fbUser) => {
-          if (fbUser) {
-            this.resetListeners();
-            this.initRealtimeFirestore();
-          }
-        });
-      } catch (_) {}
+      this.initRealtimeFirestore();
       const handleReset = () => {
         this.resetListeners();
         this.ordens = [];
@@ -305,50 +294,6 @@ class ManutencaoService {
     void this.loadOrdensFromTursoFallback();
   }
 
-  private _legacyDisabledSnapshots() {
-    try {
-      // 1. Snapshot de Ordens de Serviço (carregamento completo e ordenação em memória segura)
-      const unsubOrdens = db.collection(COLS.ORDENS).onSnapshot(snap => {
-        if (snap.empty && this.ordens.length > 0) {
-          return;
-        }
-        const loaded = snap.docs
-          .filter(doc => doc.data()?.excluido !== true)
-          .map(doc => this.mapRawOrdem(doc.id, doc.data()));
-        loaded.sort((a, b) => (b.numeroOs || 0) - (a.numeroOs || 0));
-        this.ordens = loaded;
-        this.saveToCache();
-        this.notify();
-      }, err => {
-        console.warn('[ManutencaoService] Erro realtime ordens_servico:', err);
-        if (this.ordens.length === 0) {
-          this.loadFromCache();
-          this.notify();
-        }
-      });
-      this.unsubs.push(unsubOrdens);
-
-      // 2. Snapshot de Planos Preventivos
-      const unsubPrev = db.collection(COLS.PREVENTIVAS).onSnapshot(snap => {
-        if (snap.empty) {
-          this.preventivas = [];
-          this.saveToCache();
-        } else {
-          this.preventivas = snap.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-          } as PlanoPreventiva));
-          this.saveToCache();
-        }
-        this.notify();
-      }, err => console.warn('[ManutencaoService] Erro realtime preventivas:', err));
-      this.unsubs.push(unsubPrev);
-
-    } catch (err) {
-      console.warn('[ManutencaoService] Falha ao iniciar listeners:', err);
-    }
-  }
-
   // --- CONSULTAS ---
 
   public getOrdens(): OrdemServico[] {
@@ -470,26 +415,7 @@ class ManutencaoService {
   }
 
   private async reservarProximoNumeroOsAtomico(): Promise<number> {
-    const seqRef = db.collection('system_config').doc('sequenciador_os');
-    const maxLocalOrServer = await this.fetchUltimoNumeroOsFirestore();
-    const hasCustomMockTx = Object.prototype.hasOwnProperty.call(db, 'runTransaction');
-    const isRealSeqRef = Boolean((seqRef as any)?.firestore);
-    if (typeof db.runTransaction === 'function' && (hasCustomMockTx || isRealSeqRef)) {
-      try {
-        return await db.runTransaction(async (tx) => {
-          const snap = await tx.get(seqRef);
-          const proxSeq = snap.exists ? Number(snap.data()?.proximoNumero || 0) : 0;
-          const escolhido = Math.max(proxSeq, maxLocalOrServer, 1);
-          tx.set(seqRef, {
-            proximoNumero: escolhido + 1,
-            ultimoNumero: escolhido,
-            atualizadoEm: new Date().toISOString()
-          }, { merge: true });
-          return escolhido;
-        });
-      } catch (_) {}
-    }
-    return maxLocalOrServer;
+    return await this.fetchUltimoNumeroOsFirestore();
   }
 
   // --- CRIAÇÃO E GESTÃO DE O.S ---
@@ -536,12 +462,9 @@ class ManutencaoService {
       ],
     };
 
-    // Salva no Turso (fonte oficial) + espelho legado opcional
+    // Salva no Turso (fonte oficial)
     const payloadSanitizado = sanitizeFirestoreDoc(novaOrdem);
     await saveCollectionDocToTurso(COLS.ORDENS, id, payloadSanitizado);
-    try {
-      await db.collection(COLS.ORDENS).doc(id).set(payloadSanitizado, { merge: true });
-    } catch (_) {}
 
     // Atualiza sequenciador mestre em system_config no Turso
     const seqPayload = {
@@ -551,9 +474,6 @@ class ManutencaoService {
       atualizadoEm: nowIso
     };
     void saveCollectionDocToTurso('system_config', 'sequenciador_os', seqPayload);
-    try {
-      await db.collection('system_config').doc('sequenciador_os').set(seqPayload, { merge: true });
-    } catch (_) {}
 
     // Atualiza cache local imediatamente
     const existIdx = this.ordens.findIndex(o => o.id === id);
@@ -651,10 +571,6 @@ class ManutencaoService {
         atualizadoEm: nowIso,
       };
 
-      const payload = sanitizeFirestoreDoc(ordem);
-      try {
-        await db.collection(COLS.ORDENS).doc(id).set(payload, { merge: true });
-      } catch (_) {}
       batchOrders.push(ordem);
       curNum++;
     }
@@ -664,7 +580,7 @@ class ManutencaoService {
       batchOrders.map(o => ({ docId: o.id, payload: sanitizeFirestoreDoc(o) }))
     );
 
-    // Atualiza sequenciador mestre
+    // Atualiza sequenciador mestre no Turso
     const seqBatchPayload = {
       id: 'sequenciador_os',
       proximoNumero: curNum,
@@ -672,9 +588,6 @@ class ManutencaoService {
       atualizadoEm: nowIso
     };
     void saveCollectionDocToTurso('system_config', 'sequenciador_os', seqBatchPayload);
-    try {
-      await db.collection('system_config').doc('sequenciador_os').set(seqBatchPayload, { merge: true });
-    } catch (_) {}
 
     // Atualiza estado local em memória e cache
     this.ordens = [...batchOrders.reverse(), ...this.ordens];
@@ -702,42 +615,43 @@ class ManutencaoService {
     return batchOrders;
   }
 
-  // Reversão de custos e contadores acumulados no Ativo Patrimonial
-  private async reverterIndicadoresAtivoPatrimonial(ord: OrdemServico): Promise<void> {
+  private async updatePatrimonioAsset(
+    ord: OrdemServico,
+    updater: (dataAtivo: AssetRecord) => Partial<AssetRecord>
+  ): Promise<void> {
     if (!ord.ativoId && !ord.ativoTag) return;
     try {
-      let ativoRef: any = null;
-      let snap: any = null;
-
+      let dataAtivo: AssetRecord | null = null;
       if (ord.ativoId) {
-        ativoRef = db.collection(COLS.PATRIMONIO).doc(ord.ativoId);
-        snap = await ativoRef.get();
+        dataAtivo = await fetchCollectionDocFromTurso<AssetRecord>(COLS.PATRIMONIO, ord.ativoId);
       }
-
-      if ((!snap || !snap.exists) && ord.ativoTag) {
-        const qSnap = await db.collection(COLS.PATRIMONIO).where('tag', '==', ord.ativoTag).limit(1).get();
-        if (!qSnap.empty) {
-          ativoRef = qSnap.docs[0].ref;
-          snap = qSnap.docs[0];
-        }
+      if (!dataAtivo && ord.ativoTag) {
+        const allAssets = await fetchCollectionFromTurso<AssetRecord>(COLS.PATRIMONIO);
+        const targetTag = ord.ativoTag.trim().toLowerCase();
+        dataAtivo = allAssets.find(a => String(a?.tag || '').trim().toLowerCase() === targetTag) || null;
       }
-
-      if (ativoRef && snap && snap.exists) {
-        const dataAtivo = snap.data() as AssetRecord;
-        const custoAntigo = Number(dataAtivo.custoTotalManutencaoAcumulado || 0);
-        const totalOsAntigo = Number(dataAtivo.totalOsRealizadas || 0);
-        const historicoIds = (dataAtivo.historicoOsIds || []).filter(num => num !== ord.numeroOs);
-        const custoOrd = Number(ord.custo || 0);
-
-        await ativoRef.set({
-          custoTotalManutencaoAcumulado: Math.max(0, custoAntigo - custoOrd),
-          totalOsRealizadas: Math.max(0, totalOsAntigo - 1),
-          historicoOsIds: historicoIds,
-        }, { merge: true });
+      if (dataAtivo && dataAtivo.id) {
+        const patch = updater(dataAtivo);
+        await saveCollectionDocToTurso(COLS.PATRIMONIO, dataAtivo.id, sanitizeFirestoreDoc({ ...dataAtivo, ...patch }));
       }
     } catch (err) {
-      console.warn('[ManutencaoService] Falha ao reverter indicadores no Inventário Patrimonial:', err);
+      console.warn('[ManutencaoService] Falha ao atualizar ativo no Turso:', err);
     }
+  }
+
+  // Reversão de custos e contadores acumulados no Ativo Patrimonial
+  private async reverterIndicadoresAtivoPatrimonial(ord: OrdemServico): Promise<void> {
+    await this.updatePatrimonioAsset(ord, (dataAtivo) => {
+      const custoAntigo = Number(dataAtivo.custoTotalManutencaoAcumulado || 0);
+      const totalOsAntigo = Number(dataAtivo.totalOsRealizadas || 0);
+      const historicoIds = (dataAtivo.historicoOsIds || []).filter(num => num !== ord.numeroOs);
+      const custoOrd = Number(ord.custo || 0);
+      return {
+        custoTotalManutencaoAcumulado: Math.max(0, custoAntigo - custoOrd),
+        totalOsRealizadas: Math.max(0, totalOsAntigo - 1),
+        historicoOsIds: historicoIds,
+      };
+    });
   }
 
   public async atualizarOrdem(
@@ -752,19 +666,13 @@ class ManutencaoService {
 
     if (!ord) {
       try {
-        const snap = await db.collection(COLS.ORDENS).doc(id).get();
-        if (snap.exists) {
-          docId = snap.id;
-          ord = { id: snap.id, ...snap.data() } as OrdemServico;
-        } else {
-          const qSnap = await db.collection(COLS.ORDENS).where('numeroOs', '==', Number(id)).limit(1).get();
-          if (!qSnap.empty) {
-            docId = qSnap.docs[0].id;
-            ord = { id: docId, ...qSnap.docs[0].data() } as OrdemServico;
-          }
+        const remoteDoc = await fetchCollectionDocFromTurso<OrdemServico>(COLS.ORDENS, id);
+        if (remoteDoc && remoteDoc.id) {
+          docId = remoteDoc.id;
+          ord = remoteDoc;
         }
       } catch (err) {
-        console.warn('[ManutencaoService] Aviso ao localizar documento da O.S:', err);
+        console.warn('[ManutencaoService] Aviso ao localizar documento da O.S no Turso:', err);
       }
     }
 
@@ -952,27 +860,9 @@ class ManutencaoService {
         // Se a O.S já estava concluída e o custo variou, atualiza a diferença no patrimônio
         if ((ord.status === 'CONCLUIDA' || ord.status === 'Concluído') && ord.custo !== undefined && ord.custo !== custoTotalNovo) {
           const diffCusto = custoTotalNovo - Number(ord.custo || 0);
-          if (ord.ativoId || ord.ativoTag) {
-            try {
-              let atRef: any = null;
-              if (ord.ativoId) atRef = db.collection(COLS.PATRIMONIO).doc(ord.ativoId);
-              else if (ord.ativoTag) {
-                const qSnap = await db.collection(COLS.PATRIMONIO).where('tag', '==', ord.ativoTag).limit(1).get();
-                if (!qSnap.empty) atRef = qSnap.docs[0].ref;
-              }
-              if (atRef) {
-                const snapAt = await atRef.get();
-                if (snapAt.exists) {
-                  const custoAntigo = Number(snapAt.data()?.custoTotalManutencaoAcumulado || 0);
-                  await atRef.set({
-                    custoTotalManutencaoAcumulado: Math.max(0, custoAntigo + diffCusto)
-                  }, { merge: true });
-                }
-              }
-            } catch (err) {
-              console.warn('[ManutencaoService] Erro ao ajustar custo do ativo após alteração de peças:', err);
-            }
-          }
+          await this.updatePatrimonioAsset(ord, (dataAtivo) => ({
+            custoTotalManutencaoAcumulado: Math.max(0, Number(dataAtivo.custoTotalManutencaoAcumulado || 0) + diffCusto)
+          }));
         }
       }
     }
@@ -984,11 +874,6 @@ class ManutencaoService {
 
     const mergedOrdem = ord ? sanitizeFirestoreDoc({ ...ord, ...updateData }) : { id: docId, ...updateData };
     await saveCollectionDocToTurso(COLS.ORDENS, docId, mergedOrdem);
-
-    try {
-      const docRef = db.collection(COLS.ORDENS).doc(docId);
-      await docRef.set(updateData, { merge: true });
-    } catch (_) {}
 
     if (ord) {
       Object.assign(ord, updateData);
@@ -1115,46 +1000,21 @@ class ManutencaoService {
     const ordemConcluida = { ...ord, ...updateFinal } as OrdemServico;
 
     // 2. Atualiza Indicadores do Ativo no Inventário Patrimonial (se vinculado)
-    if (ord.ativoId || ord.ativoTag) {
-      try {
-        let ativoRef: any = null;
-        let snap: any = null;
-
-        if (ord.ativoId) {
-          ativoRef = db.collection(COLS.PATRIMONIO).doc(ord.ativoId);
-          snap = await ativoRef.get();
-        }
-
-        if ((!snap || !snap.exists) && ord.ativoTag) {
-          const qSnap = await db.collection(COLS.PATRIMONIO).where('tag', '==', ord.ativoTag).limit(1).get();
-          if (!qSnap.empty) {
-            ativoRef = qSnap.docs[0].ref;
-            snap = qSnap.docs[0];
-          }
-        }
-
-        if (ativoRef && snap && snap.exists) {
-          const dataAtivo = snap.data() as AssetRecord;
-          const custoAntigo = Number(dataAtivo.custoTotalManutencaoAcumulado || 0);
-          const totalOsAntigo = Number(dataAtivo.totalOsRealizadas || 0);
-          const historicoIds = dataAtivo.historicoOsIds || [];
-
-          if (!historicoIds.includes(ord.numeroOs)) {
-            historicoIds.push(ord.numeroOs);
-          }
-
-          await ativoRef.set({
-            custoTotalManutencaoAcumulado: custoAntigo + custoTotal,
-            totalOsRealizadas: totalOsAntigo + 1,
-            lastMaintenanceDate: dataFech,
-            historicoOsIds: historicoIds,
-            status: 'ATIVO',
-          }, { merge: true });
-        }
-      } catch (err) {
-        console.warn('[ManutencaoService] Falha ao atualizar dados no Inventário Patrimonial:', err);
+    await this.updatePatrimonioAsset(ord, (dataAtivo) => {
+      const custoAntigo = Number(dataAtivo.custoTotalManutencaoAcumulado || 0);
+      const totalOsAntigo = Number(dataAtivo.totalOsRealizadas || 0);
+      const historicoIds = [...(dataAtivo.historicoOsIds || [])];
+      if (!historicoIds.includes(ord.numeroOs)) {
+        historicoIds.push(ord.numeroOs);
       }
-    }
+      return {
+        custoTotalManutencaoAcumulado: custoAntigo + custoTotal,
+        totalOsRealizadas: totalOsAntigo + 1,
+        lastMaintenanceDate: dataFech,
+        historicoOsIds: historicoIds,
+        status: 'ATIVO',
+      };
+    });
 
     // 3. Emite Notificação de O.S Concluída
     try {
@@ -1269,34 +1129,10 @@ class ManutencaoService {
     }, params.usuario, { skipAlmoxarifadoSync: true });
 
     // Se a O.S. já estava concluída e vinculada ao Patrimônio, ajusta o custo acumulado no Ativo
-    if (ord.status === 'CONCLUIDA' && (ord.ativoId || ord.ativoTag)) {
-      try {
-        let ativoRef: any = null;
-        let snap: any = null;
-
-        if (ord.ativoId) {
-          ativoRef = db.collection(COLS.PATRIMONIO).doc(ord.ativoId);
-          snap = await ativoRef.get();
-        }
-        if ((!snap || !snap.exists) && ord.ativoTag) {
-          const qSnap = await db.collection(COLS.PATRIMONIO).where('tag', '==', ord.ativoTag).limit(1).get();
-          if (!qSnap.empty) {
-            ativoRef = qSnap.docs[0].ref;
-            snap = qSnap.docs[0];
-          }
-        }
-
-        if (ativoRef && snap && snap.exists) {
-          const dataAtivo = snap.data() as AssetRecord;
-          const custoAntigo = Number(dataAtivo.custoTotalManutencaoAcumulado || 0);
-          const novoCustoAcumulado = Math.max(0, custoAntigo - params.valorDevolvido);
-          await ativoRef.set({
-            custoTotalManutencaoAcumulado: novoCustoAcumulado,
-          }, { merge: true });
-        }
-      } catch (patErr) {
-        console.warn('[ManutencaoService] Falha ao ajustar custo no Inventário Patrimonial por estorno:', patErr);
-      }
+    if (ord.status === 'CONCLUIDA') {
+      await this.updatePatrimonioAsset(ord, (dataAtivo) => ({
+        custoTotalManutencaoAcumulado: Math.max(0, Number(dataAtivo.custoTotalManutencaoAcumulado || 0) - params.valorDevolvido),
+      }));
     }
   }
 
@@ -1305,21 +1141,7 @@ class ManutencaoService {
     const ord = this.ordens.find(o => o.id === id || String(o.numeroOs) === id);
     if (!ord) return;
 
-    const nowIso = new Date().toISOString();
     await deleteCollectionDocFromTurso(COLS.ORDENS, ord.id);
-
-    // Espelho legado opcional (sem bloquear caso Firestore esteja desabilitado)
-    try {
-      const ordRef = db.collection(COLS.ORDENS).doc(ord.id);
-      await ordRef.set(sanitizeFirestoreDoc({
-        excluido: true,
-        status: 'CANCELADA',
-        excluidoEm: nowIso,
-        excluidoPor: usuarioResponsavel,
-        atualizadoEm: nowIso,
-      }), { merge: true });
-      await ordRef.delete();
-    } catch (_) {}
 
     // 2. Regra de Estorno Automático no Almoxarifado:
     // Devolve ao estoque disponível qualquer peça cuja baixa tenha sido efetivada
@@ -1371,9 +1193,6 @@ class ManutencaoService {
     };
 
     await saveCollectionDocToTurso(COLS.PREVENTIVAS, id, sanitizeFirestoreDoc(novoPlano));
-    try {
-      await db.collection(COLS.PREVENTIVAS).doc(id).set(novoPlano, { merge: true });
-    } catch (_) {}
     this.preventivas.unshift(novoPlano);
     this.saveToCache();
     this.notify();
@@ -1392,9 +1211,6 @@ class ManutencaoService {
 
     const mergedPlano = sanitizeFirestoreDoc({ ...plano, ...updateData });
     await saveCollectionDocToTurso(COLS.PREVENTIVAS, id, mergedPlano);
-    try {
-      await db.collection(COLS.PREVENTIVAS).doc(id).set(updateData, { merge: true });
-    } catch (_) {}
     Object.assign(plano, updateData);
     this.saveToCache();
     this.notify();
@@ -1402,9 +1218,6 @@ class ManutencaoService {
 
   public async excluirPlanoPreventivo(id: string): Promise<void> {
     await deleteCollectionDocFromTurso(COLS.PREVENTIVAS, id);
-    try {
-      await db.collection(COLS.PREVENTIVAS).doc(id).delete();
-    } catch (_) {}
     this.preventivas = this.preventivas.filter(p => p.id !== id);
     this.saveToCache();
     this.notify();
@@ -1499,9 +1312,6 @@ class ManutencaoService {
       atualizadoEm: new Date().toISOString()
     };
     await saveCollectionDocToTurso('system_config', 'tipos_manutencao', docPayload);
-    try {
-      await db.collection('system_config').doc('tipos_manutencao').set(docPayload, { merge: true });
-    } catch (_) {}
     try {
       localStorage.setItem('talos_tipos_manutencao', JSON.stringify(limpos));
     } catch (_) {}
@@ -1634,12 +1444,8 @@ class ManutencaoService {
       }
     });
 
-    const chunkSize = 400;
-    for (let i = 0; i < ordensParaExcluir.length; i += chunkSize) {
-      const chunk = ordensParaExcluir.slice(i, i + chunkSize);
-      const batch = db.batch();
-      chunk.forEach(o => batch.delete(db.collection(COLS.ORDENS).doc(o.id)));
-      await batch.commit();
+    for (const o of ordensParaExcluir) {
+      await deleteCollectionDocFromTurso(COLS.ORDENS, o.id);
     }
 
     const idsExcluidos = new Set(ordensParaExcluir.map(o => o.id));
@@ -1652,14 +1458,13 @@ class ManutencaoService {
     const maxNum = legNums.length > 0 ? Math.max(...legNums) : 1;
     const proximoNum = maxNum + 1;
 
-    try {
-      await db.collection('system_config').doc('sequenciador_os').set({
-        proximoNumero: proximoNum,
-        ultimoNumero: maxNum,
-        atualizadoEm: new Date().toISOString(),
-        higienizadoEm: new Date().toISOString()
-      }, { merge: true });
-    } catch (_) {}
+    void saveCollectionDocToTurso('system_config', 'sequenciador_os', {
+      id: 'sequenciador_os',
+      proximoNumero: proximoNum,
+      ultimoNumero: maxNum,
+      atualizadoEm: new Date().toISOString(),
+      higienizadoEm: new Date().toISOString()
+    });
 
     this.saveToCache();
     this.notify();
@@ -1681,13 +1486,9 @@ class ManutencaoService {
       this.preventivas = [];
 
       const deleteCollection = async (colName: string) => {
-        const snap = await db.collection(colName).get();
-        const chunkSize = 400;
-        for (let i = 0; i < snap.docs.length; i += chunkSize) {
-          const chunk = snap.docs.slice(i, i + chunkSize);
-          const batch = db.batch();
-          chunk.forEach(doc => batch.delete(doc.ref));
-          await batch.commit();
+        const docs = await fetchCollectionFromTurso<any>(colName);
+        for (const doc of docs) {
+          if (doc?.id) await deleteCollectionDocFromTurso(colName, String(doc.id));
         }
       };
 

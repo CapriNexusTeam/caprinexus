@@ -1,4 +1,11 @@
 import { db } from './firebaseConfig';
+import {
+  fetchCollectionFromTurso,
+  fetchCollectionDocFromTurso,
+  saveCollectionDocToTurso,
+  batchSaveCollectionDocsToTurso,
+  deleteCollectionDocFromTurso
+} from './tursoService';
 import { 
   NecessidadeCompraImportRecord, 
   NecessidadeCompraChunkRecord, 
@@ -163,71 +170,68 @@ export const necessidadeCompraService = {
    */
   async getImports(): Promise<NecessidadeCompraImportRecord[]> {
     const local = loadLocalImports();
+    const mergedMap = new Map<string, NecessidadeCompraImportRecord>();
+
     try {
-      const snapshot = await db.collection(COLS.IMPORTS)
-        .where('status', 'in', ['active', 'superseded'])
-        .get();
-
-      const firestoreImports: NecessidadeCompraImportRecord[] = [];
-      snapshot.forEach(doc => {
-        firestoreImports.push(doc.data() as NecessidadeCompraImportRecord);
+      const tursoImports = await fetchCollectionFromTurso<NecessidadeCompraImportRecord>(COLS.IMPORTS, 1000);
+      tursoImports.forEach(imp => {
+        if (imp && imp.id && imp.status !== 'deleted') {
+          mergedMap.set(imp.id, imp);
+        }
       });
+    } catch {
+      // Fallback silencioso
+    }
 
-      // Ordena por referenceDate desc e importedAt desc
-      firestoreImports.sort((a, b) => {
+    if (mergedMap.size === 0) {
+      try {
+        const snapshot = await db.collection(COLS.IMPORTS)
+          .where('status', 'in', ['active', 'superseded'])
+          .get();
+
+        snapshot.forEach(doc => {
+          const data = doc.data() as NecessidadeCompraImportRecord;
+          if (data && data.id && !mergedMap.has(data.id)) {
+            mergedMap.set(data.id, data);
+          }
+        });
+      } catch {
+        // Fallback silencioso caso Firestore legado não permita leitura
+      }
+    }
+
+    if (mergedMap.size > 0) {
+      const list = Array.from(mergedMap.values());
+      list.sort((a, b) => {
         if (b.referenceDate !== a.referenceDate) {
           return b.referenceDate.localeCompare(a.referenceDate);
         }
         return b.importedAt.localeCompare(a.importedAt);
       });
-
-      saveLocalImports(firestoreImports);
-      return firestoreImports;
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Offline ou erro ao consultar Firestore. Usando cache local:', err);
+      saveLocalImports(list);
+      return list;
     }
+
     return local;
   },
 
   /**
-   * Assina atualizações em tempo real das importações
+   * Assina atualizações das importações via Turso e revalidação por foco
    */
   subscribeImports(callback: (imports: NecessidadeCompraImportRecord[]) => void): () => void {
-    // Emite o cache local imediatamente (0ms)
     const initial = loadLocalImports();
     callback(initial);
 
-    try {
-      const unsubscribe = db.collection(COLS.IMPORTS)
-        .onSnapshot(snapshot => {
-          const items: NecessidadeCompraImportRecord[] = [];
-          snapshot.forEach(doc => {
-            const data = doc.data() as NecessidadeCompraImportRecord;
-            if (data.status !== 'deleted') {
-              items.push(data);
-            }
-          });
+    let active = true;
+    this.getImports().then(items => {
+      if (active) callback(items);
+    }).catch(() => {});
 
-          items.sort((a, b) => {
-            if (b.referenceDate !== a.referenceDate) {
-              return b.referenceDate.localeCompare(a.referenceDate);
-            }
-            return b.importedAt.localeCompare(a.importedAt);
-          });
-
-          saveLocalImports(items);
-          callback(items);
-        }, err => {
-          console.warn('[necessidadeCompraService] Erro no listener do Firestore:', err);
-        });
-
-      return wrapWithFocusRevalidation(unsubscribe, async () => {
-        callback(await this.getImports());
-      });
-    } catch (e) {
-      console.warn('[necessidadeCompraService] Falha ao configurar onSnapshot:', e);
-      return () => {};
-    }
+    return wrapWithFocusRevalidation(() => {
+      active = false;
+    }, async () => {
+      if (active) callback(await this.getImports());
+    });
   },
 
   /**
@@ -311,7 +315,8 @@ export const necessidadeCompraService = {
     // 4. Se for substituição, atualiza a anterior para 'superseded'
     if (existing) {
       try {
-        await db.collection(COLS.IMPORTS).doc(existing.id).update({
+        await saveCollectionDocToTurso(COLS.IMPORTS, existing.id, {
+          ...existing,
           status: 'superseded',
           updatedAt: now
         });
@@ -321,14 +326,11 @@ export const necessidadeCompraService = {
     }
 
     // 5. Salva os chunks no Firestore exigindo confirmação do servidor antes de atualizar cache local
-    const batch = db.batch();
-    chunks.forEach(chunk => {
-      const docRef = db.collection(COLS.DATA).doc(chunk.id);
-      batch.set(docRef, chunk);
-    });
-    const masterRef = db.collection(COLS.IMPORTS).doc(importId);
-    batch.set(masterRef, newRecord);
-    await batch.commit();
+    await batchSaveCollectionDocsToTurso(
+      COLS.DATA,
+      chunks.map(chunk => ({ docId: chunk.id, payload: chunk }))
+    );
+    await saveCollectionDocToTurso(COLS.IMPORTS, importId, newRecord);
 
     // 6. Atualiza Cache Local
     saveLocalRows(importId, rows);
@@ -383,7 +385,25 @@ export const necessidadeCompraService = {
       return importRecord.sampleRows;
     }
 
-    // 3. Busca os chunks no Firestore
+    // 3. Busca os chunks no Turso com fallback silencioso para Firestore legado
+    try {
+      const tursoChunks = await fetchCollectionFromTurso<NecessidadeCompraChunkRecord>(COLS.DATA, 2000);
+      const matchingChunks = tursoChunks.filter(c => c.importId === importRecord.id);
+      if (matchingChunks.length > 0) {
+        matchingChunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
+        const allRows: Record<string, any>[] = [];
+        matchingChunks.forEach(c => {
+          if (Array.isArray(c.rows)) {
+            allRows.push(...c.rows);
+          }
+        });
+        saveLocalRows(importRecord.id, allRows);
+        return allRows;
+      }
+    } catch {
+      // Fallback silencioso
+    }
+
     try {
       const snapshot = await db.collection(COLS.DATA)
         .where('importId', '==', importRecord.id)
@@ -407,8 +427,8 @@ export const necessidadeCompraService = {
         saveLocalRows(importRecord.id, allRows);
         return allRows;
       }
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao carregar chunks do Firestore:', err);
+    } catch {
+      // Fallback silencioso caso Firestore legado não permita leitura
     }
 
     return importRecord.sampleRows || [];
@@ -419,7 +439,12 @@ export const necessidadeCompraService = {
    */
   async deleteImport(importId: string): Promise<void> {
     const now = new Date().toISOString();
-    await db.collection(COLS.IMPORTS).doc(importId).update({
+    const existingDoc = await fetchCollectionDocFromTurso<NecessidadeCompraImportRecord>(COLS.IMPORTS, importId);
+    const localMatch = loadLocalImports().find(imp => imp.id === importId);
+    const baseRecord = existingDoc || localMatch || { id: importId };
+    await saveCollectionDocToTurso(COLS.IMPORTS, importId, {
+      ...baseRecord,
+      id: importId,
       status: 'deleted',
       updatedAt: now
     });
@@ -465,41 +490,51 @@ export const necessidadeCompraService = {
   // ==========================================
   async getSugestoes(): Promise<ModuloSugestao[]> {
     const local = loadLocalSugestoes();
+    const mergedMap = new Map<string, ModuloSugestao>();
+
     try {
-      const snapshot = await db.collection(COLS.SUGESTOES).get();
-      const firestoreList: ModuloSugestao[] = [];
-      snapshot.forEach(doc => {
-        firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
+      const tursoList = await fetchCollectionFromTurso<ModuloSugestao>(COLS.SUGESTOES, 1000);
+      tursoList.forEach(item => {
+        if (item && item.id) mergedMap.set(item.id, item);
       });
-      firestoreList.sort((a, b) => (b.dataHoraIso || '').localeCompare(a.dataHoraIso || ''));
-      saveLocalSugestoes(firestoreList);
-      return firestoreList;
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao carregar sugestões do Firestore, usando local:', err);
+    } catch {
+      // Fallback silencioso
+    }
+
+    if (mergedMap.size === 0) {
+      try {
+        const snapshot = await db.collection(COLS.SUGESTOES).get();
+        snapshot.forEach(doc => {
+          if (!mergedMap.has(doc.id)) {
+            mergedMap.set(doc.id, { id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
+          }
+        });
+      } catch {
+        // Fallback silencioso caso Firestore legado não permita leitura
+      }
+    }
+
+    if (mergedMap.size > 0) {
+      const list = Array.from(mergedMap.values());
+      list.sort((a, b) => (b.dataHoraIso || '').localeCompare(a.dataHoraIso || ''));
+      saveLocalSugestoes(list);
+      return list;
     }
     return local;
   },
 
   subscribeSugestoes(callback: (items: ModuloSugestao[]) => void): () => void {
     callback(loadLocalSugestoes());
-    try {
-      const unsubscribe = db.collection(COLS.SUGESTOES).onSnapshot(snapshot => {
-        const items: ModuloSugestao[] = [];
-        snapshot.forEach(doc => {
-          items.push({ id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
-        });
-        items.sort((a, b) => (b.dataHoraIso || '').localeCompare(a.dataHoraIso || ''));
-        saveLocalSugestoes(items);
-        callback(items);
-      }, err => {
-        console.warn('[necessidadeCompraService] Erro onSnapshot sugestões:', err);
-      });
-      return wrapWithFocusRevalidation(unsubscribe, async () => {
-        callback(await this.getSugestoes());
-      });
-    } catch {
-      return () => {};
-    }
+    let active = true;
+    this.getSugestoes().then(items => {
+      if (active) callback(items);
+    }).catch(() => {});
+
+    return wrapWithFocusRevalidation(() => {
+      active = false;
+    }, async () => {
+      if (active) callback(await this.getSugestoes());
+    });
   },
 
   async addSugestao(sugestao: Omit<ModuloSugestao, 'id'> & { id?: string }): Promise<ModuloSugestao> {
@@ -509,7 +544,7 @@ export const necessidadeCompraService = {
       id
     };
 
-    await db.collection(COLS.SUGESTOES).doc(id).set(newSugestao);
+    await saveCollectionDocToTurso(COLS.SUGESTOES, id, newSugestao);
 
     const current = loadLocalSugestoes();
     const updated = [newSugestao, ...current.filter(s => s.id !== id)];
@@ -528,7 +563,10 @@ export const necessidadeCompraService = {
   },
 
   async updateSugestao(id: string, updates: Partial<ModuloSugestao>): Promise<void> {
-    await db.collection(COLS.SUGESTOES).doc(id).update(updates);
+    const existing = await fetchCollectionDocFromTurso<ModuloSugestao>(COLS.SUGESTOES, id)
+      || loadLocalSugestoes().find(s => s.id === id);
+    const merged = { ...(existing || {}), ...updates, id };
+    await saveCollectionDocToTurso(COLS.SUGESTOES, id, merged);
 
     const current = loadLocalSugestoes();
     const updated = current.map(s => s.id === id ? { ...s, ...updates } : s);
@@ -554,7 +592,7 @@ export const necessidadeCompraService = {
   },
 
   async deleteSugestao(id: string): Promise<void> {
-    await db.collection(COLS.SUGESTOES).doc(id).delete();
+    await deleteCollectionDocFromTurso(COLS.SUGESTOES, id);
 
     const current = loadLocalSugestoes();
     const updated = current.filter(s => s.id !== id);
@@ -571,11 +609,7 @@ export const necessidadeCompraService = {
   },
 
   async batchDeleteSugestoes(ids: string[]): Promise<void> {
-    const batch = db.batch();
-    ids.forEach(id => {
-      batch.delete(db.collection(COLS.SUGESTOES).doc(id));
-    });
-    await batch.commit();
+    await Promise.all(ids.map(id => deleteCollectionDocFromTurso(COLS.SUGESTOES, id)));
 
     const idSet = new Set(ids);
     const current = loadLocalSugestoes();
@@ -597,41 +631,51 @@ export const necessidadeCompraService = {
   // ==========================================
   async getLogs(): Promise<ModuloLog[]> {
     const local = loadLocalLogs();
+    const mergedMap = new Map<string, ModuloLog>();
+
     try {
-      const snapshot = await db.collection(COLS.LOGS).get();
-      const firestoreList: ModuloLog[] = [];
-      snapshot.forEach(doc => {
-        firestoreList.push({ id: doc.id, ...(doc.data() as any) } as ModuloLog);
+      const tursoList = await fetchCollectionFromTurso<ModuloLog>(COLS.LOGS, 1000);
+      tursoList.forEach(item => {
+        if (item && item.id) mergedMap.set(item.id, item);
       });
-      firestoreList.sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
-      saveLocalLogs(firestoreList);
-      return firestoreList;
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao carregar logs do Firestore, usando local:', err);
+    } catch {
+      // Fallback silencioso
+    }
+
+    if (mergedMap.size === 0) {
+      try {
+        const snapshot = await db.collection(COLS.LOGS).get();
+        snapshot.forEach(doc => {
+          if (!mergedMap.has(doc.id)) {
+            mergedMap.set(doc.id, { id: doc.id, ...(doc.data() as any) } as ModuloLog);
+          }
+        });
+      } catch {
+        // Fallback silencioso caso Firestore legado não permita leitura
+      }
+    }
+
+    if (mergedMap.size > 0) {
+      const list = Array.from(mergedMap.values());
+      list.sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
+      saveLocalLogs(list);
+      return list;
     }
     return local;
   },
 
   subscribeLogs(callback: (items: ModuloLog[]) => void): () => void {
     callback(loadLocalLogs());
-    try {
-      const unsubscribe = db.collection(COLS.LOGS).onSnapshot(snapshot => {
-        const items: ModuloLog[] = [];
-        snapshot.forEach(doc => {
-          items.push({ id: doc.id, ...(doc.data() as any) } as ModuloLog);
-        });
-        items.sort((a, b) => (b.dataHora || '').localeCompare(a.dataHora || ''));
-        saveLocalLogs(items);
-        callback(items);
-      }, err => {
-        console.warn('[necessidadeCompraService] Erro onSnapshot logs:', err);
-      });
-      return wrapWithFocusRevalidation(unsubscribe, async () => {
-        callback(await this.getLogs());
-      });
-    } catch {
-      return () => {};
-    }
+    let active = true;
+    this.getLogs().then(items => {
+      if (active) callback(items);
+    }).catch(() => {});
+
+    return wrapWithFocusRevalidation(() => {
+      active = false;
+    }, async () => {
+      if (active) callback(await this.getLogs());
+    });
   },
 
   async addLog(acao: ModuloLogAcao, titulo: string, detalhes?: string, usuario?: string): Promise<ModuloLog> {
@@ -646,9 +690,9 @@ export const necessidadeCompraService = {
     };
 
     try {
-      await db.collection(COLS.LOGS).doc(id).set(newLog);
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao gravar log no Firestore:', err);
+      await saveCollectionDocToTurso(COLS.LOGS, id, newLog);
+    } catch {
+      // Falha silenciosa de persistência de log
     }
 
     const current = loadLocalLogs();
@@ -659,14 +703,10 @@ export const necessidadeCompraService = {
 
   async clearLogs(): Promise<void> {
     try {
-      const snapshot = await db.collection(COLS.LOGS).get();
-      const batch = db.batch();
-      snapshot.forEach(doc => {
-        batch.delete(doc.ref);
-      });
-      await batch.commit();
-    } catch (err) {
-      console.warn('[necessidadeCompraService] Erro ao limpar logs no Firestore:', err);
+      const tursoLogs = await fetchCollectionFromTurso<ModuloLog>(COLS.LOGS, 1000);
+      await Promise.all(tursoLogs.map(log => deleteCollectionDocFromTurso(COLS.LOGS, log.id)));
+    } catch {
+      // Falha silenciosa
     }
 
     saveLocalLogs([]);

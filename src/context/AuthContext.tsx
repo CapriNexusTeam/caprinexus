@@ -17,116 +17,8 @@ import { logSystemEvent } from '../services/systemLogService';
  * Garante sessão autenticada real no Firebase Auth para prover request.auth
  * às regras de segurança do Cloud Firestore e sincroniza espelho de autorização.
  */
-export const syncFirebaseAuthSession = async (targetUser: AppUser, passText?: string): Promise<string | null> => {
-  try {
-    const rawEmail = targetUser.email && targetUser.email.includes('@')
-      ? targetUser.email.toLowerCase().trim()
-      : `${(targetUser.username || targetUser.id).toLowerCase().trim()}@caprinexus.local`;
-
-    if (!passText || passText.length < 3) {
-      // Se não há credencial fornecida pelo operador, não tenta senhas padrão inseguras
-      return auth.currentUser?.uid || null;
-    }
-
-    const normalizedPass = (passText === '000' || passText === '0000')
-      ? '000000'
-      : (passText && passText.length >= 6 ? passText : (passText || '000000'));
-
-    let fbUser = auth.currentUser;
-    if (!fbUser || fbUser.email?.toLowerCase() !== rawEmail) {
-      try {
-        const cred = await auth.signInWithEmailAndPassword(rawEmail, normalizedPass);
-        fbUser = cred.user;
-      } catch (err: any) {
-        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-          // Provisiona automaticamente no Firebase Auth para usuários com perfil já validado
-          try {
-            const newCred = await auth.createUserWithEmailAndPassword(
-              rawEmail, 
-              normalizedPass.length >= 6 ? normalizedPass : '000000'
-            );
-            fbUser = newCred.user;
-          } catch (createErr: any) {
-            if (createErr.code === 'auth/email-already-in-use') {
-              try {
-                const retryCred = await auth.signInWithEmailAndPassword(rawEmail, '000000');
-                fbUser = retryCred.user;
-              } catch (_) {}
-            }
-          }
-        }
-      }
-    }
-
-    if (fbUser && fbUser.uid) {
-      const normalizedMods = Array.isArray(targetUser.allowedModules) 
-        ? targetUser.allowedModules 
-        : Object.keys(targetUser.permissions || {});
-      const normalizedCaps = targetUser.specialCapabilities || [];
-      const resolvedPerms = convertAllowedModulesToPermissions(
-        getOperationalModules(normalizedMods),
-        normalizedCaps
-      );
-
-      // Sincroniza espelho seguro de sessão em users/{fbUser.uid} sem violar firestore.rules
-      const userDocRef = db.collection('users').doc(fbUser.uid);
-      const isSelfAdmin = isAdminOrMaster(targetUser);
-
-      if (isSelfAdmin) {
-        const mirrorPayload = {
-          id: fbUser.uid,
-          sourceDocId: targetUser.id,
-          username: targetUser.username,
-          email: rawEmail,
-          role: targetUser.role,
-          status: targetUser.status || 'Ativo',
-          useCustomPermissions: true,
-          forcePasswordChange: Boolean(targetUser.forcePasswordChange),
-          isMaster: Boolean((targetUser as any).isMaster),
-          allowedModules: normalizedMods,
-          specialCapabilities: normalizedCaps,
-          permissions: resolvedPerms,
-          updatedAt: (targetUser as any).updatedAt || new Date().toISOString()
-        };
-        await userDocRef.set(mirrorPayload, { merge: true }).catch(() => {});
-      } else {
-        const existingMirror = await userDocRef.get().catch(() => null);
-        const resolvedName = targetUser.name || targetUser.displayName || targetUser.username;
-        const resolvedDisplayName = targetUser.displayName || targetUser.name || targetUser.username;
-        const resolvedStatus = targetUser.status || 'Ativo';
-
-        if (!existingMirror || !existingMirror.exists) {
-          await userDocRef.set({
-            id: fbUser.uid,
-            sourceDocId: targetUser.id,
-            username: targetUser.username,
-            name: resolvedName,
-            displayName: resolvedDisplayName,
-            email: rawEmail,
-            role: 'requester',
-            status: resolvedStatus,
-            useCustomPermissions: true,
-            forcePasswordChange: Boolean(targetUser.forcePasswordChange),
-            updatedAt: new Date().toISOString()
-          }, { merge: true }).catch(() => {});
-        } else {
-          await userDocRef.update({
-            sourceDocId: targetUser.id,
-            username: targetUser.username,
-            name: resolvedName,
-            displayName: resolvedDisplayName,
-            email: rawEmail,
-            status: resolvedStatus,
-            forcePasswordChange: Boolean(targetUser.forcePasswordChange),
-            updatedAt: new Date().toISOString()
-          }).catch(() => {});
-        }
-      }
-      return fbUser.uid;
-    }
-  } catch (e) {
-    console.warn('[AuthContext] Sincronização transparente com Firebase Auth:', e);
-  }
+export const syncFirebaseAuthSession = async (_targetUser: AppUser, _passText?: string): Promise<string | null> => {
+  // Autenticação 100% consolidada no Turso (/api/user-access) sem espelho legado no Firebase Auth/Firestore
   return null;
 };
 
@@ -1039,22 +931,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       createdAt: new Date().toISOString()
     };
 
-    // Salva no Firestore com timeout resiliente
-    const saveToFirestorePromise = db.collection('users').doc(targetUid).set(profilePayload, { merge: true });
-    const timeoutPromise = new Promise<void>((_, reject) => 
-      setTimeout(() => reject(new Error('FIRESTORE_WRITE_TIMEOUT')), 3500)
-    );
-
-    try {
-      await Promise.race([saveToFirestorePromise, timeoutPromise]);
-    } catch (err) {
-      console.warn('[AuthContext] Gravação no Firestore executada em modo assíncrono/offline:', err);
-    }
-
-    // Garante que o solicitante deslogue do Firebase Auth e NÃO seja conectado automaticamente
-    await auth.signOut().catch(() => {});
-
-    // Salva no catálogo local como pendente de contingência
+    // Salva no catálogo local como pendente de contingência (sem espelho legado no Firestore)
     accounts.push({
       user: newUser,
       passwordHash: pass
@@ -1184,27 +1061,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(updatedUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
     setForcePasswordChange(false);
-
-    // 3. Sincroniza senha no Firebase Auth e no documento espelho best-effort
-    try {
-      if (auth.currentUser) {
-        if (newPass.length >= 6) {
-          await auth.currentUser.updatePassword(newPass).catch(() => {});
-        }
-        await db.collection('users').doc(auth.currentUser.uid).set({
-          forcePasswordChange: false,
-          updatedAt: new Date().toISOString()
-        }, { merge: true }).catch(() => {});
-      }
-    } catch (_) {}
-
-    try {
-      await db.collection('users').doc(user.id).update({
-        password: newPass,
-        senha: newPass,
-        forcePasswordChange: false
-      }).catch(() => {});
-    } catch (_) {}
   }, [user, getStoredAccounts, saveStoredAccounts]);
 
   const clearLoginError = () => setLoginError(null);

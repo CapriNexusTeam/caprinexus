@@ -1,7 +1,14 @@
 // src/services/projetosPdcaData.ts
 // Camada Oficial de Dados, Persistência no Firestore, Regras de Acesso e Notificações do PDCA
 
-import { db, auth } from './firebaseConfig';
+import { db } from './firebaseConfig';
+import {
+  fetchCollectionFromTurso,
+  fetchCollectionDocFromTurso,
+  saveCollectionDocToTurso,
+  batchSaveCollectionDocsToTurso,
+  deleteCollectionDocFromTurso
+} from './tursoService';
 import {
   ProjetoPdca,
   AtividadePdca,
@@ -110,20 +117,35 @@ export function canDeleteProject(user: AppUser | null | undefined, project: Proj
   return false;
 }
 
+function notifyPdcaUpdated() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('capri:pdca-updated'));
+  }
+}
+
 // -------------------------------------------------------------
 // GERADOR ATÔMICO DE CÓDIGOS SEQUENCIAIS (PRJ-001, PRJ-002, ...)
 // -------------------------------------------------------------
 export async function getNextProjetoCodigo(): Promise<string> {
-  const counterRef = db.collection('projetos_pdca_counters').doc('main');
   let nextNum = 1;
 
   try {
-    await db.runTransaction(async (transaction) => {
-      const doc = await transaction.get(counterRef);
-      if (!doc.exists) {
-        // Busca o maior número existente para evitar colisão
+    const counterDoc = await fetchCollectionDocFromTurso<{ lastNumber?: number }>('projetos_pdca_counters', 'main');
+    const tursoProjects = await fetchCollectionFromTurso<ProjetoPdca>('projetos_pdca', 1000);
+    let maxExisting = Number(counterDoc?.lastNumber || 0);
+
+    tursoProjects.forEach((p) => {
+      const cod = (p.codigo || '') as string;
+      const match = cod.match(/^PRJ-(\d+)$/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (num > maxExisting) maxExisting = num;
+      }
+    });
+
+    if (maxExisting === 0) {
+      try {
         const snap = await db.collection('projetos_pdca').get();
-        let maxExisting = 0;
         snap.docs.forEach((d) => {
           const cod = (d.data().codigo || '') as string;
           const match = cod.match(/^PRJ-(\d+)$/i);
@@ -132,34 +154,19 @@ export async function getNextProjetoCodigo(): Promise<string> {
             if (num > maxExisting) maxExisting = num;
           }
         });
-        nextNum = Math.max(1, maxExisting + 1);
-        transaction.set(counterRef, {
-          lastNumber: nextNum,
-          updatedAt: new Date().toISOString()
-        });
-      } else {
-        const cur = (doc.data()?.lastNumber || 0) as number;
-        nextNum = cur + 1;
-        transaction.update(counterRef, {
-          lastNumber: nextNum,
-          updatedAt: new Date().toISOString()
-        });
+      } catch {
+        // Fallback silencioso
       }
+    }
+
+    nextNum = Math.max(1, maxExisting + 1);
+    await saveCollectionDocToTurso('projetos_pdca_counters', 'main', {
+      id: 'main',
+      lastNumber: nextNum,
+      updatedAt: new Date().toISOString()
     });
-  } catch (err) {
-    console.warn('[ProjetosPDCA] Fallback de numeração atômica:', err);
-    // Fallback: consulta direta no banco
-    const snap = await db.collection('projetos_pdca').get();
-    let maxExisting = 0;
-    snap.docs.forEach((d) => {
-      const cod = (d.data().codigo || '') as string;
-      const match = cod.match(/^PRJ-(\d+)$/i);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > maxExisting) maxExisting = num;
-      }
-    });
-    nextNum = maxExisting + 1;
+  } catch {
+    nextNum = 1;
   }
 
   // PRJ-000 é reservado para o demonstrativo; números reais iniciam em 1
@@ -171,14 +178,8 @@ export async function getNextProjetoCodigo(): Promise<string> {
 // -------------------------------------------------------------
 export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise<void> {
   const demoProjectId = 'demo_prj_000';
-  const docRef = db.collection('projetos_pdca').doc(demoProjectId);
 
   try {
-    // Se não há usuário autenticado no Firebase, não tenta consultar ou gravar para evitar aviso de permissão
-    if (!auth.currentUser) {
-      return;
-    }
-
     // Se já verificamos nesta sessão de navegação, evita consulta desnecessária
     try {
       if (sessionStorage.getItem('capri_demo_prj_000_verified') === 'true') {
@@ -186,8 +187,8 @@ export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise
       }
     } catch (_) {}
 
-    const docSnap = await docRef.get();
-    if (docSnap.exists) {
+    const existingDemo = await fetchCollectionDocFromTurso<ProjetoPdca>('projetos_pdca', demoProjectId);
+    if (existingDemo) {
       try {
         sessionStorage.setItem('capri_demo_prj_000_verified', 'true');
       } catch (_) {}
@@ -231,8 +232,7 @@ export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise
       atualizadoEm: agora
     };
 
-    const batch = db.batch();
-    batch.set(docRef, demoProjeto);
+    await saveCollectionDocToTurso('projetos_pdca', demoProjectId, demoProjeto);
 
     // Atividades nas 4 fases (P, D, C, A)
     const ativsDemo: AtividadePdca[] = [
@@ -312,9 +312,10 @@ export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise
       }
     ];
 
-    ativsDemo.forEach(a => {
-      batch.set(db.collection('projetos_pdca_atividades').doc(a.id), a);
-    });
+    await batchSaveCollectionDocsToTurso(
+      'projetos_pdca_atividades',
+      ativsDemo.map(a => ({ docId: a.id, payload: a }))
+    );
 
     // 2 Indicadores
     const ind1Id = 'demo_ind_1';
@@ -357,8 +358,10 @@ export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise
       atualizadoEm: agora
     };
 
-    batch.set(db.collection('projetos_pdca_indicadores').doc(ind1Id), ind1);
-    batch.set(db.collection('projetos_pdca_indicadores').doc(ind2Id), ind2);
+    await batchSaveCollectionDocsToTurso('projetos_pdca_indicadores', [
+      { docId: ind1Id, payload: ind1 },
+      { docId: ind2Id, payload: ind2 }
+    ]);
 
     // Medições demonstrativas
     const medDemo: MedicaoPdca[] = [
@@ -403,11 +406,11 @@ export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise
       }
     ];
 
-    medDemo.forEach(m => {
-      batch.set(db.collection('projetos_pdca_medicoes').doc(m.id), m);
-    });
-
-    await batch.commit();
+    await batchSaveCollectionDocsToTurso(
+      'projetos_pdca_medicoes',
+      medDemo.map(m => ({ docId: m.id, payload: m }))
+    );
+    notifyPdcaUpdated();
     try {
       sessionStorage.setItem('capri_demo_prj_000_verified', 'true');
     } catch (_) {}
@@ -421,139 +424,122 @@ export async function ensureDemonstrativoProjeto(currentUser?: AppUser): Promise
 // ASSINATURAS EM TEMPO REAL E CARREGAMENTO
 // -------------------------------------------------------------
 
+async function loadPdcaCollectionWithFallback<T extends { id: string }>(
+  collectionName: string,
+  storageKey: string,
+  sortFn?: (a: T, b: T) => number
+): Promise<T[]> {
+  const merged = new Map<string, T>();
+  try {
+    const tursoRows = await fetchCollectionFromTurso<T>(collectionName, 2000);
+    tursoRows.forEach(item => {
+      if (item && item.id) merged.set(item.id, item);
+    });
+  } catch {
+    // Fallback silencioso
+  }
+
+  if (merged.size === 0) {
+    try {
+      const snap = await db.collection(collectionName).get();
+      snap.docs.forEach(d => {
+        if (!merged.has(d.id)) {
+          merged.set(d.id, { id: d.id, ...(d.data() as any) } as T);
+        }
+      });
+    } catch {
+      // Fallback silencioso caso Firestore legado não permita leitura
+    }
+  }
+
+  if (merged.size > 0) {
+    const list = Array.from(merged.values());
+    if (sortFn) list.sort(sortFn);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(list));
+    } catch (_) {}
+    return list;
+  }
+
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) return JSON.parse(raw) as T[];
+  } catch (_) {}
+  return [];
+}
+
+function subscribePdcaCollection<T extends { id: string }>(
+  collectionName: string,
+  storageKey: string,
+  callback: (items: T[]) => void,
+  onError?: (error: any) => void,
+  sortFn?: (a: T, b: T) => number
+): () => void {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) callback(JSON.parse(raw));
+  } catch (_) {}
+
+  let active = true;
+  const refresh = () => {
+    loadPdcaCollectionWithFallback<T>(collectionName, storageKey, sortFn)
+      .then(list => {
+        if (active) callback(list);
+      })
+      .catch(err => {
+        if (onError) onError(err);
+      });
+  };
+
+  refresh();
+  const handleUpdate = () => refresh();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('capri:pdca-updated', handleUpdate);
+  }
+  return () => {
+    active = false;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('capri:pdca-updated', handleUpdate);
+    }
+  };
+}
+
 export function subscribeProjetosPdca(
   callback: (projetos: ProjetoPdca[]) => void,
   onError?: (error: any) => void
 ): () => void {
-  // Inicialização prévia a partir do cache local
-  try {
-    const raw = localStorage.getItem(STORAGE_PROJETOS_KEY);
-    if (raw) {
-      callback(JSON.parse(raw));
-    }
-  } catch (_) {}
-
-  // Listener Firestore
-  const unsub = db.collection('projetos_pdca').onSnapshot(
-    (snap) => {
-      const list: ProjetoPdca[] = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as ProjetoPdca[];
-
-      // Ordenação: primeiro projetos reais mais recentes, demonstrativo preservado
-      list.sort((a, b) => {
-        if (a.codigo === 'PRJ-000') return 1;
-        if (b.codigo === 'PRJ-000') return -1;
-        return (b.codigo || '').localeCompare(a.codigo || '');
-      });
-
-      try {
-        localStorage.setItem(STORAGE_PROJETOS_KEY, JSON.stringify(list));
-      } catch (_) {}
-
-      callback(list);
-    },
-    (err) => {
-      console.warn('[ProjetosPDCA] Erro no listener de projetos:', err);
-      if (onError) onError(err);
+  return subscribePdcaCollection<ProjetoPdca>(
+    'projetos_pdca',
+    STORAGE_PROJETOS_KEY,
+    callback,
+    onError,
+    (a, b) => {
+      if (a.codigo === 'PRJ-000') return 1;
+      if (b.codigo === 'PRJ-000') return -1;
+      return (b.codigo || '').localeCompare(a.codigo || '');
     }
   );
-
-  return unsub;
 }
 
 export function subscribeAtividadesPdca(
   callback: (atividades: AtividadePdca[]) => void,
   onError?: (error: any) => void
 ): () => void {
-  try {
-    const raw = localStorage.getItem(STORAGE_ATIVIDADES_KEY);
-    if (raw) callback(JSON.parse(raw));
-  } catch (_) {}
-
-  const unsub = db.collection('projetos_pdca_atividades').onSnapshot(
-    (snap) => {
-      const list: AtividadePdca[] = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as AtividadePdca[];
-
-      try {
-        localStorage.setItem(STORAGE_ATIVIDADES_KEY, JSON.stringify(list));
-      } catch (_) {}
-
-      callback(list);
-    },
-    (err) => {
-      console.warn('[ProjetosPDCA] Erro no listener de atividades:', err);
-      if (onError) onError(err);
-    }
-  );
-
-  return unsub;
+  return subscribePdcaCollection<AtividadePdca>('projetos_pdca_atividades', STORAGE_ATIVIDADES_KEY, callback, onError);
 }
 
 export function subscribeIndicadoresPdca(
   callback: (indicadores: IndicadorPdca[]) => void,
   onError?: (error: any) => void
 ): () => void {
-  try {
-    const raw = localStorage.getItem(STORAGE_INDICADORES_KEY);
-    if (raw) callback(JSON.parse(raw));
-  } catch (_) {}
-
-  const unsub = db.collection('projetos_pdca_indicadores').onSnapshot(
-    (snap) => {
-      const list: IndicadorPdca[] = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as IndicadorPdca[];
-
-      try {
-        localStorage.setItem(STORAGE_INDICADORES_KEY, JSON.stringify(list));
-      } catch (_) {}
-
-      callback(list);
-    },
-    (err) => {
-      console.warn('[ProjetosPDCA] Erro no listener de indicadores:', err);
-      if (onError) onError(err);
-    }
-  );
-
-  return unsub;
+  return subscribePdcaCollection<IndicadorPdca>('projetos_pdca_indicadores', STORAGE_INDICADORES_KEY, callback, onError);
 }
 
 export function subscribeMedicoesPdca(
   callback: (medicoes: MedicaoPdca[]) => void,
   onError?: (error: any) => void
 ): () => void {
-  try {
-    const raw = localStorage.getItem(STORAGE_MEDICOES_KEY);
-    if (raw) callback(JSON.parse(raw));
-  } catch (_) {}
-
-  const unsub = db.collection('projetos_pdca_medicoes').onSnapshot(
-    (snap) => {
-      const list: MedicaoPdca[] = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data()
-      })) as MedicaoPdca[];
-
-      try {
-        localStorage.setItem(STORAGE_MEDICOES_KEY, JSON.stringify(list));
-      } catch (_) {}
-
-      callback(list);
-    },
-    (err) => {
-      console.warn('[ProjetosPDCA] Erro no listener de medições:', err);
-      if (onError) onError(err);
-    }
-  );
-
-  return unsub;
+  return subscribePdcaCollection<MedicaoPdca>('projetos_pdca_medicoes', STORAGE_MEDICOES_KEY, callback, onError);
 }
 
 // -------------------------------------------------------------
@@ -652,10 +638,9 @@ export async function salvarProjetoPdca(params: SalvarProjetoParams): Promise<{ 
       atualizadoEm: agora
     };
 
-    const batch = db.batch();
-    batch.set(db.collection('projetos_pdca').doc(novoProjetoId), projetoCompleto);
-    batch.set(db.collection('projetos_pdca_indicadores').doc(novoIndicadorId), indicadorCompleto);
-    await batch.commit();
+    await saveCollectionDocToTurso('projetos_pdca', novoProjetoId, projetoCompleto);
+    await saveCollectionDocToTurso('projetos_pdca_indicadores', novoIndicadorId, indicadorCompleto);
+    notifyPdcaUpdated();
 
     // Notificação de atribuição caso o responsável não seja o próprio criador
     if (projetoCompleto.responsavelId !== currentUser.id) {
@@ -712,7 +697,12 @@ export async function salvarProjetoPdca(params: SalvarProjetoParams): Promise<{ 
     ];
     updates.historico = historicoAtualizado;
 
-    await db.collection('projetos_pdca').doc(projetoExistente.id).update(updates);
+    await saveCollectionDocToTurso('projetos_pdca', projetoExistente.id, {
+      ...projetoExistente,
+      ...updates,
+      id: projetoExistente.id
+    });
+    notifyPdcaUpdated();
 
     if (mudouResponsavel && projeto.responsavelId && projeto.responsavelId !== currentUser.id) {
       try {
@@ -751,27 +741,26 @@ export async function excluirProjetoPdca(
   }
 
   try {
-    const batch = db.batch();
+    const [ativsAll, indsAll, medsAll] = await Promise.all([
+      fetchCollectionFromTurso<AtividadePdca>('projetos_pdca_atividades', 2000),
+      fetchCollectionFromTurso<IndicadorPdca>('projetos_pdca_indicadores', 2000),
+      fetchCollectionFromTurso<MedicaoPdca>('projetos_pdca_medicoes', 2000)
+    ]);
 
-    // 1. Remove atividades
-    const ativsSnap = await db.collection('projetos_pdca_atividades').where('projetoId', '==', projeto.id).get();
-    ativsSnap.docs.forEach(d => batch.delete(d.ref));
+    const ativsProjeto = ativsAll.filter(a => a.projetoId === projeto.id);
+    const indsProjeto = indsAll.filter(i => i.projetoId === projeto.id);
+    const medsProjeto = medsAll.filter(m => m.projetoId === projeto.id);
 
-    // 2. Remove indicadores
-    const indSnap = await db.collection('projetos_pdca_indicadores').where('projetoId', '==', projeto.id).get();
-    indSnap.docs.forEach(d => batch.delete(d.ref));
+    await Promise.all([
+      ...ativsProjeto.map(a => deleteCollectionDocFromTurso('projetos_pdca_atividades', a.id)),
+      ...indsProjeto.map(i => deleteCollectionDocFromTurso('projetos_pdca_indicadores', i.id)),
+      ...medsProjeto.map(m => deleteCollectionDocFromTurso('projetos_pdca_medicoes', m.id)),
+      deleteCollectionDocFromTurso('projetos_pdca', projeto.id)
+    ]);
 
-    // 3. Remove medições
-    const medSnap = await db.collection('projetos_pdca_medicoes').where('projetoId', '==', projeto.id).get();
-    medSnap.docs.forEach(d => batch.delete(d.ref));
-
-    // 4. Remove documento do projeto
-    batch.delete(db.collection('projetos_pdca').doc(projeto.id));
-
-    // 5. Registra log
-    const logRef = db.collection('projetos_pdca_logs').doc();
-    batch.set(logRef, {
-      id: logRef.id,
+    const logId = `log_pdca_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    await saveCollectionDocToTurso('projetos_pdca_logs', logId, {
+      id: logId,
       tipo: 'EXCLUSAO_PROJETO',
       projetoId: projeto.id,
       projetoCodigo: projeto.codigo,
@@ -780,8 +769,7 @@ export async function excluirProjetoPdca(
       usuarioNome: currentUser.name,
       dataHora: new Date().toISOString()
     });
-
-    await batch.commit();
+    notifyPdcaUpdated();
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Falha ao excluir projeto.' };
@@ -843,15 +831,15 @@ export async function salvarAtividadePdca(params: SalvarAtividadeParams): Promis
       atualizadoEm: agora
     };
 
-    const batch = db.batch();
-    batch.set(db.collection('projetos_pdca_atividades').doc(novaAtivId), novaAtividade);
+    await saveCollectionDocToTurso('projetos_pdca_atividades', novaAtivId, novaAtividade);
 
     // Se o projeto estava "Concluído" e adicionou uma atividade pendente, reabre para "Em andamento"
     if (projeto.status === 'Concluído' && novaAtividade.status !== 'Concluída' && novaAtividade.status !== 'Cancelada') {
-      batch.update(db.collection('projetos_pdca').doc(projeto.id), {
+      await saveCollectionDocToTurso('projetos_pdca', projeto.id, {
+        ...projeto,
         status: 'Em andamento',
-        dataConclusao: null,
-        concluidoPor: null,
+        dataConclusao: undefined,
+        concluidoPor: undefined,
         atualizadoEm: agora,
         historico: [
           ...(projeto.historico || []),
@@ -866,7 +854,7 @@ export async function salvarAtividadePdca(params: SalvarAtividadeParams): Promis
       });
     }
 
-    await batch.commit();
+    notifyPdcaUpdated();
 
     // Notificação se responsável for outro
     if (novaAtividade.responsavelId !== currentUser.id && !projeto.isDemonstrativo) {
@@ -941,8 +929,11 @@ export async function salvarAtividadePdca(params: SalvarAtividadeParams): Promis
 
     updates.historico = hist;
 
-    const batch = db.batch();
-    batch.update(db.collection('projetos_pdca_atividades').doc(atividadeExistente.id), updates);
+    await saveCollectionDocToTurso('projetos_pdca_atividades', atividadeExistente.id, {
+      ...atividadeExistente,
+      ...updates,
+      id: atividadeExistente.id
+    });
 
     // Avaliação de conclusão automática do projeto
     const ativsAtualizadas = todasAtividadesDoProjeto.map(a => a.id === atividadeExistente.id ? { ...a, ...updates } : a);
@@ -951,7 +942,8 @@ export async function salvarAtividadePdca(params: SalvarAtividadeParams): Promis
 
     if (validas.length > 0 && concluidas.length === validas.length && projeto.status !== 'Concluído') {
       // Conclui projeto automaticamente
-      batch.update(db.collection('projetos_pdca').doc(projeto.id), {
+      await saveCollectionDocToTurso('projetos_pdca', projeto.id, {
+        ...projeto,
         status: 'Concluído',
         dataConclusao: hojeStr,
         concluidoPor: currentUser.name,
@@ -969,10 +961,11 @@ export async function salvarAtividadePdca(params: SalvarAtividadeParams): Promis
       });
     } else if (projeto.status === 'Concluído' && concluidas.length < validas.length) {
       // Reabre projeto automaticamente
-      batch.update(db.collection('projetos_pdca').doc(projeto.id), {
+      await saveCollectionDocToTurso('projetos_pdca', projeto.id, {
+        ...projeto,
         status: 'Em andamento',
-        dataConclusao: null,
-        concluidoPor: null,
+        dataConclusao: undefined,
+        concluidoPor: undefined,
         atualizadoEm: agora,
         historico: [
           ...(projeto.historico || []),
@@ -987,7 +980,7 @@ export async function salvarAtividadePdca(params: SalvarAtividadeParams): Promis
       });
     }
 
-    await batch.commit();
+    notifyPdcaUpdated();
 
     return { success: true };
   }
@@ -1002,7 +995,8 @@ export async function excluirAtividadePdca(
     return { success: false, error: 'Você não possui permissão para excluir esta atividade.' };
   }
 
-  await db.collection('projetos_pdca_atividades').doc(atividade.id).delete();
+  await deleteCollectionDocFromTurso('projetos_pdca_atividades', atividade.id);
+  notifyPdcaUpdated();
   return { success: true };
 }
 
@@ -1063,7 +1057,8 @@ export async function salvarIndicadorPdca(params: SalvarIndicadorParams): Promis
       atualizadoEm: agora
     };
 
-    await db.collection('projetos_pdca_indicadores').doc(novoIndId).set(novoIndicador);
+    await saveCollectionDocToTurso('projetos_pdca_indicadores', novoIndId, novoIndicador);
+    notifyPdcaUpdated();
     return { success: true };
   } else {
     if (!indicadorExistente) return { success: false, error: 'Indicador anterior não localizado.' };
@@ -1084,7 +1079,12 @@ export async function salvarIndicadorPdca(params: SalvarIndicadorParams): Promis
       atualizadoEm: agora
     };
 
-    await db.collection('projetos_pdca_indicadores').doc(indicadorExistente.id).update(updates);
+    await saveCollectionDocToTurso('projetos_pdca_indicadores', indicadorExistente.id, {
+      ...indicadorExistente,
+      ...updates,
+      id: indicadorExistente.id
+    });
+    notifyPdcaUpdated();
     return { success: true };
   }
 }
@@ -1108,13 +1108,14 @@ export async function excluirIndicadorPdca(
   }
 
   // Remove também medições vinculadas
-  const batch = db.batch();
-  batch.delete(db.collection('projetos_pdca_indicadores').doc(indicador.id));
+  const medsAll = await fetchCollectionFromTurso<MedicaoPdca>('projetos_pdca_medicoes', 2000);
+  const medsVinculadas = medsAll.filter(m => m.indicadorId === indicador.id);
 
-  const medSnap = await db.collection('projetos_pdca_medicoes').where('indicadorId', '==', indicador.id).get();
-  medSnap.docs.forEach(d => batch.delete(d.ref));
-
-  await batch.commit();
+  await Promise.all([
+    deleteCollectionDocFromTurso('projetos_pdca_indicadores', indicador.id),
+    ...medsVinculadas.map(m => deleteCollectionDocFromTurso('projetos_pdca_medicoes', m.id))
+  ]);
+  notifyPdcaUpdated();
   return { success: true };
 }
 
@@ -1157,7 +1158,8 @@ export async function salvarMedicaoPdca(
     isDemonstrativo: Boolean(projeto.isDemonstrativo)
   };
 
-  await db.collection('projetos_pdca_medicoes').doc(novaMedId).set(novaMedicao);
+  await saveCollectionDocToTurso('projetos_pdca_medicoes', novaMedId, novaMedicao);
+  notifyPdcaUpdated();
   return { success: true };
 }
 
@@ -1171,7 +1173,8 @@ export async function excluirMedicaoPdca(
     return { success: false, error: 'Você não possui permissão para excluir esta medição.' };
   }
 
-  await db.collection('projetos_pdca_medicoes').doc(medicaoId).delete();
+  await deleteCollectionDocFromTurso('projetos_pdca_medicoes', medicaoId);
+  notifyPdcaUpdated();
   return { success: true };
 }
 

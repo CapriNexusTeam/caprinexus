@@ -744,32 +744,12 @@ export function subscribeNcAc2Cadastros(callbacks: {
 }): () => void {
   const unsubs: Array<() => void> = [];
 
-  const attachListener = (docId: string, field: string, cb: (data: any[]) => void, saveFn: (data: any[], syncRemote: boolean) => void) => {
+  const attachListener = async (docId: string, field: string, cb: (data: any[]) => void, saveFn: (data: any[], syncRemote: boolean) => void) => {
     try {
-      if (!db) return;
-      if (typeof (db as any).collection === 'function') {
-        const u = (db as any).collection('nc_ac2_metadata').doc(docId).onSnapshot((snap: any) => {
-          if (snap && (snap.exists || (typeof snap.exists === 'function' && snap.exists()))) {
-            const d = typeof snap.data === 'function' ? snap.data() : snap;
-            if (Array.isArray(d?.[field])) {
-              saveFn(d[field], false);
-              cb(d[field]);
-            }
-          }
-        }, () => { });
-        unsubs.push(() => { try { u(); } catch (_) { } });
-      } else {
-        const docRef = doc(db, 'nc_ac2_metadata', docId);
-        const u = onSnapshot(docRef, (snap: any) => {
-          if (snap && (snap.exists || (typeof snap.exists === 'function' && snap.exists()))) {
-            const d = typeof snap.data === 'function' ? snap.data() : snap;
-            if (Array.isArray(d?.[field])) {
-              saveFn(d[field], false);
-              cb(d[field]);
-            }
-          }
-        }, () => { });
-        unsubs.push(() => { try { u(); } catch (_) { } });
+      const remoteDoc = await fetchCollectionDocFromTurso<any>('nc_ac2_metadata', docId);
+      if (remoteDoc && Array.isArray(remoteDoc[field])) {
+        saveFn(remoteDoc[field], false);
+        cb(remoteDoc[field]);
       }
     } catch (_) { }
   };
@@ -889,45 +869,17 @@ export async function fetchNcAc2ColWidthsFromFirestore(): Promise<NcAc2TableColW
 }
 
 export function subscribeNcAc2ColWidths(callback: (widths: NcAc2TableColWidths) => void): () => void {
-  try {
-    if (!db) return () => { };
-    if (typeof (db as any).collection === 'function') {
-      const unsub = (db as any).collection('nc_ac2_metadata').doc('tabela_largura_colunas').onSnapshot((snap: any) => {
-        if (snap && snap.exists) {
-          const d = snap.data();
-          if (d?.larguras && typeof d.larguras === 'object') {
-            const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
-            saveStoredNcAc2ColWidths(merged, false);
-            callback(merged);
-          }
-        }
-      }, (err: any) => {
-        console.warn('[NCAC 2] Snapshot listener de larguras de coluna:', err);
-      });
-      return () => {
-        try { unsub(); } catch (_) { }
-      };
-    } else {
-      const docRef = doc(db, 'nc_ac2_metadata', 'tabela_largura_colunas');
-      const unsub = onSnapshot(docRef, (snap: any) => {
-        if (snap && snap.exists) {
-          const d = snap.data();
-          if (d?.larguras && typeof d.larguras === 'object') {
-            const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
-            saveStoredNcAc2ColWidths(merged, false);
-            callback(merged);
-          }
-        }
-      }, (err: any) => {
-        console.warn('[NCAC 2] Snapshot listener de larguras de coluna:', err);
-      });
-      return () => {
-        try { unsub(); } catch (_) { }
-      };
-    }
-  } catch (_) {
-    return () => { };
-  }
+  void (async () => {
+    try {
+      const d = await fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'tabela_largura_colunas');
+      if (d?.larguras && typeof d.larguras === 'object') {
+        const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
+        saveStoredNcAc2ColWidths(merged, false);
+        callback(merged);
+      }
+    } catch (_) { }
+  })();
+  return () => { };
 }
 
 /**
@@ -3537,19 +3489,16 @@ export function saveStoredNcAc2Reunioes(list: NcAc2Reuniao[]): void {
 
 export async function fetchNcAc2ReunioesFromFirestore(): Promise<{ list: NcAc2Reuniao[]; success: boolean; error?: string }> {
   try {
-    const snap = await db.collection(FIRESTORE_COLLECTION_REUNIOES).orderBy('data', 'desc').get();
-    if (!snap.empty) {
-      const list: NcAc2Reuniao[] = [];
-      snap.forEach(d => {
-        list.push({ id: d.id, ...(d.data() as any) });
-      });
-      saveStoredNcAc2Reunioes(list);
-      return { list, success: true };
+    const tursoRows = await fetchCollectionFromTurso<NcAc2Reuniao>(FIRESTORE_COLLECTION_REUNIOES);
+    if (Array.isArray(tursoRows) && tursoRows.length > 0) {
+      const sorted = [...tursoRows].sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+      saveStoredNcAc2Reunioes(sorted);
+      return { list: sorted, success: true };
     }
     const local = loadStoredNcAc2Reunioes();
     return { list: local, success: true };
   } catch (err: any) {
-    console.warn('[NCAC 2] Aviso ao carregar reuniões do Firestore, usando local:', err);
+    console.warn('[NCAC 2] Aviso ao carregar reuniões do Turso, usando local:', err);
     return { list: loadStoredNcAc2Reunioes(), success: false, error: err?.message };
   }
 }
@@ -3569,11 +3518,11 @@ export async function saveNcAc2Reuniao(
     }
     saveStoredNcAc2Reunioes(updatedList);
 
-    // Persistência no Firestore
+    // Persistência no Turso
     try {
-      await db.collection(FIRESTORE_COLLECTION_REUNIOES).doc(reuniao.id).set(reuniao, { merge: true });
+      await saveCollectionDocToTurso(FIRESTORE_COLLECTION_REUNIOES, reuniao.id, reuniao as any);
     } catch (fsErr) {
-      console.warn('[NCAC 2] Falha ao sincronizar reunião com Firestore:', fsErr);
+      console.warn('[NCAC 2] Falha ao sincronizar reunião com Turso:', fsErr);
     }
 
     addNcAc2Log(
@@ -3601,9 +3550,9 @@ export async function deleteNcAc2Reuniao(
     saveStoredNcAc2Reunioes(updatedList);
 
     try {
-      await db.collection(FIRESTORE_COLLECTION_REUNIOES).doc(id).delete();
+      await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION_REUNIOES, id);
     } catch (fsErr) {
-      console.warn('[NCAC 2] Falha ao deletar reunião do Firestore:', fsErr);
+      console.warn('[NCAC 2] Falha ao deletar reunião do Turso:', fsErr);
     }
 
     if (target) {
