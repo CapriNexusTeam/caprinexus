@@ -1,41 +1,46 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
-  CheckSquare,
   ShieldCheck,
   AlertTriangle,
   CheckCircle2,
   Undo2,
   Eye,
   Calendar,
-  MapPin,
-  Building,
   User,
   Users,
   DollarSign,
   FileText,
-  Filter,
   Search,
-  ArrowUpDown,
   Download,
   Clock,
   AlertCircle,
-  HelpCircle,
   BadgeAlert,
   CreditCard,
   Coins,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  RotateCcw
 } from 'lucide-react';
 import { RDVReport, Expense, MileageRecord } from '../types/rdv';
 import { calculateRDVFinancials, ActiveUser, StorageService } from '../services/storage';
 import { CurrencyService } from '../services/currencyService';
 import {
   exportConsolidatedReportToCSV,
-  exportExpensesToCSV,
-  downloadRDVReportPDF,
   downloadConsolidatedReportPDF
 } from '../services/exportService';
 import { useToast } from '../components/Toast';
+
+function formatDateBR(raw?: string): string {
+  if (!raw) return '--/--/----';
+  const trimmed = String(raw).trim();
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) return trimmed;
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? trimmed : parsed.toLocaleDateString('pt-BR');
+}
 
 interface ApprovalsViewProps {
   rdvs: RDVReport[];
@@ -63,6 +68,19 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   const [paymentFilter, setPaymentFilter] = useState<string>('todos');
   const [sortOption, setSortOption] = useState<string>('data_desc');
   const [isCorporateCardsExpanded, setIsCorporateCardsExpanded] = useState<boolean>(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState<boolean>(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isExportMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setIsExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isExportMenuOpen]);
 
   // Security guard: acesso exclusivo aos perfis autorizados (Administrador e Financeiro)
   if (!StorageService.canAuditRDV(activeUser)) {
@@ -300,30 +318,32 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
 
   return (
     <div className="space-y-3.5 sm:space-y-4 animate-in fade-in pb-12">
-      {/* 1. Indicadores em Tempo Real Compactos e Interativos */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
+      {/* 1. 5 Cards de Indicadores (KPIs) Equilibrados e Clicáveis */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {/* KPI 1: Aguardando Análise */}
         <button
           type="button"
           onClick={() => setStatusFilter('Em Análise')}
-          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900/90 shadow-xs flex flex-col justify-between gap-2.5 ${
             statusFilter === 'Em Análise'
-              ? 'border-slate-900 dark:border-white ring-1 ring-slate-900/10 dark:ring-white/20'
-              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'border-amber-500/70 ring-1 ring-amber-500/30 bg-amber-50/40 dark:bg-amber-950/20'
+              : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
-              Aguardando Análise
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4 text-amber-500" />
             </span>
-            <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 leading-tight">
+              AGUARDANDO ANÁLISE
+            </span>
           </div>
-          <div className="flex items-baseline justify-between gap-1">
-            <div className="text-lg sm:text-xl font-black font-mono text-slate-900 dark:text-white tracking-tight">
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white leading-none">
               {pendingRdvs.length}
             </div>
-            <div className="text-[10px] font-mono text-slate-400 truncate">
-              R$ {pendingRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            <div className="text-sm font-medium text-slate-600 dark:text-slate-300 tabular-nums mt-1">
+              R$ {pendingRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </button>
@@ -332,24 +352,26 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('Devolvido para Correção')}
-          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900/90 shadow-xs flex flex-col justify-between gap-2.5 ${
             statusFilter === 'Devolvido para Correção'
-              ? 'border-rose-500 ring-1 ring-rose-500/20'
-              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'border-rose-500/70 ring-1 ring-rose-500/30 bg-rose-50/40 dark:bg-rose-950/20'
+              : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
-              Em Correção
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center shrink-0">
+              <Undo2 className="w-4 h-4 text-rose-500" />
             </span>
-            <Undo2 className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 leading-tight">
+              EM CORREÇÃO
+            </span>
           </div>
-          <div className="flex items-baseline justify-between gap-1">
-            <div className="text-lg sm:text-xl font-black font-mono text-rose-600 dark:text-rose-400 tracking-tight">
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-400 leading-none">
               {returnedRdvs.length}
             </div>
-            <div className="text-[10px] font-mono text-slate-400 truncate">
-              R$ {returnedRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            <div className="text-sm font-medium text-slate-600 dark:text-slate-300 tabular-nums mt-1">
+              R$ {returnedRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </button>
@@ -358,24 +380,26 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('pendencias')}
-          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900/90 shadow-xs flex flex-col justify-between gap-2.5 ${
             statusFilter === 'pendencias'
-              ? 'border-amber-500 ring-1 ring-amber-500/20'
-              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'border-orange-500/70 ring-1 ring-orange-500/30 bg-orange-50/40 dark:bg-orange-950/20'
+              : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
-              Com Pendências
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-orange-500/15 border border-orange-500/25 flex items-center justify-center shrink-0">
+              <BadgeAlert className="w-4 h-4 text-orange-500" />
             </span>
-            <BadgeAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 leading-tight">
+              COM PENDÊNCIAS
+            </span>
           </div>
-          <div className="flex items-baseline justify-between gap-1">
-            <div className="text-lg sm:text-xl font-black font-mono text-amber-600 dark:text-amber-400 tracking-tight">
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-orange-600 dark:text-orange-400 leading-none">
               {pendenciasRdvs.length}
             </div>
-            <div className="text-[10px] font-mono text-slate-400 truncate">
-              R$ {pendenciasRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            <div className="text-sm font-medium text-slate-600 dark:text-slate-300 tabular-nums mt-1">
+              R$ {pendenciasRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </button>
@@ -384,45 +408,53 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         <button
           type="button"
           onClick={() => setStatusFilter('Aprovado')}
-          className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900 shadow-2xs ${
+          className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer bg-white dark:bg-slate-900/90 shadow-xs flex flex-col justify-between gap-2.5 ${
             statusFilter === 'Aprovado'
-              ? 'border-emerald-500 ring-1 ring-emerald-500/20'
-              : 'border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'border-emerald-500/70 ring-1 ring-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20'
+              : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
-              Aprovados
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
             </span>
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 leading-tight">
+              APROVADOS
+            </span>
           </div>
-          <div className="flex items-baseline justify-between gap-1">
-            <div className="text-lg sm:text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 tracking-tight">
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 leading-none">
               {approvedRdvs.length}
             </div>
-            <div className="text-[10px] font-mono text-slate-400 truncate">
-              R$ {approvedRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            <div className="text-sm font-medium text-slate-600 dark:text-slate-300 tabular-nums mt-1">
+              R$ {approvedRdvs.reduce((acc, r) => acc + (r.totalExpenses || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </button>
 
-        {/* KPI 5: Reembolso Líquido Pendente */}
-        <div className="col-span-2 md:col-span-4 lg:col-span-1 p-2.5 sm:p-3 rounded-xl border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
-          <div className="flex items-center justify-between gap-1 mb-1">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400 truncate">
-              Reembolso Pendente
+        {/* KPI 5: Reembolso Pendente */}
+        <button
+          type="button"
+          onClick={() => setStatusFilter('Em Análise')}
+          className="col-span-2 md:col-span-3 lg:col-span-1 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 hover:border-rose-400/60 dark:hover:border-rose-500/50 text-left transition-all cursor-pointer bg-white dark:bg-slate-900/90 shadow-xs flex flex-col justify-between gap-2.5"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center shrink-0">
+              <DollarSign className="w-4 h-4 text-rose-500" />
             </span>
-            <DollarSign className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 dark:text-slate-400 leading-tight">
+              REEMBOLSO PENDENTE
+            </span>
           </div>
-          <div className="flex items-baseline justify-between gap-1">
-            <div className="text-lg sm:text-xl font-black font-mono text-rose-600 dark:text-rose-400 tracking-tight">
-              R$ {totalNetReimbursement.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+          <div>
+            <div className="text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-400 leading-none">
+              R$ {totalNetReimbursement.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
-            <div className="text-[10px] font-mono text-slate-400 truncate">
-              Adiant: R$ {totalAdvanceToReconcile.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+            <div className="text-sm font-medium text-slate-600 dark:text-slate-300 tabular-nums mt-1">
+              Adiant.: R$ {totalAdvanceToReconcile.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* 2. Acordeão: Consolidação Financeira por Moeda e Cartão Corporativo (Recolhido por padrão) */}
@@ -530,82 +562,118 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
         )}
       </div>
 
-      {/* 3. Barra de Filtros e Ações Diretas */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2.5">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
-          {/* Universal Search Input + Traveler + Sort */}
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                placeholder="Buscar RDV, viajante, cidade..."
-                className="w-full text-xs pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500/20 focus:border-rose-500 transition-all"
-              />
-            </div>
-
-            {/* Traveler Filter */}
-            <div className="min-w-[160px]">
-              <select
-                value={travelerFilter}
-                onChange={e => setTravelerFilter(e.target.value)}
-                className="w-full text-xs px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500/20 cursor-pointer"
-              >
-                <option value="todos">Todos os Viajantes</option>
-                {uniqueTravelers.map(t => (
-                  <option key={t.email} value={t.email}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Sort By */}
-            <div className="min-w-[160px]">
-              <select
-                value={sortOption}
-                onChange={e => setSortOption(e.target.value)}
-                className="w-full text-xs px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500/20 cursor-pointer font-medium"
-              >
-                <option value="data_desc">Data Envio (Recentes)</option>
-                <option value="data_asc">Data Envio (Antigos)</option>
-                <option value="valor_desc">Valor Total (Maior)</option>
-                <option value="valor_asc">Valor Total (Menor)</option>
-                <option value="urgencia">Prioridade / Pendências</option>
-                <option value="viajante">Viajante (A-Z)</option>
-              </select>
-            </div>
+      {/* 3. Barra de Busca e Filtros Alinhada */}
+      <div className="bg-white dark:bg-slate-900/90 rounded-2xl p-3 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
+          {/* Universal Search Input */}
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              placeholder="Buscar RDV, viajante, cidade..."
+              className="w-full h-9 text-xs pl-8 pr-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500/30 focus:border-rose-500 transition-all"
+            />
           </div>
 
-          {/* Botões Baixar PDF e Exportar CSV alinhados discretamente */}
-          <div className="flex items-center gap-2 shrink-0 self-end lg:self-center">
+          {/* Traveler Filter */}
+          <div className="w-full lg:w-[190px]">
+            <select
+              value={travelerFilter}
+              onChange={e => setTravelerFilter(e.target.value)}
+              className="w-full h-9 text-xs px-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500/30 cursor-pointer"
+            >
+              <option value="todos">Todos os Viajantes</option>
+              {uniqueTravelers.map(t => (
+                <option key={t.email} value={t.email}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Sort By */}
+          <div className="w-full lg:w-[190px]">
+            <select
+              value={sortOption}
+              onChange={e => setSortOption(e.target.value)}
+              className="w-full h-9 text-xs px-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500/30 cursor-pointer font-medium"
+            >
+              <option value="data_desc">Data Envio (Recentes)</option>
+              <option value="data_asc">Data Envio (Antigos)</option>
+              <option value="valor_desc">Valor Total (Maior)</option>
+              <option value="valor_asc">Valor Total (Menor)</option>
+              <option value="urgencia">Prioridade / Pendências</option>
+              <option value="viajante">Viajante (A-Z)</option>
+            </select>
+          </div>
+
+          {/* Dropdown Compacto Exportar + Limpar Filtros */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative" ref={exportMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsExportMenuOpen(prev => !prev)}
+                className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                aria-expanded={isExportMenuOpen}
+                aria-haspopup="menu"
+              >
+                <Download className="w-3.5 h-3.5 text-rose-500" />
+                <span>Exportar</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {isExportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-36 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1 z-30"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsExportMenuOpen(false);
+                      downloadConsolidatedReportPDF(filteredAndSortedRdvs, expenses, mileage);
+                      toast({
+                        type: 'success',
+                        title: 'Download Concluído',
+                        description: `${filteredAndSortedRdvs.length} relatórios consolidados baixados em PDF.`
+                      });
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-rose-500" />
+                    <span>PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsExportMenuOpen(false);
+                      handleExportConsolidatedCsv();
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>CSV</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => {
-                downloadConsolidatedReportPDF(filteredAndSortedRdvs, expenses, mileage);
-                toast({
-                  type: 'success',
-                  title: 'Download Concluído',
-                  description: `${filteredAndSortedRdvs.length} relatórios consolidados baixados em PDF.`
-                });
+                setStatusFilter('todos');
+                setPaymentFilter('todos');
+                setTravelerFilter('todos');
+                setSearchTerm('');
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              title="Baixar relatórios da lista em PDF"
+              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-              <span>Baixar PDF</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportConsolidatedCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-              title="Exportar dados da lista em CSV"
-            >
-              <Download className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-              <span>Exportar CSV</span>
+              <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+              <span>Limpar Filtros</span>
             </button>
           </div>
         </div>
@@ -651,21 +719,6 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
               </span>
             )}
           </div>
-
-          {(statusFilter !== 'todos' || paymentFilter !== 'todos' || travelerFilter !== 'todos' || searchTerm) && (
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter('todos');
-                setPaymentFilter('todos');
-                setTravelerFilter('todos');
-                setSearchTerm('');
-              }}
-              className="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer text-xs font-semibold"
-            >
-              Limpar todos os filtros
-            </button>
-          )}
         </div>
       </div>
 
@@ -712,203 +765,171 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
             const isPendingAudit = rdv.status === 'Em Análise';
             const isReturned = rdv.status === 'Devolvido para Correção';
             const isApproved = rdv.status === 'Aprovado' || rdv.status === 'Reembolsado';
+            const progressPct = rdvExps.length > 0 ? Math.round((verifiedCount / rdvExps.length) * 100) : 0;
 
             return (
               <div
                 key={rdv.id}
-                className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border transition-all shadow-xs space-y-4 ${
+                className={`bg-white dark:bg-slate-900/95 rounded-2xl p-5 border transition-all shadow-xs space-y-4 ${
                   divergenceCount > 0 || isReturned
                     ? 'border-rose-300 dark:border-rose-900/60 hover:border-rose-500'
                     : isPendingAudit
-                    ? 'border-slate-200/80 dark:border-slate-800 hover:border-rose-400 dark:hover:border-rose-600'
+                    ? 'border-slate-200/80 dark:border-slate-800 hover:border-rose-400/70 dark:hover:border-rose-500/50'
                     : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
-                {/* Top Row: Identification, Status & Actions */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-extrabold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-0.5 rounded-lg border border-rose-200 dark:border-rose-800">
-                        {rdv.code}
-                      </span>
+                <div className="flex flex-col lg:flex-row lg:items-stretch justify-between gap-5">
+                  {/* Coluna Esquerda: Identificação, Progresso e Metadados */}
+                  <div className="flex-1 min-w-0 flex flex-col justify-between gap-3.5">
+                    <div className="space-y-2">
+                      {/* Linha Superior: Código Mono, Status e Progresso de Conferência */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-extrabold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800">
+                          {rdv.code}
+                        </span>
 
-                      <span
-                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          statusColors[rdv.status] || 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {rdv.status}
-                      </span>
-
-                      {/* Conference badge */}
-                      {rdvExps.length > 0 && (
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            divergenceCount > 0
-                              ? 'bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                              : verifiedCount === rdvExps.length
-                              ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                            statusColors[rdv.status] || 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          Conferência: {verifiedCount}/{rdvExps.length} notas
-                          {divergenceCount > 0 && ` (${divergenceCount} pendência)`}
+                          {rdv.status}
                         </span>
-                      )}
 
-                      {editedByFinanceCount > 0 && (
-                        <span className="text-[10px] bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full font-semibold">
-                          {editedByFinanceCount} ajustada(s) pelo Financeiro
-                        </span>
-                      )}
+                        {rdvExps.length > 0 && (
+                          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80">
+                            <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                              Conferência: {verifiedCount} de {rdvExps.length} notas
+                            </span>
+                            <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  divergenceCount > 0
+                                    ? 'bg-rose-500'
+                                    : progressPct === 100
+                                    ? 'bg-emerald-500'
+                                    : 'bg-amber-500'
+                                }`}
+                                style={{ width: `${progressPct}%` }}
+                              />
+                            </div>
+                            <span className="text-[10px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                              {progressPct}%
+                            </span>
+                          </div>
+                        )}
 
-                      {rdv.participants && rdv.participants.length > 1 && (
-                        <span className="text-[10px] bg-purple-50 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                          <Users className="w-3 h-3 text-purple-600 dark:text-purple-400" />
-                          {rdv.participants.length} participantes
-                        </span>
-                      )}
+                        {editedByFinanceCount > 0 && (
+                          <span className="text-[10px] bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full font-semibold">
+                            {editedByFinanceCount} ajustada(s) pelo Financeiro
+                          </span>
+                        )}
+
+                        {rdv.participants && rdv.participants.length > 1 && (
+                          <span className="text-[10px] bg-purple-50 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                            <Users className="w-3 h-3 text-purple-600 dark:text-purple-400" />
+                            {rdv.participants.length} participantes
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <h2 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
+                          {rdv.title}
+                        </h2>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          {rdv.purpose || 'Prestação de contas corporativa'}
+                        </p>
+                      </div>
                     </div>
 
-                    <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-1">
-                      {rdv.title}
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {rdv.purpose || 'Prestação de contas corporativa'}
-                    </p>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        downloadRDVReportPDF(rdv, expenses, mileage);
-                        toast({
-                          type: 'success',
-                          title: 'PDF gerado',
-                          description: `Download do relatório ${rdv.code} iniciado.`
-                        });
-                      }}
-                      title="Baixar relatório em PDF"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                      <span>PDF</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        exportExpensesToCSV(rdv, expenses, mileage);
-                        toast({
-                          type: 'success',
-                          title: 'CSV exportado',
-                          description: `Planilha do relatório ${rdv.code} baixada.`
-                        });
-                      }}
-                      title="Exportar relatório em CSV"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                      <span>CSV</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onSelectRDV(rdv.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Ver RDV</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuditCockpit(rdv)}
-                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer select-none active:scale-95 border ${
-                        isApproved
-                          ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-400 border-slate-200 dark:border-slate-700 shadow-2xs'
-                          : 'animate-portaria-pulse bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/30 ring-2 ring-rose-400/60 hover:ring-rose-400 border-rose-400/40'
-                      }`}
-                    >
-                      <ShieldCheck className="w-4 h-4 text-amber-200" />
-                      <span>{isApproved ? 'Revisar Conferência' : 'Conferir e Auditar'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Details Matrix */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-850/60 border border-slate-200/80 dark:border-slate-800 text-xs">
-                  {/* Col 1: Viajante */}
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                      Viajante
-                    </span>
-                    <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <User className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400" />
-                      <span className="truncate">{rdv.employeeName}</span>
-                      {rdv.participants && rdv.participants.length > 1 && (
-                        <span className="text-[10px] text-purple-600 dark:text-purple-400 font-normal shrink-0">
-                          +{rdv.participants.length - 1}
+                    {/* Separação Limpa de Metadados (sem caixa dentro de caixa) */}
+                    <div className="mt-4 pt-3 border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="min-w-0">
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block mb-0.5">
+                          Viajante
                         </span>
-                      )}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {rdv.department || rdv.costCenter}
-                    </p>
-                  </div>
+                        <p className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                          <span className="truncate">{rdv.employeeName}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {rdv.department || rdv.costCenter}
+                        </p>
+                      </div>
 
-                  {/* Col 2: Período e Envio */}
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                      Período e Envio
-                    </span>
-                    <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{rdv.departureDate} a {rdv.returnDate}</span>
-                    </p>
-                    <p className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      <span>Enviado: {rdv.submittedAt ? new Date(rdv.submittedAt).toLocaleDateString('pt-BR') : 'Não registrado'}</span>
-                    </p>
-                  </div>
-
-                  {/* Col 3: Comprovantes */}
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                      Comprovantes
-                    </span>
-                    <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{rdvExps.length} comprovante(s)</span>
-                    </p>
-                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
-                      {fiscalCount} Nota(s) Fiscal(is) NFC-e/NF-e
-                    </p>
-                  </div>
-
-                  {/* Col 4: Valores e Conciliação */}
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                        Total Declarado
-                      </span>
-                      <span className="font-black text-slate-900 dark:text-white text-xs">
-                        R$ {totalSpent.toFixed(2)}
-                      </span>
+                      <div className="min-w-0 flex flex-col justify-center">
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block mb-0.5">
+                          Período e Envio
+                        </span>
+                        <p className="font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 flex-wrap">
+                          <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="tabular-nums">
+                            {formatDateBR(rdv.departureDate)} a {formatDateBR(rdv.returnDate)} • Enviado em{' '}
+                            {rdv.submittedAt ? formatDateBR(rdv.submittedAt) : 'Não registrado'}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
+                          <FileText className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span>
+                            {rdvExps.length} comprovante(s) ({fiscalCount} Nota(s) Fiscal(is))
+                          </span>
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                      <span>Adiantamento:</span>
-                      <span>R$ {rdv.advanceAmount.toFixed(2)}</span>
+                  </div>
+
+                  {/* Coluna Direita: Valores Alinhados à Direita + 2 Botões Uniformes */}
+                  <div className="min-w-[210px] sm:min-w-[230px] lg:w-64 shrink-0 flex flex-col justify-between lg:border-l lg:border-slate-200/80 lg:dark:border-slate-800/80 lg:pl-5">
+                    <div className="grid grid-cols-2 lg:grid-cols-1 gap-3 text-right">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
+                          TOTAL DECLARADO
+                        </span>
+                        <span className="text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                          R$ {totalSpent.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                      <div className="lg:pt-2.5 lg:border-t lg:border-slate-200/80 lg:dark:border-slate-800/80">
+                        <span
+                          className={`text-[10px] uppercase font-bold tracking-wider block ${
+                            net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {net >= 0 ? 'A REEMBOLSAR' : 'A DEVOLVER'}
+                        </span>
+                        <span
+                          className={`text-base font-bold tabular-nums ${
+                            net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          R$ {Math.abs(net).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between text-xs font-bold pt-0.5 border-t border-slate-200 dark:border-slate-800 mt-0.5">
-                      <span className={net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-                        {net >= 0 ? 'A Reembolsar:' : 'A Devolver:'}
-                      </span>
-                      <span className={net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-                        R$ {Math.abs(net).toFixed(2)}
-                      </span>
+
+                    <div className="mt-4 flex flex-col gap-2.5 w-full">
+                      <button
+                        type="button"
+                        onClick={() => onSelectRDV(rdv.id)}
+                        className="w-full h-11 px-5 rounded-xl text-sm font-semibold bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-100 transition-all flex items-center justify-center gap-2.5 shadow-2xs cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4 text-slate-300" />
+                        <span>Ver RDV</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuditCockpit(rdv)}
+                        className={`w-full h-11 px-5 rounded-xl text-sm font-bold flex items-center justify-center gap-2.5 transition-all cursor-pointer select-none active:scale-95 border ${
+                          isApproved
+                            ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-400 border-slate-200 dark:border-slate-700 shadow-2xs'
+                            : 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white shadow-md ring-2 ring-rose-500/50 shadow-[0_0_18px_rgba(244,63,94,0.4)] animate-pulse [animation-duration:2.5s] hover:[animation-play-state:paused] border-rose-400/40'
+                        }`}
+                      >
+                        <ShieldCheck className="w-4 h-4 text-amber-200" />
+                        <span>{isApproved ? 'Revisar Conferência' : 'Conferir e Auditar'}</span>
+                      </button>
                     </div>
                   </div>
                 </div>

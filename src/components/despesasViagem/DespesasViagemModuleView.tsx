@@ -218,41 +218,6 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
     return () => window.removeEventListener('capri_permissions_updated', handlePermissionsUpdated);
   }, []);
 
-  // Sincroniza dinamicamente o usuário do RDV com as credenciais reais do CapriNexus
-  useEffect(() => {
-    if (!capriUser) return;
-    const roleStr = (capriUser.role || '').toLowerCase().trim();
-    const isAdmin = roleStr === 'admin' || roleStr === 'administrador' || roleStr === 'adm';
-    const hasRdvAccess = capriUser.rdvAccess;
-    const isFin = hasRdvAccess?.financeiro !== undefined
-      ? Boolean(hasRdvAccess.financeiro)
-      : (isAdmin || roleStr === 'control' || roleStr === 'qualidade');
-    const isTrav = hasRdvAccess?.viajante !== undefined
-      ? Boolean(hasRdvAccess.viajante)
-      : (isAdmin || (!isFin));
-
-    const initialRole: ActiveUser['role'] = isAdmin
-      ? 'Administrador'
-      : isFin && !isTrav
-      ? 'Financeiro'
-      : 'Viajante';
-
-    const synced: ActiveUser = {
-      id: capriUser.id || 'usr-capri',
-      name: capriUser.username || capriUser.email || 'Colaborador Capri',
-      email: capriUser.email || 'usuario@capricornio.com.br',
-      role: initialRole,
-      department: capriUser.departamento || 'Operações e Logística',
-      status: 'Ativo',
-      rdvAccess: {
-        viajante: isTrav,
-        financeiro: isFin
-      }
-    };
-    setActiveUser(synced);
-    StorageService.saveActiveUser(synced);
-  }, [capriUser]);
-
   const refreshFromStorage = () => {
     setRdvs(StorageService.getRDVs());
     setExpenses(StorageService.getExpenses());
@@ -693,23 +658,27 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         }}
         themeColor="rose"
         extraActions={
-          <div className="flex items-center gap-2">
-            {(isLoadingCloud || isSavingCloud) && (
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 whitespace-nowrap">
-                {isSavingCloud ? 'Salvando...' : 'Carregando relatórios...'}
-              </span>
-            )}
-            <div className="relative min-w-[200px] sm:min-w-[260px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                placeholder="Pesquisar viagem, nota ou CNPJ..."
-                className="w-full text-xs pl-8 pr-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 placeholder:text-slate-400"
-              />
+          (!['approvals', 'conferencia'].includes(selectedRdvId ? 'rdvs' : currentTab) || isLoadingCloud || isSavingCloud) ? (
+            <div className="flex items-center gap-2">
+              {(isLoadingCloud || isSavingCloud) && (
+                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 whitespace-nowrap">
+                  {isSavingCloud ? 'Salvando...' : 'Carregando relatórios...'}
+                </span>
+              )}
+              {!['approvals', 'conferencia'].includes(selectedRdvId ? 'rdvs' : currentTab) && (
+                <div className="relative min-w-[200px] sm:min-w-[260px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={e => setSearchTerm(e.target.value)}
+                    placeholder="Pesquisar viagem, nota ou CNPJ..."
+                    className="w-full text-xs pl-8 pr-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 placeholder:text-slate-400"
+                  />
+                </div>
+              )}
             </div>
-          </div>
+          ) : undefined
         }
       />
 
