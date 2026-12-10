@@ -55,6 +55,7 @@ export interface AvatarConfig {
     eyebrows?: AvatarEyebrows;
     facialHair: AvatarFacialHair;
     eyewear: AvatarEyewear;
+    glassesColor?: string;
     hair: AvatarHairStyle;
     hairColor: string;
     outfit: AvatarOutfitStyle;
@@ -102,6 +103,17 @@ export const AVATAR_OUTFIT_COLORS = [
     { id: 'oliva', label: 'Verde Oliva', hex: '#3F6212' }
 ] as const;
 
+export const AVATAR_GLASSES_COLORS = [
+    { id: 'preto', label: 'Preto / Grafite', hex: '#262E33' },
+    { id: 'tartaruga', label: 'Tartaruga / Marrom Escuro', hex: '#4A312C' },
+    { id: 'verde', label: 'Verde', hex: '#1E6B5B' },
+    { id: 'azul', label: 'Azul', hex: '#2563EB' },
+    { id: 'vermelho', label: 'Vermelho / Bordô', hex: '#B91C1C' },
+    { id: 'dourado', label: 'Dourado / Âmbar', hex: '#D97706' },
+    { id: 'prata', label: 'Prata / Cinza Claro', hex: '#94A3B8' },
+    { id: 'branco', label: 'Branco', hex: '#F8FAFC' }
+] as const;
+
 export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
     gender: 'masculino',
     skinTone: '#EDB98A',
@@ -111,6 +123,7 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
     eyebrows: 'defaultNatural',
     facialHair: 'none',
     eyewear: 'none',
+    glassesColor: '#262E33',
     hair: 'shortFlat',
     hairColor: '#2C1B18',
     outfit: 'collarAndSweater',

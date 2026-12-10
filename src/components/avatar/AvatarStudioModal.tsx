@@ -26,6 +26,7 @@ import {
   AVATAR_BG_TONES,
   AVATAR_HAIR_COLORS,
   AVATAR_OUTFIT_COLORS,
+  AVATAR_GLASSES_COLORS,
   DEFAULT_AVATAR_CONFIG
 } from '../../types/avatar';
 import { createRandomAvatarConfig } from '../../services/avatarStorage';
@@ -592,6 +593,41 @@ export const AvatarStudioModal: React.FC<AvatarStudioModalProps> = ({
                       })}
                     </div>
                   </div>
+
+                  {activeStudioConfig.eyewear !== 'none' && (
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5">
+                        Cor dos Óculos
+                      </p>
+                      <div className="flex items-center flex-wrap gap-3">
+                        {AVATAR_GLASSES_COLORS.map(color => {
+                          const currentGlassesColor = (activeStudioConfig.glassesColor || '#262E33').toUpperCase();
+                          const selected = Boolean(draftConfig) && currentGlassesColor === color.hex.toUpperCase();
+                          return (
+                            <button
+                              key={color.id}
+                              type="button"
+                              onClick={() => updateField('glassesColor', color.hex)}
+                              aria-label={color.label}
+                              title={color.label}
+                              className={`relative w-10 h-10 rounded-full border border-black/15 flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                                selected
+                                  ? 'ring-2 ring-indigo-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 scale-105'
+                                  : 'hover:scale-105'
+                              }`}
+                              style={{ backgroundColor: color.hex }}
+                            >
+                              {selected && (
+                                <span className="w-5 h-5 rounded-full bg-indigo-600/90 text-white flex items-center justify-center shadow-sm">
+                                  <Check size={12} strokeWidth={3} />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

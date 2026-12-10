@@ -43,6 +43,7 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
         const skinHex = stripHash(config.skinTone, 'edb98a');
         const bgHex = stripHash(config.bgTone, 'e8edff');
         const outfitHex = stripHash(config.outfitColor, '1e6b5b');
+        const glassesHex = stripHash(config.glassesColor || '#262E33', '262e33');
 
         const hasFacialHair = config.gender !== 'feminino' && config.facialHair && config.facialHair !== 'none';
         const hasEyewear = config.eyewear && config.eyewear !== 'none';
@@ -62,6 +63,7 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
             facialHairColor: [hairHex],
             accessories: hasEyewear ? [config.eyewear as Exclude<AvatarConfig['eyewear'], 'none'>] : undefined,
             accessoriesProbability: hasEyewear ? 100 : 0,
+            accessoriesColor: [glassesHex],
             clothing: [config.outfit || 'collarAndSweater'],
             clothesColor: [outfitHex]
         });
