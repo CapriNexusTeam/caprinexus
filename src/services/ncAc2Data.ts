@@ -588,42 +588,35 @@ export function loadStoredNcAc2Setores(): NcAc2Setor[] {
   return INITIAL_NCAC2_SETORES;
 }
 
-// Sincronização e Governança de Cadastros NCE com Cloud Firestore (Source of Truth Global)
+// Sincronização e Governança de Cadastros NCE com Turso (Source of Truth Global)
 export async function syncNcAc2CadastrosToFirestore(
   tipo: 'locais' | 'setores' | 'origens' | 'disposicoes' | 'tipos_falha',
   itens: any[]
 ): Promise<void> {
   try {
-    if (!db) return;
-    await ensureFirebaseAuthSessionReady().catch(() => { });
     const docId = `cadastros_${tipo}`;
     const now = new Date().toISOString();
     const newRevision = Date.now();
     const payload = {
+      id: docId,
       [tipo]: sanitizeForFirestore(itens || []),
       atualizadoEm: now,
       revision: newRevision,
       canonical: true
     };
 
-    if (typeof (db as any).collection === 'function') {
-      await (db as any).collection('nc_ac2_metadata').doc(docId).set(payload, { merge: true });
-      await (db as any).collection('nc_ac2_metadata').doc('cadastros_config').set({
-        revision: newRevision,
-        lastSync: now
-      }, { merge: true }).catch(() => { });
-    } else {
-      const docRef = doc(db, 'nc_ac2_metadata', docId);
-      await setDoc(docRef, payload, { merge: true });
-      const configRef = doc(db, 'nc_ac2_metadata', 'cadastros_config');
-      await setDoc(configRef, { revision: newRevision, lastSync: now }, { merge: true }).catch(() => { });
-    }
+    await saveCollectionDocToTurso('nc_ac2_metadata', docId, payload);
+    await saveCollectionDocToTurso('nc_ac2_metadata', 'cadastros_config', {
+      id: 'cadastros_config',
+      revision: newRevision,
+      lastSync: now
+    }).catch(() => {});
 
     try {
       localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(newRevision));
     } catch (_) { }
   } catch (err) {
-    console.warn(`[NCAC 2] Falha ao sincronizar cadastros de ${tipo} com Firestore:`, err);
+    console.warn(`[NCAC 2] Falha ao sincronizar cadastros de ${tipo} com Turso:`, err);
   }
 }
 
@@ -637,89 +630,55 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
 }> {
   const result: any = {};
   try {
-    if (!db) return result;
-    const getDocSnap = async (docId: string) => {
-      try {
-        if (typeof (db as any).collection === 'function') {
-          return await (db as any).collection('nc_ac2_metadata').doc(docId).get();
-        } else {
-          return await getDoc(doc(db, 'nc_ac2_metadata', docId));
-        }
-      } catch (e) {
-        return null;
-      }
-    };
-
-    const [locaisSnap, setoresSnap, origensSnap, dispSnap, tfSnap, configSnap] = await Promise.all([
-      getDocSnap('cadastros_locais'),
-      getDocSnap('cadastros_setores'),
-      getDocSnap('cadastros_origens'),
-      getDocSnap('cadastros_disposicoes'),
-      getDocSnap('cadastros_tipos_falha'),
-      getDocSnap('cadastros_config')
+    const [locaisDoc, setoresDoc, origensDoc, dispDoc, tfDoc, configDoc] = await Promise.all([
+      fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'cadastros_locais'),
+      fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'cadastros_setores'),
+      fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'cadastros_origens'),
+      fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'cadastros_disposicoes'),
+      fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'cadastros_tipos_falha'),
+      fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'cadastros_config')
     ]);
 
     let maxRev = CURRENT_NCAC2_CADASTROS_REVISION;
-    if (configSnap && (configSnap.exists || (typeof configSnap.exists === 'function' && configSnap.exists()))) {
-      const d = typeof configSnap.data === 'function' ? configSnap.data() : (configSnap as any);
-      if (typeof d?.revision === 'number' && d.revision > maxRev) maxRev = d.revision;
+    if (typeof configDoc?.revision === 'number' && configDoc.revision > maxRev) {
+      maxRev = configDoc.revision;
     }
 
-    // Locais
-    if (locaisSnap && (locaisSnap.exists || (typeof locaisSnap.exists === 'function' && locaisSnap.exists()))) {
-      const d = typeof locaisSnap.data === 'function' ? locaisSnap.data() : (locaisSnap as any);
-      if (Array.isArray(d?.locais)) {
-        result.locais = d.locais;
-        saveStoredNcAc2Locais(d.locais, false);
-      }
+    if (Array.isArray(locaisDoc?.locais)) {
+      result.locais = locaisDoc.locais;
+      saveStoredNcAc2Locais(locaisDoc.locais, false);
     } else {
       await syncNcAc2CadastrosToFirestore('locais', INITIAL_NCAC2_LOCAIS);
       result.locais = INITIAL_NCAC2_LOCAIS;
     }
 
-    // Setores
-    if (setoresSnap && (setoresSnap.exists || (typeof setoresSnap.exists === 'function' && setoresSnap.exists()))) {
-      const d = typeof setoresSnap.data === 'function' ? setoresSnap.data() : (setoresSnap as any);
-      if (Array.isArray(d?.setores)) {
-        result.setores = d.setores;
-        saveStoredNcAc2Setores(d.setores, false);
-      }
+    if (Array.isArray(setoresDoc?.setores)) {
+      result.setores = setoresDoc.setores;
+      saveStoredNcAc2Setores(setoresDoc.setores, false);
     } else {
       await syncNcAc2CadastrosToFirestore('setores', INITIAL_NCAC2_SETORES);
       result.setores = INITIAL_NCAC2_SETORES;
     }
 
-    // Origens
-    if (origensSnap && (origensSnap.exists || (typeof origensSnap.exists === 'function' && origensSnap.exists()))) {
-      const d = typeof origensSnap.data === 'function' ? origensSnap.data() : (origensSnap as any);
-      if (Array.isArray(d?.origens)) {
-        result.origens = d.origens;
-        saveStoredNcAc2Origens(d.origens, false);
-      }
+    if (Array.isArray(origensDoc?.origens)) {
+      result.origens = origensDoc.origens;
+      saveStoredNcAc2Origens(origensDoc.origens, false);
     } else {
       await syncNcAc2CadastrosToFirestore('origens', INITIAL_NCAC2_ORIGENS);
       result.origens = INITIAL_NCAC2_ORIGENS;
     }
 
-    // Disposições
-    if (dispSnap && (dispSnap.exists || (typeof dispSnap.exists === 'function' && dispSnap.exists()))) {
-      const d = typeof dispSnap.data === 'function' ? dispSnap.data() : (dispSnap as any);
-      if (Array.isArray(d?.disposicoes)) {
-        result.disposicoes = d.disposicoes;
-        saveStoredNcAc2Disposicoes(d.disposicoes, false);
-      }
+    if (Array.isArray(dispDoc?.disposicoes)) {
+      result.disposicoes = dispDoc.disposicoes;
+      saveStoredNcAc2Disposicoes(dispDoc.disposicoes, false);
     } else {
       await syncNcAc2CadastrosToFirestore('disposicoes', INITIAL_NCAC2_DISPOSICOES);
       result.disposicoes = INITIAL_NCAC2_DISPOSICOES;
     }
 
-    // Tipos de Falha
-    if (tfSnap && (tfSnap.exists || (typeof tfSnap.exists === 'function' && tfSnap.exists()))) {
-      const d = typeof tfSnap.data === 'function' ? tfSnap.data() : (tfSnap as any);
-      if (Array.isArray(d?.tipos_falha)) {
-        result.tiposFalha = d.tipos_falha;
-        saveStoredNcAc2TiposFalha(d.tipos_falha, false);
-      }
+    if (Array.isArray(tfDoc?.tipos_falha)) {
+      result.tiposFalha = tfDoc.tipos_falha;
+      saveStoredNcAc2TiposFalha(tfDoc.tipos_falha, false);
     } else {
       await syncNcAc2CadastrosToFirestore('tipos_falha', INITIAL_NCAC2_TIPOS_FALHA);
       result.tiposFalha = INITIAL_NCAC2_TIPOS_FALHA;
@@ -730,7 +689,7 @@ export async function fetchNcAc2CadastrosFromFirestore(): Promise<{
       localStorage.setItem(STORAGE_KEY_NCAC2_CADASTROS_REVISION, String(maxRev));
     } catch (_) { }
   } catch (err) {
-    console.warn('[NCAC 2] Erro ao buscar cadastros do Firestore:', err);
+    console.warn('[NCAC 2] Erro ao buscar cadastros do Turso:', err);
   }
   return result;
 }
