@@ -2,9 +2,11 @@ import { CompanyPolicy, Expense, MileageRecord, RDVReport, RDVParticipant, RDVSt
 import { DEFAULT_POLICY, SAMPLE_EXPENSES, SAMPLE_MILEAGE, SAMPLE_RDVS } from './sampleData';
 import { db } from '../../../services/firebaseConfig';
 import {
-  fetchCollectionFromTurso,
-  saveCollectionDocToTurso
-} from '../../../services/tursoService';
+  fetchDespesasViagemFromApi,
+  saveDespesasViagemToApi,
+  updateDespesasViagemInApi,
+  deleteDespesasViagemFromApi
+} from '../../../services/despesasViagemService';
 import {
   saveReceiptImageToVault,
   getReceiptImageFromVault,
@@ -103,19 +105,43 @@ export const StorageService = {
     return this.getRDVs().find(r => r.id === id);
   },
 
-  saveRDVs(rdvs: RDVReport[]): void {
+  saveRDVs(rdvs: RDVReport[], skipCloudSync = false): void {
     try {
       localStorage.setItem(STORAGE_KEYS.RDVS, JSON.stringify(rdvs));
     } catch (e) {
       console.error('Error saving RDVs:', e);
     }
-    try {
-      rdvs.forEach(rdv => {
-        if (rdv && rdv.id) {
-          void saveCollectionDocToTurso('despesas_viagem_rdvs', rdv.id, rdv);
-        }
-      });
-    } catch (_) { }
+    if (!skipCloudSync && rdvs.length > 0) {
+      void saveDespesasViagemToApi({ relatorios: rdvs }).catch(() => {});
+    }
+  },
+
+  async persistRdvToCloud(rdv: RDVReport, isUpdate: boolean, action?: string): Promise<void> {
+    if (isUpdate) {
+      await updateDespesasViagemInApi({ relatorio: rdv, action });
+    } else {
+      await saveDespesasViagemToApi({ relatorio: rdv, action });
+    }
+  },
+
+  async persistExpenseToCloud(expense: Expense, isUpdate: boolean, action?: string): Promise<void> {
+    if (isUpdate) {
+      await updateDespesasViagemInApi({ expense, action });
+    } else {
+      await saveDespesasViagemToApi({ expense, action });
+    }
+  },
+
+  async persistMileageToCloud(mileageRecord: MileageRecord, isUpdate: boolean): Promise<void> {
+    if (isUpdate) {
+      await updateDespesasViagemInApi({ mileageRecord });
+    } else {
+      await saveDespesasViagemToApi({ mileageRecord });
+    }
+  },
+
+  async deleteFromCloud(id: string, type: 'relatorio' | 'expense' | 'mileage' = 'relatorio'): Promise<void> {
+    await deleteDespesasViagemFromApi(id, type);
   },
 
   getExpenses(): Expense[] {
@@ -132,7 +158,7 @@ export const StorageService = {
     }
   },
 
-  saveExpenses(expenses: Expense[]): void {
+  saveExpenses(expenses: Expense[], skipCloudSync = false): void {
     try {
       // 1. Persiste comprovantes em alta resolução no IndexedDB para não estourar a cota de 5MB do localStorage
       const leanExpenses = expenses.map(exp => {
@@ -159,13 +185,9 @@ export const StorageService = {
 
       localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(leanExpenses));
 
-      try {
-        leanExpenses.forEach(exp => {
-          if (exp && exp.id) {
-            void saveCollectionDocToTurso('despesas_viagem_expenses', exp.id, exp);
-          }
-        });
-      } catch (_) { }
+      if (!skipCloudSync && leanExpenses.length > 0) {
+        void saveDespesasViagemToApi({ expenses: leanExpenses }).catch(() => {});
+      }
     } catch (e) {
       console.error('Error saving expenses:', e);
       try {
@@ -206,39 +228,35 @@ export const StorageService = {
     }
   },
 
-  saveMileage(records: MileageRecord[]): void {
+  saveMileage(records: MileageRecord[], skipCloudSync = false): void {
     try {
       localStorage.setItem(STORAGE_KEYS.MILEAGE, JSON.stringify(records));
-      records.forEach(m => {
-        if (m && m.id) {
-          void saveCollectionDocToTurso('despesas_viagem_mileage', m.id, m);
-        }
-      });
+      if (!skipCloudSync && records.length > 0) {
+        void saveDespesasViagemToApi({ mileage: records }).catch(() => {});
+      }
     } catch (e) {
       console.error('Error saving mileage:', e);
     }
   },
 
   /**
-   * Sincronização bidirecional em tempo real com o Cloud Firestore:
-   * 1. Baixa relatórios e despesas da nuvem;
-   * 2. Identifica lançamentos locais do navegador que ainda não estão na nuvem e sobe automaticamente;
-   * 3. Atualiza o cache local sem perda de dados.
+   * Sincronização oficial com o Turso (/api/despesas-viagem):
+   * 1. Busca relatórios, despesas e quilometragem do Turso como fonte primária;
+   * 2. Auto-migração segura: identifica registros locais ausentes no Turso e envia via POST;
+   * 3. Atualiza cache local sem nunca apagar dados caso a rede falhe.
    */
-  async syncWithCloud(): Promise<{ rdvs: RDVReport[]; expenses: Expense[]; mileage: MileageRecord[] }> {
+  async syncWithCloud(): Promise<{
+    rdvs: RDVReport[];
+    expenses: Expense[];
+    mileage: MileageRecord[];
+    syncedLocalCount: number;
+  }> {
     try {
-      // 1. Busca dados do Turso via Vercel API (/api/turso -> capri_collection_docs)
-      const [cloudRdvsRaw, cloudExpensesRaw, cloudMileageRaw] = await Promise.all([
-        fetchCollectionFromTurso<RDVReport>('despesas_viagem_rdvs').catch(() => []),
-        fetchCollectionFromTurso<Expense>('despesas_viagem_expenses').catch(() => []),
-        fetchCollectionFromTurso<MileageRecord>('despesas_viagem_mileage').catch(() => [])
-      ]);
+      const remote = await fetchDespesasViagemFromApi();
+      const cloudRdvs: RDVReport[] = remote.rdvs.filter(r => r && r.id);
+      const cloudExpenses: Expense[] = remote.expenses.filter(e => e && e.id);
+      const cloudMileage: MileageRecord[] = remote.mileage.filter(m => m && m.id);
 
-      const cloudRdvs: RDVReport[] = cloudRdvsRaw.filter(r => r && r.id);
-      const cloudExpenses: Expense[] = cloudExpensesRaw.filter(e => e && e.id);
-      const cloudMileage: MileageRecord[] = cloudMileageRaw.filter(m => m && m.id);
-
-      // 2. Compara com locais e sobe pendências para o Turso
       const localRdvs = this.getRDVs();
       const localExpenses = this.getExpenses();
       const localMileage = this.getMileage();
@@ -246,28 +264,23 @@ export const StorageService = {
       const cloudRdvIds = new Set(cloudRdvs.map(r => r.id));
       const pendingUploadRdvs = localRdvs.filter(r => r && r.id && !cloudRdvIds.has(r.id) && !r.id.startsWith('rdv-mock-'));
 
-      for (const rdv of pendingUploadRdvs) {
-        await saveCollectionDocToTurso('despesas_viagem_rdvs', rdv.id, rdv);
-        cloudRdvs.push(rdv);
-      }
-
       const cloudExpIds = new Set(cloudExpenses.map(e => e.id));
       const pendingUploadExp = localExpenses.filter(e => e && e.id && !cloudExpIds.has(e.id) && !e.id.startsWith('exp-mock-'));
-
-      for (const exp of pendingUploadExp) {
-        await saveCollectionDocToTurso('despesas_viagem_expenses', exp.id, exp);
-        cloudExpenses.push(exp);
-      }
 
       const cloudMilIds = new Set(cloudMileage.map(m => m.id));
       const pendingUploadMil = localMileage.filter(m => m && m.id && !cloudMilIds.has(m.id) && !m.id.startsWith('mil-mock-'));
 
-      for (const mil of pendingUploadMil) {
-        await saveCollectionDocToTurso('despesas_viagem_mileage', mil.id, mil);
-        cloudMileage.push(mil);
+      if (pendingUploadRdvs.length > 0 || pendingUploadExp.length > 0 || pendingUploadMil.length > 0) {
+        await saveDespesasViagemToApi({
+          relatorios: pendingUploadRdvs,
+          expenses: pendingUploadExp,
+          mileage: pendingUploadMil
+        });
+        cloudRdvs.push(...pendingUploadRdvs);
+        cloudExpenses.push(...pendingUploadExp);
+        cloudMileage.push(...pendingUploadMil);
       }
 
-      // 3. Atualiza cache local se a nuvem tiver dados reais
       if (cloudRdvs.length > 0) {
         localStorage.setItem(STORAGE_KEYS.RDVS, JSON.stringify(cloudRdvs));
       }
@@ -281,11 +294,17 @@ export const StorageService = {
       return {
         rdvs: cloudRdvs.length > 0 ? cloudRdvs : localRdvs,
         expenses: cloudExpenses.length > 0 ? cloudExpenses : localExpenses,
-        mileage: cloudMileage.length > 0 ? cloudMileage : localMileage
+        mileage: cloudMileage.length > 0 ? cloudMileage : localMileage,
+        syncedLocalCount: pendingUploadRdvs.length
       };
     } catch (err) {
-      console.warn('[StorageService] Falha na sincronização com Cloud Firestore:', err);
-      return { rdvs: this.getRDVs(), expenses: this.getExpenses(), mileage: this.getMileage() };
+      console.warn('[StorageService] Falha na sincronização com /api/despesas-viagem:', err);
+      return {
+        rdvs: this.getRDVs(),
+        expenses: this.getExpenses(),
+        mileage: this.getMileage(),
+        syncedLocalCount: 0
+      };
     }
   },
 
@@ -1090,7 +1109,8 @@ export const StorageService = {
 
     if (rdv.status === 'Rascunho' && !hasFinancialRecords) {
       const updatedRdvs = rdvs.filter(r => r.id !== rdvId);
-      this.saveRDVs(updatedRdvs);
+      this.saveRDVs(updatedRdvs, true);
+      void deleteDespesasViagemFromApi(rdvId, 'relatorio').catch(() => {});
       if (activeUser) {
         this.addAdminAuditLog({
           adminName: activeUser.name,

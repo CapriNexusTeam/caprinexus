@@ -141,6 +141,8 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
   const [rdvs, setRdvs] = useState<RDVReport[]>(() => StorageService.getRDVs());
   const [expenses, setExpenses] = useState<Expense[]>(() => StorageService.getExpenses());
   const [mileage, setMileage] = useState<MileageRecord[]>(() => StorageService.getMileage());
+  const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(true);
+  const [isSavingCloud, setIsSavingCloud] = useState<boolean>(false);
 
   // Navigation State - Inicia respeitando rotas específicas (/conferencia, /reembolsos, etc.) ou aba inicial
   const [currentTab, setCurrentTab] = useState<RdvTab>(() => {
@@ -258,18 +260,30 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
     setActiveUser(StorageService.getActiveUser());
   };
 
-  // Sincronização automática em nuvem (Cloud Firestore) ao carregar o módulo
+  // Sincronização automática com o Turso (/api/despesas-viagem) ao carregar o módulo
   useEffect(() => {
     let isMounted = true;
-    StorageService.syncWithCloud().then(result => {
-      if (isMounted) {
+    setIsLoadingCloud(true);
+    StorageService.syncWithCloud()
+      .then(result => {
+        if (!isMounted) return;
         if (result.rdvs && result.rdvs.length > 0) setRdvs(result.rdvs);
         if (result.expenses && result.expenses.length > 0) setExpenses(result.expenses);
         if (result.mileage && result.mileage.length > 0) setMileage(result.mileage);
-      }
-    }).catch(err => {
-      console.warn('[DespesasViagem] Sincronização em nuvem indisponível:', err);
-    });
+        if (result.syncedLocalCount > 0) {
+          toast({
+            type: 'info',
+            title: 'Relatórios Sincronizados',
+            description: `${result.syncedLocalCount} relatório(s) local(is) sincronizado(s) com o servidor.`
+          });
+        }
+      })
+      .catch(err => {
+        console.warn('[DespesasViagem] Sincronização em nuvem indisponível:', err);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingCloud(false);
+      });
     return () => { isMounted = false; };
   }, []);
 
@@ -340,12 +354,29 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
       });
       return;
     }
+    if (isSavingCloud) return;
     const updated = exists
       ? rdvs.map(r => (r.id === savedRdv.id ? savedRdv : r))
       : [savedRdv, ...rdvs];
 
     setRdvs(updated);
-    StorageService.saveRDVs(updated);
+    StorageService.saveRDVs(updated, true);
+    setIsSavingCloud(true);
+    void StorageService.persistRdvToCloud(
+      savedRdv,
+      exists,
+      isChangingToFinancialStatus ? 'conferir' : undefined
+    )
+      .catch((err: any) => {
+        toast({
+          type: 'error',
+          title: err?.status === 403 ? 'Acesso Negado (403)' : 'Erro ao Salvar',
+          description: err?.message || 'Não foi possível salvar o relatório no servidor.'
+        });
+      })
+      .finally(() => {
+        setIsSavingCloud(false);
+      });
     try {
       if (!exists || previous?.status !== savedRdv.status) {
         void logSystemEvent({
@@ -383,41 +414,106 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
   };
 
   const handleSaveExpense = (savedExpense: Expense) => {
+    if (isSavingCloud) return;
     const exists = expenses.some(e => e.id === savedExpense.id);
     const updated = exists
       ? expenses.map(e => (e.id === savedExpense.id ? savedExpense : e))
       : [savedExpense, ...expenses];
 
     setExpenses(updated);
-    StorageService.saveExpenses(updated);
+    StorageService.saveExpenses(updated, true);
+    setIsSavingCloud(true);
+    void StorageService.persistExpenseToCloud(savedExpense, exists)
+      .catch((err: any) => {
+        toast({
+          type: 'error',
+          title: err?.status === 403 ? 'Acesso Negado (403)' : 'Erro ao Salvar',
+          description: err?.message || 'Não foi possível salvar a despesa no servidor.'
+        });
+      })
+      .finally(() => {
+        setIsSavingCloud(false);
+      });
   };
 
   const handleDeleteExpense = (idToDelete: string) => {
+    if (isSavingCloud) return;
     const updated = expenses.filter(e => e.id !== idToDelete);
     setExpenses(updated);
-    StorageService.saveExpenses(updated);
+    StorageService.saveExpenses(updated, true);
+    setIsSavingCloud(true);
+    void StorageService.deleteFromCloud(idToDelete, 'expense')
+      .catch((err: any) => {
+        toast({
+          type: 'error',
+          title: err?.status === 403 ? 'Acesso Negado (403)' : 'Erro ao Excluir',
+          description: err?.message || 'Não foi possível excluir a despesa no servidor.'
+        });
+      })
+      .finally(() => {
+        setIsSavingCloud(false);
+      });
   };
 
   const handleDeleteExpensesBulk = (ids: string[]) => {
+    if (isSavingCloud) return;
     const updated = expenses.filter(e => !ids.includes(e.id));
     setExpenses(updated);
-    StorageService.saveExpenses(updated);
+    StorageService.saveExpenses(updated, true);
+    setIsSavingCloud(true);
+    void Promise.all(ids.map(id => StorageService.deleteFromCloud(id, 'expense')))
+      .catch((err: any) => {
+        toast({
+          type: 'error',
+          title: err?.status === 403 ? 'Acesso Negado (403)' : 'Erro ao Excluir',
+          description: err?.message || 'Não foi possível excluir as despesas no servidor.'
+        });
+      })
+      .finally(() => {
+        setIsSavingCloud(false);
+      });
   };
 
   const handleSaveMileage = (savedRecord: MileageRecord) => {
+    if (isSavingCloud) return;
     const exists = mileage.some(m => m.id === savedRecord.id);
     const updated = exists
       ? mileage.map(m => (m.id === savedRecord.id ? savedRecord : m))
       : [savedRecord, ...mileage];
 
     setMileage(updated);
-    StorageService.saveMileage(updated);
+    StorageService.saveMileage(updated, true);
+    setIsSavingCloud(true);
+    void StorageService.persistMileageToCloud(savedRecord, exists)
+      .catch((err: any) => {
+        toast({
+          type: 'error',
+          title: err?.status === 403 ? 'Acesso Negado (403)' : 'Erro ao Salvar',
+          description: err?.message || 'Não foi possível salvar a quilometragem no servidor.'
+        });
+      })
+      .finally(() => {
+        setIsSavingCloud(false);
+      });
   };
 
   const handleDeleteMileage = (idToDelete: string) => {
+    if (isSavingCloud) return;
     const updated = mileage.filter(m => m.id !== idToDelete);
     setMileage(updated);
-    StorageService.saveMileage(updated);
+    StorageService.saveMileage(updated, true);
+    setIsSavingCloud(true);
+    void StorageService.deleteFromCloud(idToDelete, 'mileage')
+      .catch((err: any) => {
+        toast({
+          type: 'error',
+          title: err?.status === 403 ? 'Acesso Negado (403)' : 'Erro ao Excluir',
+          description: err?.message || 'Não foi possível excluir o registro no servidor.'
+        });
+      })
+      .finally(() => {
+        setIsSavingCloud(false);
+      });
   };
 
   // Isolamento estrito de dados para Viajantes (visualizam apenas suas próprias viagens e despesas)
@@ -597,15 +693,22 @@ const RdvModuleInner: React.FC<DespesasViagemModuleViewProps> = ({ initialTab, i
         }}
         themeColor="rose"
         extraActions={
-          <div className="relative min-w-[200px] sm:min-w-[260px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Pesquisar viagem, nota ou CNPJ..."
-              className="w-full text-xs pl-8 pr-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 placeholder:text-slate-400"
-            />
+          <div className="flex items-center gap-2">
+            {(isLoadingCloud || isSavingCloud) && (
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 whitespace-nowrap">
+                {isSavingCloud ? 'Salvando...' : 'Carregando relatórios...'}
+              </span>
+            )}
+            <div className="relative min-w-[200px] sm:min-w-[260px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                placeholder="Pesquisar viagem, nota ou CNPJ..."
+                className="w-full text-xs pl-8 pr-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-rose-500 placeholder:text-slate-400"
+              />
+            </div>
           </div>
         }
       />
