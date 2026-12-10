@@ -190,6 +190,18 @@ export const ApresentacaoFilaModal: React.FC<ApresentacaoFilaModalProps> = ({
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isOpen) {
+      document.body.dataset.presentationMode = 'true';
+    } else {
+      delete document.body.dataset.presentationMode;
+    }
+    return () => {
+      delete document.body.dataset.presentationMode;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     setGuias(propGuias);
   }, [propGuias]);
 

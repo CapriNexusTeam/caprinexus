@@ -15,6 +15,9 @@ export const UpdateNotificationPopup: React.FC = () => {
   useEffect(() => {
     if (previousPathRef.current !== location.pathname) {
       previousPathRef.current = location.pathname;
+      if (typeof document !== 'undefined' && document.body?.dataset?.presentationMode === 'true') {
+        return;
+      }
       updateCheckerService.onNavigationChange();
     }
   }, [location.pathname]);
@@ -22,6 +25,9 @@ export const UpdateNotificationPopup: React.FC = () => {
   // Escuta eventos globais de navegação e popstate
   useEffect(() => {
     const handleNavigation = () => {
+      if (typeof document !== 'undefined' && document.body?.dataset?.presentationMode === 'true') {
+        return;
+      }
       updateCheckerService.onNavigationChange();
     };
 

@@ -45,11 +45,15 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isLocalDev
         (activeEl as HTMLInputElement).type !== 'button' &&
         (activeEl as HTMLInputElement).type !== 'submit'
       );
+      const isPresentationMode = document.body?.dataset?.presentationMode === 'true';
       const hasModal = Boolean(document.querySelector('[role="dialog"], .fixed.inset-0.z-50'));
 
-      if (isTyping || hasModal) {
-        console.log('[TALOS PWA] Novo Service Worker ativo. Atualização enfileirada para próxima navegação para não interromper a edição.');
+      if (isPresentationMode || isTyping || hasModal) {
+        console.log('[TALOS PWA] Novo Service Worker ativo. Atualização enfileirada para próxima navegação para não interromper a edição ou Modo Apresentação.');
         const handleDeferredReload = () => {
+          if (document.body?.dataset?.presentationMode === 'true') {
+            return;
+          }
           if (!isRefreshing) {
             isRefreshing = true;
             window.location.reload();

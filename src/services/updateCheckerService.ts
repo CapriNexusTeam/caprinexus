@@ -142,12 +142,23 @@ class UpdateCheckerService {
     }
   }
 
+  public isPresentationModeActive(): boolean {
+    try {
+      return typeof document !== 'undefined' && document.body?.dataset?.presentationMode === 'true';
+    } catch (_) {
+      return false;
+    }
+  }
+
   /**
-   * Verifica se o usuário está ativamente preenchendo campos de formulário ou com modal aberto
+   * Verifica se o usuário está ativamente preenchendo campos de formulário, com modal aberto ou no Modo Apresentação
    */
   public isUserInteractingWithForm(): boolean {
     try {
       if (typeof document === 'undefined') return false;
+      if (this.isPresentationModeActive()) {
+        return true;
+      }
       const activeEl = document.activeElement;
       if (
         activeEl &&
@@ -191,6 +202,9 @@ class UpdateCheckerService {
    * Chamado quando o usuário troca de rota/tela ou aba no sistema
    */
   public onNavigationChange() {
+    if (this.isPresentationModeActive()) {
+      return;
+    }
     if (this.pendingUpdate || this.currentState === 'ATUALIZACAO_DISPONIVEL') {
       this.applyUpdateSilently();
     } else {
@@ -323,6 +337,11 @@ class UpdateCheckerService {
    */
   public async applyUpdateSilently(forceImmediate: boolean = false): Promise<void> {
     if (this.isApplying) return;
+
+    if (this.isPresentationModeActive()) {
+      console.log('[UpdateChecker] Modo Apresentação ativo: reload automático bloqueado e atualização adiada.');
+      return;
+    }
 
     if (!forceImmediate && this.isUserInteractingWithForm()) {
       return;
