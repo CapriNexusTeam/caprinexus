@@ -10,7 +10,6 @@ import {
 
 export const AVATAR_UPDATED_EVENT = 'caprinexus:avatar-updated';
 const pendingSyncMap = new Map<string, Promise<AvatarConfig | null>>();
-let userPrefsSchemaEnsured = false;
 
 function buildIsolatedTursoHeaders(): Record<string, string> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -89,28 +88,10 @@ async function executeTursoSqlIsolated(sql: string, args: unknown[] = []): Promi
     }
 }
 
-async function ensureUserPreferencesAvatarColumn(): Promise<void> {
-    if (userPrefsSchemaEnsured) return;
-    try {
-        await executeTursoSqlIsolated(
-            'CREATE TABLE IF NOT EXISTS user_preferences (user_email TEXT PRIMARY KEY, favorites TEXT, avatar_config TEXT, updated_at TEXT)'
-        );
-    } catch {
-        // Silencioso
-    }
-    try {
-        await executeTursoSqlIsolated('ALTER TABLE user_preferences ADD COLUMN avatar_config TEXT');
-    } catch {
-        // Coluna já existente ou DDL bloqueada no proxy
-    }
-    userPrefsSchemaEnsured = true;
-}
-
 async function persistUserAvatarToTurso(identity: string | null | undefined, config: AvatarConfig | null): Promise<void> {
     const { primaryKey } = resolveTursoPreferenceKeys(identity);
     if (!primaryKey || primaryKey === 'anon' || primaryKey === 'usuário') return;
     try {
-        await ensureUserPreferencesAvatarColumn();
         await executeTursoSqlIsolated(
             `INSERT INTO user_preferences (user_email, avatar_config, updated_at)
              VALUES (?, ?, ?)
@@ -255,7 +236,6 @@ export async function fetchUserAvatarFromTurso(identity?: string | null): Promis
 
     const task = (async () => {
         try {
-            await ensureUserPreferencesAvatarColumn();
             const placeholders = lookupKeys.map(() => '?').join(', ');
             const rows = await executeTursoSqlIsolated(
                 `SELECT user_email, avatar_config FROM user_preferences WHERE user_email IN (${placeholders})`,
