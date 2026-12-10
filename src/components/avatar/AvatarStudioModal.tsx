@@ -359,15 +359,14 @@ export const AvatarStudioModal: React.FC<AvatarStudioModalProps> = ({
                       Tom de Pele
                     </p>
                     <div className="flex items-center flex-wrap gap-3">
-                      {AVATAR_SKIN_TONES.map(tone => {
+                      {AVATAR_SKIN_TONES.map((tone, index) => {
                         const selected = Boolean(draftConfig) && activeStudioConfig.skinTone === tone.hex;
                         return (
                           <button
                             key={tone.id}
                             type="button"
                             onClick={() => updateField('skinTone', tone.hex)}
-                            aria-label={tone.label}
-                            title={tone.label}
+                            aria-label={`Tom de pele ${index + 1}`}
                             className={`relative w-11 h-11 rounded-full border border-black/15 flex items-center justify-center transition-all cursor-pointer shrink-0 ${
                               selected
                                 ? 'ring-2 ring-indigo-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900 scale-105'
