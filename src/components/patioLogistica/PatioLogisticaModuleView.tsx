@@ -91,14 +91,19 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   // Permissões granulares de abas
   const canPatio = !isPortariaRole && (isAdmin || isLogisticaRole || hasPermission(user, 'patio_gestao') || hasPermission(user, 'patio_logistica'));
+  const userAllowedModules = Array.isArray((user as any)?.allowedModules)
+    ? ((user as any).allowedModules as string[])
+    : [];
+  const userSpecialCapabilities = Array.isArray((user as any)?.specialCapabilities)
+    ? ((user as any).specialCapabilities as string[])
+    : [];
   const canDoc =
     isAdmin ||
-    isLogisticaRole ||
-    isBalancaRole ||
     hasPermission(user, 'patio_documentacao') ||
-    hasPermission(user, 'patio_logistica') ||
-    hasPermission(user, 'patio_gestao') ||
-    hasPermission(user, 'patio_checklist_logistica');
+    userAllowedModules.includes('patio_documentacao') ||
+    userAllowedModules.includes('documentacao_embarque') ||
+    userSpecialCapabilities.includes('patio_documentacao') ||
+    userSpecialCapabilities.includes('documentacao_embarque');
 
   const roleChecklistMap: Partial<Record<string, PerfilAcessoChecklist>> = {
     portaria: 'portaria',
@@ -178,16 +183,20 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
 
   const [activeTab, setActiveTab] = useState<'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs'>(() => {
     try {
-      const searchParamsObj = new URLSearchParams(window.location.search);
+      const rawHash = window.location.hash || '';
+      const queryPart = rawHash.includes('?') ? rawHash.split('?')[1] : window.location.search;
+      const searchParamsObj = new URLSearchParams(queryPart);
       const tabParam = searchParamsObj.get('tab');
-      if (tabParam === 'checklists' || tabParam === 'checklist') return 'checklists';
-      if (tabParam === 'documentacao') return 'documentacao';
-      if (tabParam === 'regras') return 'regras';
-      if (tabParam === 'sugestoes') return 'sugestoes';
-      if (tabParam === 'logs') return 'logs';
+      if ((tabParam === 'checklists' || tabParam === 'checklist') && canChecklists) return 'checklists';
+      if (tabParam === 'documentacao' && canDoc) return 'documentacao';
+      if (tabParam === 'regras' && (isAdmin || isLogisticaRole)) return 'regras';
+      if (tabParam === 'sugestoes' && (isAdmin || isLogisticaRole)) return 'sugestoes';
+      if (tabParam === 'logs' && (isAdmin || isLogisticaRole)) return 'logs';
     } catch (_) {}
-    if (isPortariaRole) return 'checklists';
-    return 'patio';
+    if (isPortariaRole || (!canPatio && canChecklists)) return 'checklists';
+    if (canPatio) return 'patio';
+    if (canDoc) return 'documentacao';
+    return 'checklists';
   });
 
   // 1. Sincronização em tempo real das Sugestões
@@ -976,7 +985,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
           />
         )}
 
-        {activeTab === 'documentacao' && (
+        {activeTab === 'documentacao' && canDoc && (
           <DocumentacaoEmbarqueTab
             documentos={documentos}
             onSalvarDocumento={handleSalvarDocumento}
