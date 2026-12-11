@@ -97,6 +97,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
   onTextResposta,
   onAtualizarObservacaoGeral,
   onSalvarChecklist,
+  onAbrirNovaEntrada,
   onAbrirManual,
   onAbrirCamera,
   onRemoverFoto,
@@ -105,6 +106,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
   setItemUploadAlvo,
   onCancelarEdicao
 }) => {
+  const hasVeiculoAtivo = Boolean(placaManual.trim() || veiculoId);
   // Etapa ativa no fluxo sequencial (1 a 4 — inicia direto em Vazamento de Óleo)
   const [etapaAtiva, setEtapaAtiva] = useState<EtapaPortariaId>(1);
   const [etapaAtingidaMax, setEtapaAtingidaMax] = useState<EtapaPortariaId>(1);
@@ -359,7 +361,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
             </p>
           </div>
 
-          {/* Ações Rápidas: Apenas Manual */}
+          {/* Ações Rápidas: Manual + Botão Destacado Nova Entrada no Pátio */}
           <div className="flex items-center gap-2.5 flex-wrap shrink-0">
             <button
               type="button"
@@ -370,6 +372,29 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
               <BookOpen size={16} className="text-teal-400" />
               <span>Manual</span>
             </button>
+
+            {onAbrirNovaEntrada && (
+              <button
+                type="button"
+                onClick={onAbrirNovaEntrada}
+                className={`h-11 px-5 rounded-xl text-sm font-bold bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 flex items-center gap-2.5 transition-all cursor-pointer select-none active:scale-95 ${
+                  hasVeiculoAtivo
+                    ? 'animate-none shadow-md'
+                    : 'ring-2 ring-teal-400/60 shadow-[0_0_20px_rgba(20,184,166,0.45)] animate-pulse hover:animate-none'
+                }`}
+                title="Registrar Nova Entrada de Veículo no Pátio"
+                aria-label="Registrar Nova Entrada no Pátio"
+              >
+                <Plus size={16} strokeWidth={2.75} className="shrink-0" />
+                <span>Nova Entrada no Pátio</span>
+                {!hasVeiculoAtivo && (
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-950 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-slate-950" />
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
@@ -398,79 +423,122 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
       </div>
 
       {/* =========================================================================
-          BARRA COMPACTA DE IDENTIFICAÇÃO COM AUTOCOMPLETE POR PLACA
+          ESTADO INICIAL GUIADO OU FAIXA COMPACTA DO VEÍCULO ATIVO
           ========================================================================= */}
-      <div className="bg-[#111926] border border-slate-800 rounded-2xl p-4 shadow-md">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-          <div>
-            <label htmlFor="portaria-placa-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-              Placa do Veículo/Cavalo *
-            </label>
-            <div className="relative">
-              <Truck size={15} className="text-teal-400 absolute left-3 top-3 pointer-events-none" />
-              <input
-                id="portaria-placa-input"
-                type="text"
-                list="portaria-placas-datalist"
-                required
-                placeholder="Digite ou selecione (ex: ABC1D23)"
-                value={placaManual}
-                onChange={e => handlePlacaChange(e.target.value)}
-                className={`w-full pl-9 pr-3 py-2 rounded-xl border bg-slate-950 text-white text-sm font-mono font-bold uppercase focus:outline-none min-h-[42px] ${
-                  alertaValidacao && !placaManual.trim()
-                    ? 'border-rose-500 ring-2 ring-rose-500/30'
-                    : veiculoVinculado
-                    ? 'border-teal-500/70 focus:border-teal-400'
-                    : 'border-slate-700 focus:border-teal-500'
-                }`}
-              />
-              <datalist id="portaria-placas-datalist">
-                {sugestoesPlacas.map(item => (
-                  <option key={item.placa} value={item.placa}>
-                    {item.motorista ? `${item.motorista} (${item.origem})` : item.origem}
-                  </option>
-                ))}
-              </datalist>
+      {!hasVeiculoAtivo ? (
+        <div className="bg-[#111926] border border-teal-500/30 rounded-2xl p-4 sm:p-5 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-teal-500/15 border border-teal-500/30 text-teal-400 flex items-center justify-center shrink-0">
+              <Truck size={20} />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-white">
+                Inicie clicando em <span className="text-teal-400">+ Nova Entrada no Pátio</span> acima
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Cadastre a placa, motorista e tipo de carga para abrir o checklist sequencial vinculado ao veículo, ou selecione um caminhão já na fila da Portaria.
+              </p>
             </div>
           </div>
 
-          <div>
-            <label htmlFor="portaria-motorista-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-              Nome do Motorista
-            </label>
-            <input
-              id="portaria-motorista-input"
-              type="text"
-              placeholder="Preenchido pela placa ou digite"
-              value={motoristaManual}
-              onChange={e => onAtualizarMotorista(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 text-white text-xs sm:text-sm focus:outline-none focus:border-teal-500 min-h-[42px]"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="portaria-responsavel-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-              Responsável pelo Checklist *
-            </label>
-            <input
-              id="portaria-responsavel-input"
-              type="text"
-              required
-              placeholder="Nome do conferente"
-              value={responsavel}
-              onChange={e => {
-                onAtualizarResponsavel(e.target.value);
-                setAlertaValidacao(null);
-              }}
-              className={`w-full px-3 py-2 rounded-xl border bg-slate-950 text-white text-xs sm:text-sm focus:outline-none min-h-[42px] ${
-                alertaValidacao && !responsavel.trim()
-                  ? 'border-rose-500 ring-2 ring-rose-500/30'
-                  : 'border-slate-700 focus:border-teal-500'
-              }`}
-            />
+          <div className="flex items-center gap-2.5 shrink-0 w-full lg:w-auto">
+            {veiculos.filter(v => v.status === 'Portaria' && !v.bloqueado).length > 0 && (
+              <select
+                value={veiculoId}
+                onChange={e => {
+                  if (e.target.value) {
+                    onSelecionarVeiculo(e.target.value);
+                    setAlertaValidacao(null);
+                  }
+                }}
+                aria-label="Selecionar caminhão aguardando na Portaria"
+                className="w-full lg:w-64 h-10 px-3 rounded-xl border border-slate-700 bg-slate-950 text-slate-200 text-xs font-semibold focus:border-teal-500 focus:outline-none cursor-pointer"
+              >
+                <option value="">Selecionar da fila da Portaria...</option>
+                {veiculos
+                  .filter(v => v.status === 'Portaria' && !v.bloqueado)
+                  .map(v => (
+                    <option key={v.id} value={v.id}>
+                      {v.placa} · {v.motorista}
+                    </option>
+                  ))}
+              </select>
+            )}
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="bg-[#111926] border border-slate-800 rounded-2xl p-4 shadow-md">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <div>
+              <label htmlFor="portaria-placa-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                Placa do Veículo/Cavalo *
+              </label>
+              <div className="relative">
+                <Truck size={15} className="text-teal-400 absolute left-3 top-3 pointer-events-none" />
+                <input
+                  id="portaria-placa-input"
+                  type="text"
+                  list="portaria-placas-datalist"
+                  required
+                  placeholder="Digite ou selecione (ex: ABC1D23)"
+                  value={placaManual}
+                  onChange={e => handlePlacaChange(e.target.value)}
+                  className={`w-full pl-9 pr-3 py-2 rounded-xl border bg-slate-950 text-white text-sm font-mono font-bold uppercase focus:outline-none min-h-[42px] ${
+                    alertaValidacao && !placaManual.trim()
+                      ? 'border-rose-500 ring-2 ring-rose-500/30'
+                      : veiculoVinculado
+                      ? 'border-teal-500/70 focus:border-teal-400'
+                      : 'border-slate-700 focus:border-teal-500'
+                  }`}
+                />
+                <datalist id="portaria-placas-datalist">
+                  {sugestoesPlacas.map(item => (
+                    <option key={item.placa} value={item.placa}>
+                      {item.motorista ? `${item.motorista} (${item.origem})` : item.origem}
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="portaria-motorista-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                Nome do Motorista
+              </label>
+              <input
+                id="portaria-motorista-input"
+                type="text"
+                placeholder="Preenchido pela placa ou digite"
+                value={motoristaManual}
+                onChange={e => onAtualizarMotorista(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 text-white text-xs sm:text-sm focus:outline-none focus:border-teal-500 min-h-[42px]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="portaria-responsavel-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                Responsável pelo Checklist *
+              </label>
+              <input
+                id="portaria-responsavel-input"
+                type="text"
+                required
+                placeholder="Nome do conferente"
+                value={responsavel}
+                onChange={e => {
+                  onAtualizarResponsavel(e.target.value);
+                  setAlertaValidacao(null);
+                }}
+                className={`w-full px-3 py-2 rounded-xl border bg-slate-950 text-white text-xs sm:text-sm focus:outline-none min-h-[42px] ${
+                  alertaValidacao && !responsavel.trim()
+                    ? 'border-rose-500 ring-2 ring-rose-500/30'
+                    : 'border-slate-700 focus:border-teal-500'
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           STEPPER SEQUENCIAL DE NAVEGAÇÃO ENTRE AS 4 ETAPAS (DESKTOP E MOBILE)
