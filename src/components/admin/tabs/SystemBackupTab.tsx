@@ -16,15 +16,38 @@ import {
   FileCheck
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { collection, getDocs, getFirestore } from 'firebase/firestore';
-import { 
-  getSystemBackupsSubscription, 
-  saveSystemBackupRecord, 
-  SystemBackupRecord
-} from '../../../services/firebaseService';
-import { fetchProductionEntriesFromTurso } from '../../../services/tursoService';
-import { db } from '../../../services/firebaseConfig';
-import { syncFirebaseAuthSession, useAuth } from '../../../context/AuthContext';
+import {
+  fetchProductionEntriesFromTurso,
+  fetchCollectionFromTurso,
+  saveCollectionDocToTurso,
+  batchSaveCollectionDocsToTurso
+} from '../../../services/tursoService';
+import { logSystemEvent } from '../../../services/systemLogService';
+import { useAuth } from '../../../context/AuthContext';
+
+export interface SystemBackupRecord {
+  id?: string;
+  dataIso?: string;
+  dataStr?: string;
+  horaStr?: string;
+  tipo?: string;
+  statusGeral?: 'COMPLETO' | 'PARCIAL' | 'FALHO' | string;
+  nomeExcel?: string;
+  nomeJson?: string;
+  tamanhoBytes?: number;
+  tamanhoFormatado?: string;
+  totalRegistros?: number;
+  errosLeitura?: string[];
+  fileName?: string;
+  createdAt?: any;
+  createdBy?: string;
+  sizeBytes?: number;
+  collectionsCount?: number;
+  manifestVersion?: string;
+  status?: string;
+  observacoes?: string;
+  [key: string]: any;
+}
 import { ProductionEntry } from '../../../types';
 import { 
   BACKUP_COLLECTIONS_CATALOG, 
@@ -85,16 +108,21 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
   const ONEDRIVE_PATH = 'C:\\Users\\wjunior01\\OneDrive - ECOM\\SISTEMAS\\CAPRI_NEXUS\\backups\\';
 
-  // Subscrição em tempo real ao histórico de backups no Firestore
+  // Carregamento do histórico de backups no Turso
   useEffect(() => {
+    let active = true;
     setIsLoading(true);
-    const unsub = getSystemBackupsSubscription((list) => {
-      setBackups(list);
-      setIsLoading(false);
-    });
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
+    fetchCollectionFromTurso<SystemBackupRecord>('system_backups')
+      .then((list) => {
+        if (!active) return;
+        const sorted = [...list].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        setBackups(sorted);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   const handleCopyPath = () => {
@@ -123,14 +151,6 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
     setIsGenerating(true);
     try {
       addNotification?.('Iniciando extração consolidada de todas as fontes do catálogo...', 'info');
-
-      if (user) {
-        try {
-          await syncFirebaseAuthSession(user);
-        } catch (authErr) {
-          console.warn('Aviso ao sincronizar sessão Firebase Auth antes do backup:', authErr);
-        }
-      }
 
       // 1. Puxar dados do Turso
       let prodEntries: ProductionEntry[] = [];
@@ -165,34 +185,8 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
       for (const coll of firestoreCollections) {
         try {
-          const allDocs: any[] = [];
-          let lastDoc: any = null;
-          let keepFetching = true;
-
-          // Paginação em lotes de 500 para evitar timeout e truncamento silencioso
-          while (keepFetching) {
-            let query = db.collection(coll.key).limit(500);
-            if (lastDoc) {
-              query = query.startAfter(lastDoc);
-            }
-            const snap = await query.get();
-            if (snap.empty) {
-              keepFetching = false;
-              break;
-            }
-
-            snap.docs.forEach(docSnap => {
-              const rawData = docSnap.data();
-              const sanitized = sanitizarRegistroParaBackup(coll.key, { id: docSnap.id, ...rawData });
-              allDocs.push(sanitized);
-            });
-
-            if (snap.docs.length < 500) {
-              keepFetching = false;
-            } else {
-              lastDoc = snap.docs[snap.docs.length - 1];
-            }
-          }
+          const rawDocs = await fetchCollectionFromTurso<any>(coll.key);
+          const allDocs = rawDocs.map((docData) => sanitizarRegistroParaBackup(coll.key, docData));
 
           firestoreData[coll.key] = allDocs;
           origensManifesto.push({
@@ -200,13 +194,13 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             label: coll.label,
             contagem: allDocs.length,
             status: 'OK',
-            storageType: 'FIRESTORE',
+            storageType: 'TURSO',
             containsMediaReferences: coll.containsMediaReferences || false
           });
         } catch (err: any) {
           console.warn(`Aviso ao ler coleção ${coll.key}:`, err);
           firestoreData[coll.key] = [];
-          const erroMsg = err?.message || 'Erro de leitura Firestore';
+          const erroMsg = err?.message || 'Erro de leitura Turso';
           errosColeta.push(`${coll.label} (${coll.key}): ${erroMsg}`);
           origensManifesto.push({
             key: coll.key,
@@ -214,21 +208,18 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
             contagem: 0,
             status: 'ERRO',
             erro: erroMsg,
-            storageType: 'FIRESTORE',
+            storageType: 'TURSO',
             containsMediaReferences: coll.containsMediaReferences || false
           });
         }
       }
 
-      // 2.1 Leitura direta garantida de todas as coleções ativas do Firestore via sessão autenticada
-      const modularDb = getFirestore();
+      // 2.1 Leitura direta garantida das coleções ativas no Turso
       const fullFirestoreDumpCollections: Record<string, any[]> = {};
       for (const nomeColecao of FULL_FIRESTORE_DUMP_COLLECTIONS) {
         try {
-          const snap = await getDocs(collection(modularDb, nomeColecao));
-          const docs = snap.docs.map(docSnap =>
-            sanitizarRegistroParaBackup(nomeColecao, { id: docSnap.id, ...docSnap.data() })
-          );
+          const rawDocs = await fetchCollectionFromTurso<any>(nomeColecao);
+          const docs = rawDocs.map((docData) => sanitizarRegistroParaBackup(nomeColecao, docData));
           fullFirestoreDumpCollections[nomeColecao] = docs;
           if (docs.length > 0 && (!firestoreData[nomeColecao] || firestoreData[nomeColecao].length === 0)) {
             firestoreData[nomeColecao] = docs;
@@ -564,7 +555,9 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
       let historicoGravado = false;
       try {
-        await saveSystemBackupRecord(newRecord);
+        const backupId = `backup_${Date.now()}`;
+      await saveCollectionDocToTurso('system_backups', backupId, { ...newRecord, id: backupId });
+      setBackups(prev => [{ ...newRecord, id: backupId }, ...prev]);
         historicoGravado = true;
       } catch (saveErr: any) {
         console.error('Falha ao gravar histórico de backup:', saveErr);
@@ -972,27 +965,9 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
         const rollbackCollections = BACKUP_COLLECTIONS_CATALOG.filter(c => !c.isSql);
         const rollbackData: Record<string, any[]> = {};
         
-        // Coleta integral de todas as coleções sem truncamento
+        // Coleta integral de todas as coleções no Turso
         for (const coll of rollbackCollections) {
-          const allDocs: any[] = [];
-          let lastDoc: any = null;
-          let keepFetching = true;
-          while (keepFetching) {
-            let q = db.collection(coll.key).limit(500);
-            if (lastDoc) q = q.startAfter(lastDoc);
-            const snap = await q.get();
-            if (snap.empty) {
-              keepFetching = false;
-              break;
-            }
-            snap.docs.forEach(d => allDocs.push({ id: d.id, ...d.data() }));
-            if (snap.docs.length < 500) {
-              keepFetching = false;
-            } else {
-              lastDoc = snap.docs[snap.docs.length - 1];
-            }
-          }
-          rollbackData[coll.key] = allDocs;
+          rollbackData[coll.key] = await fetchCollectionFromTurso<any>(coll.key).catch(() => []);
         }
 
         // Coleta de registros SQL atuais para o rollback
@@ -1162,41 +1137,29 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
               continue;
             }
 
-            // Caso 2B: Coleções Cloud Firestore em lotes atômicos com contagem verificada
+            // Caso 2B: Coleções Turso em lotes atômicos
             try {
-              const batchSize = 250;
-              let collCommittedCount = 0;
-              for (let i = 0; i < records.length; i += batchSize) {
-                const chunk = records.slice(i, i + batchSize);
-                const batch = db.batch();
-                let chunkValidCount = 0;
-                for (const item of chunk) {
-                  if (item && item.id) {
-                    const docRef = db.collection(collKey).doc(String(item.id));
-                    const { id, ...dataWithoutId } = item;
-                    
-                    // Proteção estrita: jamais restaurar senhas ou tokens de usuários
-                    if (collKey === 'users') {
-                      delete (dataWithoutId as any).password;
-                      delete (dataWithoutId as any).senha;
-                      delete (dataWithoutId as any).passwordHash;
-                      delete (dataWithoutId as any).sessionToken;
-                      delete (dataWithoutId as any).token;
-                      delete (dataWithoutId as any).refreshToken;
-                    }
-
-                    batch.set(docRef, dataWithoutId, { merge: true });
-                    chunkValidCount++;
+              const docsToSave: Array<{ docId: string; payload: Record<string, any> }> = [];
+              for (const item of records) {
+                if (item && item.id) {
+                  const dataWithoutId = { ...item };
+                  if (collKey === 'users') {
+                    delete (dataWithoutId as any).password;
+                    delete (dataWithoutId as any).senha;
+                    delete (dataWithoutId as any).passwordHash;
+                    delete (dataWithoutId as any).sessionToken;
+                    delete (dataWithoutId as any).token;
+                    delete (dataWithoutId as any).refreshToken;
                   }
-                }
-                if (chunkValidCount > 0) {
-                  await batch.commit();
-                  collCommittedCount += chunkValidCount;
+                  docsToSave.push({ docId: String(item.id), payload: dataWithoutId });
                 }
               }
-              collectionsRestoredCount += collCommittedCount;
+              if (docsToSave.length > 0) {
+                await batchSaveCollectionDocsToTurso(collKey, docsToSave);
+              }
+              collectionsRestoredCount += docsToSave.length;
             } catch (collErr: any) {
-              console.warn(`Aviso na restauração da coleção ${collKey} no Firestore:`, collErr);
+              console.warn(`Aviso na restauração da coleção ${collKey} no Turso:`, collErr);
               falhasRestauracao.push(`${collKey}: ${collErr?.message || 'Falha de gravação'}`);
             }
           }
@@ -1205,10 +1168,9 @@ export const SystemBackupTab: React.FC<Props> = ({ addNotification }) => {
 
       // 3. Registrar Log de Auditoria
       try {
-        await db.collection('auditLogs').add({
+        await logSystemEvent({
           action: 'RESTORE_SYSTEM_BACKUP',
-          user: localStorage.getItem('user_email') || 'Administrador',
-          timestamp: new Date(),
+          username: localStorage.getItem('user_email') || 'Administrador',
           details: {
             fileName: restoreFileName,
             manifestVersion: restoreModalData.manifestVersion || 'CAPRI_NEXUS_BACKUP_V3',

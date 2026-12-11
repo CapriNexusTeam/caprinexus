@@ -1,6 +1,6 @@
 import { canUserApproveEtapa8Limpeza, hasSubTabPermission } from '../../../rbac';
-import { storage } from '../../../services/firebaseConfig';
 import {
+  compressImageDataUrlForTurso,
   fetchCollectionFromTurso,
   saveCollectionDocToTurso,
   batchSaveCollectionDocsToTurso,
@@ -202,15 +202,12 @@ export class ChecklistLimpezaService {
   }
 
   private static excluirFotosNoStorage(fotos: Array<FotoAnexo | undefined>): void {
-    if (typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') return;
-    const paths = new Set<string>();
+    if (typeof window === 'undefined') return;
     fotos.forEach(f => {
-      if (f?.storagePath) paths.add(f.storagePath);
-    });
-    paths.forEach(p => {
-      try {
-        storage.ref(p).delete().catch(() => {});
-      } catch (_) {}
+      if (f?.storagePath && f.storagePath.startsWith('turso:checklist_limpeza_fotos:')) {
+        const docId = f.storagePath.replace('turso:checklist_limpeza_fotos:', '');
+        deleteCollectionDocFromTurso('checklist_limpeza_fotos', docId).catch(() => {});
+      }
     });
   }
 
@@ -884,7 +881,7 @@ export class ChecklistLimpezaService {
   ): Promise<ChecklistLimpezaLinha> {
     const copia = this.normalizarChecklistIsolamento(checklist);
     const tamanhoEstimado = JSON.stringify(copia).length;
-    if (tamanhoEstimado <= 700_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
+    if (tamanhoEstimado <= 700_000 || typeof window === 'undefined') {
       return copia;
     }
 
@@ -892,20 +889,17 @@ export class ChecklistLimpezaService {
       if (!f.url.startsWith('data:image/')) return f;
       try {
         const suffix = subPath ? `${subPath}_${f.id}` : f.id;
-        const path = `checklist_limpeza_fotos/${copia.id}/etapa_${num}/${suffix}.jpg`;
-        const ref = storage.ref(path);
-        await ref.putString(f.url, 'data_url', {
-          contentType: 'image/jpeg',
-          customMetadata: {
-            checklistId: copia.id,
-            etapaNumero: String(num),
-            etapaId: `${copia.id}_etapa_${num}`,
-            fotoId: f.id
-          }
-        });
-        const downloadUrl = await ref.getDownloadURL();
+        const docId = `${copia.id}_etapa_${num}_${suffix}`;
+        const compressedUrl = await compressImageDataUrlForTurso(f.url, 1280, 0.8);
+        await saveCollectionDocToTurso('checklist_limpeza_fotos', docId, {
+          checklistId: copia.id,
+          etapaNumero: num,
+          fotoId: f.id,
+          url: compressedUrl,
+          updatedAt: new Date().toISOString()
+        }).catch(() => {});
         return this.vincularFotoAoChecklistEEtapa(
-          { ...f, url: downloadUrl, storagePath: path, salvaNoServidor: true },
+          { ...f, url: compressedUrl, storagePath: `turso:checklist_limpeza_fotos:${docId}`, salvaNoServidor: true },
           copia.id,
           num,
           true

@@ -18,9 +18,8 @@ import {
   STORAGE_KEY_RDV_MOTIVOS
 } from '../types/rdv';
 import { Collaborator } from '../../horasExtras/types';
-import { db } from '../../../services/firebaseConfig';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { canValidateRdvPayment } from '../../../rbac';
+import { saveCollectionDocToTurso } from '../../../services/tursoService';
 import {
   saveRdvToTurso,
   deleteRdvFromTurso,
@@ -229,15 +228,8 @@ export function addOrGetRdvMotivo(name: string, user?: string): RdvMotivoItem {
   const updated = [...current, newItem];
   saveStoredRdvMotivos(updated);
 
-  // Sincroniza remotamente se possível
-  try {
-    if (typeof (db as any).collection === 'function') {
-      (db as any).collection(FIRESTORE_COLLECTION_MOTIVOS).doc(newItem.id).set(newItem, { merge: true }).catch(() => {});
-    } else {
-      const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, newItem.id);
-      setDoc(mDoc, newItem, { merge: true }).catch(() => {});
-    }
-  } catch (_) {}
+  // Sincroniza remotamente no Turso
+  saveCollectionDocToTurso(FIRESTORE_COLLECTION_MOTIVOS, newItem.id, newItem).catch(() => {});
 
   return newItem;
 }
@@ -252,15 +244,7 @@ export function updateRdvMotivo(id: string, updates: Partial<RdvMotivoItem>): vo
       updatedAt: new Date().toISOString()
     };
     saveStoredRdvMotivos(current);
-
-    try {
-      if (typeof (db as any).collection === 'function') {
-        (db as any).collection(FIRESTORE_COLLECTION_MOTIVOS).doc(id).set(current[idx], { merge: true }).catch(() => {});
-      } else {
-        const mDoc = doc(db, FIRESTORE_COLLECTION_MOTIVOS, id);
-        setDoc(mDoc, current[idx], { merge: true }).catch(() => {});
-      }
-    } catch (_) {}
+    saveCollectionDocToTurso(FIRESTORE_COLLECTION_MOTIVOS, id, current[idx]).catch(() => {});
   }
 }
 
@@ -897,15 +881,6 @@ export function addRdvLog(
     saveRdvLogToTurso(newLog).catch(() => {});
   } catch (_) {}
 
-  try {
-    if (typeof (db as any).collection === 'function') {
-      (db as any).collection(FIRESTORE_COLLECTION_LOGS).doc(newLog.id).set(newLog).catch(() => {});
-    } else {
-      const logDoc = doc(db, FIRESTORE_COLLECTION_LOGS, newLog.id);
-      setDoc(logDoc, newLog).catch(() => {});
-    }
-  } catch (_) {}
-
   return newLog;
 }
 
@@ -1190,20 +1165,6 @@ export async function updateCollaboratorPixInTursoService(
   try {
     await updatePixInTursoDb(collaboratorId, pixType, pixKey, user);
   } catch (_) {}
-
-  // 4. Persistência secundária não-bloqueante no Firestore caso configurado
-  try {
-    const payload = { pixType, pixKey, updatedAt: new Date().toISOString() };
-    if (typeof (db as any).collection === 'function') {
-      await (db as any).collection('horas_extras_colaboradores').doc(collaboratorId).set(payload, { merge: true });
-    } else {
-      const colabRef = doc(db, 'horas_extras_colaboradores', collaboratorId);
-      await setDoc(colabRef, payload, { merge: true });
-    }
-  } catch (err) {
-    // Erros do Firestore nunca bloqueiam o fluxo
-    console.warn('[RDV] Aviso não-bloqueante na persistência secundária Firestore:', err);
-  }
 }
 
 // Aliases de compatibilidade para evitar quebras em chamadas legadas:
@@ -1433,17 +1394,6 @@ export async function syncRdvSugestaoToFirestore(sugestao: RdvSugestaoItem): Pro
   try {
     await saveRdvSugestaoToTurso(sugestao);
   } catch (_) {}
-
-  // 3. Fallback secundário seguro
-  try {
-    const clean = sanitizeForFirestore(sugestao);
-    if (typeof (db as any).collection === 'function') {
-      await (db as any).collection(FIRESTORE_COLLECTION_SUGESTOES).doc(sugestao.id).set(clean, { merge: true });
-    } else {
-      const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestao.id);
-      await setDoc(docRef, clean, { merge: true });
-    }
-  } catch (_) {}
 }
 
 export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promise<void> {
@@ -1461,16 +1411,6 @@ export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promis
   // 2. Fallback direto Turso
   try {
     await deleteRdvSugestaoFromTurso(sugestaoId);
-  } catch (_) {}
-
-  // 3. Fallback secundário
-  try {
-    if (typeof (db as any).collection === 'function') {
-      await (db as any).collection(FIRESTORE_COLLECTION_SUGESTOES).doc(sugestaoId).delete();
-    } else {
-      const docRef = doc(db, FIRESTORE_COLLECTION_SUGESTOES, sugestaoId);
-      await deleteDoc(docRef);
-    }
   } catch (_) {}
 }
 

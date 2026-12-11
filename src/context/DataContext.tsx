@@ -1,8 +1,8 @@
 
 import React, { createContext, useState, useEffect, useContext, useMemo, useCallback, useRef } from 'react';
-import * as firebaseService from '../services/firebaseService';
-import * as genericFirebase from '../services/genericFirebase';
 import { fetchUsersFromTurso, mergeUsersWithTurso } from '../services/userAccessService';
+import { fetchSystemAuditLogsFromTurso, logSystemEvent } from '../services/systemLogService';
+import { saveCollectionDocToTurso, deleteCollectionDocFromTurso } from '../services/tursoService';
 import { Ticket, Asset, AppUser, AuditLog, InventoryItem, MaintenancePlan, Project, RecycledItem, UserRole, Guia, Boletim } from '../types';
 import { PAGE_SIZE } from '../constants';
 import { useAuth } from './AuthContext';
@@ -206,15 +206,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.addEventListener('capri_user_deleted', handleUserDeleted);
     }
 
-    unsubs.push(firebaseService.getUsersSubscription(d => {
-      firebaseUsersRef.current = d;
-      setUsers(mergeUsersWithTurso(d, tursoUsersRef.current));
-      setHasMoreUsers(d.length >= userLimit);
-      markBatchLoaded();
-    }, userLimit));
-
     if (userRole === 'admin') {
-      unsubs.push(firebaseService.getAuditLogsSubscription(d => { setAuditLogs(d); setHasMoreAuditLogs(d.length >= auditLogLimit); }, auditLogLimit));
+      void fetchSystemAuditLogsFromTurso(auditLogLimit).then(d => {
+        setAuditLogs(d);
+        setHasMoreAuditLogs(d.length >= auditLogLimit);
+      }).catch(() => {});
     }
 
     // Timeout de segurança resiliente para garantir que o loading termine sem travar a interface
@@ -234,9 +230,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logAction = useCallback((action: string, details?: Record<string, any>) => {
     const actor = userEmail || user?.username || user?.name || 'sistema';
-    const role: UserRole = userRole || (user?.role as UserRole) || 'requester';
-    firebaseService.createAuditLog({ userEmail: actor, userRole: role, action, details });
-  }, [userEmail, userRole, user?.username, user?.name, user?.role]);
+    void logSystemEvent({
+      action,
+      username: actor,
+      userName: user?.name || actor,
+      details
+    });
+  }, [userEmail, user?.username, user?.name]);
 
   const loadMore = (collection: 'tickets' | 'users' | 'auditLogs' | 'inventory' | 'maintenancePlans') => {
     switch (collection) {
@@ -330,10 +330,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loadMore,
     hasMore,
 
-    // Generic CRUD
-    createDocument: genericFirebase.createDocument,
-    updateDocument: genericFirebase.updateDocument,
-    deleteDocument: genericFirebase.deleteDocument,
+    // Generic CRUD (Turso)
+    createDocument: async (collectionName: string, id: string, data: any) => {
+      const docId = id || data?.id || `${collectionName}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      await saveCollectionDocToTurso(collectionName, docId, { ...(data || {}), id: docId });
+      return docId;
+    },
+    updateDocument: async (collectionName: string, docId: string, data: Record<string, any>) => {
+      await saveCollectionDocToTurso(collectionName, docId, { ...data, id: docId });
+    },
+    deleteDocument: async (collectionName: string, docId: string) => {
+      await deleteCollectionDocFromTurso(collectionName, docId);
+    },
   };
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

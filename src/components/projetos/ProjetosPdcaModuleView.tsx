@@ -20,7 +20,7 @@ import {
   ensureDemonstrativoProjeto,
   verificarAlertasProjetosPdca
 } from '../../services/projetosPdcaData';
-import { auth } from '../../services/firebaseConfig';
+import { isMasterAdmin } from '../../rbac';
 import { exportarProjetosPdcaExcel } from '../../services/projetosPdcaExport';
 
 // Abas do Módulo
@@ -179,7 +179,7 @@ export const ProjetosPdcaModuleView: React.FC<ProjetosPdcaModuleViewProps> = ({
     setRetryTrigger(c => c + 1);
   };
 
-  // 1. Inicialização e Subscrição em Tempo Real Resiliente com Auth Awareness
+  // 1. Inicialização e Subscrição em Tempo Real Resiliente
   useEffect(() => {
     let isMounted = true;
     let unsubProjetos: (() => void) | null = null;
@@ -187,103 +187,84 @@ export const ProjetosPdcaModuleView: React.FC<ProjetosPdcaModuleViewProps> = ({
     let unsubIndicadores: (() => void) | null = null;
     let unsubMedicoes: (() => void) | null = null;
 
-    const unsubAuth = auth.onAuthStateChanged(fbUser => {
-      if (!isMounted) return;
+    if (safeCurrentUser.id === 'anonymous') {
+      setProjetosStatus('error');
+      setProjetosError('Sessão não autenticada. Conecte-se para visualizar os dados do PDCA.');
+      return;
+    }
 
-      if (!fbUser) {
-        if (safeCurrentUser.id !== 'anonymous') {
-          // Token do Firebase em processo de sincronização/restauração pelo AuthContext
-          setProjetosStatus('authenticating');
-          setAtividadesStatus('authenticating');
-          setIndicadoresStatus('authenticating');
-          setMedicoesStatus('authenticating');
-          return;
-        } else {
-          setProjetosStatus('error');
-          setProjetosError('Sessão não autenticada no Firebase. Conecte-se para visualizar os dados do PDCA.');
-          return;
-        }
-      }
+    setProjetosStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
+    setAtividadesStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
+    setIndicadoresStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
+    setMedicoesStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
 
-      // Sessão autenticada no Firebase
-      setProjetosStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
-      setAtividadesStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
-      setIndicadoresStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
-      setMedicoesStatus(prev => (prev === 'authenticating' ? 'loading' : prev));
-
-      // Verificação idempotente e desvinculada do PRJ-000 demonstrativo
-      ensureDemonstrativoProjeto(safeCurrentUser).catch(err => {
-        console.warn('[ProjetosPDCA] Aviso não-impeditivo ao verificar demonstrativo:', err);
-      });
-
-      // 1. Assinatura de Projetos
-      if (unsubProjetos) unsubProjetos();
-      unsubProjetos = subscribeProjetosPdca(
-        projs => {
-          if (!isMounted) return;
-          setProjetos(projs);
-          setProjetosError(null);
-          setProjetosStatus(projs.length > 0 ? 'loaded_with_data' : 'loaded_empty');
-        },
-        err => {
-          if (!isMounted) return;
-          setProjetosStatus('error');
-          setProjetosError(classifyFirestoreError(err, 'projetos'));
-        }
-      );
-
-      // 2. Assinatura de Atividades
-      if (unsubAtividades) unsubAtividades();
-      unsubAtividades = subscribeAtividadesPdca(
-        ativs => {
-          if (!isMounted) return;
-          setAtividades(ativs);
-          setAtividadesError(null);
-          setAtividadesStatus(ativs.length > 0 ? 'loaded_with_data' : 'loaded_empty');
-        },
-        err => {
-          if (!isMounted) return;
-          setAtividadesStatus('error');
-          setAtividadesError(classifyFirestoreError(err, 'atividades PDCA'));
-        }
-      );
-
-      // 3. Assinatura de Indicadores
-      if (unsubIndicadores) unsubIndicadores();
-      unsubIndicadores = subscribeIndicadoresPdca(
-        inds => {
-          if (!isMounted) return;
-          setIndicadores(inds);
-          setIndicadoresError(null);
-          setIndicadoresStatus(inds.length > 0 ? 'loaded_with_data' : 'loaded_empty');
-        },
-        err => {
-          if (!isMounted) return;
-          setIndicadoresStatus('error');
-          setIndicadoresError(classifyFirestoreError(err, 'indicadores de desempenho'));
-        }
-      );
-
-      // 4. Assinatura de Medições
-      if (unsubMedicoes) unsubMedicoes();
-      unsubMedicoes = subscribeMedicoesPdca(
-        meds => {
-          if (!isMounted) return;
-          setMedicoes(meds);
-          setMedicoesError(null);
-          setMedicoesStatus(meds.length > 0 ? 'loaded_with_data' : 'loaded_empty');
-        },
-        err => {
-          if (!isMounted) return;
-          setMedicoesStatus('error');
-          setMedicoesError(classifyFirestoreError(err, 'medições periódicas'));
-        }
-      );
+    // Verificação idempotente e desvinculada do PRJ-000 demonstrativo
+    ensureDemonstrativoProjeto(safeCurrentUser).catch(err => {
+      console.warn('[ProjetosPDCA] Aviso não-impeditivo ao verificar demonstrativo:', err);
     });
+
+    // 1. Assinatura de Projetos
+    unsubProjetos = subscribeProjetosPdca(
+      projs => {
+        if (!isMounted) return;
+        setProjetos(projs);
+        setProjetosError(null);
+        setProjetosStatus(projs.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+      },
+      err => {
+        if (!isMounted) return;
+        setProjetosStatus('error');
+        setProjetosError(classifyFirestoreError(err, 'projetos'));
+      }
+    );
+
+    // 2. Assinatura de Atividades
+    unsubAtividades = subscribeAtividadesPdca(
+      ativs => {
+        if (!isMounted) return;
+        setAtividades(ativs);
+        setAtividadesError(null);
+        setAtividadesStatus(ativs.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+      },
+      err => {
+        if (!isMounted) return;
+        setAtividadesStatus('error');
+        setAtividadesError(classifyFirestoreError(err, 'atividades PDCA'));
+      }
+    );
+
+    // 3. Assinatura de Indicadores
+    unsubIndicadores = subscribeIndicadoresPdca(
+      inds => {
+        if (!isMounted) return;
+        setIndicadores(inds);
+        setIndicadoresError(null);
+        setIndicadoresStatus(inds.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+      },
+      err => {
+        if (!isMounted) return;
+        setIndicadoresStatus('error');
+        setIndicadoresError(classifyFirestoreError(err, 'indicadores de desempenho'));
+      }
+    );
+
+    // 4. Assinatura de Medições
+    unsubMedicoes = subscribeMedicoesPdca(
+      meds => {
+        if (!isMounted) return;
+        setMedicoes(meds);
+        setMedicoesError(null);
+        setMedicoesStatus(meds.length > 0 ? 'loaded_with_data' : 'loaded_empty');
+      },
+      err => {
+        if (!isMounted) return;
+        setMedicoesStatus('error');
+        setMedicoesError(classifyFirestoreError(err, 'medições periódicas'));
+      }
+    );
 
     return () => {
       isMounted = false;
-      unsubAuth();
       if (unsubProjetos) unsubProjetos();
       if (unsubAtividades) unsubAtividades();
       if (unsubIndicadores) unsubIndicadores();

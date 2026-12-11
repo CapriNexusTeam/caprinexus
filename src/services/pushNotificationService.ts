@@ -1,6 +1,6 @@
 // src/services/pushNotificationService.ts - Gerenciamento de Web Push e Permissões do TALOS / CAPRI NEXUS
 
-import { db } from './firebaseConfig';
+import { saveCollectionDocToTurso } from './tursoService';
 import { notificationService } from './notificationService';
 
 export class PushNotificationService {
@@ -94,7 +94,7 @@ export class PushNotificationService {
         ativo: true
       };
 
-      await db.collection('user_push_subscriptions').doc(userDocId).set(subscriptionPayload, { merge: true });
+      await saveCollectionDocToTurso('user_push_subscriptions', userDocId, subscriptionPayload);
       console.log('[Push] Subscrição registrada com sucesso.');
     } catch (e) {
       console.warn('[Push] Aviso ao registrar subscrição (notificações locais ativas):', e);

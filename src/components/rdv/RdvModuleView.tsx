@@ -24,7 +24,6 @@ import { useNotify } from '../../context/NotificationContext';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { Collaborator } from '../horasExtras/types';
 import { hasPermission, canValidateRdvPayment, canViewAllRdvs } from '../../rbac';
-import { auth } from '../../services/firebaseConfig';
 
 import { 
   RdvRecord, 
@@ -385,8 +384,7 @@ export const RdvModuleView: React.FC = () => {
         };
       } else {
         const nextNum = generateNextNumRdv(localRecords);
-        const authUid = auth.currentUser?.uid;
-        const currentUserId = authUid || user?.id || (user as any)?.uid || user?.username || currentUserName;
+        const currentUserId = user?.id || (user as any)?.uid || user?.username || currentUserName;
         finalRecord = {
           ...record,
           numRdv: nextNum,

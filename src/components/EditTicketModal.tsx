@@ -3,7 +3,12 @@ import React, { useState, useEffect } from 'react';
 import { Ticket, TicketStatus, UserRole } from '../types';
 import { Button, Spinner } from './ui';
 import { X, Save, Play, CheckCircle, Trash2, Briefcase, Calendar, CheckSquare, DollarSign, FileText, AlertCircle, Clock } from 'lucide-react';
-import { updateTicket, deleteTicket } from '../services/firebaseService';
+import { saveCollectionDocToTurso, deleteCollectionDocFromTurso } from '../services/tursoService';
+
+const updateTicket = (id: string, data: Record<string, any>) =>
+  saveCollectionDocToTurso('tickets', id, { ...data, id });
+const deleteTicket = (id: string) =>
+  deleteCollectionDocFromTurso('tickets', id);
 
 interface EditTicketModalProps {
   isOpen: boolean;

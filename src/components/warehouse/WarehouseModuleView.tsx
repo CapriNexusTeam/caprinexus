@@ -3,7 +3,13 @@ import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabNav, TabItem, resetModuleScroll } from '../ModuleTabNav';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ProductionEntry, WarehouseSugestao, WarehouseLog, WarehouseLogAcao } from '../../types';
-import * as firebaseService from '../../services/firebaseService';
+import {
+  fetchProductionEntriesFromTurso,
+  saveProductionEntryToTurso,
+  batchSaveProductionEntriesToTurso,
+  deleteProductionEntryFromTurso,
+  batchDeleteProductionEntriesFromTurso
+} from '../../services/tursoService';
 import { 
   loadStoredProductionEntries, 
   saveStoredProductionEntries,
@@ -113,32 +119,36 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
   const entriesRef = useRef<ProductionEntry[]>(entries);
   entriesRef.current = entries;
 
-  // Real-time cloud sync across all browsers and devices
+  // Sincronização em nuvem via Turso
   useEffect(() => {
-    const unsub = firebaseService.getProductionEntriesSubscription((cloudEntries) => {
-      // Skip subscription updates briefly after a confirmed write to avoid transient race
-      if (Date.now() - localWriteGuardRef.current < 3000) return;
+    let active = true;
+    const syncFromTurso = () => {
+      fetchProductionEntriesFromTurso()
+        .then((cloudEntries) => {
+          if (!active) return;
+          if (Date.now() - localWriteGuardRef.current < 3000) return;
+          if (Array.isArray(cloudEntries)) {
+            const sanitizedCloud = cloudEntries.length > 0 ? sanitizeProductionEntries(cloudEntries) : [];
+            setEntries(sanitizedCloud);
+            saveStoredProductionEntries(sanitizedCloud);
 
-      if (Array.isArray(cloudEntries)) {
-        // Servidor é a fonte única da verdade (inclusive quando vazio -> 0 registros, sem ressuscitar cache antigo)
-        const sanitizedCloud = cloudEntries.length > 0 ? sanitizeProductionEntries(cloudEntries) : [];
-        setEntries(sanitizedCloud);
-        saveStoredProductionEntries(sanitizedCloud);
-
-        if (cloudEntries.length > 0) {
-          const misclassified = sanitizedCloud.filter((item, idx) => {
-            const raw = cloudEntries[idx];
-            return raw && (raw.tipoOperacao !== item.tipoOperacao || raw.clienteTerceiro !== item.clienteTerceiro);
-          });
-          if (misclassified.length > 0) {
-            firebaseService.batchSaveProductionEntriesToCloud(misclassified).catch(console.warn);
+            if (cloudEntries.length > 0) {
+              const misclassified = sanitizedCloud.filter((item, idx) => {
+                const raw = cloudEntries[idx];
+                return raw && (raw.tipoOperacao !== item.tipoOperacao || raw.clienteTerceiro !== item.clienteTerceiro);
+              });
+              if (misclassified.length > 0) {
+                batchSaveProductionEntriesToTurso(misclassified).catch(console.warn);
+              }
+            }
           }
-        }
-      }
-    });
+        })
+        .catch(() => {});
+    };
 
+    syncFromTurso();
     return () => {
-      if (typeof unsub === 'function') unsub();
+      active = false;
     };
   }, []);
 
@@ -365,7 +375,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     saveStoredProductionEntries(updated);
 
     try {
-      await firebaseService.saveProductionEntryToCloud(newEntry);
+      await saveProductionEntryToTurso(newEntry);
       registrarLog(
         'CRIACAO',
         `Novo apontamento: ${newEntry.setor || 'Armazém'} (${newEntry.qtddSacas || 0} sacas)`,
@@ -396,7 +406,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     saveStoredProductionEntries(updated);
 
     try {
-      await firebaseService.saveProductionEntryToCloud(updatedEntry);
+      await saveProductionEntryToTurso(updatedEntry);
       registrarLog(
         'EDICAO',
         `Apontamento atualizado: ${updatedEntry.setor || 'Armazém'} (${updatedEntry.qtddSacas || 0} sacas)`,
@@ -428,7 +438,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     saveStoredProductionEntries(updated);
 
     try {
-      await firebaseService.deleteProductionEntryFromCloud(id, itemToDelete);
+      await deleteProductionEntryFromTurso(id);
       registrarLog(
         'EXCLUSAO',
         `Apontamento excluído: ${itemToDelete?.setor || 'Armazém'} (${itemToDelete?.qtddSacas || 0} sacas)`,
@@ -473,10 +483,10 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
 
     try {
       if (deletedItems.length > 0) {
-        await firebaseService.batchDeleteProductionEntriesFromCloud(deletedItems);
+        await batchDeleteProductionEntriesFromTurso(deletedItems);
       }
       if (newOrUpdated.length > 0) {
-        await firebaseService.batchSaveProductionEntriesToCloud(newOrUpdated);
+        await batchSaveProductionEntriesToTurso(newOrUpdated);
       }
       registrarLog(
         'EDICAO',
@@ -505,7 +515,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
     saveStoredProductionEntries(updated);
 
     try {
-      await firebaseService.batchDeleteProductionEntriesFromCloud(toDelete);
+      await batchDeleteProductionEntriesFromTurso(toDelete);
       registrarLog(
         'EXCLUSAO',
         `Exclusão em lote (${ids.length} apontamentos removidos)`,
@@ -534,7 +544,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
         const chunkSize = 400;
         for (let i = 0; i < entries.length; i += chunkSize) {
           const chunk = entries.slice(i, i + chunkSize);
-          await firebaseService.batchDeleteProductionEntriesFromCloud(chunk);
+          await batchDeleteProductionEntriesFromTurso(chunk);
         }
       }
       setEntries([]);
@@ -567,7 +577,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
         const chunkSize = 400;
         for (let i = 0; i < entries.length; i += chunkSize) {
           const chunk = entries.slice(i, i + chunkSize);
-          await firebaseService.batchDeleteProductionEntriesFromCloud(chunk);
+          await batchDeleteProductionEntriesFromTurso(chunk);
         }
         setEntries(newEntries);
         saveStoredProductionEntries(newEntries);
@@ -591,7 +601,7 @@ export const WarehouseModuleView: React.FC<WarehouseModuleViewProps> = ({ addNot
       const chunkSize = 400;
       for (let i = 0; i < newEntries.length; i += chunkSize) {
         const chunk = newEntries.slice(i, i + chunkSize);
-        await firebaseService.batchSaveProductionEntriesToCloud(chunk);
+        await batchSaveProductionEntriesToTurso(chunk);
       }
 
       await registrarLog(

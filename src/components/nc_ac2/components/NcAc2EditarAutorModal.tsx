@@ -17,7 +17,7 @@ import {
 import { AppUser } from '../../../types';
 import { NcAc2Record } from '../../../types/ncAc2Types';
 import { useData } from '../../../context/DataContext';
-import { db } from '../../../services/firebaseConfig';
+import { fetchUsersFromTurso } from '../../../services/userAccessService';
 import { formatDateTimeBR } from '../../../services/businessTimeService';
 
 export interface NcAc2EditarAutorModalProps {
@@ -50,24 +50,10 @@ export const NcAc2EditarAutorModal: React.FC<NcAc2EditarAutorModalProps> = ({
       return;
     }
 
-    db.collection('users').get().then(snap => {
-      const list: AppUser[] = [];
-      snap.forEach(doc => {
-        const d = doc.data() as any;
-        list.push({
-          id: doc.id,
-          name: d.name || d.nome || d.displayName || d.username || 'Colaborador',
-          displayName: d.displayName || d.name || d.nome || d.username || 'Colaborador',
-          username: d.username || doc.id,
-          email: d.email || '',
-          role: d.role || 'requester',
-          status: d.status || 'Ativo',
-          cargo: d.cargo || ''
-        } as AppUser);
-      });
-      setDbUsers(list);
+    fetchUsersFromTurso().then(tursoUsers => {
+      setDbUsers(tursoUsers);
     }).catch(err => {
-      console.warn('[NcAc2EditarAutorModal] Falha ao listar usuários do Firestore:', err);
+      console.warn('[NcAc2EditarAutorModal] Falha ao listar usuários do Turso:', err);
     });
   }, [isOpen]);
 

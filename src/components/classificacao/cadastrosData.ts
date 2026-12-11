@@ -1,8 +1,8 @@
 // src/components/classificacao/cadastrosData.ts
-// Gerenciamento e sincronização em tempo real de Cadastros Mestres da Fila de Maquinação e Rebenefício
-// Persistência no Cloud Firestore (coleção rebeneficio_cadastros) com cache local resiliente
+// Gerenciamento e sincronização de Cadastros Mestres da Fila de Maquinação e Rebenefício
+// Persistência no Turso (coleção rebeneficio_cadastros) com cache local resiliente
 
-import { db } from '../../services/firebaseConfig';
+import { fetchCollectionDocFromTurso, saveCollectionDocToTurso } from '../../services/tursoService';
 import { systemSyncService } from '../../services/systemSyncService';
 
 export interface ItemCadastroFila {
@@ -45,11 +45,11 @@ export function loadStoredDepositantes(): ItemCadastroFila[] {
 }
 
 export async function saveStoredDepositantes(items: ItemCadastroFila[]): Promise<void> {
-  // Persistência remota obrigatória no Cloud Firestore antes de consolidar cache local
-  await db.collection('rebeneficio_cadastros').doc('depositantes').set({
+  // Persistência remota obrigatória no Turso antes de consolidar cache local
+  await saveCollectionDocToTurso('rebeneficio_cadastros', 'depositantes', {
     items,
     updatedAt: new Date().toISOString()
-  }, { merge: true });
+  });
 
   try {
     localStorage.setItem(STORAGE_KEY_DEPOSITANTES, JSON.stringify(items));
@@ -80,11 +80,11 @@ export function loadStoredAspectos(): ItemCadastroFila[] {
 }
 
 export async function saveStoredAspectos(items: ItemCadastroFila[]): Promise<void> {
-  // Persistência remota obrigatória no Cloud Firestore antes de consolidar cache local
-  await db.collection('rebeneficio_cadastros').doc('aspectos').set({
+  // Persistência remota obrigatória no Turso antes de consolidar cache local
+  await saveCollectionDocToTurso('rebeneficio_cadastros', 'aspectos', {
     items,
     updatedAt: new Date().toISOString()
-  }, { merge: true });
+  });
 
   try {
     localStorage.setItem(STORAGE_KEY_ASPECTOS, JSON.stringify(items));
@@ -117,31 +117,27 @@ export function subscribeCadastros(
   };
   window.addEventListener(eventName, handleLocalEvent);
 
-  // 3. Ouvinte Firestore em tempo real
-  let unsubFirestore: (() => void) | null = null;
-  try {
-    unsubFirestore = db.collection('rebeneficio_cadastros').doc(tipo).onSnapshot((snap) => {
-      if (snap.exists) {
-        const data = snap.data();
-        if (data && Array.isArray(data.items)) {
-          try {
-            localStorage.setItem(storageKey, JSON.stringify(data.items));
-          } catch (_) {}
-          callback(data.items);
-        }
+  // 3. Consulta inicial no Turso
+  let active = true;
+  const unsubFirestore: (() => void) | null = () => { active = false; };
+  fetchCollectionDocFromTurso<any>('rebeneficio_cadastros', tipo)
+    .then((data) => {
+      if (!active) return;
+      if (data && Array.isArray(data.items)) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(data.items));
+        } catch (_) {}
+        callback(data.items);
       } else {
-        // Se ainda não existir no Firestore, realiza seed inicial suave com os itens do storage local
-        db.collection('rebeneficio_cadastros').doc(tipo).set({
+        saveCollectionDocToTurso('rebeneficio_cadastros', tipo, {
           items: currentLocal.length > 0 ? currentLocal : defaultItems,
           updatedAt: new Date().toISOString()
-        }, { merge: true }).catch(() => {});
+        }).catch(() => {});
       }
-    }, (err) => {
-      console.warn(`[cadastrosData] Listener Firestore offline para ${tipo}:`, err?.message || err);
+    })
+    .catch((err) => {
+      console.warn(`[cadastrosData] Aviso ao ler Turso para ${tipo}:`, err?.message || err);
     });
-  } catch (err) {
-    console.warn(`[cadastrosData] Erro ao iniciar listener Firestore para ${tipo}:`, err);
-  }
 
   // 4. Ouvinte do systemSyncService
   const unsubSync = systemSyncService.subscribe((msg) => {

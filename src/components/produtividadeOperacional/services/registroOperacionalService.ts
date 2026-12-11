@@ -1,13 +1,13 @@
 // src/components/produtividadeOperacional/services/registroOperacionalService.ts
-// Persistência em Firestore e LocalStorage • Cálculos automáticos de Chão de Fábrica
+// Persistência em Turso e LocalStorage • Cálculos automáticos de Chão de Fábrica
 
-import { db } from '../../../services/firebaseConfig';
+import { saveCollectionDocToTurso } from '../../../services/tursoService';
 import { systemSyncService } from '../../../services/systemSyncService';
 import { GuiaRebeneficio } from '../../classificacao/types';
 import { normalizarNomeCliente } from '../../classificacao/calculations';
-import { 
-  RegistroOperacionalGuia, 
-  AberturaGuiaData, 
+import {
+  RegistroOperacionalGuia,
+  AberturaGuiaData,
   BalancoMassaResultado,
   MesaEletronicaConfigItem
 } from '../types';
@@ -23,7 +23,7 @@ const loadOutboxRegistros = (): Record<string, RegistroOperacionalGuia> => {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') return parsed;
     }
-  } catch (_) {}
+  } catch (_) { }
   return {};
 };
 
@@ -35,11 +35,10 @@ const saveOutboxRegistros = (outbox: Record<string, RegistroOperacionalGuia>) =>
         detail: { pendingCount: Object.keys(outbox).length }
       }));
     }
-  } catch (_) {}
+  } catch (_) { }
 };
 
 export const flushPendingRegistrosOperacionais = async (): Promise<number> => {
-  if (!db) return 0;
   const outbox = loadOutboxRegistros();
   const keys = Object.keys(outbox);
   if (keys.length === 0) return 0;
@@ -47,14 +46,14 @@ export const flushPendingRegistrosOperacionais = async (): Promise<number> => {
   let synced = 0;
   for (const docId of keys) {
     try {
-      await db.collection(REGISTRO_OPERACIONAL_COLLECTION).doc(docId).set(outbox[docId], { merge: true });
+      await saveCollectionDocToTurso(REGISTRO_OPERACIONAL_COLLECTION, docId, outbox[docId]);
       delete outbox[docId];
       synced++;
-    } catch (_) {}
+    } catch (_) { }
   }
   saveOutboxRegistros(outbox);
   if (synced > 0) {
-    systemSyncService.publishSystemUpdate('CONFIG', REGISTRO_OPERACIONAL_COLLECTION, { synced }).catch(() => {});
+    systemSyncService.publishSystemUpdate('CONFIG', REGISTRO_OPERACIONAL_COLLECTION, { synced }).catch(() => { });
   }
   return synced;
 };
@@ -118,22 +117,20 @@ export const saveRegistroOperacional = async (registro: RegistroOperacionalGuia)
     window.dispatchEvent(new CustomEvent('talos_registro_operacional_updated', {
       detail: { guiaId: registro.guiaId }
     }));
-  } catch (_) {}
+  } catch (_) { }
 
-  // 2. Persiste no Firestore (ou enfileira em outbox para reenvio automático na reconexão)
+  // 2. Persiste no Turso (ou enfileira em outbox para reenvio automático na reconexão)
   try {
-    if (db) {
-      await db.collection(REGISTRO_OPERACIONAL_COLLECTION).doc(atualizado.id).set(atualizado, { merge: true });
-      const outbox = loadOutboxRegistros();
-      if (outbox[atualizado.id]) {
-        delete outbox[atualizado.id];
-        saveOutboxRegistros(outbox);
-      }
-      systemSyncService.publishSystemUpdate('CONFIG', REGISTRO_OPERACIONAL_COLLECTION, { id: atualizado.id }).catch(() => {});
-      void flushPendingRegistrosOperacionais();
+    await saveCollectionDocToTurso(REGISTRO_OPERACIONAL_COLLECTION, atualizado.id, atualizado);
+    const outbox = loadOutboxRegistros();
+    if (outbox[atualizado.id]) {
+      delete outbox[atualizado.id];
+      saveOutboxRegistros(outbox);
     }
+    systemSyncService.publishSystemUpdate('CONFIG', REGISTRO_OPERACIONAL_COLLECTION, { id: atualizado.id }).catch(() => { });
+    void flushPendingRegistrosOperacionais();
   } catch (err: any) {
-    console.warn('Erro ao sincronizar registro operacional com Firestore (enfileirado em outbox para reenvio):', err);
+    console.warn('Erro ao sincronizar registro operacional com Turso (enfileirado em outbox para reenvio):', err);
     const outbox = loadOutboxRegistros();
     outbox[atualizado.id] = atualizado;
     saveOutboxRegistros(outbox);
@@ -189,7 +186,7 @@ export const formatarNumeroGuiaComBarra = (num?: string): string => {
 
 // Criar estrutura inicial em branco para uma guia da fila
 export const criarRegistroOperacionalInicial = (
-  guia: GuiaRebeneficio, 
+  guia: GuiaRebeneficio,
   usuario: string
 ): RegistroOperacionalGuia => {
   const now = new Date();
@@ -380,7 +377,7 @@ export const calcularProdutividadeGuia = (
 ): MetricasProdutividadeGuia => {
   const pesoRef = registro.abertura.pesoReferenciaSacaKg > 0 ? registro.abertura.pesoReferenciaSacaKg : 60;
   const volumePrevistoSacas = Number(registro.abertura.quantidadePrevistaSacas) || Number(registro.volumeProgramadoSacas) || 0;
-  
+
   const totaisProd = calcularTotaisProducao(registro);
   const volumeProduzidoSacas = totaisProd.producaoLiquidaSacas;
   const volumeRestanteSacas = Math.max(0, volumePrevistoSacas - volumeProduzidoSacas);
@@ -402,8 +399,8 @@ export const calcularProdutividadeGuia = (
     }
   }
 
-  let horasProdutivasTotal = minutosProdutivosApontados > 0 
-    ? minutosProdutivosApontados / 60 
+  let horasProdutivasTotal = minutosProdutivosApontados > 0
+    ? minutosProdutivosApontados / 60
     : Math.max(0, horasOperacionaisDisponiveisNoDia - horasParadasTotal);
 
   // Ritmo Médio (sacas / hora)
@@ -413,11 +410,11 @@ export const calcularProdutividadeGuia = (
 
   if (horasProdutivasTotal > 0.5 && volumeProduzidoSacas > 0) {
     ritmoMedioSacasHora = Number((volumeProduzidoSacas / horasProdutivasTotal).toFixed(2));
-    
+
     // Projeção: Produção atual + (ritmo * horas restantes disponíveis)
     const horasRestantesDisponiveis = Math.max(0, horasOperacionaisDisponiveisNoDia - horasProdutivasTotal);
     producaoProjetadaFinal = Number((volumeProduzidoSacas + (ritmoMedioSacasHora * horasRestantesDisponiveis)).toFixed(2));
-    
+
     if (ritmoMedioSacasHora > 0) {
       horasRestantesEstimadas = Number((volumeRestanteSacas / ritmoMedioSacasHora).toFixed(1));
     }

@@ -18,7 +18,10 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { ProductionEntry } from '../../types';
-import * as firebaseService from '../../services/firebaseService';
+import {
+  batchDeleteProductionEntriesFromTurso,
+  batchSaveProductionEntriesToTurso
+} from '../../services/tursoService';
 import { saveStoredProductionEntries } from '../../services/warehouseData';
 
 interface Props {
@@ -253,15 +256,15 @@ export const WarehouseBackupRestoreModal: React.FC<Props> = ({
     try {
       if (restoreMode === 'replace') {
         // Exclui lote anterior e salva novo
-        await firebaseService.batchDeleteProductionEntriesFromCloud(entries);
-        await firebaseService.batchSaveProductionEntriesToCloud(parsedData);
+        await batchDeleteProductionEntriesFromTurso(entries);
+        await batchSaveProductionEntriesToTurso(parsedData);
         saveStoredProductionEntries(parsedData);
       } else {
         // Mescla: adiciona os que faltam
         const existingIds = new Set(entries.map(e => e.id));
         const toSave = parsedData.filter(p => !existingIds.has(p.id));
         if (toSave.length > 0) {
-          await firebaseService.batchSaveProductionEntriesToCloud(toSave);
+          await batchSaveProductionEntriesToTurso(toSave);
         }
         const merged = [...parsedData.filter(p => !existingIds.has(p.id)), ...entries];
         saveStoredProductionEntries(merged);

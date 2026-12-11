@@ -1385,5 +1385,51 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
     }
   }
 
+  /**
+   * Comprime uma imagem base64 (data URL) via canvas no navegador (largura máx. 1280px, JPEG 0.8).
+   * Retorna a URL original sem alteração se já for remota (http/https) ou fora do ambiente de browser.
+   */
+  export async function compressImageDataUrlForTurso(
+    dataUrl: string,
+    maxWidth = 1280,
+    quality = 0.8
+  ): Promise<string> {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return dataUrl;
+    }
+    if (typeof window === 'undefined' || typeof document === 'undefined' || typeof Image === 'undefined') {
+      return dataUrl;
+    }
+    return new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+            const targetW = Math.max(1, Math.round(img.width * scale));
+            const targetH = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(dataUrl);
+              return;
+            }
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            const compressed = canvas.toDataURL('image/jpeg', quality);
+            resolve(compressed && compressed.length < dataUrl.length ? compressed : dataUrl);
+          } catch {
+            resolve(dataUrl);
+          }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      } catch {
+        resolve(dataUrl);
+      }
+    });
+  }
+
 
 

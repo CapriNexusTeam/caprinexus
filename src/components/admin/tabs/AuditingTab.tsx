@@ -28,8 +28,11 @@ import {
 import { Card, Spinner, Badge, Button } from '../../ui';
 import { AuditLog, UserRole } from '../../../types';
 import { ROLE_DISPLAY_NAMES } from '../../../rbac';
-import { deleteAuditLog, batchDeleteAuditLogs, getAuditLogsTotalCount } from '../../../services/firebaseService';
-import { fetchSystemAuditLogsFromTurso, fetchSystemAuditLogsCountFromTurso } from '../../../services/systemLogService';
+import {
+  fetchSystemAuditLogsFromTurso,
+  fetchSystemAuditLogsCountFromTurso,
+  batchDeleteSystemAuditLogs
+} from '../../../services/systemLogService';
 import { StandardDetailModal } from '../../common';
 
 export interface AuditingTabProps {
@@ -91,7 +94,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
 
   useEffect(() => {
     let isMounted = true;
-    getAuditLogsTotalCount().then((count) => {
+    fetchSystemAuditLogsCountFromTurso().then((count) => {
       if (isMounted && count > 0) {
         setTotalBancoCount(count);
       }
@@ -348,7 +351,7 @@ export const AuditingTab: React.FC<AuditingTabProps> = ({
     setIsCleaningPeriod(true);
     try {
       const ids = logsToDelete.map(l => l.id);
-      await batchDeleteAuditLogs(ids);
+      await batchDeleteSystemAuditLogs(ids);
       setCleanSuccessMsg(`${ids.length} registros de log foram excluídos com sucesso.`);
       setTimeout(() => {
         setIsPeriodCleanModalOpen(false);

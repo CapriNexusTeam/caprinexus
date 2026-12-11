@@ -1,5 +1,10 @@
 
-import { Timestamp } from 'firebase/firestore';
+export type Timestamp = {
+  seconds: number;
+  nanoseconds: number;
+  toDate: () => Date;
+  toMillis?: () => number;
+};
 
 export type UserRole = 'requester' | 'manutencao' | 'admin' | 'control' | 'qualidade' | 'portaria' | 'balanca' | 'armazem' | 'logistica';
 

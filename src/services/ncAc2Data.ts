@@ -21,7 +21,6 @@ import {
   NcAc2EvidenciaItem,
   NcAc2EtapaEvidencia
 } from '../types/ncAc2Types';
-import { storage } from './firebaseConfig';
 import {
   fetchCollectionFromTurso,
   fetchCollectionDocFromTurso,
@@ -3146,13 +3145,6 @@ export async function uploadNcAc2ArquivoEvidencia(
 export async function deleteNcAc2ArquivoEvidencia(recordId: string, evidencia: NcAc2EvidenciaItem): Promise<void> {
   try {
     await deleteCollectionDocFromTurso('nc_ac2_evidencias', `${recordId}_${evidencia.id}`).catch(() => { });
-    if (storage && typeof storage.ref === 'function') {
-      if (evidencia.storagePath && !evidencia.storagePath.startsWith('firestore:') && !evidencia.storagePath.startsWith('turso:')) {
-        await withTimeout(storage.ref(evidencia.storagePath).delete(), 3000, 'Timeout Storage').catch(() => { });
-      } else {
-        await withTimeout(storage.ref(`nc_ac2_evidencias/${recordId}/${evidencia.id}.jpg`).delete(), 3000, 'Timeout Storage').catch(() => { });
-      }
-    }
     await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION, recordId).catch(() => { });
   } catch (err) {
     console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
@@ -3160,15 +3152,11 @@ export async function deleteNcAc2ArquivoEvidencia(recordId: string, evidencia: N
 }
 
 /**
- * Remove uma foto de evidência armazenada na nuvem (Turso ou Storage).
+ * Remove uma foto de evidência armazenada no Turso.
  */
 export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: string): Promise<void> {
   try {
     await deleteCollectionDocFromTurso('nc_ac2_evidencias', `${recordId}_${evidenciaId}`).catch(() => { });
-    if (storage && typeof storage.ref === 'function') {
-      const storageRef = storage.ref(`nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`);
-      await withTimeout(storageRef.delete(), 3000, 'Timeout deletando do Storage').catch(() => { });
-    }
   } catch (err) {
     console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
   }

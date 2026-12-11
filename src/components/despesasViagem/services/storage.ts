@@ -1,6 +1,5 @@
 import { CompanyPolicy, Expense, MileageRecord, RDVReport, RDVParticipant, RDVStatus } from '../types/rdv';
 import { DEFAULT_POLICY, SAMPLE_EXPENSES, SAMPLE_MILEAGE, SAMPLE_RDVS } from './sampleData';
-import { db } from '../../../services/firebaseConfig';
 import {
   fetchDespesasViagemFromApi,
   saveDespesasViagemToApi,
@@ -479,57 +478,7 @@ export const StorageService = {
 
       const capriRole = isAdmin ? 'admin' : isFinance ? 'control' : 'requester';
 
-      // 1. Atualização no Cloud Firestore
-      try {
-        if (typeof window !== 'undefined') {
-          let targetDocId = updatedUser.id && !updatedUser.id.startsWith('usr-capri') ? updatedUser.id : null;
-          if (!targetDocId) {
-            const querySnap = await db.collection('users').where('email', '==', cleanEmail).limit(1).get();
-            if (!querySnap.empty) {
-              targetDocId = querySnap.docs[0].id;
-            }
-          }
-
-          if (targetDocId) {
-            const docRef = db.collection('users').doc(targetDocId);
-            const snap = await docRef.get();
-            const currentData = snap.exists ? (snap.data() || {}) : {};
-
-            const existingCaps: string[] = Array.isArray(currentData.specialCapabilities) ? [...currentData.specialCapabilities] : [];
-            let newCaps = existingCaps.filter(c => c !== 'despesas_aprovar' && c !== 'rdv_validar_pagamento');
-            if (isFinance || isAdmin) {
-              newCaps.push('despesas_aprovar', 'rdv_validar_pagamento');
-            }
-
-            const existingModules: string[] = Array.isArray(currentData.allowedModules) ? [...currentData.allowedModules] : [];
-            if (!existingModules.includes('despesas_viagem')) existingModules.push('despesas_viagem');
-            if (!existingModules.includes('rdv')) existingModules.push('rdv');
-
-            const payload: any = {
-              role: isAdmin ? 'admin' : currentData.role === 'admin' ? capriRole : (currentData.role || capriRole),
-              rdvAccess,
-              specialCapabilities: Array.from(new Set(newCaps)),
-              allowedModules: Array.from(new Set(existingModules)),
-              useCustomPermissions: true,
-              updatedAt: new Date().toISOString()
-            };
-
-            await docRef.set(payload, { merge: true });
-
-            try {
-              const mirrors = await db.collection('users').where('sourceDocId', '==', targetDocId).get();
-              if (!mirrors.empty) {
-                const b = db.batch();
-                mirrors.forEach(m => b.set(m.ref, payload, { merge: true }));
-                await b.commit();
-              }
-            } catch (_) { }
-          }
-        }
-      } catch (err: any) {
-        console.warn('[StorageService] Falha ao sincronizar Firestore users:', err?.message || err);
-      }
-
+      // 1. Atualização de permissões locais (persistência oficial em Turso via /api/users)
       // 2. Atualização em talos_registered_accounts_v2
       try {
         if (typeof localStorage !== 'undefined') {

@@ -18,7 +18,10 @@ import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import { ModuleTabNav, TabItem } from '../ModuleTabNav';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
-import { db } from '../../services/firebaseConfig';
+import {
+  fetchCollectionDocFromTurso,
+  batchSaveCollectionDocsToTurso
+} from '../../services/tursoService';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { GoteiraRecord, GoteiraStatus, PluviometroRegistro, GoteiraLog, GoteiraLogAcao, GoteiraSugestao, GoteiraNotificacaoItem } from './types';
@@ -422,24 +425,24 @@ export const ControleGoteirasModuleView: React.FC = () => {
       const chunkSize = 400;
       for (let i = 0; i < ids.length; i += chunkSize) {
         const chunk = ids.slice(i, i + chunkSize);
-        const batch = db.batch();
+        const docsToSave: Array<{ docId: string; payload: Record<string, any> }> = [];
         const logsToCreate: GoteiraLog[] = [];
 
         for (const id of chunk) {
           try {
-            const docRef = db.collection('controle_goteiras').doc(id);
-            const snap = await docRef.get();
-            if (!snap.exists) {
+            const currentData = await fetchCollectionDocFromTurso<GoteiraRecord>('controle_goteiras', id);
+            if (!currentData) {
               falhas.push(`#${id} (não encontrado)`);
               continue;
             }
-            const currentData = snap.data() as GoteiraRecord;
             if (currentData.status === 'Concluído') {
               jaConcluidasCount++;
               continue; // Não sobrescreve registro que já estava concluído
             }
 
-            const updates: Partial<GoteiraRecord> = {
+            const updates: GoteiraRecord = {
+              ...currentData,
+              id,
               status: 'Concluído',
               dataManutencao: dados.dataConclusao,
               tecnicos: dados.tecnicos,
@@ -449,7 +452,7 @@ export const ControleGoteirasModuleView: React.FC = () => {
               atualizadoEm: nowIso
             };
 
-            batch.update(docRef, updates);
+            docsToSave.push({ docId: id, payload: updates });
             concluidasCount++;
 
             logsToCreate.push({
@@ -472,17 +475,15 @@ export const ControleGoteirasModuleView: React.FC = () => {
           }
         }
 
-        if (concluidasCount > 0) {
-          await batch.commit();
+        if (docsToSave.length > 0) {
+          await batchSaveCollectionDocsToTurso('controle_goteiras', docsToSave);
         }
 
         if (logsToCreate.length > 0) {
-          const logBatch = db.batch();
-          logsToCreate.forEach(lg => {
-            const logRef = db.collection('controle_goteiras_logs').doc(lg.id);
-            logBatch.set(logRef, lg);
-          });
-          await logBatch.commit().catch(() => {});
+          await batchSaveCollectionDocsToTurso(
+            'controle_goteiras_logs',
+            logsToCreate.map(lg => ({ docId: lg.id, payload: lg }))
+          ).catch(() => {});
         }
       }
 

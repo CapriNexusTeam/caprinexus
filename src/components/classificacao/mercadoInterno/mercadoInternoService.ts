@@ -1,4 +1,4 @@
-import { db } from '../../../services/firebaseConfig';
+import { saveCollectionDocToTurso, deleteCollectionDocFromTurso } from '../../../services/tursoService';
 import { systemSyncService } from '../../../services/systemSyncService';
 import { 
   MercadoInternoProcesso, 
@@ -40,7 +40,6 @@ export class MercadoInternoService {
   }
 
   static async flushOutbox(): Promise<number> {
-    if (!db) return 0;
     const outbox = this.loadOutbox();
     const ids = Object.keys(outbox);
     if (ids.length === 0) return 0;
@@ -50,9 +49,9 @@ export class MercadoInternoService {
       const item = outbox[id];
       try {
         if (item.op === 'delete') {
-          await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(id).delete();
+          await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION_PROCESSO_MI, id);
         } else if (item.data) {
-          await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(id).set(item.data, { merge: true });
+          await saveCollectionDocToTurso(FIRESTORE_COLLECTION_PROCESSO_MI, id, item.data);
         }
         delete outbox[id];
         synced++;
@@ -130,20 +129,18 @@ export class MercadoInternoService {
     }
     this.saveLocalProcessos(atualizados);
 
-    // 2. Persiste no Firestore (ou enfileira em outbox para reenvio automático)
+    // 2. Persiste no Turso (ou enfileira em outbox para reenvio automático)
     try {
-      if (db) {
-        await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(processo.id).set(processo, { merge: true });
-        const outbox = this.loadOutbox();
-        if (outbox[processo.id]) {
-          delete outbox[processo.id];
-          this.saveOutbox(outbox);
-        }
-        systemSyncService.publishSystemUpdate('CONFIG', FIRESTORE_COLLECTION_PROCESSO_MI, { id: processo.id }).catch(() => {});
-        void this.flushOutbox();
+      await saveCollectionDocToTurso(FIRESTORE_COLLECTION_PROCESSO_MI, processo.id, processo);
+      const outbox = this.loadOutbox();
+      if (outbox[processo.id]) {
+        delete outbox[processo.id];
+        this.saveOutbox(outbox);
       }
+      systemSyncService.publishSystemUpdate('CONFIG', FIRESTORE_COLLECTION_PROCESSO_MI, { id: processo.id }).catch(() => {});
+      void this.flushOutbox();
     } catch (err: any) {
-      console.warn('[MercadoInternoService] Falha ao persistir no Firestore, enfileirado em outbox:', err);
+      console.warn('[MercadoInternoService] Falha ao persistir no Turso, enfileirado em outbox:', err);
       const outbox = this.loadOutbox();
       outbox[processo.id] = { op: 'upsert', data: processo };
       this.saveOutbox(outbox);
@@ -151,25 +148,23 @@ export class MercadoInternoService {
   }
 
   /**
-   * Exclui um processo do Firestore e do LocalStorage
+   * Exclui um processo do Turso e do LocalStorage
    */
   static async deleteProcesso(processoId: string): Promise<void> {
     const locais = this.loadLocalProcessos().filter(p => p.id !== processoId);
     this.saveLocalProcessos(locais);
 
     try {
-      if (db) {
-        await db.collection(FIRESTORE_COLLECTION_PROCESSO_MI).doc(processoId).delete();
-        const outbox = this.loadOutbox();
-        if (outbox[processoId]) {
-          delete outbox[processoId];
-          this.saveOutbox(outbox);
-        }
-        systemSyncService.publishSystemUpdate('CONFIG', FIRESTORE_COLLECTION_PROCESSO_MI, { deletedId: processoId }).catch(() => {});
-        void this.flushOutbox();
+      await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION_PROCESSO_MI, processoId);
+      const outbox = this.loadOutbox();
+      if (outbox[processoId]) {
+        delete outbox[processoId];
+        this.saveOutbox(outbox);
       }
+      systemSyncService.publishSystemUpdate('CONFIG', FIRESTORE_COLLECTION_PROCESSO_MI, { deletedId: processoId }).catch(() => {});
+      void this.flushOutbox();
     } catch (err: any) {
-      console.warn('[MercadoInternoService] Falha ao excluir do Firestore, enfileirado em outbox:', err);
+      console.warn('[MercadoInternoService] Falha ao excluir do Turso, enfileirado em outbox:', err);
       const outbox = this.loadOutbox();
       outbox[processoId] = { op: 'delete' };
       this.saveOutbox(outbox);

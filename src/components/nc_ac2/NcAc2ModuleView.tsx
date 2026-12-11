@@ -2,7 +2,6 @@
 // Módulo Oficial Reestruturado: NCAC 2 Integrada (Gestão Completa de Não Conformidades)
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { db } from '../../services/firebaseConfig';
 import { systemSyncService } from '../../services/systemSyncService';
 import { notificationService } from '../../services/notificationService';
 import { ModuleContainer } from '../ModuleContainer';
@@ -483,22 +482,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       if (res.success && res.list) setReunioes(res.list);
     }).catch(() => { });
 
-    let unsubRecords = () => { };
-    try {
-      unsubRecords = db.collection('nc_ac2_records').onSnapshot(
-        () => {
-          if (isInitialCloudSnapshotRef.current) {
-            isInitialCloudSnapshotRef.current = false;
-            return;
-          }
-          const now = Date.now();
-          if (now - lastRemoteSyncAtRef.current < 1500) return;
-          lastRemoteSyncAtRef.current = now;
-          carregarDadosCloud();
-        },
-        () => { }
-      );
-    } catch (_) { }
+    const unsubRecords = () => { };
 
     const handleRevalidate = () => {
       const now = Date.now();

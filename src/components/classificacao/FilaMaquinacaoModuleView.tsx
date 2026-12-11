@@ -19,8 +19,7 @@ import { FilaNotificacoesPopover } from './components/FilaNotificacoesPopover';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { useNotify } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
-import { db } from '../../services/firebaseConfig';
-import { batchSaveCollectionDocsToTurso } from '../../services/tursoService';
+import { batchSaveCollectionDocsToTurso, deleteCollectionDocFromTurso } from '../../services/tursoService';
 import { getHojeStr, calcularPrevisaoTerminoAutomatica, calcularMetricasApontamentos, calcularMediaProducao30DiasOficial, sincronizarConclusaoGuia, normalizarDataParaIso, normalizarNomeCliente } from './calculations';
 import { useSearchParams } from 'react-router-dom';
 import { Layers, ArrowLeft } from 'lucide-react';
@@ -1021,23 +1020,6 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
             throw new Error('Falha ao gravar nova sequência da fila no servidor Turso.');
           }
 
-          // Espelho best-effort no Firestore legado (sem bloquear ou falhar)
-          try {
-            const colRef = db.collection('rebeneficio_guias');
-            const chunkSize = 400;
-            for (let i = 0; i < docsModificados.length; i += chunkSize) {
-              const chunk = docsModificados.slice(i, i + chunkSize);
-              const batch = db.batch();
-              for (const g of chunk) {
-                batch.set(colRef.doc(String(g.id)), {
-                  ordem: g.ordem,
-                  atualizadoEm: nowIso
-                }, { merge: true });
-              }
-              await batch.commit().catch(() => {});
-            }
-          } catch (_) {}
-
           // Read-After-Write oficial do Turso antes de liberar revalidações
           await refreshGuiasFromServer();
         }
@@ -1091,18 +1073,9 @@ export const FilaMaquinacaoModuleView: React.FC = () => {
     } catch (_) {}
 
     try {
-      const chunkSize = 400;
-      const colRef = db.collection('rebeneficio_logs');
-      for (let i = 0; i < idsToDelete.length; i += chunkSize) {
-        const chunk = idsToDelete.slice(i, i + chunkSize);
-        const batch = db.batch();
-        for (const id of chunk) {
-          batch.delete(colRef.doc(String(id)));
-        }
-        await batch.commit();
-      }
+      await Promise.all(idsToDelete.map(id => deleteCollectionDocFromTurso('rebeneficio_logs', String(id)).catch(() => {})));
     } catch (err) {
-      console.error('Erro ao limpar logs no Firestore:', err);
+      console.error('Erro ao limpar logs no Turso:', err);
     }
 
     // Registra o log oficial da própria limpeza

@@ -1,7 +1,6 @@
 // src/services/systemDataResetService.ts
 // Serviço Central de Zeramento e Higienização de Dados do Sistema TALOS para Produção
 
-import { db } from './firebaseConfig';
 import { almoxarifadoService } from './almoxarifadoService';
 import { manutencaoService } from './manutencaoService';
 
@@ -19,36 +18,10 @@ export class SystemDataResetService {
    */
   private async clearFirestoreCollection(collectionName: string): Promise<number> {
     try {
-      const snap = await db.collection(collectionName).get();
-      const count = snap.docs.length;
-
-      if (count > 0) {
-        // Firestore limita batches a 500 operações
-        const chunkSize = 400;
-        for (let i = 0; i < snap.docs.length; i += chunkSize) {
-          const chunk = snap.docs.slice(i, i + chunkSize);
-          const batch = db.batch();
-          chunk.forEach(doc => batch.delete(doc.ref));
-          await batch.commit();
-        }
-      }
-
-      // Define flag de limpo no LocalStorage e apaga cache
-      try {
-        localStorage.setItem(`talos_cleared_${collectionName}`, 'true');
-        localStorage.removeItem(`talos_cache_${collectionName}`);
-      } catch (_) {}
-
-      return count;
-    } catch (err) {
-      console.warn(`[SystemDataResetService] Aviso ao limpar coleção '${collectionName}':`, err);
-      // Mesmo se offline, marca como limpo no LocalStorage
-      try {
-        localStorage.setItem(`talos_cleared_${collectionName}`, 'true');
-        localStorage.removeItem(`talos_cache_${collectionName}`);
-      } catch (_) {}
-      return 0;
-    }
+      localStorage.setItem(`talos_cleared_${collectionName}`, 'true');
+      localStorage.removeItem(`talos_cache_${collectionName}`);
+    } catch (_) {}
+    return 0;
   }
 
   /**

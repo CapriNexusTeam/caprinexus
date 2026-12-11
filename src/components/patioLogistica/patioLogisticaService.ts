@@ -1,9 +1,10 @@
 // src/components/patioLogistica/patioLogisticaService.ts
-// Serviço central de sincronização em nuvem (Firestore) para o módulo CapriFlow Pátio & Logística
+// Serviço central de sincronização em nuvem (Turso) para o módulo CapriFlow Pátio e Logística
 
-import { storage } from '../../services/firebaseConfig';
 import { systemSyncService } from '../../services/systemSyncService';
 import {
+  compressImageDataUrlForTurso,
+  saveCollectionDocToTurso,
   fetchPatioDocumentosFromTurso,
   savePatioDocumentoToTurso,
   deletePatioDocumentoFromTurso,
@@ -67,7 +68,7 @@ async function offloadFotosPatioParaStorage(
   tamanhoDocEstimado: number
 ): Promise<FotoEvidencia[]> {
   if (!Array.isArray(fotos) || fotos.length === 0) return [];
-  if (tamanhoDocEstimado <= 750_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
+  if (tamanhoDocEstimado <= 750_000 || typeof window === 'undefined') {
     return fotos;
   }
 
@@ -77,17 +78,18 @@ async function offloadFotosPatioParaStorage(
     if (f?.url && typeof f.url === 'string' && f.url.startsWith('data:image/')) {
       try {
         const fotoKey = (f.id || `foto_${i}`).replace(/[^a-zA-Z0-9_-]/g, '_');
-        const path = `patio_fotos/${entidade}/${registroId}/${fotoKey}.jpg`;
-        const ref = storage.ref(path);
-        await ref.putString(f.url, 'data_url', {
-          contentType: 'image/jpeg',
-          customMetadata: { entidade, registroId, fotoId: fotoKey }
-        });
-        const downloadUrl = await ref.getDownloadURL();
-        resultado.push({ ...f, url: downloadUrl });
+        const compressedUrl = await compressImageDataUrlForTurso(f.url, 1280, 0.8);
+        await saveCollectionDocToTurso('patio_fotos', `${entidade}_${registroId}_${fotoKey}`, {
+          entidade,
+          registroId,
+          fotoId: fotoKey,
+          url: compressedUrl,
+          updatedAt: new Date().toISOString()
+        }).catch(() => {});
+        resultado.push({ ...f, url: compressedUrl });
         continue;
       } catch (err) {
-        console.warn('[PatioService] Aviso ao enviar foto para Storage:', err);
+        console.warn('[PatioService] Aviso ao comprimir/salvar foto no Turso:', err);
       }
     }
     resultado.push(f);
@@ -96,8 +98,8 @@ async function offloadFotosPatioParaStorage(
 }
 
 /**
- * Envia PDFs vinculados pesados (>150KB em base64) ao Firebase Storage quando o documento excede ~750KB,
- * mantendo a URL remota e removendo o base64 inline apenas após confirmação do upload.
+ * Armazena PDFs vinculados pesados (>150KB em base64) na coleção Turso (`patio_pdfs`)
+ * quando o documento principal excede ~750KB, preservando URLs remotas legadas.
  */
 async function offloadPdfsPatioParaStorage(
   registroId: string,
@@ -105,7 +107,7 @@ async function offloadPdfsPatioParaStorage(
   tamanhoDocEstimado: number
 ): Promise<PdfVinculadoItem[]> {
   if (!Array.isArray(pdfs) || pdfs.length === 0) return [];
-  if (tamanhoDocEstimado <= 750_000 || typeof window === 'undefined' || !storage || typeof storage.ref !== 'function') {
+  if (tamanhoDocEstimado <= 750_000 || typeof window === 'undefined') {
     return pdfs;
   }
 
@@ -115,19 +117,19 @@ async function offloadPdfsPatioParaStorage(
     if (pdf?.base64 && typeof pdf.base64 === 'string' && pdf.base64.length > 150_000) {
       try {
         const pdfKey = (pdf.id || `pdf_${i}`).replace(/[^a-zA-Z0-9_-]/g, '_');
-        const path = `patio_pdfs/${registroId}/${pdfKey}.pdf`;
-        const ref = storage.ref(path);
-        const format = pdf.base64.startsWith('data:') ? 'data_url' : 'base64';
-        await ref.putString(pdf.base64, format, {
-          contentType: 'application/pdf',
-          customMetadata: { registroId, pdfId: pdfKey, nome: pdf.nome || pdfKey }
+        const docId = `${registroId}_${pdfKey}`;
+        await saveCollectionDocToTurso('patio_pdfs', docId, {
+          registroId,
+          pdfId: pdfKey,
+          nome: pdf.nome || pdfKey,
+          base64: pdf.base64,
+          updatedAt: new Date().toISOString()
         });
-        const downloadUrl = await ref.getDownloadURL();
         const { base64: _dropped, ...pdfSemBase64 } = pdf;
-        resultado.push({ ...pdfSemBase64, url: downloadUrl });
+        resultado.push({ ...pdfSemBase64, url: pdf.url || `turso:patio_pdfs:${docId}` });
         continue;
       } catch (err) {
-        console.warn('[PatioService] Aviso ao enviar PDF vinculado para Storage:', err);
+        console.warn('[PatioService] Aviso ao enviar PDF vinculado para Turso:', err);
       }
     }
     resultado.push(pdf);

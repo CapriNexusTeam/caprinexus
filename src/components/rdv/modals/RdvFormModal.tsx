@@ -33,7 +33,6 @@ import {
   findCollaboratorForUser 
 } from '../services/rdvService';
 import { isMasterAdmin, hasPermission } from '../../../rbac';
-import { auth } from '../../../services/firebaseConfig';
 
 interface RdvFormModalProps {
   isOpen: boolean;
@@ -263,7 +262,7 @@ export const RdvFormModal: React.FC<RdvFormModalProps> = ({
       const kmNum = parseFloat(distanceKm.replace(',', '.'));
       const nowIso = new Date().toISOString();
       const currentUserName = currentUser?.username || currentUser?.name || currentUser?.email?.split('@')[0] || 'Usuário';
-      const currentUserId = auth.currentUser?.uid || currentUser?.id || currentUser?.uid || '';
+      const currentUserId = currentUser?.id || currentUser?.uid || '';
 
       // 1. Resolução do motivo
       let finalReasonName = selectedReason;

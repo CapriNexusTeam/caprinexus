@@ -1,9 +1,8 @@
 // src/services/systemSyncService.ts
 // Mecanismo unificado de sincronização e revisão do sistema CAPRI NEXUS
-// Propaga atualizações em tempo real entre abas (BroadcastChannel) e dispositivos (Firestore system_config)
+// Propaga atualizações em tempo real entre abas (BroadcastChannel) e dispositivos (Turso system_config)
 
-import firebase from 'firebase/compat/app';
-import { db, auth } from './firebaseConfig';
+import { fetchCollectionDocFromTurso, saveCollectionDocToTurso } from './tursoService';
 
 export type SyncUpdateType = 'PERMISSIONS' | 'CADASTROS' | 'CONFIG' | 'REVISION';
 
@@ -42,7 +41,7 @@ class SystemSyncService {
       if (stored) {
         this.currentRevision = parseInt(stored, 10) || 0;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 1. Inicializa BroadcastChannel para sincronização instantânea entre abas
     try {
@@ -89,20 +88,8 @@ class SystemSyncService {
       });
     }
 
-    // 4. Conexão reativa com Firestore system_config/revision após autenticação
-    try {
-      auth.onAuthStateChanged((fbUser) => {
-        if (fbUser) {
-          this.isListeningFirestore = false;
-          this.startFirestoreListener();
-          this.checkRemoteRevision();
-        }
-      });
-    } catch (_) {}
-
-    if (auth.currentUser) {
-      this.startFirestoreListener();
-    }
+    // 4. Verificação inicial de revisão no Turso
+    void this.checkRemoteRevision();
   }
 
   /**
@@ -112,23 +99,20 @@ class SystemSyncService {
   public async checkRemoteRevision(): Promise<number> {
     if (typeof window === 'undefined') return this.currentRevision;
     try {
-      const snap = await db.collection('system_config').doc('revision').get();
-      if (snap.exists) {
-        const data = snap.data();
-        if (data && typeof data.revision === 'number') {
-          if (data.revision > this.currentRevision) {
-            const msg: SyncUpdateMessage = {
-              type: data.type || 'REVISION',
-              scope: data.scope || 'global',
-              revision: data.revision,
-              timestamp: data.timestamp || new Date().toISOString(),
-              updatedBy: data.updatedBy,
-              payload: data.payload
-            };
-            this.handleIncomingUpdate(msg, false);
-          }
-          return data.revision;
+      const data = await fetchCollectionDocFromTurso<any>('system_config', 'revision');
+      if (data && typeof data.revision === 'number') {
+        if (data.revision > this.currentRevision) {
+          const msg: SyncUpdateMessage = {
+            type: data.type || 'REVISION',
+            scope: data.scope || 'global',
+            revision: data.revision,
+            timestamp: data.timestamp || new Date().toISOString(),
+            updatedBy: data.updatedBy,
+            payload: data.payload
+          };
+          this.handleIncomingUpdate(msg, false);
         }
+        return data.revision;
       }
     } catch (err) {
       console.warn('[SystemSyncService] Erro ao verificar revisão remota:', err);
@@ -136,39 +120,10 @@ class SystemSyncService {
     return this.currentRevision;
   }
 
-  /**
-   * Conecta listener em tempo real no documento global de revisão do Firestore
-   */
   public startFirestoreListener() {
     if (this.isListeningFirestore || typeof window === 'undefined') return;
     this.isListeningFirestore = true;
-
-    try {
-      this.unsubscribeFirestore = db.collection('system_config').doc('revision').onSnapshot((snap) => {
-        if (snap.exists) {
-          const data = snap.data();
-          if (data && typeof data.revision === 'number') {
-            if (data.revision > this.currentRevision) {
-              const msg: SyncUpdateMessage = {
-                type: data.type || 'REVISION',
-                scope: data.scope || 'global',
-                revision: data.revision,
-                timestamp: data.timestamp || new Date().toISOString(),
-                updatedBy: data.updatedBy,
-                payload: data.payload
-              };
-              this.handleIncomingUpdate(msg, false);
-            }
-          }
-        }
-      }, (err) => {
-        this.isListeningFirestore = false;
-        console.warn('[SystemSyncService] Aviso no listener Firestore de revisão:', err?.message || err);
-      });
-    } catch (err) {
-      this.isListeningFirestore = false;
-      console.warn('[SystemSyncService] Erro ao iniciar listener Firestore:', err);
-    }
+    void this.checkRemoteRevision();
   }
 
   private handleIncomingUpdate(msg: SyncUpdateMessage, broadcastLocal: boolean = true) {
@@ -176,7 +131,7 @@ class SystemSyncService {
       this.currentRevision = msg.revision;
       try {
         localStorage.setItem(LOCAL_REVISION_STORAGE_KEY, String(msg.revision));
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // Notifica todos os listeners registrados
@@ -191,13 +146,13 @@ class SystemSyncService {
     // Dispara evento DOM global
     try {
       window.dispatchEvent(new CustomEvent('capri_system_sync', { detail: msg }));
-    } catch (_) {}
+    } catch (_) { }
 
     // Propaga via BroadcastChannel se solicitado
     if (broadcastLocal && this.broadcastChannel) {
       try {
         this.broadcastChannel.postMessage(msg);
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
@@ -213,7 +168,14 @@ class SystemSyncService {
     const nextRevision = this.currentRevision + 1;
     this.currentRevision = nextRevision;
 
-    const userEmail = auth.currentUser?.email || 'operador_autenticado';
+    let userEmail = 'operador_autenticado';
+    try {
+      const rawUser = typeof localStorage !== 'undefined' ? localStorage.getItem('talos_auth_user_v2') : null;
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        userEmail = parsed?.email || parsed?.username || userEmail;
+      }
+    } catch (_) { }
     const msg: SyncUpdateMessage = {
       type,
       scope,
@@ -225,38 +187,34 @@ class SystemSyncService {
 
     try {
       localStorage.setItem(LOCAL_REVISION_STORAGE_KEY, String(nextRevision));
-    } catch (_) {}
+    } catch (_) { }
 
     // 1. Notifica imediatamente abas locais
     if (this.broadcastChannel) {
       try {
         this.broadcastChannel.postMessage(msg);
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // 2. Dispara listeners no contexto atual
     this.listeners.forEach((listener) => {
       try {
         listener(msg);
-      } catch (_) {}
+      } catch (_) { }
     });
 
-    // 3. Persiste no Firestore para sincronização entre dispositivos remotos com incremento atômico
+    // 3. Persiste no Turso para sincronização entre dispositivos remotos
     try {
-      const atomicIncrement =
-        typeof firebase?.firestore?.FieldValue?.increment === 'function'
-          ? firebase.firestore.FieldValue.increment(1)
-          : nextRevision;
-      await db.collection('system_config').doc('revision').set({
-        revision: atomicIncrement,
+      await saveCollectionDocToTurso('system_config', 'revision', {
+        revision: nextRevision,
         type,
         scope,
         timestamp: msg.timestamp,
         updatedBy: userEmail,
         payload: payload || null
-      }, { merge: true });
+      });
     } catch (err) {
-      console.warn('[SystemSyncService] Aviso ao persistir revisão no Firestore:', err);
+      console.warn('[SystemSyncService] Aviso ao persistir revisão no Turso:', err);
     }
 
     return nextRevision;

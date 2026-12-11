@@ -229,26 +229,6 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 }
 
-import { wipeAllData, bulkDeleteCollections } from './services/firebaseService';
-
-// Expose wipe utility to window for production testing
-(window as any).bulkDeleteCollections = async (collections?: string[]) => {
-    return await bulkDeleteCollections(collections);
-};
-
-(window as any).wipeDatabase = async () => {
-    if (window.confirm("ATENÇÃO: ISSO IRÁ APAGAR TODOS OS REGISTROS DO SISTEMA NO FIREBASE E LOCALSTORAGE.\n\nTem certeza?")) {
-        try {
-            await wipeAllData();
-            localStorage.clear();
-            alert("Banco de dados apagado com sucesso! Recarregando...");
-            window.location.reload();
-        } catch (e) {
-            alert('Erro ao apagar dados: ' + e);
-        }
-    }
-};
-
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");

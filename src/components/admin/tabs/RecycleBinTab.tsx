@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Card, Spinner, Badge } from '../../ui';
 import { RecycledItem } from '../../../types';
-import * as firebaseService from '../../../services/firebaseService';
+import { saveCollectionDocToTurso, deleteCollectionDocFromTurso } from '../../../services/tursoService';
 import { PermanentDeleteModal } from '../components/PermanentDeleteModal';
 
 export interface RecycleBinTabProps {
@@ -112,7 +112,9 @@ export const RecycleBinTab: React.FC<RecycleBinTabProps> = ({
     if (itemsToRestore.length === 0) return;
     try {
       for (const item of itemsToRestore) {
-        await firebaseService.restoreRecycledItem(item.id);
+        const targetCol = item.itemType === 'ticket' ? 'tickets' : item.itemType === 'asset' ? 'capricornio_assets' : item.itemType === 'inventory' ? 'inventory' : `${item.itemType}s`;
+        await saveCollectionDocToTurso(targetCol, item.originalId, { ...(item.data || {}), id: item.originalId });
+        await deleteCollectionDocFromTurso('recycleBin', item.id);
         logAction?.('restore_item', { itemType: item.itemType, itemId: item.originalId });
       }
       addNotification?.(
@@ -139,10 +141,10 @@ export const RecycleBinTab: React.FC<RecycleBinTabProps> = ({
     setIsProcessingDelete(true);
     try {
       const ids = itemsToPermanentDelete.map((i) => i.id);
-      await firebaseService.permanentlyDeleteMultipleRecycledItems(ids);
+      await Promise.all(ids.map((id) => deleteCollectionDocFromTurso('recycleBin', id)));
       logAction?.('permanent_delete_batch', { count: ids.length });
       addNotification?.(
-        `${ids.length} ${ids.length === 1 ? 'item excluído' : 'itens excluídos'} definitivamente do Firestore.`,
+        `${ids.length} ${ids.length === 1 ? 'item excluído' : 'itens excluídos'} definitivamente do Turso.`,
         'info'
       );
       setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
