@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import {
   VeiculoPatio,
+  CadastroMotoristaHistorico,
   FotoEvidencia,
   RespostaChecklist,
   ItemChecklistConfig,
@@ -35,6 +36,7 @@ import {
 
 export interface PortariaSequentialChecklistProps {
   veiculos: VeiculoPatio[];
+  motoristasHistorico?: CadastroMotoristaHistorico[];
   veiculoId: string;
   placaManual: string;
   motoristaManual: string;
@@ -52,7 +54,7 @@ export interface PortariaSequentialChecklistProps {
   onTextResposta: (item: ItemChecklistConfig, texto: string) => void;
   onAtualizarObservacaoGeral: (obs: string) => void;
   onSalvarChecklist: (e: React.FormEvent) => void;
-  onAbrirNovaEntrada: () => void;
+  onAbrirNovaEntrada?: () => void;
   onAbrirManual: () => void;
   onAbrirCamera: (categoria?: string) => void;
   onRemoverFoto: (fotoId: string) => void;
@@ -63,7 +65,7 @@ export interface PortariaSequentialChecklistProps {
   onCancelarEdicao: () => void;
 }
 
-export type EtapaPortariaId = 1 | 2 | 3 | 4 | 5;
+export type EtapaPortariaId = 1 | 2 | 3 | 4;
 
 const STORAGE_DRAFT_KEY = 'capri_checklist_portaria_draft_v2';
 
@@ -78,6 +80,7 @@ export const CATEGORIAS_FOTO_PORTARIA: Array<{ id: CategoriaFotoPortaria; label:
 
 export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistProps> = ({
   veiculos,
+  motoristasHistorico = [],
   veiculoId,
   placaManual,
   motoristaManual,
@@ -94,7 +97,6 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
   onTextResposta,
   onAtualizarObservacaoGeral,
   onSalvarChecklist,
-  onAbrirNovaEntrada,
   onAbrirManual,
   onAbrirCamera,
   onRemoverFoto,
@@ -103,15 +105,56 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
   setItemUploadAlvo,
   onCancelarEdicao
 }) => {
-  // Etapa ativa no fluxo sequencial (1 a 5)
+  // Etapa ativa no fluxo sequencial (1 a 4 — inicia direto em Vazamento de Óleo)
   const [etapaAtiva, setEtapaAtiva] = useState<EtapaPortariaId>(1);
   const [etapaAtingidaMax, setEtapaAtingidaMax] = useState<EtapaPortariaId>(1);
   const [categoriaFotoAtiva, setCategoriaFotoAtiva] = useState<CategoriaFotoPortaria>('frente');
   const [alertaValidacao, setAlertaValidacao] = useState<string | null>(null);
 
+  const sugestoesPlacas = useMemo(() => {
+    const mapa = new Map<string, { placa: string; motorista: string; origem: string }>();
+    veiculos.forEach(v => {
+      const p = (v.placa || '').trim().toUpperCase();
+      if (p && !mapa.has(p)) {
+        mapa.set(p, { placa: p, motorista: v.motorista || '', origem: v.status || 'Pátio' });
+      }
+    });
+    motoristasHistorico.forEach(m => {
+      const p = (m.placa || '').trim().toUpperCase();
+      if (p && !mapa.has(p)) {
+        mapa.set(p, { placa: p, motorista: m.motorista || '', origem: 'Histórico' });
+      }
+    });
+    return Array.from(mapa.values());
+  }, [veiculos, motoristasHistorico]);
+
+  const handlePlacaChange = (raw: string) => {
+    const upper = raw.toUpperCase();
+    onAtualizarPlaca(upper);
+    setAlertaValidacao(null);
+
+    const clean = upper.replace(/[^A-Z0-9]/g, '');
+    if (clean.length < 4) return;
+
+    const matchVeiculo = veiculos.find(
+      v => (v.placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === clean
+    );
+    if (matchVeiculo) {
+      onSelecionarVeiculo(matchVeiculo.id);
+      return;
+    }
+
+    const matchMotorista = motoristasHistorico.find(
+      m => (m.placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === clean
+    );
+    if (matchMotorista?.motorista) {
+      onAtualizarMotorista(matchMotorista.motorista);
+    }
+  };
+
   // Identifica veículo vinculado
   const veiculoVinculado = useMemo(() => {
-    return veiculos.find(v => v.id === veiculoId || (placaManual && v.placa === placaManual));
+    return veiculos.find(v => v.id === veiculoId || (placaManual && v.placa.toUpperCase() === placaManual.toUpperCase()));
   }, [veiculos, veiculoId, placaManual]);
 
   const operacaoAtual = veiculoVinculado?.operacao || 'Recebimento e Expedição';
@@ -127,27 +170,28 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
   const limpezaRespondida = respLimpeza && typeof respLimpeza.aprovado === 'boolean';
 
   // Validação estrita por etapa para avanço bloqueante
-  const isEtapa1Valida = Boolean(placaManual.trim() && responsavel.trim());
-  const isEtapa2Valida = Boolean(
-    vazamentoRespondido && (!temVazamentoAtivo || (respVazamento?.observacao && respVazamento.observacao.trim().length > 3))
+  const isIdentificacaoValida = Boolean(placaManual.trim() && responsavel.trim());
+  const isEtapa1Valida = Boolean(
+    isIdentificacaoValida &&
+    vazamentoRespondido &&
+    (!temVazamentoAtivo || (respVazamento?.observacao && respVazamento.observacao.trim().length > 3))
   );
-  const isEtapa3Valida = Boolean(limpezaRespondida);
-  const isEtapa4Valida = true; // No container é dispensado; em carga geral fotos são recomendadas na portaria
+  const isEtapa2Valida = Boolean(limpezaRespondida);
+  const isEtapa3Valida = true; // No container é dispensado; em carga geral fotos são recomendadas na portaria
 
   // Cálculo da maior etapa que o usuário tem permissão para acessar
   useEffect(() => {
     if (checklistEmEdicaoId) {
-      setEtapaAtingidaMax(5);
+      setEtapaAtingidaMax(4);
       return;
     }
     let maxPermitido: EtapaPortariaId = 1;
     if (isEtapa1Valida) maxPermitido = 2;
     if (isEtapa1Valida && isEtapa2Valida) maxPermitido = 3;
     if (isEtapa1Valida && isEtapa2Valida && isEtapa3Valida) maxPermitido = 4;
-    if (isEtapa1Valida && isEtapa2Valida && isEtapa3Valida && isEtapa4Valida) maxPermitido = 5;
 
     setEtapaAtingidaMax(prev => Math.max(prev, maxPermitido) as EtapaPortariaId);
-  }, [checklistEmEdicaoId, isEtapa1Valida, isEtapa2Valida, isEtapa3Valida, isEtapa4Valida]);
+  }, [checklistEmEdicaoId, isEtapa1Valida, isEtapa2Valida, isEtapa3Valida]);
 
   // Persistência de rascunho em localStorage
   useEffect(() => {
@@ -178,7 +222,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
             if (parsed.placaManual && !placaManual) onAtualizarPlaca(parsed.placaManual);
             if (parsed.motoristaManual && !motoristaManual) onAtualizarMotorista(parsed.motoristaManual);
             if (parsed.responsavel && responsavel === 'Operador Local') onAtualizarResponsavel(parsed.responsavel);
-            if (parsed.etapaAtiva && parsed.etapaAtiva <= 5) setEtapaAtiva(parsed.etapaAtiva);
+            if (parsed.etapaAtiva && parsed.etapaAtiva >= 1 && parsed.etapaAtiva <= 4) setEtapaAtiva(parsed.etapaAtiva);
           }
         }
       } catch (_) {}
@@ -196,24 +240,24 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
   // Cálculo de progresso percentual geral
   const progressoPercent = useMemo(() => {
     let pontos = 0;
-    if (isEtapa1Valida) pontos += 20;
+    if (isIdentificacaoValida) pontos += 20;
+    if (isEtapa1Valida) pontos += 25;
     if (isEtapa2Valida) pontos += 25;
-    if (isEtapa3Valida) pontos += 25;
     if (fotosLocais.length > 0 || isContainer) pontos += 15;
-    if (etapaAtiva === 5) pontos += 15;
+    if (etapaAtiva === 4) pontos += 15;
     return Math.min(100, pontos);
-  }, [isEtapa1Valida, isEtapa2Valida, isEtapa3Valida, fotosLocais.length, isContainer, etapaAtiva]);
+  }, [isIdentificacaoValida, isEtapa1Valida, isEtapa2Valida, fotosLocais.length, isContainer, etapaAtiva]);
 
   // Navega para etapa com validação bloqueante estrita e feedback claro
   const tentarNavegarEtapa = (destino: EtapaPortariaId) => {
     if (destino === etapaAtiva) return;
 
     if (destino > etapaAtiva) {
-      if (etapaAtiva === 1 && !isEtapa1Valida) {
-        setAlertaValidacao('Atenção: A identificação da Placa do veículo e do Responsável pelo checklist é obrigatória para avançar.');
+      if (!isIdentificacaoValida) {
+        setAlertaValidacao('Atenção: Informe a Placa do veículo e o Responsável pelo checklist para avançar.');
         return;
       }
-      if (etapaAtiva === 2 && !isEtapa2Valida) {
+      if (etapaAtiva === 1 && !isEtapa1Valida) {
         if (!vazamentoRespondido) {
           setAlertaValidacao('Atenção: A verificação de vazamento de óleo ou combustível é obrigatória. Selecione Conforme ou Não Conforme.');
         } else if (temVazamentoAtivo) {
@@ -221,22 +265,17 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
         }
         return;
       }
-      if (etapaAtiva === 3 && !isEtapa3Valida) {
+      if (etapaAtiva === 2 && !isEtapa2Valida) {
         setAlertaValidacao('Atenção: A avaliação da limpeza e asseio da carroceria é obrigatória. Selecione Conforme ou Não Conforme.');
         return;
       }
 
-      // Validação acumulada caso clique direto em etapas futuras no stepper
       if (destino > 1 && !isEtapa1Valida) {
-        setAlertaValidacao('Atenção: Conclua a Etapa 1 (Identificação do Veículo) antes de prosseguir.');
+        setAlertaValidacao('Atenção: Conclua a Etapa 1 (Vazamento de Óleo) antes de prosseguir.');
         return;
       }
       if (destino > 2 && !isEtapa2Valida) {
-        setAlertaValidacao('Atenção: Conclua a Etapa 2 (Vazamento de Óleo) antes de prosseguir.');
-        return;
-      }
-      if (destino > 3 && !isEtapa3Valida) {
-        setAlertaValidacao('Atenção: Conclua a Etapa 3 (Limpeza da Carroceria) antes de prosseguir.');
+        setAlertaValidacao('Atenção: Conclua a Etapa 2 (Limpeza da Carroceria) antes de prosseguir.');
         return;
       }
     }
@@ -255,35 +294,28 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
   }> = [
     {
       id: 1,
-      titulo: 'Veículo e Motorista',
-      subtitulo: 'Identificação na Portaria',
-      valida: isEtapa1Valida,
-      acaoNecessaria: isEtapa1Valida
-        ? 'Identificação concluída. Avance para a Verificação 2.'
-        : 'Informe a placa do veículo e o nome do responsável pelo checklist.'
-    },
-    {
-      id: 2,
       titulo: 'Vazamento de Óleo',
       subtitulo: 'Item Bloqueante',
-      valida: isEtapa2Valida,
-      acaoNecessaria: !vazamentoRespondido
+      valida: isEtapa1Valida,
+      acaoNecessaria: !isIdentificacaoValida
+        ? 'Informe a placa do veículo acima e avalie se há vazamento de óleo ou combustível.'
+        : !vazamentoRespondido
         ? 'Inspecione o motor, cárter e tanque e selecione Conforme ou Não Conforme.'
         : temVazamentoAtivo && (!respVazamento?.observacao || respVazamento.observacao.trim().length <= 3)
         ? 'Descreva a ocorrência do vazamento detectado para justificar a retenção.'
-        : 'Inspeção de vazamento avaliada. Avance para a Etapa 3.'
+        : 'Inspeção de vazamento avaliada. Avance para a Etapa 2.'
     },
     {
-      id: 3,
+      id: 2,
       titulo: 'Limpeza da Carroceria',
       subtitulo: 'Varrição e Asseio',
-      valida: isEtapa3Valida,
+      valida: isEtapa2Valida,
       acaoNecessaria: !limpezaRespondida
         ? 'Avalie se a carroceria está limpa e seca ou se necessita varrição/limpeza.'
         : 'Condição da carroceria avaliada. Avance para o Registro de Fotos.'
     },
     {
-      id: 4,
+      id: 3,
       titulo: 'Fotos e Evidências',
       subtitulo: isContainer ? 'Dispensado (Container)' : 'Registro Fotográfico',
       valida: true,
@@ -292,10 +324,10 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
         : 'Capture ou anexe fotos dos ângulos do veículo ou avance para a Liberação Final.'
     },
     {
-      id: 5,
+      id: 4,
       titulo: 'Liberação e Destino',
       subtitulo: 'Encaminhamento Final',
-      valida: isEtapa1Valida && isEtapa2Valida && isEtapa3Valida,
+      valida: isIdentificacaoValida && isEtapa1Valida && isEtapa2Valida,
       acaoNecessaria: 'Revise os dados e confirme a liberação para direcionar o caminhão.'
     }
   ];
@@ -327,7 +359,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
             </p>
           </div>
 
-          {/* Ações Rápidas: Manual e Botão Pulsante Nova Entrada */}
+          {/* Ações Rápidas: Apenas Manual */}
           <div className="flex items-center gap-2.5 flex-wrap shrink-0">
             <button
               type="button"
@@ -338,20 +370,6 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
               <BookOpen size={16} className="text-teal-400" />
               <span>Manual</span>
             </button>
-
-            {/* BOTÃO NOVA ENTRADA NO PÁTIO — PULSAÇÃO SUAVE E MODERNA DE ALTO CONTRASTE */}
-            <button
-              type="button"
-              onClick={onAbrirNovaEntrada}
-              className="animate-portaria-pulse inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 via-emerald-600 to-teal-600 hover:from-teal-400 hover:to-emerald-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-teal-500/30 ring-2 ring-teal-400/80 transition-all cursor-pointer select-none active:scale-95 border border-teal-300/60 min-h-[44px]"
-              title="Registrar Nova Entrada de Veículo no Pátio"
-              aria-label="Registrar Nova Entrada de Veículo no Pátio"
-            >
-              <div className="w-5 h-5 rounded-full bg-slate-950/20 text-slate-950 flex items-center justify-center font-black">
-                <Plus size={14} strokeWidth={3} />
-              </div>
-              <span>Nova Entrada no Pátio</span>
-            </button>
           </div>
         </div>
 
@@ -361,7 +379,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
         <div className="mt-5 pt-4 border-t border-slate-800/80 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-slate-300 flex items-center gap-1.5">
-              <span>Etapa {etapaAtiva} de 5:</span>
+              <span>Etapa {etapaAtiva} de 4:</span>
               <strong className="text-teal-400">{ETAPAS_CONFIG[etapaAtiva - 1].titulo}</strong>
             </span>
             <span className="font-mono font-black text-teal-300 bg-teal-950/60 px-2 py-0.5 rounded border border-teal-800/60 text-[11px]">
@@ -380,9 +398,84 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
       </div>
 
       {/* =========================================================================
-          STEPPER SEQUENCIAL DE NAVEGAÇÃO ENTRE AS 5 ETAPAS (DESKTOP E MOBILE)
+          BARRA COMPACTA DE IDENTIFICAÇÃO COM AUTOCOMPLETE POR PLACA
           ========================================================================= */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3">
+      <div className="bg-[#111926] border border-slate-800 rounded-2xl p-4 shadow-md">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div>
+            <label htmlFor="portaria-placa-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Placa do Veículo/Cavalo *
+            </label>
+            <div className="relative">
+              <Truck size={15} className="text-teal-400 absolute left-3 top-3 pointer-events-none" />
+              <input
+                id="portaria-placa-input"
+                type="text"
+                list="portaria-placas-datalist"
+                required
+                placeholder="Digite ou selecione (ex: ABC1D23)"
+                value={placaManual}
+                onChange={e => handlePlacaChange(e.target.value)}
+                className={`w-full pl-9 pr-3 py-2 rounded-xl border bg-slate-950 text-white text-sm font-mono font-bold uppercase focus:outline-none min-h-[42px] ${
+                  alertaValidacao && !placaManual.trim()
+                    ? 'border-rose-500 ring-2 ring-rose-500/30'
+                    : veiculoVinculado
+                    ? 'border-teal-500/70 focus:border-teal-400'
+                    : 'border-slate-700 focus:border-teal-500'
+                }`}
+              />
+              <datalist id="portaria-placas-datalist">
+                {sugestoesPlacas.map(item => (
+                  <option key={item.placa} value={item.placa}>
+                    {item.motorista ? `${item.motorista} (${item.origem})` : item.origem}
+                  </option>
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="portaria-motorista-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Nome do Motorista
+            </label>
+            <input
+              id="portaria-motorista-input"
+              type="text"
+              placeholder="Preenchido pela placa ou digite"
+              value={motoristaManual}
+              onChange={e => onAtualizarMotorista(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-700 bg-slate-950 text-white text-xs sm:text-sm focus:outline-none focus:border-teal-500 min-h-[42px]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="portaria-responsavel-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+              Responsável pelo Checklist *
+            </label>
+            <input
+              id="portaria-responsavel-input"
+              type="text"
+              required
+              placeholder="Nome do conferente"
+              value={responsavel}
+              onChange={e => {
+                onAtualizarResponsavel(e.target.value);
+                setAlertaValidacao(null);
+              }}
+              className={`w-full px-3 py-2 rounded-xl border bg-slate-950 text-white text-xs sm:text-sm focus:outline-none min-h-[42px] ${
+                alertaValidacao && !responsavel.trim()
+                  ? 'border-rose-500 ring-2 ring-rose-500/30'
+                  : 'border-slate-700 focus:border-teal-500'
+              }`}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* =========================================================================
+          STEPPER SEQUENCIAL DE NAVEGAÇÃO ENTRE AS 4 ETAPAS (DESKTOP E MOBILE)
+          ========================================================================= */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
         {ETAPAS_CONFIG.map((et) => {
           const isAtiva = etapaAtiva === et.id;
           const isConcluida = et.valida && et.id < etapaAtiva;
@@ -458,31 +551,13 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
           </div>
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-teal-400 block">
-              Instrução Operacional · Etapa {etapaAtiva} de 5
+              Instrução Operacional · Etapa {etapaAtiva} de 4
             </span>
             <span className="text-xs text-slate-200 font-bold block mt-0.5">
               {ETAPAS_CONFIG[etapaAtiva - 1].acaoNecessaria}
             </span>
           </div>
         </div>
-
-        {/* Resumo Rápido da Identificação se preenchido e etapa > 1 */}
-        {etapaAtiva > 1 && placaManual.trim() && (
-          <div className="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-xs shrink-0">
-            <Truck size={14} className="text-teal-400 shrink-0" />
-            <span className="font-mono font-black text-white">{placaManual}</span>
-            <span className="text-slate-500">|</span>
-            <span className="text-slate-300 truncate max-w-[150px]">{motoristaManual || 'Motorista'}</span>
-            <button
-              type="button"
-              onClick={() => tentarNavegarEtapa(1)}
-              className="text-[11px] text-teal-400 hover:text-teal-300 underline ml-1 cursor-pointer"
-              title="Editar identificação do veículo"
-            >
-              Editar
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Mensagem de Alerta Bloqueante */}
@@ -526,184 +601,9 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
           ========================================================================= */}
       <form onSubmit={handleFinalSubmit} className="space-y-6">
         {/* =====================================================================
-            ETAPA 1: IDENTIFICAÇÃO DO VEÍCULO E MOTORISTA
+            ETAPA 1: INSPEÇÃO DE VAZAMENTO DE ÓLEO E COMBUSTÍVEL (BLOQUEANTE)
             ===================================================================== */}
         {etapaAtiva === 1 && (
-          <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5 shadow-lg animate-fade-in">
-            <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-teal-500/15 text-teal-400 flex items-center justify-center border border-teal-500/30 shrink-0">
-                  <Truck size={20} />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-white">
-                    Etapa 1 — Identificação do Veículo e Entrada
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Selecione um caminhão que já esteja na fila da Portaria ou informe os dados diretamente.
-                  </p>
-                </div>
-              </div>
-
-              <span className={`text-[11px] font-black px-3 py-1 rounded-full border ${isEtapa1Valida ? 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60' : 'bg-amber-950/70 text-amber-300 border-amber-700/60'}`}>
-                {isEtapa1Valida ? 'Preenchido' : 'Obrigatório'}
-              </span>
-            </div>
-
-            {/* Fila Rápida de Caminhões na Portaria */}
-            {veiculos.filter(v => v.status === 'Portaria' && !v.bloqueado).length > 0 && (
-              <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Caminhões aguardando na Portaria (Clique para vincular):
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                  {veiculos
-                    .filter(v => v.status === 'Portaria' && !v.bloqueado)
-                    .map(v => {
-                      const isSel = veiculoId === v.id || placaManual === v.placa;
-                      return (
-                        <button
-                          key={v.id}
-                          type="button"
-                          onClick={() => {
-                            onSelecionarVeiculo(v.id);
-                            setAlertaValidacao(null);
-                          }}
-                          className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between min-h-[48px] ${
-                            isSel
-                              ? 'border-teal-500 bg-teal-500/20 text-white shadow-xs ring-1 ring-teal-500/40'
-                              : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-teal-500/40'
-                          }`}
-                        >
-                          <div>
-                            <span className="font-mono font-black text-xs block text-white">
-                              {v.placa}
-                            </span>
-                            <span className="text-[10px] text-slate-400 block truncate">
-                              {v.motorista} · {v.operacao}
-                            </span>
-                          </div>
-                          {isSel && <CheckCircle2 size={16} className="text-teal-400" />}
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
-
-            {/* Campos Manuais de Placa e Responsável */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Vincular da Fila do Pátio
-                </label>
-                <select
-                  value={veiculoId}
-                  onChange={e => {
-                    onSelecionarVeiculo(e.target.value);
-                    setAlertaValidacao(null);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-white text-xs font-semibold focus:border-teal-500 focus:outline-none min-h-[44px]"
-                >
-                  <option value="">Selecione ou digite abaixo</option>
-                  {veiculos.map(v => (
-                    <option key={v.id} value={v.id}>
-                      {v.placa} · {v.motorista} ({v.operacao})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Placa do Veículo *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="ABC1D23"
-                  value={placaManual}
-                  onChange={e => {
-                    onAtualizarPlaca(e.target.value.toUpperCase());
-                    setAlertaValidacao(null);
-                  }}
-                  className={`w-full px-3 py-2.5 rounded-xl border bg-slate-950 text-white text-sm font-mono font-bold uppercase focus:outline-none min-h-[44px] ${
-                    alertaValidacao && !placaManual.trim()
-                      ? 'border-rose-500 ring-2 ring-rose-500/30'
-                      : 'border-slate-700 focus:border-teal-500'
-                  }`}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                  Responsável pelo Checklist *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Nome do conferente / operador"
-                  value={responsavel}
-                  onChange={e => {
-                    onAtualizarResponsavel(e.target.value);
-                    setAlertaValidacao(null);
-                  }}
-                  className={`w-full px-3 py-2.5 rounded-xl border bg-slate-950 text-white text-sm focus:outline-none min-h-[44px] ${
-                    alertaValidacao && !responsavel.trim()
-                      ? 'border-rose-500 ring-2 ring-rose-500/30'
-                      : 'border-slate-700 focus:border-teal-500'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {/* Nome do Motorista Opcional */}
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                Nome do Motorista (Opcional)
-              </label>
-              <input
-                type="text"
-                placeholder="Nome do motorista transportador"
-                value={motoristaManual}
-                onChange={e => onAtualizarMotorista(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-white text-xs focus:outline-none focus:border-teal-500 min-h-[44px]"
-              />
-            </div>
-
-            {/* Botão de Avanço Bloqueante da Etapa 1 */}
-            <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <span className="text-xs text-slate-400">
-                {!isEtapa1Valida && (
-                  <span className="text-amber-400 font-bold flex items-center gap-1.5">
-                    <Info size={15} />
-                    Informe a placa do veículo e o responsável para liberar a verificação 2.
-                  </span>
-                )}
-                {isEtapa1Valida && (
-                  <span className="text-emerald-400 font-bold flex items-center gap-1.5">
-                    <CheckCircle2 size={15} />
-                    Veículo e conferente identificados com sucesso.
-                  </span>
-                )}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => tentarNavegarEtapa(2)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-slate-950 font-black text-xs sm:text-sm shadow-md transition cursor-pointer min-h-[48px]"
-              >
-                <span>Confirmar e Avançar para Verificação 2</span>
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* =====================================================================
-            ETAPA 2: INSPEÇÃO DE VAZAMENTO DE ÓLEO E COMBUSTÍVEL (BLOQUEANTE)
-            ===================================================================== */}
-        {etapaAtiva === 2 && (
           <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5 shadow-lg animate-fade-in">
             <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
               <div className="flex items-center gap-3">
@@ -716,7 +616,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
                       Check Bloqueante
                     </span>
                     <h3 className="text-base font-black text-white">
-                      Etapa 2 — Vazamento de Óleo ou Combustível
+                      Etapa 1 — Vazamento de Óleo ou Combustível
                     </h3>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
@@ -843,22 +743,13 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
             </div>
 
             {/* Botões de Navegação */}
-            <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-end gap-3">
               <button
                 type="button"
-                onClick={() => tentarNavegarEtapa(1)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer min-h-[44px]"
-              >
-                <ChevronLeft size={16} />
-                <span>Voltar para Etapa 1</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => tentarNavegarEtapa(3)}
+                onClick={() => tentarNavegarEtapa(2)}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-slate-950 font-black text-xs sm:text-sm shadow-md transition cursor-pointer min-h-[48px]"
               >
-                <span>Confirmar e Avançar para Etapa 3</span>
+                <span>Confirmar e Avançar para Etapa 2</span>
                 <ChevronRight size={16} />
               </button>
             </div>
@@ -866,9 +757,9 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
         )}
 
         {/* =====================================================================
-            ETAPA 3: CONDIÇÃO DE LIMPEZA DA CARROCERIA
+            ETAPA 2: CONDIÇÃO DE LIMPEZA DA CARROCERIA
             ===================================================================== */}
-        {etapaAtiva === 3 && (
+        {etapaAtiva === 2 && (
           <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5 shadow-lg animate-fade-in">
             <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
               <div className="flex items-center gap-3">
@@ -877,7 +768,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
                 </div>
                 <div>
                   <h3 className="text-base font-black text-white">
-                    Etapa 3 — Limpeza e Varrição da Carroceria
+                    Etapa 2 — Limpeza e Varrição da Carroceria
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Avalie se a carroceria está limpa e seca para o café ou se necessita de limpeza.
@@ -976,16 +867,16 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
             <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => tentarNavegarEtapa(2)}
+                onClick={() => tentarNavegarEtapa(1)}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer min-h-[44px]"
               >
                 <ChevronLeft size={16} />
-                <span>Voltar para Etapa 2</span>
+                <span>Voltar para Etapa 1</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => tentarNavegarEtapa(4)}
+                onClick={() => tentarNavegarEtapa(3)}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-slate-950 font-black text-xs sm:text-sm shadow-md transition cursor-pointer min-h-[48px]"
               >
                 <span>Confirmar e Avançar para Fotos</span>
@@ -996,9 +887,9 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
         )}
 
         {/* =====================================================================
-            ETAPA 4: FOTOGRAFIAS E EVIDÊNCIAS OPERACIONAIS
+            ETAPA 3: FOTOGRAFIAS E EVIDÊNCIAS OPERACIONAIS
             ===================================================================== */}
-        {etapaAtiva === 4 && (
+        {etapaAtiva === 3 && (
           <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5 shadow-lg animate-fade-in">
             <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
               <div className="flex items-center gap-3">
@@ -1007,7 +898,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
                 </div>
                 <div>
                   <h3 className="text-base font-black text-white">
-                    Etapa 4 — Registro de Fotografias e Evidências
+                    Etapa 3 — Registro de Fotografias e Evidências
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
                     {isContainer
@@ -1150,16 +1041,16 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
             <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => tentarNavegarEtapa(3)}
+                onClick={() => tentarNavegarEtapa(2)}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer min-h-[44px]"
               >
                 <ChevronLeft size={16} />
-                <span>Voltar para Etapa 3</span>
+                <span>Voltar para Etapa 2</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => tentarNavegarEtapa(5)}
+                onClick={() => tentarNavegarEtapa(4)}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 text-slate-950 font-black text-xs sm:text-sm shadow-md transition cursor-pointer min-h-[48px]"
               >
                 <span>Avançar para Liberação Final</span>
@@ -1170,9 +1061,9 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
         )}
 
         {/* =====================================================================
-            ETAPA 5: RESUMO, OCORRÊNCIAS E LIBERAÇÃO FINAL
+            ETAPA 4: RESUMO, OCORRÊNCIAS E LIBERAÇÃO FINAL
             ===================================================================== */}
-        {etapaAtiva === 5 && (
+        {etapaAtiva === 4 && (
           <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 space-y-5 shadow-lg animate-fade-in">
             <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
               <div className="flex items-center gap-3">
@@ -1181,7 +1072,7 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
                 </div>
                 <div>
                   <h3 className="text-base font-black text-white">
-                    Etapa 5 — Resumo e Liberação Operacional da Portaria
+                    Etapa 4 — Resumo e Liberação Operacional da Portaria
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Revise os checks confirmados antes de concluir e emitir o direcionamento do veículo.
@@ -1272,11 +1163,11 @@ export const PortariaSequentialChecklist: React.FC<PortariaSequentialChecklistPr
             <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => tentarNavegarEtapa(4)}
+                onClick={() => tentarNavegarEtapa(3)}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer min-h-[44px]"
               >
                 <ChevronLeft size={16} />
-                <span>Voltar para Etapa 4</span>
+                <span>Voltar para Etapa 3</span>
               </button>
 
               <div className="w-full sm:w-auto">

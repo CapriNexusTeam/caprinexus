@@ -42,6 +42,7 @@ import { CHECKLIST_CONFIGS_BY_ROLE } from '../constants';
 import { CadastrarEntradaModal } from '../components/CadastrarEntradaModal';
 import { ManualPortariaModal } from '../components/ManualPortariaModal';
 import { PortariaSequentialChecklist } from '../components/PortariaSequentialChecklist';
+import { useAuth } from '../../../context/AuthContext';
 import { cn } from '../../../utils/cn';
 
 interface ChecklistsAcessoTabProps {
@@ -148,6 +149,12 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   motoristasHistorico = [],
   onRegistrarMotorista
 }) => {
+  const { user: authUser } = useAuth();
+  const defaultResponsavel = useMemo(() => {
+    const raw = (authUser as any)?.full_name || (authUser as any)?.name || authUser?.username || authUser?.email?.split('@')[0];
+    return raw ? String(raw) : 'Operador Local';
+  }, [authUser]);
+
   const acessoEfetivo: PerfilAcessoChecklist = useMemo(() => {
     const normalizar = (val: string | undefined): PerfilAcessoChecklist => {
       if (!val) return 'portaria';
@@ -182,7 +189,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
   const [veiculoId, setVeiculoId] = useState<string>(veiculoPreSelecionado?.id || '');
   const [placaManual, setPlacaManual] = useState<string>(veiculoPreSelecionado?.placa || '');
   const [motoristaManual, setMotoristaManual] = useState<string>(veiculoPreSelecionado?.motorista || '');
-  const [responsavel, setResponsavel] = useState<string>('Operador Local');
+  const [responsavel, setResponsavel] = useState<string>(defaultResponsavel);
   const [respostas, setRespostas] = useState<Record<string, RespostaChecklist>>({});
   const [observacaoGeral, setObservacaoGeral] = useState<string>('');
   const [fotosLocais, setFotosLocais] = useState<FotoEvidencia[]>([]);
@@ -194,7 +201,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     setVeiculoId(reg.veiculoId || '');
     setPlacaManual(reg.placa || '');
     setMotoristaManual(reg.motorista || '');
-    setResponsavel(reg.responsavel || 'Operador Local');
+    setResponsavel(reg.responsavel || defaultResponsavel);
     setRespostas(reg.respostas || {});
     setObservacaoGeral(reg.observacaoGeral || '');
     setFotosLocais(reg.fotos || []);
@@ -208,7 +215,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     setVeiculoId('');
     setPlacaManual('');
     setMotoristaManual('');
-    setResponsavel('Operador Local');
+    setResponsavel(defaultResponsavel);
     setRespostas({});
     setObservacaoGeral('');
     setFotosLocais([]);
@@ -688,11 +695,57 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     });
 
     const agora = new Date();
+    const placaLimpa = placaManual.trim().toUpperCase();
+    const veiculoExistente = veiculos.find(
+      v => v.id === veiculoId || (placaLimpa && v.placa.toUpperCase() === placaLimpa)
+    );
+    let veiculoIdFinal = veiculoExistente?.id || veiculoId || undefined;
+
+    if (acessoEfetivo === 'portaria' && !veiculoExistente && placaLimpa && onAdicionarVeiculo) {
+      const novoVeiculoId = `patio_v_${Date.now()}`;
+      veiculoIdFinal = novoVeiculoId;
+      const novoVeiculo: VeiculoPatio = {
+        id: novoVeiculoId,
+        placa: placaLimpa,
+        motorista: motoristaManual.trim() || 'Motorista não informado',
+        transportadora: 'Entrada Direta Portaria',
+        operacao: 'Recebimento Próprio',
+        forracao: 'Pendente',
+        embarcadorExigeValidacao: false,
+        dataEntrada: agora.toISOString().slice(0, 10),
+        horaEntrada: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        status: bloqueanteReprovado ? 'Portaria' : 'Balança',
+        bloqueado: bloqueanteReprovado,
+        motivoBloqueio: bloqueanteReprovado ? 'Reprovação bloqueante no Checklist da Portaria' : undefined,
+        fotos: todasFotos,
+        checklistsConcluidos: { portaria: !bloqueanteReprovado },
+        criadoEm: agora.toISOString(),
+        auditoriaHistorico: [
+          {
+            etapa: 'Portaria',
+            responsavel: responsavel.trim(),
+            dataHora: agora.toLocaleString('pt-BR'),
+            transicao: bloqueanteReprovado ? 'Portaria (Bloqueado)' : 'Portaria ➔ Balança',
+            observacao: bloqueanteReprovado ? 'Entrada bloqueada via Checklist da Portaria' : 'Entrada registrada e liberada via Checklist da Portaria'
+          }
+        ]
+      };
+      onAdicionarVeiculo(novoVeiculo);
+      if (motoristaManual.trim() && onRegistrarMotorista) {
+        onRegistrarMotorista({
+          placa: placaLimpa,
+          motorista: motoristaManual.trim(),
+          transportadora: 'Entrada Direta Portaria',
+          ultimaVisita: agora.toISOString().slice(0, 10)
+        });
+      }
+    }
+
     const registro: RegistroChecklistAcesso = {
       id: checklistEmEdicaoId || `chk_${acessoEfetivo}_${Date.now()}`,
       acesso: acessoEfetivo,
-      veiculoId: veiculoId || undefined,
-      placa: placaManual.trim().toUpperCase(),
+      veiculoId: veiculoIdFinal,
+      placa: placaLimpa,
       motorista: motoristaManual.trim() || undefined,
       data: agora.toISOString().slice(0, 10),
       responsavel: responsavel.trim(),
@@ -837,6 +890,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       {acessoEfetivo === 'portaria' ? (
         <PortariaSequentialChecklist
           veiculos={veiculos}
+          motoristasHistorico={motoristasHistorico}
           veiculoId={veiculoId}
           placaManual={placaManual}
           motoristaManual={motoristaManual}
