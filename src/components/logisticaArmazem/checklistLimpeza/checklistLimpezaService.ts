@@ -1,5 +1,11 @@
 import { canUserApproveEtapa8Limpeza, hasSubTabPermission } from '../../../rbac';
-import { db, storage } from '../../../services/firebaseConfig';
+import { storage } from '../../../services/firebaseConfig';
+import {
+  fetchCollectionFromTurso,
+  saveCollectionDocToTurso,
+  batchSaveCollectionDocsToTurso,
+  deleteCollectionDocFromTurso
+} from '../../../services/tursoService';
 import {
   AprovacaoFinalFilipe,
   AprovacaoLiberacaoRecebimento,
@@ -772,19 +778,27 @@ export class ChecklistLimpezaService {
       };
 
       let revalidatedMigration = false;
-      this.unsubscribeFirestore = db.collection(CHECKLIST_LIMPEZA_COLLECTION).onSnapshot(
-        snapshot => {
-          const fromServer = !snapshot.metadata?.fromCache;
-          processarSnapshotDocs(snapshot.docs, fromServer);
-          if (!revalidatedMigration && fromServer) {
+      const syncFromTurso = async () => {
+        try {
+          const rows = await fetchCollectionFromTurso<ChecklistLimpezaLinha>(CHECKLIST_LIMPEZA_COLLECTION);
+          const docs = rows
+            .filter(r => r && r.id)
+            .map(r => ({ id: r.id, data: () => r }));
+          processarSnapshotDocs(docs, true);
+          if (!revalidatedMigration) {
             revalidatedMigration = true;
             this.migrarRegistrosLocaisParaNuvem().catch(() => {});
           }
-        },
-        error => {
-          console.warn('[ChecklistLimpezaService] Erro Firestore onSnapshot (mantendo cache local):', error);
+        } catch (error) {
+          console.warn('[ChecklistLimpezaService] Erro ao sincronizar com Turso (mantendo cache local):', error);
         }
-      );
+      };
+
+      void syncFromTurso();
+      const intervalId = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        void syncFromTurso();
+      }, 10000);
 
       // Despertar imediato em Mobile/PWA após retorno de segundo plano ou reconexão
       let lastRevalidateAt = 0;
@@ -793,16 +807,16 @@ export class ChecklistLimpezaService {
         const now = Date.now();
         if (now - lastRevalidateAt < 2500) return;
         lastRevalidateAt = now;
-        db.collection(CHECKLIST_LIMPEZA_COLLECTION)
-          .get({ source: 'server' })
-          .then(snap => processarSnapshotDocs(snap.docs, true))
-          .catch(() => {});
+        void syncFromTurso();
       };
       window.addEventListener('focus', revalidateFromServer);
       window.addEventListener('online', revalidateFromServer);
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', revalidateFromServer);
       }
+      this.unsubscribeFirestore = () => {
+        clearInterval(intervalId);
+      };
       this.cleanupWindowListeners = () => {
         window.removeEventListener('focus', revalidateFromServer);
         window.removeEventListener('online', revalidateFromServer);
@@ -811,7 +825,7 @@ export class ChecklistLimpezaService {
         }
       };
     } catch (e) {
-      console.warn('[ChecklistLimpezaService] Falha ao configurar onSnapshot central:', e);
+      console.warn('[ChecklistLimpezaService] Falha ao configurar sincronização Turso:', e);
     }
   }
 
@@ -829,39 +843,35 @@ export class ChecklistLimpezaService {
       const tombstones = this.getTombstones();
       const knownRemote = this.getKnownRemoteIds();
 
-      const snap = await db.collection(CHECKLIST_LIMPEZA_COLLECTION).get({ source: 'server' });
-      const remoteIds = new Set(snap.docs.map(d => d.id));
+      const remoteRows = await fetchCollectionFromTurso<ChecklistLimpezaLinha>(CHECKLIST_LIMPEZA_COLLECTION);
+      const remoteIds = new Set(remoteRows.map(d => d?.id).filter(Boolean) as string[]);
 
-      const batch = db.batch();
-      let migrouAlgum = false;
+      const toUpload: Array<{ docId: string; payload: Record<string, any> }> = [];
       for (const item of locais) {
         if (item && item.id && !remoteIds.has(item.id) && !tombstones.has(item.id) && !knownRemote.has(item.id)) {
           const preparado = await this.offloadFotosParaStorageSeNecessario(item);
-          const docRef = db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(item.id);
-          batch.set(docRef, sanitizeFirestoreDoc(preparado), { merge: true });
-          migrouAlgum = true;
+          toUpload.push({ docId: item.id, payload: sanitizeFirestoreDoc(preparado) });
         }
       }
-      if (migrouAlgum) {
-        await batch.commit();
+      if (toUpload.length > 0) {
+        await batchSaveCollectionDocsToTurso(CHECKLIST_LIMPEZA_COLLECTION, toUpload);
       }
     } catch (e) {
-      console.warn('[ChecklistLimpezaService] Aviso ao migrar registros locais para nuvem:', e);
+      console.warn('[ChecklistLimpezaService] Aviso ao migrar registros locais para Turso:', e);
     }
   }
 
   /**
-   * Salva ou atualiza um documento no banco de dados central Firestore com isolamento garantido.
+   * Salva ou atualiza um documento no Turso com isolamento garantido.
    */
   static async salvarChecklistNoFirestore(checklist: ChecklistLimpezaLinha): Promise<void> {
     try {
       if (typeof window !== 'undefined') {
         const isolado = this.normalizarChecklistIsolamento(checklist);
-        const docRef = db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(isolado.id);
-        await docRef.set(sanitizeFirestoreDoc(isolado));
+        await saveCollectionDocToTurso(CHECKLIST_LIMPEZA_COLLECTION, isolado.id, sanitizeFirestoreDoc(isolado));
       }
     } catch (e) {
-      console.warn('[ChecklistLimpezaService] Aviso ao persistir no Firestore:', e);
+      console.warn('[ChecklistLimpezaService] Aviso ao persistir no Turso:', e);
     }
   }
 
@@ -965,7 +975,9 @@ export class ChecklistLimpezaService {
       const payload = sanitizeFirestoreDoc(isolado);
       const writePromise = override
         ? override(isolado)
-        : db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(isolado.id).set(payload);
+        : saveCollectionDocToTurso(CHECKLIST_LIMPEZA_COLLECTION, isolado.id, payload).then(ok => {
+            if (!ok) throw new Error('Falha ao confirmar persistência no Turso.');
+          });
 
       await Promise.race([
         writePromise,
@@ -1003,15 +1015,15 @@ export class ChecklistLimpezaService {
   }
 
   /**
-   * Exclui um documento do banco de dados central Firestore.
+   * Exclui um documento do banco de dados central Turso.
    */
   static async excluirChecklistDoFirestore(id: string): Promise<void> {
     try {
       if (typeof window !== 'undefined') {
-        await db.collection(CHECKLIST_LIMPEZA_COLLECTION).doc(id).delete();
+        await deleteCollectionDocFromTurso(CHECKLIST_LIMPEZA_COLLECTION, id);
       }
     } catch (e) {
-      console.warn('[ChecklistLimpezaService] Aviso ao excluir do Firestore:', e);
+      console.warn('[ChecklistLimpezaService] Aviso ao excluir do Turso:', e);
     }
   }
 

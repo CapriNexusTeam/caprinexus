@@ -1,7 +1,6 @@
 // src/services/projetosPdcaData.ts
 // Camada Oficial de Dados, Persistência no Firestore, Regras de Acesso e Notificações do PDCA
 
-import { db } from './firebaseConfig';
 import {
   fetchCollectionFromTurso,
   fetchCollectionDocFromTurso,
@@ -142,22 +141,6 @@ export async function getNextProjetoCodigo(): Promise<string> {
         if (num > maxExisting) maxExisting = num;
       }
     });
-
-    if (maxExisting === 0) {
-      try {
-        const snap = await db.collection('projetos_pdca').get();
-        snap.docs.forEach((d) => {
-          const cod = (d.data().codigo || '') as string;
-          const match = cod.match(/^PRJ-(\d+)$/i);
-          if (match) {
-            const num = parseInt(match[1], 10);
-            if (num > maxExisting) maxExisting = num;
-          }
-        });
-      } catch {
-        // Fallback silencioso
-      }
-    }
 
     nextNum = Math.max(1, maxExisting + 1);
     await saveCollectionDocToTurso('projetos_pdca_counters', 'main', {
@@ -437,19 +420,6 @@ async function loadPdcaCollectionWithFallback<T extends { id: string }>(
     });
   } catch {
     // Fallback silencioso
-  }
-
-  if (merged.size === 0) {
-    try {
-      const snap = await db.collection(collectionName).get();
-      snap.docs.forEach(d => {
-        if (!merged.has(d.id)) {
-          merged.set(d.id, { id: d.id, ...(d.data() as any) } as T);
-        }
-      });
-    } catch {
-      // Fallback silencioso caso Firestore legado não permita leitura
-    }
   }
 
   if (merged.size > 0) {

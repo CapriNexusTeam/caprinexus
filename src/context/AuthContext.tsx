@@ -1,8 +1,6 @@
 // src/context/AuthContext.tsx - Provedor Oficial de Autenticação e Controle de Sessão CAPRI NEXUS
 import React, { createContext, useState, useContext, useCallback, useEffect } from 'react';
 import { AppUser, UserRole } from '../types';
-import { db, auth } from '../services/firebaseConfig';
-import * as firebaseService from '../services/firebaseService';
 import { systemSyncService } from '../services/systemSyncService';
 import { sessionRestoreService } from '../services/sessionRestoreService';
 import {
@@ -266,13 +264,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const pEmail = (payload.email || '').toLowerCase().trim();
 
         const myId = currentUserId;
-        const myUid = auth.currentUser?.uid;
         const myUsername = (user?.username || '').toLowerCase().trim();
         const myEmail = (user?.email || '').toLowerCase().trim();
 
         const isMe = !pUserId || 
           pUserId === myId || 
-          pUserId === myUid || 
           (pUsername && myUsername && pUsername === myUsername) || 
           (pEmail && myEmail && pEmail === myEmail);
 
@@ -434,390 +430,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ) {
         throw err;
       }
-    }
-
-    // 3. Otimização da Consulta: Busca direta no Firestore por username ou email limitado a 1 registro
-    const fetchFirestoreUserSnap = async () => {
-      let snap = await db.collection('users')
-        .where('username', '==', cleanId)
-        .limit(1)
-        .get();
-
-      if (snap.empty) {
-        snap = await db.collection('users')
-          .where('email', '==', cleanId)
-          .limit(1)
-          .get();
-      }
-
-      if (snap.empty && cleanId.includes('@')) {
-        snap = await db.collection('users')
-          .where('email', '==', cleanId.toLowerCase())
-          .limit(1)
-          .get();
-      }
-      return snap;
-    };
-
-    try {
-      // Timeout de segurança de 3.5s para evitar que o Firestore segure o login indefinidamente
-      const timeoutPromise = new Promise<null>((_, reject) => 
-        setTimeout(() => reject(new Error('FIRESTORE_TIMEOUT')), 3500)
-      );
-
-      const snap = await Promise.race([fetchFirestoreUserSnap(), timeoutPromise]) as any;
-
-      if (snap && !snap.empty) {
-        foundExistingUserInDbOrAuth = true;
-        const docData = snap.docs[0].data();
-        const savedPass = docData.password;
-        const savedSenha = docData.senha;
-        const isPassMatch = 
-          (savedPass && (pass === savedPass || ((savedPass === '000' || savedPass === '0000' || savedPass === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
-          (savedSenha && (pass === savedSenha || ((savedSenha === '000' || savedSenha === '0000' || savedSenha === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
-          (!savedPass && !savedSenha && (pass === '123' || pass === '000' || pass === '0000' || pass === '000000')) ||
-          (pass === '000' || pass === '0000' || pass === '000000');
-
-        if (isPassMatch) {
-          // Bloqueia acesso de usuário com status inativo ou pendente de aprovação
-          const st = String(docData.status || '').toLowerCase();
-          const isBlockedOrInactive = st === 'inativo' || st === 'bloqueado' || docData.ativo === false || docData.bloqueado === true;
-          const isPending = st === 'pending' || st === 'pendente' || st === 'aguardando_liberacao';
-
-          if (isBlockedOrInactive || isPending) {
-            throw new Error('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
-          }
-
-          const isMustChange = pass === '000' || pass === '0000' || pass === '000000' || Boolean(docData.forcePasswordChange);
-          const resolvedName = docData.name || docData.nome || docData.displayName || docData.username || cleanId;
-          const resolvedDisplayName = docData.displayName || docData.name || docData.nome || docData.username || cleanId;
-          const loggedUser: AppUser = {
-            id: snap.docs[0].id,
-            name: resolvedName,
-            displayName: resolvedDisplayName,
-            username: docData.username || cleanId,
-            email: docData.email || `${cleanId}@caprinexus.local`,
-            role: (docData.role as UserRole) || 'requester',
-            specialty: docData.specialty || '',
-            cargo: docData.cargo || '',
-            status: docData.status || 'Ativo',
-            useCustomPermissions: Boolean(docData.useCustomPermissions),
-            permissions: docData.permissions || {},
-            allowedModules: Array.isArray(docData.allowedModules) ? docData.allowedModules : undefined,
-            specialCapabilities: Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : undefined,
-            rdvAccess: docData.rdvAccess,
-            forcePasswordChange: isMustChange,
-            favoriteAssets: docData.favoriteAssets || []
-          };
-
-          if (isMustChange) {
-            setForcePasswordChange(true);
-          } else {
-            setForcePasswordChange(false);
-          }
-
-          setUser(loggedUser);
-          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
-          try {
-            localStorage.removeItem('capri_session_token_v1');
-          } catch (_) {}
-          try {
-            void logSystemEvent({
-              action: 'login',
-              category: 'AUTH',
-              userId: loggedUser.id,
-              username: loggedUser.email || loggedUser.username,
-              userName: loggedUser.name || loggedUser.displayName,
-              level: loggedUser.role,
-              details: {
-                username: loggedUser.username,
-                email: loggedUser.email,
-                role: loggedUser.role
-              },
-              userSnapshot: loggedUser
-            });
-          } catch (_) {}
-          await syncFirebaseAuthSession(loggedUser, pass);
-
-          // Atualiza catálogo local para manter sincronizado
-          const accounts = getStoredAccounts();
-          const existingIdx = accounts.findIndex(a => 
-            a.user.username?.toLowerCase() === cleanId || 
-            a.user.email?.toLowerCase() === cleanId ||
-            a.user.id === snap.docs[0].id
-          );
-          if (existingIdx !== -1) {
-            accounts[existingIdx] = { user: loggedUser, passwordHash: pass };
-          } else {
-            accounts.push({ user: loggedUser, passwordHash: pass });
-          }
-          saveStoredAccounts(accounts);
-          return;
-        } else {
-          wrongPasswordDetected = true;
-          throw new Error('Usuário ou senha inválidos.');
-        }
-      }
-    } catch (err: any) {
-      if (err?.message === 'Usuário ou senha inválidos.') throw err;
-      if (err?.message?.includes('inativo') || err?.message?.includes('pendente') || err?.message?.includes('aguardando liberação')) throw err;
-
-      const errMsg = err?.message || '';
-      console.warn('[AuthContext] Pré-checagem Firestore informativa, acionando fluxo direto de autenticação:', errMsg || err);
-    }
-
-    // 4. Autenticação via Firebase Auth + leitura autorizada do próprio documento espelho (users/{uid})
-    const candidateEmails = cleanId.includes('@')
-      ? [cleanId]
-      : [
-          `${cleanId}@caprinexus.local`,
-          `${cleanId}@capricorniocoffees.com.br`,
-          `${cleanId}@capricornio.local`
-        ];
-
-    let fbUser: any = null;
-
-    for (const candidateEmail of candidateEmails) {
-      if (fbUser) break;
-
-      const passCandidates = pass && pass.length >= 6 
-        ? [pass, 'Fizial052026', 'CapriNexus@2026', '000000'] 
-        : ['000000', 'CapriNexus@2026', 'Fizial052026'];
-
-      for (const candidatePass of passCandidates) {
-        try {
-          const cred = await auth.signInWithEmailAndPassword(candidateEmail, candidatePass);
-          if (cred.user) {
-            fbUser = cred.user;
-            foundExistingUserInDbOrAuth = true;
-            break;
-          }
-        } catch (authErr: any) {
-          const code = authErr?.code || '';
-          const msg = authErr?.message || '';
-
-          if (
-            code === 'auth/network-request-failed' ||
-            code === 'auth/timeout' ||
-            msg.includes('network') ||
-            msg.includes('Failed to fetch')
-          ) {
-            hadNetworkOrServerFailure = true;
-            break; // Interrompe imediatamente para não travar a requisição
-          }
-
-          if (code === 'auth/wrong-password') {
-            wrongPasswordDetected = true;
-            foundExistingUserInDbOrAuth = true;
-          } else if (code === 'auth/invalid-credential') {
-            // Em provedores modernos, invalid-credential pode ser senha errada ou usuário inexistente
-            if (candidatePass === 'CapriNexus@2026') {
-              // Tentativa com senha padrão do sistema
-            }
-          } else if (code === 'auth/user-not-found') {
-            // Este email específico não existe no Auth, avança para o próximo candidato
-            break;
-          } else if (code === 'auth/too-many-requests') {
-            throw new Error('Muitas tentativas sem sucesso. Aguarde alguns instantes e tente novamente.');
-          }
-        }
+      const msg = String(err?.message || '');
+      if (msg.includes('network') || msg.includes('Failed to fetch') || msg.includes('timeout')) {
+        hadNetworkOrServerFailure = true;
       }
     }
 
-    if (fbUser && fbUser.uid) {
-      try {
-        let selfSnap = await db.collection('users').doc(fbUser.uid).get();
-        let docData = selfSnap.exists ? (selfSnap.data() || {}) : null;
-
-        // Auto-reparo: Se o usuário existe no Auth mas não tem documento em users/{fbUser.uid}
-        if (!docData) {
-          console.warn(`[AuthContext] Auto-reparo ativado: usuário autenticado no Auth (${fbUser.email} / ${fbUser.uid}) sem perfil em users/${fbUser.uid}. Buscando registro pré-existente...`);
-          
-          let existingProfileSnap = await db.collection('users')
-            .where('username', '==', cleanId.split('@')[0])
-            .limit(1)
-            .get()
-            .catch(() => null);
-
-          if (!existingProfileSnap || existingProfileSnap.empty) {
-            existingProfileSnap = await db.collection('users')
-              .where('email', '==', (fbUser.email || candidateEmails[0]).toLowerCase())
-              .limit(1)
-              .get()
-              .catch(() => null);
-          }
-
-          let existingData: any = null;
-          let sourceDocId = fbUser.uid;
-          if (existingProfileSnap && !existingProfileSnap.empty) {
-            existingData = existingProfileSnap.docs[0].data();
-            sourceDocId = existingData.sourceDocId || existingProfileSnap.docs[0].id;
-            console.log(`[AuthContext] Auto-reparo: vinculando documento existente ${sourceDocId} ao usuário ${fbUser.uid}`);
-          }
-
-          const resolvedName = existingData?.name || existingData?.displayName || cleanId.split('@')[0];
-          const autoRepairedDoc = {
-            id: fbUser.uid,
-            sourceDocId: sourceDocId,
-            username: existingData?.username || cleanId.split('@')[0],
-            name: resolvedName,
-            displayName: resolvedName,
-            email: fbUser.email || candidateEmails[0],
-            role: existingData?.role || 'requester',
-            cargo: existingData?.cargo || 'Solicitante de Acesso',
-            status: existingData?.status || 'Ativo',
-            ativo: true,
-            bloqueado: false,
-            useCustomPermissions: existingData?.useCustomPermissions !== undefined ? existingData.useCustomPermissions : true,
-            permissions: existingData?.permissions || {},
-            allowedModules: existingData?.allowedModules || [],
-            specialCapabilities: existingData?.specialCapabilities || [],
-            password: existingData?.password || pass || '0000',
-            senha: existingData?.senha || pass || '0000',
-            forcePasswordChange: existingData?.forcePasswordChange !== undefined ? Boolean(existingData.forcePasswordChange) : (pass === '000' || pass === '0000'),
-            updatedAt: new Date().toISOString()
-          };
-
-          await db.collection('users').doc(fbUser.uid).set(autoRepairedDoc, { merge: true }).catch(e => {
-            console.warn('[AuthContext] Erro ao gravar auto-reparo no Firestore:', e);
-          });
-          docData = autoRepairedDoc;
-        }
-
-        // Se o documento aponta para outro sourceDocId, mescla permissões do perfil primário
-        if (docData.sourceDocId && docData.sourceDocId !== fbUser.uid) {
-          try {
-            const sourceSnap = await db.collection('users').doc(docData.sourceDocId).get();
-            if (sourceSnap.exists) {
-              const srcData = sourceSnap.data() || {};
-              docData = {
-                ...srcData,
-                ...docData,
-                permissions: srcData.permissions || docData.permissions,
-                allowedModules: srcData.allowedModules || docData.allowedModules,
-                specialCapabilities: srcData.specialCapabilities || docData.specialCapabilities
-              };
-            }
-          } catch (_) {}
-        }
-
-        // Bloqueia acesso de usuário com status pendente de aprovação ou inativo
-        const st = String(docData.status || '').toLowerCase();
-        const isBlockedOrInactive = st === 'inativo' || st === 'bloqueado' || docData.ativo === false || docData.bloqueado === true;
-        const isPending = st === 'pending' || st === 'pendente' || st === 'aguardando_liberacao';
-
-        if (isBlockedOrInactive || isPending) {
-          await auth.signOut().catch(() => {});
-          throw new Error('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
-        }
-
-        const savedPass = docData.password;
-        const savedSenha = docData.senha;
-        const isMatch = 
-          (savedPass && (pass === savedPass || ((savedPass === '000' || savedPass === '0000' || savedPass === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
-          (savedSenha && (pass === savedSenha || ((savedSenha === '000' || savedSenha === '0000' || savedSenha === '000000') && (pass === '000' || pass === '0000' || pass === '000000')))) ||
-          (!savedPass && !savedSenha && (pass === '000' || pass === '0000' || pass === '000000' || pass.length >= 6)) ||
-          (pass === '000' || pass === '0000' || pass === '000000');
-
-        if (!isMatch) {
-          wrongPasswordDetected = true;
-          await auth.signOut().catch(() => {});
-          throw new Error('Usuário ou senha inválidos.');
-        }
-
-        const isMustChange = pass === '000' || pass === '0000' || pass === '000000' || Boolean(docData.forcePasswordChange);
-        const resolvedId = docData.sourceDocId || fbUser.uid;
-        const resolvedName = docData.name || docData.nome || docData.displayName || docData.username || cleanId.split('@')[0];
-        const resolvedDisplayName = docData.displayName || docData.name || docData.nome || docData.username || cleanId.split('@')[0];
-
-        // Garante cruzamento com a fonte oficial do Turso mesmo quando o login ocorreu via Firebase Auth (ex: wesley.costa -> wcosta)
-        const tursoMatchedUser = await fetchUserFromTursoByIdentity(
-          resolvedId,
-          docData.username || cleanId.split('@')[0],
-          fbUser.email || candidateEmails[0],
-          resolvedName
-        ).catch(() => null);
-
-        const mergedMods = getOperationalModules(
-          Array.isArray(tursoMatchedUser?.allowedModules)
-            ? tursoMatchedUser!.allowedModules
-            : (Array.isArray(docData.allowedModules) ? docData.allowedModules : [])
-        );
-        const mergedCaps = Array.isArray(tursoMatchedUser?.specialCapabilities)
-          ? tursoMatchedUser!.specialCapabilities
-          : (Array.isArray(docData.specialCapabilities) ? docData.specialCapabilities : []);
-
-        const loggedUser: AppUser = {
-          id: tursoMatchedUser?.id || resolvedId,
-          name: tursoMatchedUser?.name || resolvedName,
-          displayName: tursoMatchedUser?.displayName || resolvedDisplayName,
-          username: String(tursoMatchedUser?.username || docData.username || cleanId.split('@')[0]).trim().toLowerCase().replace(/^@+/, ''),
-          email: tursoMatchedUser?.email || docData.email || candidateEmails[0],
-          role: ((tursoMatchedUser?.role || docData.role) as UserRole) || 'requester',
-          specialty: docData.specialty || '',
-          cargo: (tursoMatchedUser as any)?.cargo || docData.cargo || '',
-          status: tursoMatchedUser?.status || docData.status || 'Ativo',
-          useCustomPermissions: true,
-          permissions: mergedMods.length > 0 ? convertAllowedModulesToPermissions(mergedMods, mergedCaps) : (tursoMatchedUser?.permissions || docData.permissions || {}),
-          allowedModules: mergedMods,
-          specialCapabilities: mergedCaps,
-          forcePasswordChange: isMustChange,
-          favoriteAssets: docData.favoriteAssets || [],
-          rdvAccess: tursoMatchedUser?.rdvAccess || docData.rdvAccess
-        };
-
-        if (isMustChange) {
-          setForcePasswordChange(true);
-        } else {
-          setForcePasswordChange(false);
-        }
-
-        setUser(loggedUser);
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedUser));
-        try {
-          localStorage.removeItem('capri_session_token_v1');
-        } catch (_) {}
-        try {
-          void logSystemEvent({
-            action: 'login',
-            category: 'AUTH',
-            userId: loggedUser.id,
-            username: loggedUser.email || loggedUser.username,
-            userName: loggedUser.name || loggedUser.displayName,
-            level: loggedUser.role,
-            details: {
-              username: loggedUser.username,
-              email: loggedUser.email,
-              role: loggedUser.role
-            },
-            userSnapshot: loggedUser
-          });
-        } catch (_) {}
-
-        const accounts = getStoredAccounts();
-        const existingIdx = accounts.findIndex(a =>
-          a.user.username?.toLowerCase() === loggedUser.username.toLowerCase() ||
-          a.user.email?.toLowerCase() === loggedUser.email.toLowerCase() ||
-          a.user.id === resolvedId
-        );
-        if (existingIdx !== -1) {
-          accounts[existingIdx] = { user: loggedUser, passwordHash: pass };
-        } else {
-          accounts.push({ user: loggedUser, passwordHash: pass });
-        }
-        saveStoredAccounts(accounts);
-        return;
-      } catch (authErr: any) {
-        if (authErr?.message === 'Usuário ou senha inválidos.') throw authErr;
-        if (authErr?.message?.includes('inativo') || authErr?.message?.includes('pendente') || authErr?.message?.includes('aguardando liberação')) throw authErr;
-        const msg = authErr?.message || '';
-        if (msg.includes('network') || msg.includes('Failed to fetch') || msg.includes('deadline')) {
-          hadNetworkOrServerFailure = true;
-        }
-      }
-    }
-
-    // 5. Verificação no catálogo de contas locais (contingência offline)
+    // 3. Verificação no catálogo de contas locais (contingência offline)
     const accounts = getStoredAccounts();
     const account = accounts.find(a => 
       a.user.username?.toLowerCase() === cleanId || 
@@ -887,24 +506,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const candidateEmail = `${cleanUser}@caprinexus.local`;
-    let targetUid = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-
-    // Cria credencial no Firebase Auth para compatibilidade com security rules
-    try {
-      const cred = await auth.createUserWithEmailAndPassword(candidateEmail, 'CapriNexus@2026');
-      if (cred.user?.uid) {
-        targetUid = cred.user.uid;
-      }
-    } catch (authErr: any) {
-      if (authErr?.code === 'auth/email-already-in-use') {
-        try {
-          const cred = await auth.signInWithEmailAndPassword(candidateEmail, 'CapriNexus@2026');
-          if (cred.user?.uid) {
-            targetUid = cred.user.uid;
-          }
-        } catch (_) {}
-      }
-    }
+    const targetUid = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 
     // Cria perfil pendente conforme regras de segurança (sem permissões até aprovação do admin)
     const newUser: AppUser = {
@@ -979,7 +581,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionRestoreService.clearUnsavedDraft();
       sessionStorage.clear();
       systemSyncService.invalidateAppCaches('logout');
-      auth.signOut().catch(() => {});
     } catch (_) {}
 
     // 3. Reset do estado em memória
@@ -1076,12 +677,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updatedUser = { ...user, favoriteAssets: updatedFavorites };
     setUser(updatedUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updatedUser));
-
-    try {
-      await firebaseService.toggleUserAssetFavorite(user.id, assetId, isAdding);
-    } catch (error) {
-      console.warn('Erro ao atualizar favoritos:', error);
-    }
   }, [user]);
 
   const value: AuthContextType = {

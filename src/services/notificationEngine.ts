@@ -1,5 +1,8 @@
-import firebase from 'firebase/compat/app';
-import { db } from './firebaseConfig';
+import {
+  fetchCollectionFromTurso,
+  saveCollectionDocToTurso,
+  batchSaveCollectionDocsToTurso
+} from './tursoService';
 import { TalosNotification, NotificationPriority, NotificationSeverity, AppUser, View } from '../types';
 import { hasPermission } from '../rbac';
 
@@ -117,8 +120,8 @@ export function canUserAccessNotification(
   ) {
     const area = notif.dadosRelacionados?.area ||
       (modUpper === 'ALMOXARIFADO_EMBALAGEM' || dedupKey.includes('embalagem') ? 'embalagem' :
-       modUpper === 'ALMOXARIFADO_ADMINISTRATIVO' || dedupKey.includes('administrativo') ? 'administrativo' :
-       modUpper === 'ALMOXARIFADO_ARMAZEM' || dedupKey.includes('armazem') ? 'armazem' : undefined);
+        modUpper === 'ALMOXARIFADO_ADMINISTRATIVO' || dedupKey.includes('administrativo') ? 'administrativo' :
+          modUpper === 'ALMOXARIFADO_ARMAZEM' || dedupKey.includes('armazem') ? 'armazem' : undefined);
 
     if (area === 'embalagem') {
       return hasPermission(user, 'almoxarifado_embalagem', 'view');
@@ -219,9 +222,9 @@ export function canUserAccessNotification(
     entityType === 'armazem' ||
     entityType === 'checklist'
   ) {
-    const isFilipe = 
-      userName.includes('filipe') || 
-      userEmail.includes('filipe') || 
+    const isFilipe =
+      userName.includes('filipe') ||
+      userEmail.includes('filipe') ||
       (user.name || '').toLowerCase().includes('filipe');
     return (
       isFilipe ||
@@ -268,7 +271,7 @@ class NotificationEngineService {
       localStorage.removeItem('talos_read_notifications_v2');
       localStorage.removeItem('talos_dismissed_notifications_v2');
       localStorage.removeItem('talos_system_notifications_cache_v2');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   private loadLocalCache(): void {
@@ -280,13 +283,13 @@ class NotificationEngineService {
           parsed.forEach(n => this.localCache.set(n.id, n));
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   private saveLocalCache(notifications: TalosNotification[]): void {
     try {
       localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(notifications.slice(0, 100)));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   /**
@@ -341,41 +344,29 @@ class NotificationEngineService {
     };
 
     try {
-      const docRef = db.collection(NOTIFICATIONS_COLLECTION).doc(docId);
-      const existingDoc = await docRef.get();
-
-      if (existingDoc.exists) {
-        const existing = existingDoc.data() as TalosNotification;
-        // Se a notificação já existe e ainda está ativa, atualiza apenas mensagem e metadados se necessário
-        await docRef.update({
-          titulo: notificationData.titulo,
-          mensagem: notificationData.mensagem,
-          prioridade: notificationData.prioridade,
-          priority: notificationData.priority,
-          gravidade: notificationData.gravidade,
-          diasRestantes: notificationData.diasRestantes,
-          prazo: notificationData.prazo,
-          updatedAt: new Date(),
-        });
-        return docId;
-      }
-
-      // Se é inédito, cria o documento com id determinístico (filtrando undefined para o Firestore)
+      const existing = this.localCache.get(docId);
       const cleanPayload = Object.fromEntries(
-        Object.entries(notificationData).filter(([_, v]) => v !== undefined)
+        Object.entries({
+          ...(existing || {}),
+          ...notificationData,
+          readByUsers: existing?.readByUsers || notificationData.readByUsers || [],
+          dismissedByUsers: existing?.dismissedByUsers || notificationData.dismissedByUsers || [],
+          createdAt: (existing as any)?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        }).filter(([_, v]) => v !== undefined)
       );
-      await docRef.set({
-        ...cleanPayload,
-        createdAt: new Date(),
-      });
+      await saveCollectionDocToTurso(NOTIFICATIONS_COLLECTION, docId, cleanPayload);
 
       // Atualiza cache local
-      this.localCache.set(docId, notificationData);
+      this.localCache.set(docId, cleanPayload as TalosNotification);
       this.saveLocalCache(Array.from(this.localCache.values()));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
+      }
 
       return docId;
     } catch (err) {
-      console.warn('[NotificationEngine] Erro ao persistir no Firestore, utilizando cache offline:', err);
+      console.warn('[NotificationEngine] Erro ao persistir no Turso, utilizando cache offline:', err);
       // Fallback local se estiver offline
       this.localCache.set(docId, notificationData);
       this.saveLocalCache(Array.from(this.localCache.values()));
@@ -400,7 +391,7 @@ class NotificationEngineService {
     // Se não há Firestore ativo ou sem usuário, entrega cache local
     if (!user) {
       callback([]);
-      return () => {};
+      return () => { };
     }
 
     let globalItems: TalosNotification[] = [];
@@ -460,68 +451,52 @@ class NotificationEngineService {
     };
 
     try {
-      // 1. Assinatura da coleção global de notificações
-      const queryGlobal = db.collection(NOTIFICATIONS_COLLECTION).limit(80);
-      const unsubGlobal = queryGlobal.onSnapshot(
-        (snapshot) => {
-          const rawItems: TalosNotification[] = [];
+      let isUnmounted = false;
 
-          snapshot.forEach((doc) => {
-            const data = doc.data() as any;
+      const fetchAllFromTurso = async () => {
+        if (isUnmounted) return;
+        try {
+          const rawGlobal = await fetchCollectionFromTurso<any>(NOTIFICATIONS_COLLECTION, 80).catch(() => []);
+          const rawItems: TalosNotification[] = [];
+          rawGlobal.forEach((data) => {
+            if (!data || !data.id) return;
             const notif: TalosNotification = {
               ...data,
-              id: doc.id,
-              dataCriacao: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : (data.dataCriacao || new Date().toISOString()),
+              id: data.id,
+              dataCriacao: data.dataCriacao || (typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString()),
               readByUsers: Array.isArray(data.readByUsers) ? data.readByUsers : [],
               dismissedByUsers: Array.isArray(data.dismissedByUsers) ? data.dismissedByUsers : [],
             };
-
-            // Filtrar descartadas pelo usuário
             if (notif.dismissedByUsers?.includes(userEmail)) return;
-
-            // Validação rigorosa de destinatário e autorização por módulo/área
             if (!canUserAccessNotification(user, notif)) return;
-
             notif.lida = notif.readByUsers?.includes(userEmail) || false;
+            this.localCache.set(notif.id, notif);
             rawItems.push(notif);
           });
-
           globalItems = rawItems;
-          consolidateAndEmit();
-        },
-        (err) => {
-          console.warn('[NotificationEngine] Erro no listener global:', err);
-        }
-      );
 
-      // 2. Assinatura da coleção de notificações do Módulo de Pluviometria e Goteiras
-      // Proteção na fonte: Se o usuário não possuir autorização para Goteiras, o listener sequer é aberto
-      let unsubGoteiras: () => void = () => {};
-
-      if (canAccessGoteiras) {
-        const queryGoteiras = db.collection('controle_goteiras_notificacoes').orderBy('timestamp', 'desc').limit(80);
-        unsubGoteiras = queryGoteiras.onSnapshot(
-          (snapshot) => {
+          if (canAccessGoteiras) {
+            const rawGoteiras = await fetchCollectionFromTurso<any>('controle_goteiras_notificacoes', 80).catch(() => []);
             const items: TalosNotification[] = [];
             const goteirasLocalReadIds = getGoteirasLocalReadIds();
 
-            snapshot.forEach((doc) => {
-              const data = doc.data() as any;
+            rawGoteiras.forEach((data) => {
+              if (!data || !data.id) return;
               const dismissed = Array.isArray(data.dismissedByUsers) ? data.dismissedByUsers : [];
               if (dismissed.includes(userEmail)) return;
 
               const readUsers = Array.isArray(data.readByUsers) ? data.readByUsers : [];
-              const isRead = readUsers.includes(userEmail) || goteirasLocalReadIds.includes(doc.id) || !!data.lida;
+              const isRead = readUsers.includes(userEmail) || goteirasLocalReadIds.includes(data.id) || !!data.lida;
 
               const tipo = (data.tipo || 'GOTEIRA').toUpperCase();
-              const priority: NotificationPriority = 
+              const priority: NotificationPriority =
                 tipo === 'GOTEIRA' ? 'IMPORTANTE' : tipo === 'CHUVA' ? 'ATENÇÃO' : 'INFO';
-              const severity: NotificationSeverity = 
+              const severity: NotificationSeverity =
                 tipo === 'GOTEIRA' ? 'alta' : tipo === 'CHUVA' ? 'media' : 'baixa';
 
               const notif: TalosNotification = {
-                id: doc.id,
-                deduplicationKey: `goteiras:${doc.id}`,
+                id: data.id,
+                deduplicationKey: `goteiras:${data.id}`,
                 tipo,
                 modulo: 'FOG',
                 moduloLabel: 'Pluviometria e Goteiras',
@@ -539,7 +514,7 @@ class NotificationEngineService {
                 targetTab: data.targetTab || 'registro_goteiras',
                 dadosRelacionados: {
                   entityType: 'fog',
-                  entityId: doc.id,
+                  entityId: data.id,
                   subdetalhes: data.subdetalhes,
                   dataHora: data.dataHora
                 },
@@ -547,35 +522,42 @@ class NotificationEngineService {
               };
 
               if (canUserAccessNotification(user, notif)) {
+                this.localCache.set(notif.id, notif);
                 items.push(notif);
               }
             });
 
             goteirasItems = items;
-            consolidateAndEmit();
-          },
-          (err) => {
-            console.warn('[NotificationEngine] Erro no listener de goteiras:', err);
           }
-        );
-      }
 
-      // Ouvinte para reatividade local quando o usuário interage na Central de Goteiras
+          if (!isUnmounted) consolidateAndEmit();
+        } catch (err) {
+          console.warn('[NotificationEngine] Erro ao sincronizar notificações via Turso:', err);
+        }
+      };
+
+      void fetchAllFromTurso();
+      const pollId = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        void fetchAllFromTurso();
+      }, 20000);
+
+      // Ouvinte para reatividade local quando o usuário interage na Central de Goteiras ou emite notificação
       const handleLocalUpdated = () => {
         consolidateAndEmit();
       };
       window.addEventListener('capri_nexus_notificacoes_updated', handleLocalUpdated);
 
       return () => {
-        unsubGlobal();
-        unsubGoteiras();
+        isUnmounted = true;
+        clearInterval(pollId);
         window.removeEventListener('capri_nexus_notificacoes_updated', handleLocalUpdated);
       };
     } catch (err) {
       console.warn('[NotificationEngine] Falha ao iniciar subscrição:', err);
       const cached = Array.from(this.localCache.values()).filter(item => canUserAccessNotification(user, item));
       callback(cached);
-      return () => {};
+      return () => { };
     }
   }
 
@@ -594,22 +576,14 @@ class NotificationEngineService {
 
     try {
       const targetCollection = isGoteira ? 'controle_goteiras_notificacoes' : NOTIFICATIONS_COLLECTION;
-      const docRef = db.collection(targetCollection).doc(notificationId);
-
-      await docRef.update({
-        readByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
-        updatedAt: new Date(),
-      }).catch(async (e) => {
-        if (!isGoteira) {
-          // Tentar na coleção de goteiras apenas se o usuário for autorizado
-          if (!user || hasPermission(user, 'controle_goteiras', 'view')) {
-            await db.collection('controle_goteiras_notificacoes').doc(notificationId).update({
-              readByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
-              updatedAt: new Date(),
-            });
-          }
-        }
-      });
+      const cached = this.localCache.get(notificationId);
+      const readByUsers = Array.from(new Set([...(cached?.readByUsers || []), userEmail]));
+      if (cached) {
+        const updated = { ...cached, readByUsers, lida: true, updatedAt: new Date().toISOString() };
+        this.localCache.set(notificationId, updated);
+        this.saveLocalCache(Array.from(this.localCache.values()));
+        await saveCollectionDocToTurso(targetCollection, notificationId, updated).catch(() => {});
+      }
 
       // Se for notificação de goteiras, atualizar também no storage individual para consistência instantânea
       if (isGoteira && (!user || hasPermission(user, 'controle_goteiras', 'view'))) {
@@ -623,10 +597,10 @@ class NotificationEngineService {
             localStorage.setItem(storageKey, JSON.stringify(list));
             window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     } catch (err) {
-      console.warn('[NotificationEngine] Erro ao marcar leitura no Firestore:', err);
+      console.warn('[NotificationEngine] Erro ao marcar leitura no Turso:', err);
     }
   }
 
@@ -646,18 +620,19 @@ class NotificationEngineService {
       const globalIds = safeNotificationIds.filter(id => !id.startsWith('NOTIF-'));
 
       const processBatch = async (collectionName: string, ids: string[]) => {
-        const chunkSize = 400;
-        for (let i = 0; i < ids.length; i += chunkSize) {
-          const chunk = ids.slice(i, i + chunkSize);
-          const batch = db.batch();
-          chunk.forEach((id) => {
-            const ref = db.collection(collectionName).doc(id);
-            batch.update(ref, {
-              readByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
-              updatedAt: new Date(),
-            });
-          });
-          await batch.commit();
+        const docsToSave: Array<{ docId: string; payload: Record<string, any> }> = [];
+        ids.forEach((id) => {
+          const cached = this.localCache.get(id);
+          if (cached) {
+            const readByUsers = Array.from(new Set([...(cached.readByUsers || []), userEmail]));
+            const updated = { ...cached, readByUsers, lida: true, updatedAt: new Date().toISOString() };
+            this.localCache.set(id, updated);
+            docsToSave.push({ docId: id, payload: updated });
+          }
+        });
+        if (docsToSave.length > 0) {
+          this.saveLocalCache(Array.from(this.localCache.values()));
+          await batchSaveCollectionDocsToTurso(collectionName, docsToSave).catch(() => {});
         }
       };
 
@@ -676,10 +651,10 @@ class NotificationEngineService {
           const updated = Array.from(new Set([...list, ...goteiraIds]));
           localStorage.setItem(storageKey, JSON.stringify(updated));
           window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
-        } catch (_) {}
+        } catch (_) { }
       }
     } catch (err) {
-      console.warn('[NotificationEngine] Erro ao marcar todas como lidas no Firestore:', err);
+      console.warn('[NotificationEngine] Erro ao marcar todas como lidas no Turso:', err);
     }
   }
 
@@ -697,21 +672,17 @@ class NotificationEngineService {
 
     try {
       const targetCollection = isGoteira ? 'controle_goteiras_notificacoes' : NOTIFICATIONS_COLLECTION;
-      const docRef = db.collection(targetCollection).doc(notificationId);
-
-      await docRef.update({
-        dismissedByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
-        updatedAt: new Date(),
-      }).catch(async () => {
-        if (!isGoteira) {
-          if (!user || hasPermission(user, 'controle_goteiras', 'view')) {
-            await db.collection('controle_goteiras_notificacoes').doc(notificationId).update({
-              dismissedByUsers: firebase.firestore.FieldValue.arrayUnion(userEmail),
-              updatedAt: new Date(),
-            });
-          }
+      const cached = this.localCache.get(notificationId);
+      if (cached) {
+        const dismissedByUsers = Array.from(new Set([...(cached.dismissedByUsers || []), userEmail]));
+        const updated = { ...cached, dismissedByUsers, updatedAt: new Date().toISOString() };
+        this.localCache.delete(notificationId);
+        this.saveLocalCache(Array.from(this.localCache.values()));
+        await saveCollectionDocToTurso(targetCollection, notificationId, updated).catch(() => {});
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
         }
-      });
+      }
     } catch (err) {
       console.warn('[NotificationEngine] Erro ao descartar notificação:', err);
     }

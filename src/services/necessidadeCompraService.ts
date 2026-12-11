@@ -1,4 +1,3 @@
-import { db } from './firebaseConfig';
 import {
   fetchCollectionFromTurso,
   fetchCollectionDocFromTurso,
@@ -181,23 +180,6 @@ export const necessidadeCompraService = {
       });
     } catch {
       // Fallback silencioso
-    }
-
-    if (mergedMap.size === 0) {
-      try {
-        const snapshot = await db.collection(COLS.IMPORTS)
-          .where('status', 'in', ['active', 'superseded'])
-          .get();
-
-        snapshot.forEach(doc => {
-          const data = doc.data() as NecessidadeCompraImportRecord;
-          if (data && data.id && !mergedMap.has(data.id)) {
-            mergedMap.set(data.id, data);
-          }
-        });
-      } catch {
-        // Fallback silencioso caso Firestore legado não permita leitura
-      }
     }
 
     if (mergedMap.size > 0) {
@@ -404,33 +386,6 @@ export const necessidadeCompraService = {
       // Fallback silencioso
     }
 
-    try {
-      const snapshot = await db.collection(COLS.DATA)
-        .where('importId', '==', importRecord.id)
-        .get();
-
-      if (!snapshot.empty) {
-        const chunks: NecessidadeCompraChunkRecord[] = [];
-        snapshot.forEach(doc => {
-          chunks.push(doc.data() as NecessidadeCompraChunkRecord);
-        });
-
-        chunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
-
-        const allRows: Record<string, any>[] = [];
-        chunks.forEach(c => {
-          if (Array.isArray(c.rows)) {
-            allRows.push(...c.rows);
-          }
-        });
-
-        saveLocalRows(importRecord.id, allRows);
-        return allRows;
-      }
-    } catch {
-      // Fallback silencioso caso Firestore legado não permita leitura
-    }
-
     return importRecord.sampleRows || [];
   },
 
@@ -499,19 +454,6 @@ export const necessidadeCompraService = {
       });
     } catch {
       // Fallback silencioso
-    }
-
-    if (mergedMap.size === 0) {
-      try {
-        const snapshot = await db.collection(COLS.SUGESTOES).get();
-        snapshot.forEach(doc => {
-          if (!mergedMap.has(doc.id)) {
-            mergedMap.set(doc.id, { id: doc.id, ...(doc.data() as any) } as ModuloSugestao);
-          }
-        });
-      } catch {
-        // Fallback silencioso caso Firestore legado não permita leitura
-      }
     }
 
     if (mergedMap.size > 0) {
@@ -640,19 +582,6 @@ export const necessidadeCompraService = {
       });
     } catch {
       // Fallback silencioso
-    }
-
-    if (mergedMap.size === 0) {
-      try {
-        const snapshot = await db.collection(COLS.LOGS).get();
-        snapshot.forEach(doc => {
-          if (!mergedMap.has(doc.id)) {
-            mergedMap.set(doc.id, { id: doc.id, ...(doc.data() as any) } as ModuloLog);
-          }
-        });
-      } catch {
-        // Fallback silencioso caso Firestore legado não permita leitura
-      }
     }
 
     if (mergedMap.size > 0) {

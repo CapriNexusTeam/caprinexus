@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { UserRole, AppUser } from '../types';
 import { Button, Spinner, Card } from './ui';
 import { X, Eye, EyeOff, Wrench, Calendar, Check, Camera, Mail, Shield, Building2, Key, Lock, User } from 'lucide-react';
-import * as firebaseService from '../services/firebaseService';
-import { db } from '../services/firebaseConfig';
 import { useUI } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
 import { COFFEE_AVATAR_STYLES, getUserCoffeeAvatar, setUserCoffeeAvatar } from './coffeeAvatars';
@@ -83,43 +81,6 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     setUserCoffeeAvatar(cleanName, selectedAvatarStyle);
                 }
 
-                // Atualiza perfil no Firebase / Local
-                try {
-                    await firebaseService.updateUserProfile(cleanName);
-                } catch (err) {
-                    console.warn('[ProfileModal] Atualização Auth padrão dispensada:', err);
-                }
-
-                // Atualiza em Firestore se existir documento de usuário
-                try {
-                    const cleanId = (user?.username || cleanName).toLowerCase();
-                    const snap = await db.collection('users').where('username', '==', cleanId).limit(1).get();
-                    if (!snap.empty) {
-                        await snap.docs[0].ref.update({
-                            username: cleanName,
-                            avatarStyle: selectedAvatarStyle
-                        });
-                    }
-                } catch (_) {}
-
-                // Atualiza conta local caso exista no localStorage
-                try {
-                    const raw = localStorage.getItem('talos_user_accounts');
-                    if (raw) {
-                        const accounts = JSON.parse(raw);
-                        const updated = accounts.map((acc: any) => {
-                            if (acc.user?.username?.toLowerCase() === userIdentifier.toLowerCase()) {
-                                return {
-                                    ...acc,
-                                    user: { ...acc.user, username: cleanName, avatarStyle: selectedAvatarStyle }
-                                };
-                            }
-                            return acc;
-                        });
-                        localStorage.setItem('talos_user_accounts', JSON.stringify(updated));
-                    }
-                } catch (_) {}
-
                 addNotification("Perfil e avatar de café atualizados com sucesso!", "success");
                 onClose();
             } else {
@@ -134,11 +95,23 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     return;
                 }
 
-                // Tenta atualizar no Firebase Auth e Firestore
-                try {
-                    await firebaseService.updateUserProfile(cleanName, password);
-                } catch (err) {
-                    console.warn('[ProfileModal] Atualização de senha Firebase Auth padrão:', err);
+                // Atualiza a senha exclusivamente no banco oficial Turso (/api/user-access)
+                const token = localStorage.getItem('capri_session_token_v1');
+                const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+                const resp = await fetch('/api/user-access', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        action: 'change_own_password',
+                        username: user?.username || cleanName,
+                        email: userEmail,
+                        newPassword: password
+                    })
+                });
+                const json = await resp.json().catch(() => ({}));
+                if (!resp.ok || json?.error) {
+                    throw new Error(json?.error || `Falha ao atualizar senha (HTTP ${resp.status}).`);
                 }
 
                 // Atualiza no catálogo local de contas para validação imediata
@@ -156,24 +129,9 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
                     }
                 } catch (_) {}
 
-                // Atualiza no Firestore se existir
-                try {
-                    const cleanId = (user?.username || cleanName).toLowerCase();
-                    const snap = await db.collection('users').where('username', '==', cleanId).limit(1).get();
-                    if (!snap.empty) {
-                        await snap.docs[0].ref.update({
-                            password: password,
-                            senha: password
-                        });
-                    }
-                } catch (_) {}
-
                 addNotification("Senha alterada com sucesso! Você será desconectado para realizar novo login.", "success");
                 
-                setTimeout(async () => {
-                    try {
-                        await firebaseService.logout();
-                    } catch (_) {}
+                setTimeout(() => {
                     if (onLogout) {
                         onLogout();
                     } else {

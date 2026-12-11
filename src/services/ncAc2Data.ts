@@ -21,24 +21,13 @@ import {
   NcAc2EvidenciaItem,
   NcAc2EtapaEvidencia
 } from '../types/ncAc2Types';
-import { db, storage, auth } from './firebaseConfig';
+import { storage } from './firebaseConfig';
 import {
   fetchCollectionFromTurso,
   fetchCollectionDocFromTurso,
   saveCollectionDocToTurso,
   deleteCollectionDocFromTurso
 } from './tursoService';
-import { syncFirebaseAuthSession } from '../context/AuthContext';
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  getDocsFromServer,
-  setDoc,
-  deleteDoc,
-  onSnapshot
-} from 'firebase/firestore';
 import { isWilianUser } from '../context/UIContext';
 
 export const STORAGE_KEY_NCAC2 = 'talos_ncac2_records_v2';
@@ -364,11 +353,7 @@ export async function syncNcAc2ToFirestore(
     } else if (!previousStatus) {
       let existingRemoto: NcAc2Record | undefined;
       try {
-        const docRefCheck = doc(db, FIRESTORE_COLLECTION, record.id);
-        const snap = await getDoc(docRefCheck);
-        if (snap.exists()) {
-          existingRemoto = snap.data() as NcAc2Record;
-        }
+        existingRemoto = await fetchCollectionDocFromTurso<NcAc2Record>(FIRESTORE_COLLECTION, record.id) || undefined;
       } catch (_) {
         const localRecords = loadStoredNcAc2Records();
         existingRemoto = localRecords.find(r => r.id === record.id);
@@ -388,7 +373,6 @@ export async function syncNcAc2ToFirestore(
   }
 
   try {
-    const docRef = doc(db, FIRESTORE_COLLECTION, record.id);
     // Sanitização profunda obrigatória: remove undefined sem alterar valores válidos
     const cleanRecord = sanitizeForFirestore(record) as any;
     // Proteção contra estouro do limite de 1 MB por documento no Firestore:
@@ -433,9 +417,6 @@ export async function syncNcAc2ToFirestore(
       throw new Error('Falha ao gravar Não Conformidade no banco oficial Turso.');
     }
 
-    // 2. Espelho best-effort no Firestore (nunca bloqueia ou falha o fluxo de usuários Turso)
-    setDoc(docRef, cleanRecord, { merge: true }).catch(() => { });
-
     removePendingSyncRecordId(record.id);
     return { success: true };
   } catch (err: any) {
@@ -452,8 +433,6 @@ export async function flushPendingSyncQueue(records: NcAc2Record[]): Promise<{ s
   for (const delId of pendingDeletes) {
     try {
       await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION, delId);
-      const docRef = doc(db, FIRESTORE_COLLECTION, delId);
-      await deleteDoc(docRef).catch(() => { });
       removePendingDeleteRecordId(delId);
     } catch (_) {}
   }
@@ -494,9 +473,7 @@ export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ succ
   removePendingSyncRecordId(recordId);
 
   try {
-    const docRef = doc(db, FIRESTORE_COLLECTION, recordId);
-
-    // 2. Coleta evidências vinculadas (local e servidor) para limpeza best-effort em Storage e nc_ac2_evidencias
+    // 2. Coleta evidências vinculadas (local e Turso) para limpeza best-effort em Storage e nc_ac2_evidencias
     const evidenciaIds = new Set<string>();
     try {
       const localRec = loadStoredNcAc2Records().find(r => r.id === recordId);
@@ -506,14 +483,11 @@ export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ succ
     } catch (_) { }
 
     try {
-      const snap = await getDoc(docRef);
-      if (snap.exists()) {
-        const remoteEvs = (snap.data() as NcAc2Record | undefined)?.evidencias;
-        if (Array.isArray(remoteEvs)) {
-          remoteEvs.forEach(ev => {
-            if (ev?.id) evidenciaIds.add(ev.id);
-          });
-        }
+      const remoteRec = await fetchCollectionDocFromTurso<NcAc2Record>(FIRESTORE_COLLECTION, recordId);
+      if (remoteRec && Array.isArray(remoteRec.evidencias)) {
+        remoteRec.evidencias.forEach(ev => {
+          if (ev?.id) evidenciaIds.add(ev.id);
+        });
       }
     } catch (_) { }
 
@@ -523,7 +497,7 @@ export async function deleteNcAc2FromFirestore(recordId: string): Promise<{ succ
       );
     }
 
-    await deleteDoc(docRef);
+    await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION, recordId);
     removePendingDeleteRecordId(recordId);
     return { success: true };
   } catch (err: any) {
@@ -781,48 +755,29 @@ export function saveStoredNcAc2ColWidths(widths: NcAc2TableColWidths, syncRemote
     window.dispatchEvent(new CustomEvent('capri_ncac2_col_widths_updated', { detail: widths }));
   } catch (_) { }
 
-  if (syncRemote && db) {
+  if (syncRemote) {
     try {
       const payload = {
         larguras: sanitizeForFirestore(widths),
         atualizadoEm: new Date().toISOString()
       };
-      if (typeof (db as any).collection === 'function') {
-        (db as any).collection('nc_ac2_metadata').doc('tabela_largura_colunas').set(payload, { merge: true }).catch((err: any) => {
-          console.warn('[NCAC 2] Falha ao salvar larguras de coluna no Firestore:', err);
-        });
-      } else {
-        const docRef = doc(db, 'nc_ac2_metadata', 'tabela_largura_colunas');
-        setDoc(docRef, payload, { merge: true }).catch((err: any) => {
-          console.warn('[NCAC 2] Falha ao salvar larguras de coluna no Firestore:', err);
-        });
-      }
+      void saveCollectionDocToTurso('nc_ac2_metadata', 'tabela_largura_colunas', payload).catch(() => {});
     } catch (e) {
-      console.warn('[NCAC 2] Erro ao sincronizar larguras de coluna com Firestore:', e);
+      console.warn('[NCAC 2] Erro ao sincronizar larguras de coluna com Turso:', e);
     }
   }
 }
 
 export async function fetchNcAc2ColWidthsFromFirestore(): Promise<NcAc2TableColWidths | null> {
   try {
-    if (!db) return null;
-    let snap: any;
-    if (typeof (db as any).collection === 'function') {
-      snap = await (db as any).collection('nc_ac2_metadata').doc('tabela_largura_colunas').get().catch(() => null);
-    } else {
-      const docRef = doc(db, 'nc_ac2_metadata', 'tabela_largura_colunas');
-      snap = await getDoc(docRef).catch(() => null);
-    }
-    if (snap && snap.exists) {
-      const d = typeof snap.data === 'function' ? snap.data() : (snap as any);
-      if (d?.larguras && typeof d.larguras === 'object') {
-        const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
-        saveStoredNcAc2ColWidths(merged, false);
-        return merged;
-      }
+    const d = await fetchCollectionDocFromTurso<any>('nc_ac2_metadata', 'tabela_largura_colunas');
+    if (d?.larguras && typeof d.larguras === 'object') {
+      const merged: NcAc2TableColWidths = { ...DEFAULT_NCAC2_COL_WIDTHS, ...d.larguras };
+      saveStoredNcAc2ColWidths(merged, false);
+      return merged;
     }
   } catch (err) {
-    console.warn('[NCAC 2] Erro ao buscar larguras de coluna do Firestore:', err);
+    console.warn('[NCAC 2] Erro ao buscar larguras de coluna do Turso:', err);
   }
   return null;
 }
@@ -1290,10 +1245,10 @@ export function saveStoredNcAc2Sugestoes(sugestoes: NcAc2Sugestao[]): void {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('capri_nexus_notificacoes_updated'));
     }
-    // Sincronizar sugestões ativas com Firestore de forma resiliente
+    // Sincronizar sugestões ativas com Turso
     sugestoes.forEach(sug => {
       if (sug?.id) {
-        setDoc(doc(db, FIRESTORE_COLLECTION_SUGESTOES, sug.id), sug, { merge: true }).catch(() => { });
+        void saveCollectionDocToTurso(FIRESTORE_COLLECTION_SUGESTOES, sug.id, sug).catch(() => { });
       }
     });
   } catch (_) { }
@@ -1344,8 +1299,8 @@ export function addNcAc2Log(acao: string, evento: string, detalhes: string, usua
       registroId
     };
     saveStoredNcAc2Logs([newEntry, ...current]);
-    // Sincronizar log imutável no Firestore
-    setDoc(doc(db, FIRESTORE_COLLECTION_LOGS, newEntry.id), newEntry).catch(() => { });
+    // Sincronizar log imutável no Turso
+    void saveCollectionDocToTurso(FIRESTORE_COLLECTION_LOGS, newEntry.id, newEntry).catch(() => { });
   } catch (_) { }
 }
 
@@ -2297,14 +2252,14 @@ export async function resetNcAc2SequenceNow(
 ): Promise<void> {
   resetStoredNcAc2SeqCursor(year, tipo);
   try {
-    await setDoc(doc(db, 'nc_ac2_metadata', `cursor_${tipo}_${year}`), {
+    await saveCollectionDocToTurso('nc_ac2_metadata', `cursor_${tipo}_${year}`, {
       year,
       tipo,
       maxSeq: 0,
       resetEm: new Date().toISOString(),
       resetPor: usuario,
       motivo: `Reinício oficial da sequência para ${tipo === 'OM' ? 'OM 01' : 'NC 01'}`
-    }, { merge: true });
+    });
   } catch (_) { }
 }
 
@@ -2338,14 +2293,14 @@ export function generateNextNcAc2NumRegistro(
   // 4. Registra o novo cursor (sempre crescente)
   setStoredNcAc2SeqCursor(year, nextSeq, normTipo);
 
-  // Sincronização segura assíncrona do cursor com o Firestore (se disponível)
+  // Sincronização segura assíncrona do cursor com o Turso
   try {
-    setDoc(doc(db, 'nc_ac2_metadata', `cursor_${normTipo}_${year}`), {
+    void saveCollectionDocToTurso('nc_ac2_metadata', `cursor_${normTipo}_${year}`, {
       maxSeq: nextSeq,
       year,
       tipo: normTipo,
       updatedAt: new Date().toISOString()
-    }, { merge: true }).catch(() => { });
+    }).catch(() => { });
   } catch (_) { }
 
   // 5. Formata no padrão solicitado: "NC 01" ou "OM 01" (com no mínimo 2 dígitos: 01, 02.. 99, 100)
@@ -2401,13 +2356,12 @@ export async function purgeFictitiousNcAc2TestBatch(
   // 2. Salvar registros remanescentes no LocalStorage
   saveStoredNcAc2Records(remainingRecords);
 
-  // 3. Excluir documentos correspondentes no Cloud Firestore
+  // 3. Excluir documentos correspondentes no Turso
   for (const tb of testBatch) {
     try {
-      const docRef = doc(db, FIRESTORE_COLLECTION, tb.id);
-      await deleteDoc(docRef);
+      await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION, tb.id);
     } catch (err) {
-      console.warn(`[NCAC 2] Falha ao excluir documento ${tb.numRegistro} no Firestore:`, err);
+      console.warn(`[NCAC 2] Falha ao excluir documento ${tb.numRegistro} no Turso:`, err);
     }
   }
 
@@ -2415,13 +2369,13 @@ export async function purgeFictitiousNcAc2TestBatch(
   if (remainingRecords.length === 0) {
     resetStoredNcAc2SeqCursor(currentYear);
     try {
-      await setDoc(doc(db, 'nc_ac2_metadata', `cursor_${currentYear}`), {
+      await saveCollectionDocToTurso('nc_ac2_metadata', `cursor_${currentYear}`, {
         year: currentYear,
         maxSeq: 0,
         resetEm: new Date().toISOString(),
         resetPor: usuario,
         motivo: 'Início operacional oficial'
-      }, { merge: true });
+      });
     } catch (_) { }
   }
 
@@ -2954,64 +2908,26 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
  * operações no Firestore que dependem de request.auth nas regras de segurança.
  */
 export async function ensureFirebaseAuthSessionReady(): Promise<void> {
-  if (auth && auth.currentUser) return;
-
-  // 1. Aguarda brevemente caso a inicialização do Firebase Auth esteja em trânsito
-  if (auth && typeof auth.onAuthStateChanged === 'function') {
-    await new Promise<void>((resolve) => {
-      const unsub = auth.onAuthStateChanged((u) => {
-        if (u) {
-          unsub();
-          resolve();
-        }
-      });
-      setTimeout(() => {
-        unsub();
-        resolve();
-      }, 1500);
-    });
-  }
-
-  if (auth && auth.currentUser) return;
-
-  // 2. Se ainda for nulo, restaura a sessão a partir do armazenamento local
-  try {
-    const saved = localStorage.getItem('talos_auth_user_v2');
-    if (saved) {
-      const user = JSON.parse(saved);
-      if (user) {
-        await syncFirebaseAuthSession(user);
-      }
-    }
-  } catch (_) { }
+  return;
 }
 
 /**
- * Persiste o documento completo de evidência (imagem otimizada ou PDF) no Turso (/api/turso)
- * com fallback automático para Firestore caso a API Turso esteja indisponível.
+ * Persiste o documento completo de evidência (imagem otimizada ou PDF) exclusivamente no Turso (/api/turso).
  */
 async function persistNcAc2EvidenciaDocument(
   docId: string,
   payload: Record<string, any>,
   timeoutLabel: string
 ): Promise<string> {
-  try {
-    const savedInTurso = await withTimeout(
-      saveCollectionDocToTurso('nc_ac2_evidencias', docId, payload),
-      12000,
-      timeoutLabel
-    );
-    if (savedInTurso) {
-      return `turso:nc_ac2_evidencias/${docId}`;
-    }
-  } catch (tursoErr) {
-    console.warn('[NCAC 2] Falha ao salvar evidência no Turso, tentando fallback Firestore:', tursoErr);
+  const savedInTurso = await withTimeout(
+    saveCollectionDocToTurso('nc_ac2_evidencias', docId, payload),
+    12000,
+    timeoutLabel
+  );
+  if (!savedInTurso) {
+    throw new Error('Falha ao confirmar gravação da evidência no banco Turso.');
   }
-
-  await ensureFirebaseAuthSessionReady().catch(() => { });
-  const docRef = doc(db, 'nc_ac2_evidencias', docId);
-  await withTimeout(setDoc(docRef, payload), 8000, timeoutLabel);
-  return `firestore:nc_ac2_evidencias/${docId}`;
+  return `turso:nc_ac2_evidencias/${docId}`;
 }
 
 /**
@@ -3237,16 +3153,14 @@ export async function deleteNcAc2ArquivoEvidencia(recordId: string, evidencia: N
         await withTimeout(storage.ref(`nc_ac2_evidencias/${recordId}/${evidencia.id}.jpg`).delete(), 3000, 'Timeout Storage').catch(() => { });
       }
     }
-    const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidencia.id}`);
     await deleteCollectionDocFromTurso(FIRESTORE_COLLECTION, recordId).catch(() => { });
-    await withTimeout(deleteDoc(docRef), 3000, 'Timeout Firestore').catch(() => { });
   } catch (err) {
     console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
   }
 }
 
 /**
- * Remove uma foto de evidência armazenada na nuvem (Turso, Storage ou Firestore).
+ * Remove uma foto de evidência armazenada na nuvem (Turso ou Storage).
  */
 export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: string): Promise<void> {
   try {
@@ -3255,8 +3169,6 @@ export async function deleteNcAc2FotoEvidencia(recordId: string, evidenciaId: st
       const storageRef = storage.ref(`nc_ac2_evidencias/${recordId}/${evidenciaId}.jpg`);
       await withTimeout(storageRef.delete(), 3000, 'Timeout deletando do Storage').catch(() => { });
     }
-    const docRef = doc(db, 'nc_ac2_evidencias', `${recordId}_${evidenciaId}`);
-    await withTimeout(deleteDoc(docRef), 3000, 'Timeout deletando do Firestore').catch(() => { });
   } catch (err) {
     console.warn('[NCAC 2] Erro ou timeout ao remover evidência da nuvem:', err);
   }
@@ -3334,27 +3246,6 @@ export async function carregarNcAc2FotoCompleta(
         return { dataUrl: tursoDoc.dataUrl, isFull: true };
       }
     } catch (_) { }
-  }
-
-  const isFirestore = rawPath.startsWith('firestore:nc_ac2_evidencias/') || Boolean(evidencia.id);
-
-  if (isFirestore && db) {
-    try {
-      for (const id of candidatosDocId) {
-        try {
-          const docRef = doc(db, 'nc_ac2_evidencias', id);
-          const snap = await withTimeout(getDoc(docRef), 5000, 'Timeout Firestore');
-          if (snap && snap.exists()) {
-            const data = snap.data();
-            if (data?.dataUrl && typeof data.dataUrl === 'string' && (data.dataUrl.startsWith('data:image') || data.dataUrl.startsWith('data:application/pdf'))) {
-              return { dataUrl: data.dataUrl, isFull: true };
-            }
-          }
-        } catch (_) { }
-      }
-    } catch (e) {
-      console.warn('[NCAC 2] Falha ao carregar foto em alta resolução do Firestore:', e);
-    }
   }
 
   // 4. Se a alta resolução não foi obtida, verificar miniatura (240px)
