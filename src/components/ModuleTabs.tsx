@@ -7,7 +7,7 @@ export interface TabItem {
   badge?: string | number;
   disabled?: boolean;
   highlightPulse?: boolean;
-  pulseTone?: 'amber' | 'emerald';
+  pulseTone?: 'amber' | 'emerald' | 'teal';
   href?: string;
 }
 
@@ -19,6 +19,7 @@ export interface ModuleTabsProps {
   extraActions?: React.ReactNode;
   className?: string;
   paramName?: string;
+  size?: 'md' | 'lg';
 }
 
 const themeActiveClasses: Record<string, string> = {
@@ -27,7 +28,7 @@ const themeActiveClasses: Record<string, string> = {
   blue: 'bg-blue-600 text-white shadow-sm shadow-blue-950/40 font-medium',
   indigo: 'bg-indigo-600 text-white dark:bg-indigo-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-indigo-400/50',
   violet: 'bg-violet-600 text-white dark:bg-violet-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-violet-400/50',
-  teal: 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-teal-400/50',
+  teal: 'bg-teal-500 text-slate-950 font-bold shadow-md shadow-teal-950/40 ring-1 ring-teal-400/50',
   rose: 'bg-rose-600 text-white dark:bg-rose-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-rose-400/50',
   orange: 'bg-orange-600 text-white dark:bg-orange-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-orange-400/50',
   cyan: 'bg-cyan-600 text-white dark:bg-cyan-500 dark:text-slate-950 font-bold shadow-sm ring-1 ring-cyan-400/50',
@@ -113,7 +114,8 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
   themeColor = 'indigo',
   extraActions,
   className = '',
-  paramName = 'tab'
+  paramName = 'tab',
+  size = 'md'
 }) => {
   const activeClass = themeActiveClasses[themeColor] || themeActiveClasses.indigo;
   const activeBadgeClass = themeBadgeActiveClasses[themeColor] || themeBadgeActiveClasses.indigo;
@@ -186,11 +188,11 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
       return icon;
     }
     const IconComponent = icon as React.ComponentType<{ size?: number; className?: string }>;
-    return <IconComponent size={15} />;
+    return <IconComponent size={size === 'lg' ? 18 : 15} />;
   };
 
   return (
-    <div className={`bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 sm:p-2.5 shadow-sm print:hidden w-full ${className}`}>
+    <div className={`bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 ${size === 'lg' ? 'p-2' : 'p-2 sm:p-2.5'} shadow-sm print:hidden w-full ${className}`}>
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
         {/* Scrollable Tab List with Mouse Drag-to-Scroll and Horizontal Keyboard Navigation */}
         <div 
@@ -201,14 +203,16 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUpOrLeave}
           onMouseLeave={handleMouseUpOrLeave}
-          className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto tabs-scroll pb-1 pt-0.5 px-0.5 max-w-full outline-none focus:outline-none rounded-xl"
+          className={`flex items-center ${size === 'lg' ? 'gap-2.5' : 'gap-1.5 sm:gap-2'} overflow-x-auto tabs-scroll pb-1 pt-0.5 px-0.5 max-w-full outline-none focus:outline-none rounded-xl`}
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             const isSugestoes = tab.id === 'sugestoes' || tab.label.trim().toLowerCase() === 'sugestões' || tab.label.trim().toLowerCase() === 'sugestoes';
             const isEmeraldPulse = tab.pulseTone === 'emerald' && Boolean(tab.highlightPulse);
             const isEmeraldActive = tab.pulseTone === 'emerald' && isActive;
-            const isAuditQueuePending = !isEmeraldPulse && (Boolean(tab.highlightPulse) || (
+            const isTealPulse = tab.pulseTone === 'teal' && Boolean(tab.highlightPulse);
+            const isTealActive = tab.pulseTone === 'teal' && isActive;
+            const isAuditQueuePending = !isEmeraldPulse && !isTealPulse && (Boolean(tab.highlightPulse) || (
               (tab.id === 'approvals' || tab.label.trim().toLowerCase() === 'fila de auditoria') &&
               typeof tab.badge === 'number' &&
               tab.badge > 0
@@ -221,6 +225,14 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
 
             const tabHref = tab.disabled ? undefined : (tab.href || buildTabHref(tab.id, undefined, paramName));
 
+            const sizeClasses = size === 'lg'
+              ? 'h-11 px-5 rounded-xl text-sm font-semibold gap-2.5'
+              : 'h-8 sm:h-8.5 px-2.5 sm:px-3 lg:px-3.5 rounded-xl text-xs sm:text-xs xl:text-sm font-medium gap-1.5 sm:gap-2';
+
+            const inactiveDefaultClasses = size === 'lg'
+              ? 'bg-slate-100 dark:bg-slate-900/80 border-slate-300/80 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white shadow-xs'
+              : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/90 hover:text-slate-900 dark:hover:text-slate-100 shadow-xs';
+
             return (
               <a
                 key={tab.id}
@@ -230,25 +242,37 @@ export const ModuleTabs: React.FC<ModuleTabsProps> = ({
                 aria-selected={isActive}
                 aria-disabled={tab.disabled}
                 onClick={(e) => handleTabClick(e, tab)}
-                className={`h-8 sm:h-8.5 px-2.5 sm:px-3 lg:px-3.5 rounded-xl text-xs sm:text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
+                className={`${sizeClasses} transition-all duration-200 flex items-center whitespace-nowrap shrink-0 select-none border outline-none focus:outline-none no-underline ${
                   isEmeraldActive
                     ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-md shadow-emerald-950/50 font-bold'
                     : isEmeraldPulse
                     ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200 hover:bg-emerald-500/15 hover:text-emerald-800 dark:hover:text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.22)] animate-pulse [animation-duration:3s]'
+                    : isTealActive
+                    ? 'bg-teal-500 text-slate-950 font-bold shadow-md shadow-teal-950/40 border-transparent'
+                    : isTealPulse
+                    ? 'border-teal-400/60 bg-teal-500/10 text-teal-700 dark:text-teal-200 shadow-[0_0_14px_rgba(20,184,166,0.28)] animate-pulse hover:animate-none hover:bg-teal-500/20 hover:text-teal-900 dark:hover:text-white'
                     : isActive
                     ? `${activeClass} border-transparent`
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/90 hover:text-slate-900 dark:hover:text-slate-100 shadow-xs'
+                    : inactiveDefaultClasses
                 } ${pulseClass} ${tab.disabled ? 'opacity-40 cursor-not-allowed pointer-events-none' : 'cursor-pointer'}`}
               >
                 {tab.icon && (
-                  <span className={`shrink-0 flex items-center justify-center ${isAuditQueuePending && !isActive ? 'text-amber-500 dark:text-amber-400' : isEmeraldPulse && !isActive ? 'text-emerald-600 dark:text-emerald-300' : ''}`}>
+                  <span className={`shrink-0 flex items-center justify-center ${
+                    isAuditQueuePending && !isActive
+                      ? 'text-amber-500 dark:text-amber-400'
+                      : isEmeraldPulse && !isActive
+                      ? 'text-emerald-600 dark:text-emerald-300'
+                      : isTealPulse && !isActive
+                      ? 'text-teal-600 dark:text-teal-300'
+                      : ''
+                  }`}>
                     {renderIcon(tab.icon)}
                   </span>
                 )}
-                {isEmeraldPulse && !isActive && (
-                  <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                {(isEmeraldPulse || isTealPulse) && !isActive && (
+                  <span className={`relative flex shrink-0 ${isTealPulse ? 'h-2 w-2' : 'h-1.5 w-1.5'}`} aria-hidden="true">
+                    <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${isTealPulse ? 'bg-teal-400' : 'bg-emerald-400'}`} />
+                    <span className={`relative inline-flex rounded-full ${isTealPulse ? 'h-2 w-2 bg-teal-400' : 'h-1.5 w-1.5 bg-emerald-400'}`} />
                   </span>
                 )}
                 <span>{tab.label}</span>

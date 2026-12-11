@@ -864,7 +864,15 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
   };
 
   const tabsConfig = useMemo(() => {
-    const tabs: Array<{ id: 'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs'; label: string; icon: any; badge?: number; disabled?: boolean }> = [];
+    const tabs: Array<{
+      id: 'patio' | 'checklists' | 'documentacao' | 'regras' | 'sugestoes' | 'logs';
+      label: string;
+      icon: any;
+      badge?: number;
+      disabled?: boolean;
+      highlightPulse?: boolean;
+      pulseTone?: 'amber' | 'emerald' | 'teal';
+    }> = [];
 
     // 1. Aba de Pátio / Fila
     if (canPatio) {
@@ -898,7 +906,9 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
       tabs.push({
         id: 'documentacao',
         label: 'Documentação de Embarque',
-        icon: FileText
+        icon: FileText,
+        highlightPulse: true,
+        pulseTone: 'teal'
       });
     }
 
@@ -935,6 +945,7 @@ export const PatioLogisticaModuleView: React.FC<PatioLogisticaModuleViewProps> =
           setVeiculoPreSelecionado(null);
         }}
         themeColor="teal"
+        size="lg"
       />
 
       <div className="mt-4">
