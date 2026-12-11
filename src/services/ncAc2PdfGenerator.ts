@@ -17,6 +17,7 @@ import {
   getExigenciasCriticidade,
   obterIdentificacaoAnalisePorques,
   formatNcAc2TipoLabel,
+  formatNcAc2DisplayId,
   carregarNcAc2FotoCompleta,
   isCausaRaizConfirmada
 } from './ncAc2Data';
@@ -86,8 +87,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   const contentWidth = pageWidth - (margin * 2); // 277mm
   const isOM =
     record.tipo === 'OM' ||
+    record.tipoRegistro === 'OM' ||
     String(record.id || '').toUpperCase().startsWith('OM') ||
     String(record.numRegistro || '').toUpperCase().startsWith('OM');
+  const displayCode = formatNcAc2DisplayId(record.numRegistro, isOM ? 'OM' : record.tipo);
 
   let currentY = margin;
   const renderedHeaderPages = new Set<number>();
@@ -126,7 +129,7 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(isFirstPage ? 10.5 : 8.5);
     doc.setTextColor(52, 211, 153); // emerald-400
-    doc.text(record.numRegistro || (isOM ? 'OM' : 'NC/AC'), pageWidth - margin - 4, bannerY + (isFirstPage ? 6.5 : 5.5), { align: 'right' });
+    doc.text(displayCode || record.numRegistro || (isOM ? 'OM' : 'NC/AC'), pageWidth - margin - 4, bannerY + (isFirstPage ? 6.5 : 5.5), { align: 'right' });
   };
 
   const drawSectionContinuation = (title: string, stepNumber: string) => {
@@ -206,7 +209,8 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
   // Status e Resumo Rápido
   const statusStr = record.status || (record.workflowStage === 'encerrada' ? 'ENCERRADA' : 'ABERTA');
   const gravidadeStr = record.gravidade || 'Média';
-  const tipoStr = formatNcAc2TipoLabel(record.tipo);
+  const tipoStr = formatNcAc2TipoLabel(isOM ? 'OM' : record.tipo);
+  const foiReclassificadaParaOM = isOM && record.tipoOriginal === 'NC';
 
   const resumoBody: RowInput[] = [
     [
@@ -220,6 +224,18 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
       `Data do Ocorrido: ${formatLocalDateBr(record.dataOcorrido || record.dataAbertura)}`
     ]
   ];
+
+  if (foiReclassificadaParaOM) {
+    const origCode = formatNcAc2DisplayId(record.numRegistro, 'NC');
+    const dataReclassStr = record.reclassificadoEm ? formatDateTimeBr(record.reclassificadoEm) : '-';
+    resumoBody.push([
+      {
+        content: `Nota de Reclassificação: Aberto originalmente como Não Conformidade (${origCode}) e alterado para Oportunidade de Melhoria (${displayCode}) por ${record.reclassificadoPor || 'Usuário'} em ${dataReclassStr}. Motivo: ${record.motivoReclassificacao || 'Não informado'}. Numeração e ordem preservadas.`,
+        colSpan: 4,
+        styles: { fontStyle: 'italic', fontSize: 7.5, textColor: [49, 46, 129], fillColor: [238, 242, 255] }
+      }
+    ]);
+  }
 
   renderAutoTable({
     startY: currentY,
@@ -1511,8 +1527,10 @@ export async function generateNcAc2DossiePdf(record: NcAc2Record): Promise<jsPDF
 export function formatNcAc2DossieFileName(record: NcAc2Record, extension: string = '.pdf'): string {
   const isOM =
     record.tipo === 'OM' ||
+    record.tipoRegistro === 'OM' ||
     String(record.id || '').toUpperCase().startsWith('OM') ||
     String(record.numRegistro || '').toUpperCase().startsWith('OM');
+  const displayCode = formatNcAc2DisplayId(record.numRegistro, isOM ? 'OM' : record.tipo);
 
   const tipoPrefix = isOM ? 'OM' : 'NC';
 

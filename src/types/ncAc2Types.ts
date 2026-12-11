@@ -399,6 +399,13 @@ export interface NcAc2Record {
   sla_deadline?: string;
   slaCustomConfig?: NcAc2CustomSlaConfig;
 
+  // Reclassificação de NC para Oportunidade de Melhoria (OM) preservando número e ordem
+  tipoRegistro?: 'NC' | 'OM';
+  tipoOriginal?: 'NC' | 'OM';
+  reclassificadoEm?: string;
+  reclassificadoPor?: string;
+  motivoReclassificacao?: string;
+
   // Metadados
   criadoEm: string;
   atualizadoEm?: string;

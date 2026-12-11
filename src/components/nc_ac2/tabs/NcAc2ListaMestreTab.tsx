@@ -1623,7 +1623,9 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           {(() => {
                             const pendencias = calcularPendenciasDetalhesNcAc2(rec);
                             const totalPendencias = pendencias.total;
-                            const displayId = formatNcAc2DisplayId(rec.numRegistro, rec.tipo);
+                            const isOmRec = rec.tipo === 'OM' || rec.tipoRegistro === 'OM';
+                            const foiAlteradaDeNc = isOmRec && rec.tipoOriginal === 'NC';
+                            const displayId = formatNcAc2DisplayId(rec.numRegistro, isOmRec ? 'OM' : rec.tipo);
 
                             return (
                               <div className="flex flex-col space-y-1.5">
@@ -1633,14 +1635,25 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                   <button
                                     type="button"
                                     onClick={(e) => handleOpenTratamentoFlow(rec, e)}
-                                    className={`font-mono font-bold hover:underline cursor-pointer text-center px-1.5 py-0.5 rounded border text-[11px] whitespace-nowrap transition-transform active:scale-95 ${rec.tipo === 'OM'
-                                        ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/40 hover:bg-emerald-500/25'
-                                        : 'text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/40 hover:bg-amber-500/25'
+                                    className={`font-mono font-bold hover:underline cursor-pointer text-center px-1.5 py-0.5 rounded border text-[11px] whitespace-nowrap transition-transform active:scale-95 ${foiAlteradaDeNc
+                                        ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-500/15 border-indigo-500/40 hover:bg-indigo-500/25'
+                                        : isOmRec
+                                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border-emerald-500/40 hover:bg-emerald-500/25'
+                                          : 'text-amber-700 dark:text-amber-300 bg-amber-500/15 border-amber-500/40 hover:bg-amber-500/25'
                                       }`}
                                     title="Abrir Fluxo Operacional de Tratamento"
                                   >
                                     {displayId}
                                   </button>
+
+                                  {foiAlteradaDeNc && (
+                                    <span
+                                      className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 whitespace-nowrap"
+                                      title={`Originalmente ${formatNcAc2DisplayId(rec.numRegistro, 'NC')}`}
+                                    >
+                                      Alterada de NC
+                                    </span>
+                                  )}
 
                                   {/* Badge / Indicador de Pendências Reais */}
                                   <span

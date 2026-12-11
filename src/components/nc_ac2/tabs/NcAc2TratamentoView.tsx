@@ -166,7 +166,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 }) => {
   const currentUserName = (currentUser as any)?.displayName || currentUser?.name || (currentUser as any)?.username || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
   const hojeStr = getLocalDateStr();
-  const isOM = record.tipo === 'OM';
+  const isOM = record.tipo === 'OM' || record.tipoRegistro === 'OM';
+  const foiReclassificadaParaOM = isOM && record.tipoOriginal === 'NC';
   const { addNotification } = useUI();
 
   // Atualizador dinâmico do relógio de SLA (a cada 60s enquanto a tela estiver aberta)
@@ -216,6 +217,64 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // 1. Dados iniciais (Abertura): Apenas o criador/emitente da NC (ou admin) pode editar enquanto não encerrada.
   const podeEditarAbertura = !isEncerrada && (isAdmin || isEmitente);
+  const podeAlterarParaOM = !isOM && !isEncerrada && (isAdmin || isEmitente);
+
+  // Modal de Alteração de NC para OM (Oportunidade de Melhoria)
+  const [isAlterarOmModalOpen, setIsAlterarOmModalOpen] = useState(false);
+  const [motivoAlterarOm, setMotivoAlterarOm] = useState('');
+  const [isSalvandoAlteracaoOm, setIsSalvandoAlteracaoOm] = useState(false);
+
+  const handleConfirmarAlterarParaOM = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!podeAlterarParaOM || isSalvandoAlteracaoOm) return;
+    const motivoLimpo = motivoAlterarOm.trim();
+    if (motivoLimpo.length < 3) {
+      showMsg('Informe o motivo da alteração para Oportunidade de Melhoria.', 'erro');
+      return;
+    }
+
+    setIsSalvandoAlteracaoOm(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const codigoAnterior = formatNcAc2DisplayId(record.numRegistro, 'NC');
+      const codigoNovo = formatNcAc2DisplayId(record.numRegistro, 'OM');
+
+      const updated: NcAc2Record = {
+        ...record,
+        tipo: 'OM',
+        tipoRegistro: 'OM',
+        tipoOriginal: 'NC',
+        reclassificadoEm: nowIso,
+        reclassificadoPor: currentUserName,
+        motivoReclassificacao: motivoLimpo,
+        atualizadoEm: nowIso,
+        atualizadoPor: currentUserName,
+        updatedBy: currentUserName
+      };
+
+      const recordComHist = registrarHistoricoAlteracao(
+        'Reclassificação de Tipo (NC para OM)',
+        `Alterada de ${codigoAnterior} para ${codigoNovo} por ${currentUserName} preservando numeração e ordem. Motivo: ${motivoLimpo}`,
+        updated
+      );
+
+      await Promise.resolve(onSaveRecord(recordComHist));
+      addNcAc2Log(
+        'Reclassificação NC para OM',
+        `Registro ${codigoAnterior} alterado para ${codigoNovo} (ordem e numeração preservadas)`,
+        `Responsável: ${currentUserName} | Motivo: ${motivoLimpo}`,
+        currentUserName,
+        record.id
+      );
+      setIsAlterarOmModalOpen(false);
+      setMotivoAlterarOm('');
+      showMsg(`Ocorrência alterada para ${codigoNovo} (Oportunidade de Melhoria) preservando número e ordem.`);
+    } catch (err: any) {
+      showMsg(err?.message || 'Erro ao alterar ocorrência para OM.', 'erro');
+    } finally {
+      setIsSalvandoAlteracaoOm(false);
+    }
+  };
 
   // 2. Dados de tratamento (Etapas subsequentes 2 a 6): Apenas o responsável pelo tratamento (ou admin) pode editar.
   const semResponsavelAtribuido = !record.responsavelTratamento && !record.assigned_user_id && !record.assigned_user_name && !record.responsavelInicial;
@@ -2908,16 +2967,31 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
           {/* Linha Inferior do Cabeçalho: Badges Organizados com Respiro */}
           <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-            <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shrink-0">
-              {formatNcAc2DisplayId(record.numRegistro, record.tipo)}
+            <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border shrink-0 ${foiReclassificadaParaOM
+              ? 'bg-indigo-100 dark:bg-indigo-950/80 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
+              : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+              }`}>
+              {formatNcAc2DisplayId(record.numRegistro, isOM ? 'OM' : record.tipo)}
             </span>
 
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 ${isOM
-              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/50'
-              : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300/50'
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 ${foiReclassificadaParaOM
+              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-300/60 dark:border-indigo-700/60'
+              : isOM
+                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300/50'
+                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300/50'
               }`}>
               {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}
             </span>
+
+            {foiReclassificadaParaOM && (
+              <span
+                className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-400/50 flex items-center gap-1 shrink-0"
+                title={`Aberto originalmente como ${formatNcAc2DisplayId(record.numRegistro, 'NC')}`}
+              >
+                <AlertTriangle className="w-3 h-3" />
+                <span>Alterada de {formatNcAc2DisplayId(record.numRegistro, 'NC')}</span>
+              </span>
+            )}
 
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${statusAtual === 'ENCERRADA' ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300' :
               statusAtual === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 border border-teal-300' :
@@ -2975,8 +3049,39 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 {isOM ? `Proposta relacionada (${semelhantes.length})` : `Ocorrência semelhante (${semelhantes.length})`}
               </span>
             )}
+
+            {podeAlterarParaOM && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMotivoAlterarOm('');
+                  setIsAlterarOmModalOpen(true);
+                }}
+                className="ml-auto h-7 px-3 rounded-lg text-xs font-semibold border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                title="Alterar ocorrência de Não Conformidade para Oportunidade de Melhoria preservando número e ordem"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>Alterar para OM</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {foiReclassificadaParaOM && (
+          <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/30 dark:bg-indigo-950/50 px-4 py-3 text-xs text-indigo-900 dark:text-indigo-100 flex items-start gap-3 shadow-xs">
+            <Info className="w-4 h-4 text-indigo-500 dark:text-indigo-400 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong>Aviso de Alteração:</strong> Este registro foi aberto originalmente como{' '}
+              <strong>Não Conformidade ({formatNcAc2DisplayId(record.numRegistro, 'NC')})</strong> e alterado para{' '}
+              <strong>Oportunidade de Melhoria ({formatNcAc2DisplayId(record.numRegistro, 'OM')})</strong> por{' '}
+              <strong>{record.reclassificadoPor || 'Usuário'}</strong>
+              {record.reclassificadoEm ? (
+                <> em <strong>{new Date(record.reclassificadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</strong></>
+              ) : null}
+              . Motivo: <span className="italic">{record.motivoReclassificacao || 'Não informado'}</span>. A numeração e a ordem sequencial original foram preservadas.
+            </p>
+          </div>
+        )}
 
         {/* BLOCO OFICIAL DE GOVERNANÇA DO PROCESSO (POSICIONADO NO TOPO, OPACO COM DESTAQUE ÂMBAR/LARANJA) */}
         <div className="rounded-2xl border-2 border-amber-500/70 bg-slate-900 shadow-xl p-4 sm:p-5 text-slate-200 space-y-4">
@@ -6282,6 +6387,78 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           onClose={() => setShowQuickMeetingModal(false)}
           onSubmit={handleSaveQuickMeeting}
         />
+
+        {/* MODAL DE CONFIRMAÇÃO: ALTERAR NC PARA OM */}
+        {isAlterarOmModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4">
+            <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                    <ArrowRightLeft className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Alterar para Oportunidade de Melhoria (OM)</h3>
+                    <p className="text-[11px] text-slate-400">
+                      {formatNcAc2DisplayId(record.numRegistro, 'NC')} → {formatNcAc2DisplayId(record.numRegistro, 'OM')}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !isSalvandoAlteracaoOm && setIsAlterarOmModalOpen(false)}
+                  aria-label="Fechar modal"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmarAlterarParaOM} className="p-5 space-y-4">
+                <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-200 flex items-start gap-2.5">
+                  <Info className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                  <span>
+                    O número <strong>#{String(record.numRegistro || '').replace(/\D+/g, '') || record.numRegistro}</strong> e a ordem na fila serão mantidos intactos; será exibido um aviso de que esta NC foi alterada para OM.
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="motivo-alterar-om" className="block text-xs font-semibold text-slate-200">
+                    Motivo da Alteração para Oportunidade de Melhoria <span className="text-rose-400">*</span>
+                  </label>
+                  <textarea
+                    id="motivo-alterar-om"
+                    rows={3}
+                    required
+                    value={motivoAlterarOm}
+                    onChange={(e) => setMotivoAlterarOm(e.target.value)}
+                    placeholder="Descreva a justificativa para reclassificar esta Não Conformidade como Oportunidade de Melhoria..."
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                  <button
+                    type="button"
+                    disabled={isSalvandoAlteracaoOm}
+                    onClick={() => setIsAlterarOmModalOpen(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-700 text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSalvandoAlteracaoOm || motivoAlterarOm.trim().length < 3}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isSalvandoAlteracaoOm ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    <span>{isSalvandoAlteracaoOm ? 'Salvando...' : 'Confirmar Alteração para OM'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* MODAL DE VISUALIZAÇÃO DE ATA */}
         <NcAc2MeetingMinuteModal
