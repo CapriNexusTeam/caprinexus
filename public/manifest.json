@@ -1,6 +1,6 @@
 {
-  "short_name": "CAPRI NEXUS",
-  "name": "CAPRI NEXUS - Gestão Inteligente",
+  "short_name": "Caprinexus",
+  "name": "Caprinexus - Gestão Inteligente",
   "description": "Sistema Integrado de Gestão e Operações - Capricornio Coffees",
   "id": "/?source=pwa",
   "start_url": "/?source=pwa",
@@ -28,7 +28,7 @@
       "src": "/talos-logo-maskable.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any"
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [
