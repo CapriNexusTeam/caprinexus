@@ -4,7 +4,8 @@
 
 import {
   authenticateAndLoadUser,
-  getSharedTursoClient
+  getSharedTursoClient,
+  parseRequestJsonBody
 } from './_lib/authMiddleware.js';
 
 export const config = {
@@ -115,7 +116,11 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    const bodyResult = parseRequestJsonBody(req.body);
+    if (!bodyResult.ok) {
+      return res.status(400).json({ error: bodyResult.error });
+    }
+    const body = bodyResult.data;
     const verifiedUser = await authenticateAndLoadUser(req, client, body);
     if (!verifiedUser) {
       return res.status(401).json({ error: 'Sessão não autenticada ou usuário inativo. Faça login novamente.' });
@@ -582,11 +587,15 @@ export default async function handler(req: any, res: any) {
       if (!Array.isArray(statements) || statements.length === 0) {
         return res.status(400).json({ error: 'Lista de statements obrigatória para batch.' });
       }
+      const hasDestructiveDdl = statements.some((s: any) => {
+        const sSql = String(typeof s === 'string' ? s : s?.sql || '');
+        return /^\s*(drop|truncate|alter)\s+/i.test(sSql);
+      });
+      if (hasDestructiveDdl) {
+        return res.status(403).json({ error: 'Operação DDL destrutiva não permitida em batch.' });
+      }
       const checklistStatements = statements.filter((s: any) => {
         const sSql = String(typeof s === 'string' ? s : s?.sql || '');
-        if (/^\s*(drop|truncate|alter)\s+/i.test(sSql)) {
-          throw new Error('Operação DDL destrutiva não permitida em batch.');
-        }
         return sSql.toLowerCase().includes('patio_checklists') && !/^\s*create\s+(table|index)\s+if\s+not\s+exists/i.test(sSql);
       });
       if (checklistStatements.length > 0 && !verifiedUser.isAdmin) {
@@ -612,10 +621,14 @@ export default async function handler(req: any, res: any) {
     if (action === 'fetch_table') {
       if (!table) return res.status(400).json({ error: 'Tabela não informada.' });
       const safeTable = String(table).replace(/[^a-zA-Z0-9_]/g, '');
+      if (!safeTable) return res.status(400).json({ error: 'Nome de tabela inválido.' });
       if (safeTable === 'patio_checklists' && !verifiedUser.isAdmin && verifiedUser.allowedChecklists.length === 0) {
         return res.status(403).json({ error: 'Acesso negado (403): Sem permissão para visualizar checklists.' });
       }
-      const limit = Number(body.limit) || 2000;
+      const parsedLimit = Number(body.limit);
+      const limit = Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(Math.floor(parsedLimit), 10000)
+        : 2000;
       const orderColumn = body.orderColumn ? String(body.orderColumn).replace(/[^a-zA-Z0-9_]/g, '') : null;
       const orderDir = body.orderDir === 'ASC' ? 'ASC' : 'DESC';
 
@@ -636,6 +649,7 @@ export default async function handler(req: any, res: any) {
     if (action === 'delete_by_id') {
       if (!table || !id) return res.status(400).json({ error: 'Tabela e ID obrigatórios.' });
       const safeTable = String(table).replace(/[^a-zA-Z0-9_]/g, '');
+      if (!safeTable) return res.status(400).json({ error: 'Nome de tabela inválido.' });
       if (safeTable === 'patio_checklists' && !verifiedUser.isAdmin) {
         return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem excluir checklists.' });
       }

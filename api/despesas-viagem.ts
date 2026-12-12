@@ -3,7 +3,8 @@
 
 import {
   authenticateAndLoadUser,
-  getSharedTursoClient
+  getSharedTursoClient,
+  parseRequestJsonBody
 } from './_lib/authMiddleware.js';
 
 export const config = {
@@ -321,12 +322,14 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const parsedBody =
-      req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE'
-        ? typeof req.body === 'string'
-          ? JSON.parse(req.body || '{}')
-          : req.body || {}
-        : {};
+    let parsedBody: Record<string, any> = {};
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') {
+      const bodyResult = parseRequestJsonBody(req.body);
+      if (!bodyResult.ok) {
+        return res.status(400).json({ error: bodyResult.error });
+      }
+      parsedBody = bodyResult.data;
+    }
 
     const authedUser = await authenticateAndLoadUser(req, client, parsedBody);
     if (!authedUser) {

@@ -71,11 +71,15 @@ export function getTursoClient(): TursoClientFacade {
               rowsAffected: json.rowsAffected || 0
             };
           }
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          console.warn(`[Turso API] execute retornou HTTP ${res.status}:`, errJson?.error || res.statusText);
         }
       } catch (apiErr: any) {
         if (apiErr?.message?.includes('403') || apiErr?.message?.includes('Acesso negado')) {
           throw apiErr;
         }
+        console.warn('[Turso API] Erro de rede em execute:', apiErr?.message || apiErr);
       }
 
       return { rows: [], columns: [], rowsAffected: 0 };
@@ -100,11 +104,15 @@ export function getTursoClient(): TursoClientFacade {
           if (json.success) {
             return json.results || [];
           }
+        } else {
+          const errJson = await res.json().catch(() => ({}));
+          console.warn(`[Turso API] batch retornou HTTP ${res.status}:`, errJson?.error || res.statusText);
         }
       } catch (apiErr: any) {
         if (apiErr?.message?.includes('403') || apiErr?.message?.includes('Acesso negado')) {
           throw apiErr;
         }
+        console.warn('[Turso API] Erro de rede em batch:', apiErr?.message || apiErr);
       }
 
       return [];
@@ -132,8 +140,13 @@ export async function saveCollectionDocToTurso(
       headers,
       body: JSON.stringify({ action: 'upsert_collection_doc', collection: collectionName, docId, payload })
     });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      console.warn(`[Turso API] upsert_collection_doc (${collectionName}/${docId}) retornou HTTP ${res.status}:`, errJson?.error || res.statusText);
+    }
     return res.ok;
-  } catch {
+  } catch (err: any) {
+    console.warn(`[Turso API] Erro de rede em upsert_collection_doc (${collectionName}/${docId}):`, err?.message || err);
     return false;
   }
 }
@@ -151,8 +164,13 @@ export async function batchSaveCollectionDocsToTurso(
       headers,
       body: JSON.stringify({ action: 'batch_upsert_collection_docs', collection: collectionName, items })
     });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      console.warn(`[Turso API] batch_upsert_collection_docs (${collectionName}) retornou HTTP ${res.status}:`, errJson?.error || res.statusText);
+    }
     return res.ok;
-  } catch {
+  } catch (err: any) {
+    console.warn(`[Turso API] Erro de rede em batch_upsert_collection_docs (${collectionName}):`, err?.message || err);
     return false;
   }
 }
@@ -165,8 +183,13 @@ export async function deleteCollectionDocFromTurso(collectionName: string, docId
       headers,
       body: JSON.stringify({ action: 'delete_collection_doc', collection: collectionName, docId })
     });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      console.warn(`[Turso API] delete_collection_doc (${collectionName}/${docId}) retornou HTTP ${res.status}:`, errJson?.error || res.statusText);
+    }
     return res.ok;
-  } catch {
+  } catch (err: any) {
+    console.warn(`[Turso API] Erro de rede em delete_collection_doc (${collectionName}/${docId}):`, err?.message || err);
     return false;
   }
 }
@@ -187,8 +210,13 @@ export async function fetchCollectionDocFromTurso<T = any>(
       if (json.success) {
         return (json.doc as T) || null;
       }
+    } else {
+      const errJson = await res.json().catch(() => ({}));
+      console.warn(`[Turso API] fetch_collection_doc (${collectionName}/${docId}) retornou HTTP ${res.status}:`, errJson?.error || res.statusText);
     }
-  } catch (_) { }
+  } catch (err: any) {
+    console.warn(`[Turso API] Erro de rede em fetch_collection_doc (${collectionName}/${docId}):`, err?.message || err);
+  }
   return null;
 }
 
@@ -206,8 +234,13 @@ export async function fetchCollectionFromTurso<T = any>(collectionName: string, 
       if (json.success && Array.isArray(json.rows)) {
         return json.rows as T[];
       }
+    } else {
+      const errJson = await res.json().catch(() => ({}));
+      console.warn(`[Turso API] fetch_collection (${collectionName}) retornou HTTP ${res.status}:`, errJson?.error || res.statusText);
     }
-  } catch (_) { }
+  } catch (err: any) {
+    console.warn(`[Turso API] Erro de rede em fetch_collection (${collectionName}):`, err?.message || err);
+  }
 
   try {
     const client = getTursoClient();
@@ -227,7 +260,8 @@ export async function fetchCollectionFromTurso<T = any>(collectionName: string, 
         id: parsed.id ?? String(row.doc_id || '')
       } as T;
     });
-  } catch (_) {
+  } catch (fallbackErr: any) {
+    console.warn(`[Turso API] Fallback fetch_collection (${collectionName}) falhou:`, fallbackErr?.message || fallbackErr);
     return [];
   }
 }
@@ -507,12 +541,14 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
       const updatedAt = new Date().toISOString();
       await client.execute({
         sql: `
-        INSERT OR REPLACE INTO user_preferences (user_email, favorites, updated_at)
+        INSERT INTO user_preferences (user_email, favorites, updated_at)
         VALUES (?, ?, ?)
+        ON CONFLICT(user_email) DO UPDATE SET
+          favorites = excluded.favorites,
+          updated_at = excluded.updated_at
       `,
         args: [normalizedEmail, JSON.stringify(favorites), updatedAt]
       });
-      console.log(`[Turso] Favoritos sincronizados na nuvem para "${normalizedEmail}":`, favorites);
     } catch (err) {
       console.warn('[Turso] Erro ao sincronizar favoritos na nuvem:', err);
     }
@@ -1133,7 +1169,9 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
         role === 'control' ||
         role === 'controladoria' ||
         currentUser.isMaster === true ||
-        username === 'willianjcr' ||
+        username === 'developments' ||
+        email === 'developments@capricorniocoffees.com.br' ||
+        username === 'wilianjcr' ||
         email.includes('wilian') ||
         email.includes('capri') ||
         currentUser.permissions?.rdv?.includes('manage') ||

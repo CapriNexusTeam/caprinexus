@@ -1,7 +1,7 @@
 // Vercel Serverless Function — OCR e Reconhecimento Fiscal com Visão Computacional
 // Suporta Gemini Vision API e OpenAI Vision como acelerador serverless, com fallback automático para cliente.
 
-import { authenticateAndLoadUser, getSharedTursoClient, verifySignedSessionToken } from './_lib/authMiddleware.js';
+import { authenticateAndLoadUser, getSharedTursoClient, parseRequestJsonBody, verifySignedSessionToken } from './_lib/authMiddleware.js';
 
 export const config = {
   maxDuration: 30
@@ -33,7 +33,11 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const body: OcrRequestBody = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+    const bodyResult = parseRequestJsonBody(req.body);
+    if (!bodyResult.ok) {
+      return res.status(400).json({ error: bodyResult.error });
+    }
+    const body: OcrRequestBody = bodyResult.data as OcrRequestBody;
 
     const sharedClient = getSharedTursoClient();
     if (sharedClient) {
@@ -277,31 +281,32 @@ function parseSafeMonetary(val: any): number {
  * Normaliza os campos extraídos no formato JSON padronizado requisitado pelo sistema
  */
 export function formatStandardizedPayload(raw: any) {
-  const est = raw.establishment || raw.supplier?.value || raw.supplier || '';
-  const rawCandidate = raw.originalAmount ?? raw.original_amount?.value ?? raw.totalAmount ?? raw.total ?? raw.total_amount ?? raw.valorTotal;
+  const safeRaw = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const est = safeRaw.establishment || safeRaw.supplier?.value || safeRaw.supplier || '';
+  const rawCandidate = safeRaw.originalAmount ?? safeRaw.original_amount?.value ?? safeRaw.totalAmount ?? safeRaw.total ?? safeRaw.total_amount ?? safeRaw.valorTotal;
   const origAmt = parseSafeMonetary(rawCandidate);
-  const cur = raw.currency ? String(raw.currency).trim().toUpperCase() : '';
-  const recCur = raw.receiptCurrency ? String(raw.receiptCurrency).trim().toUpperCase() : cur;
-  const recAmt = raw.receiptAmount ? parseSafeMonetary(raw.receiptAmount) : origAmt;
-  const ctry = raw.countryCode || raw.country_code || (cur === 'JPY' ? 'JP' : cur === 'USD' ? 'US' : cur === 'EUR' ? 'ES' : cur === 'BRL' ? 'BR' : '');
-  const lang = raw.language || (cur === 'JPY' ? 'ja' : cur === 'USD' ? 'en' : cur === 'EUR' ? 'es' : cur === 'BRL' ? 'pt' : '');
-  const invNum = String(raw.receiptNumber || raw.invoice_number || raw.invoiceNumber || '').trim();
+  const cur = safeRaw.currency ? String(safeRaw.currency).trim().toUpperCase() : '';
+  const recCur = safeRaw.receiptCurrency ? String(safeRaw.receiptCurrency).trim().toUpperCase() : cur;
+  const recAmt = safeRaw.receiptAmount ? parseSafeMonetary(safeRaw.receiptAmount) : origAmt;
+  const ctry = safeRaw.countryCode || safeRaw.country_code || (cur === 'JPY' ? 'JP' : cur === 'USD' ? 'US' : cur === 'EUR' ? 'ES' : cur === 'BRL' ? 'BR' : '');
+  const lang = safeRaw.language || (cur === 'JPY' ? 'ja' : cur === 'USD' ? 'en' : cur === 'EUR' ? 'es' : cur === 'BRL' ? 'pt' : '');
+  const invNum = String(safeRaw.receiptNumber || safeRaw.invoice_number || safeRaw.invoiceNumber || '').trim();
 
   return {
-    ...raw,
-    totalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(raw.totalAmount),
-    originalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(raw.totalAmount),
+    ...safeRaw,
+    totalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(safeRaw.totalAmount),
+    originalAmount: origAmt > 0 ? origAmt : parseSafeMonetary(safeRaw.totalAmount),
     receiptCurrency: recCur,
     receiptAmount: recAmt,
     success: true,
     supplier: {
       value: est,
-      confidence: raw.confidence?.supplier ?? (est ? 0.95 : 0)
+      confidence: safeRaw.confidence?.supplier ?? (est ? 0.95 : 0)
     },
     currency: cur,
     original_amount: {
       value: origAmt,
-      confidence: raw.confidence?.total ?? (origAmt > 0 ? 0.98 : 0)
+      confidence: safeRaw.confidence?.total ?? (origAmt > 0 ? 0.98 : 0)
     },
     country: ctry,
     language: lang,

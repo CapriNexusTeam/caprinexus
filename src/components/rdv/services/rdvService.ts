@@ -19,6 +19,7 @@ import {
 } from '../types/rdv';
 import { Collaborator } from '../../horasExtras/types';
 import { canValidateRdvPayment } from '../../../rbac';
+import { getApiSessionHeaders } from '../../../shared/services/httpClient';
 import { saveCollectionDocToTurso } from '../../../services/tursoService';
 import {
   saveRdvToTurso,
@@ -822,7 +823,11 @@ export function parseRdvJsonBackup(jsonString: string): RdvRecord[] {
 export async function getTursoRdvStats(): Promise<{ success: boolean; totalRecordsInTurso: number; error?: string }> {
   try {
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-      const res = await fetch('/api/rdv?action=stats');
+      const res = await fetch('/api/rdv?action=stats', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: getApiSessionHeaders()
+      });
       if (res.ok) {
         const data = await res.json();
         return {
@@ -830,6 +835,8 @@ export async function getTursoRdvStats(): Promise<{ success: boolean; totalRecor
           totalRecordsInTurso: typeof data.totalRecordsInTurso === 'number' ? data.totalRecordsInTurso : 0
         };
       }
+      const errData = await res.json().catch(() => ({}));
+      return { success: false, totalRecordsInTurso: 0, error: errData?.error || `Erro HTTP ${res.status}` };
     }
   } catch (err: any) {
     return { success: false, totalRecordsInTurso: 0, error: err?.message || 'Falha ao consultar servidor' };
@@ -934,7 +941,7 @@ export async function syncRdvToTurso(
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       const res = await fetch('/api/rdv', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({
           action: 'save_rdv',
           record,
@@ -988,7 +995,7 @@ export async function deleteRdvFromTursoService(
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       const res = await fetch('/api/rdv', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({
           action: 'delete_rdv',
           id: recordId,
@@ -999,7 +1006,9 @@ export async function deleteRdvFromTursoService(
         return { success: true };
       }
     }
-  } catch (_) {}
+  } catch (apiErr: any) {
+    console.warn('[RDV API] Falha ao excluir RDV via /api/rdv, tentando fallback Turso:', apiErr?.message || apiErr);
+  }
 
   // 2. Fallback direto Turso
   return deleteRdvFromTurso(recordId, user);
@@ -1013,7 +1022,11 @@ export async function fetchRdvsFromRemote(): Promise<RdvRecord[]> {
   try {
     // 1. Tenta API Vercel
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-      const res = await fetch('/api/rdv');
+      const res = await fetch('/api/rdv', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: getApiSessionHeaders()
+      });
       if (res.ok) {
         const data = await res.json();
         const recordsList = Array.isArray(data.records)
@@ -1038,7 +1051,9 @@ export async function fetchRdvsFromRemote(): Promise<RdvRecord[]> {
         }
       }
     }
-  } catch (_) {}
+  } catch (apiErr: any) {
+    console.warn('[RDV API] Falha ao buscar RDVs via /api/rdv, tentando fallback Turso:', apiErr?.message || apiErr);
+  }
 
   // 2. Fallback direto Turso
   try {
@@ -1081,7 +1096,7 @@ export async function syncLocalRdvsToRemote(
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       const res = await fetch('/api/rdv', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({
           action: 'sync_local_rdvs',
           records: missingInRemote,
@@ -1151,7 +1166,7 @@ export async function updateCollaboratorPixInTursoService(
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       await fetch('/api/rdv', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({
           action: 'update_pix',
           updateColabPix: { collaboratorId, pixType, pixKey },
@@ -1159,12 +1174,16 @@ export async function updateCollaboratorPixInTursoService(
         })
       });
     }
-  } catch (_) {}
+  } catch (apiErr: any) {
+    console.warn('[RDV API] Falha ao sincronizar PIX via /api/rdv:', apiErr?.message || apiErr);
+  }
 
   // 3. Fallback Turso
   try {
     await updatePixInTursoDb(collaboratorId, pixType, pixKey, user);
-  } catch (_) {}
+  } catch (fallbackErr: any) {
+    console.warn('[RDV Turso] Falha no fallback de atualização de PIX:', fallbackErr?.message || fallbackErr);
+  }
 }
 
 // Aliases de compatibilidade para evitar quebras em chamadas legadas:
@@ -1384,16 +1403,20 @@ export async function syncRdvSugestaoToFirestore(sugestao: RdvSugestaoItem): Pro
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       await fetch('/api/rdv', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({ action: 'save_sugestao', sugestao })
       });
     }
-  } catch (_) {}
+  } catch (apiErr: any) {
+    console.warn('[RDV API] Falha ao salvar sugestão via /api/rdv:', apiErr?.message || apiErr);
+  }
 
   // 2. Fallback direto Turso
   try {
     await saveRdvSugestaoToTurso(sugestao);
-  } catch (_) {}
+  } catch (fallbackErr: any) {
+    console.warn('[RDV Turso] Falha no fallback ao salvar sugestão:', fallbackErr?.message || fallbackErr);
+  }
 }
 
 export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promise<void> {
@@ -1402,16 +1425,20 @@ export async function deleteRdvSugestaoFromFirestore(sugestaoId: string): Promis
     if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       await fetch('/api/rdv', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({ action: 'delete_sugestao', id: sugestaoId })
       });
     }
-  } catch (_) {}
+  } catch (apiErr: any) {
+    console.warn('[RDV API] Falha ao excluir sugestão via /api/rdv:', apiErr?.message || apiErr);
+  }
 
   // 2. Fallback direto Turso
   try {
     await deleteRdvSugestaoFromTurso(sugestaoId);
-  } catch (_) {}
+  } catch (fallbackErr: any) {
+    console.warn('[RDV Turso] Falha no fallback ao excluir sugestão:', fallbackErr?.message || fallbackErr);
+  }
 }
 
 

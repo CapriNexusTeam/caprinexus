@@ -20,6 +20,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { RdvRecord } from '../types/rdv';
+import { getApiSessionHeaders } from '../../../shared/services/httpClient';
 import {
   scanAllBrowserStorageForRdvs,
   StorageScanResult,
@@ -123,7 +124,7 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
     try {
       const response = await fetch('/api/rdv', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({
           action: 'sync_local_rdvs',
           records: scanResult.records,
@@ -131,7 +132,7 @@ export const RdvDiagnosticModal: React.FC<RdvDiagnosticModalProps> = ({
         })
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
       if (response.ok && data.success) {
         setSyncFeedback({

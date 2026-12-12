@@ -20,6 +20,7 @@ import {
 import { detectDuplicateReceipt } from './storage';
 import { recognizeReceiptWithOcr } from './ocrEngine';
 import { CurrencyService } from './currencyService';
+import { getApiSessionHeaders } from '../../../shared/services/httpClient';
 
 export interface ScanReceiptOptions {
   imageBase64: string;
@@ -840,7 +841,7 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
 
       const apiResp = await fetch('/api/ocr', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiSessionHeaders(),
         body: JSON.stringify({
           imageBase64,
           mimeType,
@@ -964,7 +965,7 @@ export async function analyzeReceiptImage(options: ScanReceiptOptions): Promise<
         try {
           const aiTextResp = await fetch('/api/ocr', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getApiSessionHeaders(),
             body: JSON.stringify({
               mimeType: 'text/plain',
               fileName,

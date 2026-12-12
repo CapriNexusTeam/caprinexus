@@ -6,6 +6,7 @@ import { createClient } from '@libsql/client/web';
 import {
   authenticateAndLoadUser,
   getServerTursoConfig,
+  parseRequestJsonBody,
   signSessionToken
 } from './_lib/authMiddleware.js';
 
@@ -357,7 +358,11 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         });
       }
 
-      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const bodyResult = parseRequestJsonBody(req.body);
+      if (!bodyResult.ok) {
+        return res.status(400).json({ error: bodyResult.error });
+      }
+      const body = bodyResult.data;
       const rawAction = String(body.action || 'update_permissions').trim();
 
       if (rawAction === 'login_verify') {
@@ -395,7 +400,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
               const parsedRaw = r.raw_data ? JSON.parse(String(r.raw_data)) : {};
               if (Array.isArray(parsedRaw.aliases)) rawAliases = parsedRaw.aliases.map((a: any) => normalizeText(a));
               if (parsedRaw.secondaryEmail) rawAliases.push(normalizeEmailValue(parsedRaw.secondaryEmail));
-            } catch {}
+            } catch { }
             return (
               (cleanId && rUser === cleanId) ||
               (rawEmailId && rEmail === rawEmailId) ||
@@ -507,7 +512,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         let capriRaw: Record<string, any> = {};
         try {
           if (capriRow.raw_data) capriRaw = JSON.parse(String(capriRow.raw_data));
-        } catch {}
+        } catch { }
         delete capriRaw.password;
         delete capriRaw.senha;
         const nextCapriRaw = {
@@ -540,7 +545,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
             let uRaw: Record<string, any> = {};
             try {
               if (uRow.raw_data) uRaw = JSON.parse(String(uRow.raw_data));
-            } catch {}
+            } catch { }
             delete uRaw.password;
             delete uRaw.senha;
             const nextURaw = {
@@ -554,7 +559,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
               args: [JSON.stringify(nextURaw), nowIso, String(uRow.id)]
             });
           }
-        } catch (_) {}
+        } catch (_) { }
 
         try {
           const dRs = await client.execute({
@@ -574,7 +579,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
               args: [JSON.stringify(dRaw), nowIso, String(dRow.doc_id)]
             });
           }
-        } catch (_) {}
+        } catch (_) { }
 
         const freshRs = await client.execute({
           sql: `SELECT * FROM capri_users WHERE id = ? LIMIT 1`,

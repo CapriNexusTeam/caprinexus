@@ -5,7 +5,8 @@ import {
   authenticateAndLoadUser,
   getSharedTursoClient,
   hasModuleAccess,
-  normalizeAuthText
+  normalizeAuthText,
+  parseRequestJsonBody
 } from './_lib/authMiddleware.js';
 
 export const config = {
@@ -145,10 +146,14 @@ export default async function handler(req: any, res: any) {
 
   try {
     await ensureApprovalColumns(client);
-    const parsedBody =
-      req.method === 'PUT' || req.method === 'PATCH' || req.method === 'POST'
-        ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}))
-        : undefined;
+    let parsedBody: Record<string, any> | undefined = undefined;
+    if (req.method === 'PUT' || req.method === 'PATCH' || req.method === 'POST') {
+      const bodyResult = parseRequestJsonBody(req.body);
+      if (!bodyResult.ok) {
+        return res.status(400).json({ error: bodyResult.error });
+      }
+      parsedBody = bodyResult.data;
+    }
     let verifiedUser = await authenticateAndLoadUser(req, client, parsedBody);
 
     // Fallback seguro caso haja token legado no navegador: extrai identidade explícita de X-Capri-User / x-username / body
@@ -253,7 +258,7 @@ export default async function handler(req: any, res: any) {
             LIMIT 1
           `,
           args: [targetId, targetId, targetUsername, targetUsername, targetEmail, targetEmail]
-        }),
+        }).catch(() => ({ rows: [] as any[] })),
         client.execute({
           sql: `
             SELECT * FROM capri_users
@@ -263,7 +268,7 @@ export default async function handler(req: any, res: any) {
             LIMIT 1
           `,
           args: [targetId, targetId, targetUsername, targetUsername, targetEmail, targetEmail]
-        })
+        }).catch(() => ({ rows: [] as any[] }))
       ]);
 
       let existingUserRow: any = usersMatchRs.rows?.[0] || null;
@@ -429,8 +434,8 @@ export default async function handler(req: any, res: any) {
 
       // Read-After-Write direto do Turso
       const [freshUserRs, freshCapriRs] = await Promise.all([
-        client.execute({ sql: `SELECT * FROM users WHERE id = ? LIMIT 1`, args: [resolvedUserId] }),
-        client.execute({ sql: `SELECT * FROM capri_users WHERE id = ? LIMIT 1`, args: [resolvedCapriId] })
+        client.execute({ sql: `SELECT * FROM users WHERE id = ? LIMIT 1`, args: [resolvedUserId] }).catch(() => ({ rows: [] as any[] })),
+        client.execute({ sql: `SELECT * FROM capri_users WHERE id = ? LIMIT 1`, args: [resolvedCapriId] }).catch(() => ({ rows: [] as any[] }))
       ]);
       const freshCombined = {
         ...(freshUserRs.rows?.[0] || {}),

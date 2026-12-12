@@ -16,9 +16,44 @@ export interface AuthenticatedServerUser {
   isAdmin: boolean;
   isMaster: boolean;
   allowedModules: string[];
+  specialCapabilities: string[];
   permissions: Record<string, string[]>;
   rdvAccess: Record<string, boolean>;
   allowedChecklists: string[];
+}
+
+export interface ParsedRequestBodyResult {
+  ok: boolean;
+  data: Record<string, any>;
+  error?: string;
+}
+
+/**
+ * Faz o parse defensivo de req.body (string JSON ou objeto) evitando exceções 500 por JSON malformado.
+ */
+export function parseRequestJsonBody(rawBody: unknown): ParsedRequestBodyResult {
+  if (rawBody === undefined || rawBody === null) {
+    return { ok: true, data: {} };
+  }
+  if (typeof rawBody === 'string') {
+    const trimmed = rawBody.trim();
+    if (!trimmed) {
+      return { ok: true, data: {} };
+    }
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { ok: false, data: {}, error: 'Payload JSON inválido: esperado um objeto JSON.' };
+      }
+      return { ok: true, data: parsed as Record<string, any> };
+    } catch {
+      return { ok: false, data: {}, error: 'Payload JSON malformado no corpo da requisição.' };
+    }
+  }
+  if (typeof rawBody === 'object' && !Array.isArray(rawBody)) {
+    return { ok: true, data: rawBody as Record<string, any> };
+  }
+  return { ok: false, data: {}, error: 'Formato de corpo da requisição inválido.' };
 }
 
 const ALL_CHECKLIST_ACESSOS = ['portaria', 'balanca', 'armazem', 'qualidade', 'logistica'] as const;
@@ -176,7 +211,7 @@ function extractCallerIdentity(req: any, body?: any): {
     } catch {}
   }
 
-  const bodyCaller = body?.userContext || body?.actor;
+  const bodyCaller = body?.userContext || body?.actor || body?.user;
   if (bodyCaller && typeof bodyCaller === 'object') {
     if (bodyCaller.id || bodyCaller.username || bodyCaller.email) {
       return {
@@ -342,6 +377,20 @@ export async function authenticateAndLoadUser(
       capriRow?.allowed_modules ?? usersRow?.allowed_modules,
       rawExtra.allowedModules || []
     );
+    const specialCapabilities = Array.from(
+      new Set(
+        [
+          ...parseJsonField<string[]>(capriRow?.special_capabilities, []),
+          ...parseJsonField<string[]>(capriRow?.approvals, []),
+          ...parseJsonField<string[]>(usersRow?.special_capabilities, []),
+          ...parseJsonField<string[]>(usersRow?.approvals, []),
+          ...parseJsonField<string[]>(rawExtra.specialCapabilities, []),
+          ...parseJsonField<string[]>(rawExtra.approvals, [])
+        ]
+          .map(item => String(item || '').trim())
+          .filter(Boolean)
+      )
+    );
     const permissions = parseJsonField<Record<string, string[]>>(
       capriRow?.permissions ?? usersRow?.permissions_json ?? usersRow?.permissions,
       rawExtra.permissions || {}
@@ -371,6 +420,7 @@ export async function authenticateAndLoadUser(
       isAdmin,
       isMaster,
       allowedModules,
+      specialCapabilities,
       permissions,
       rdvAccess,
       allowedChecklists
