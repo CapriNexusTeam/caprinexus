@@ -1,4 +1,6 @@
 import React, { useState, useRef } from 'react';
+import { compressImagesSequentially } from '../../../utils/imageCompressor';
+import { hydratePatioDocumentoPhotos } from '../../../services/tursoService';
 import {
   FileText,
   Upload,
@@ -362,7 +364,8 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     };
     try {
       setGerandoPdf(true);
-      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos, conferentePdf);
+      const docHydrated = await hydratePatioDocumentoPhotos(doc);
+      const pdfBytes = await generateCapricornioChecklistPdf(docHydrated, docHydrated.photos, conferentePdf);
       const fileName = `Checklist-${sanitizeFileName(doc.reference || doc.container || 'Embarque')}.pdf`;
       downloadPdfBlob(pdfBytes, fileName);
       mostrarToast(`✓ PDF oficial padrão Capricornio baixado: ${fileName}`);
@@ -387,7 +390,8 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     };
     try {
       setGerandoPdf(true);
-      const pdfBytes = await generateCapricornioChecklistPdf(doc, doc.photos, conferentePdf);
+      const docHydrated = await hydratePatioDocumentoPhotos(doc);
+      const pdfBytes = await generateCapricornioChecklistPdf(docHydrated, docHydrated.photos, conferentePdf);
       visualizarOuImprimirPdf(pdfBytes, `Checklist-${sanitizeFileName(doc.reference || doc.container || 'Embarque')}`);
       mostrarToast('✓ Visualizador do PDF oficial Capricornio aberto com sucesso.');
     } catch (err: any) {
@@ -422,7 +426,8 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
         checkerName: conferentePdf
       };
       // 1. Gera e baixa o PDF oficial com o conferente correto
-      const pdfBytes = await generateCapricornioChecklistPdf(docComConferente, docComConferente.photos, conferentePdf);
+      const docHydrated = await hydratePatioDocumentoPhotos(docComConferente);
+      const pdfBytes = await generateCapricornioChecklistPdf(docHydrated, docHydrated.photos, conferentePdf);
       const fileName = `Checklist-${sanitizeFileName(modalOutlookDoc.reference || modalOutlookDoc.container || 'Embarque')}.pdf`;
       downloadPdfBlob(pdfBytes, fileName);
 
@@ -976,76 +981,21 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     }
   };
 
-  // Compressão inteligente e ultraleve para evidências fotográficas (garante carregamento veloz, compatibilidade total com celular e Firestore sem exceder 1MB)
-  const compressImageFile = (file: File, maxDim = 900, quality = 0.68): Promise<string> => {
-    return new Promise((resolve) => {
-      try {
-        const objectUrl = URL.createObjectURL(file);
-        const img = new Image();
-        img.onload = () => {
-          try {
-            URL.revokeObjectURL(objectUrl);
-            let width = img.width;
-            let height = img.height;
-            if (width > height && width > maxDim) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else if (height > maxDim) {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.drawImage(img, 0, 0, width, height);
-              resolve(canvas.toDataURL('image/jpeg', quality));
-            } else {
-              resolve('');
-            }
-          } catch (_) {
-            resolve('');
-          }
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(objectUrl);
-          const reader = new FileReader();
-          reader.onload = (e) => resolve((e.target?.result as string) || '');
-          reader.onerror = () => resolve('');
-          reader.readAsDataURL(file);
-        };
-        img.src = objectUrl;
-      } catch (_) {
-        const reader = new FileReader();
-        reader.onload = (e) => resolve((e.target?.result as string) || '');
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      }
-    });
-  };
-
-  // Adicionar arquivos de imagem da galeria com compressão automática
+  // Adicionar arquivos de imagem da galeria com compressão sequencial automática (1280px, JPEG 0.78)
   const handleSelecionarGaleria = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     setProcessandoFotos(true);
     try {
-      const novasFotos: FotoEvidencia[] = [];
-      for (let index = 0; index < files.length; index++) {
-        const file = files[index];
-        const compressedUrl = await compressImageFile(file, 900, 0.68);
-        if (compressedUrl) {
-          novasFotos.push({
-            id: `doc_foto_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
-            tipo: 'carga',
-            url: compressedUrl,
-            descricao: file.name || `Foto ${index + 1}`,
-            data: new Date().toLocaleDateString('pt-BR')
-          });
-        }
-      }
+      const processadas = await compressImagesSequentially(files, { maxDimension: 1280, quality: 0.78 });
+      const novasFotos: FotoEvidencia[] = processadas.map(({ file, dataUrl }, index) => ({
+        id: `doc_foto_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
+        tipo: 'carga',
+        url: dataUrl,
+        descricao: file.name || `Foto ${index + 1}`,
+        data: new Date().toLocaleDateString('pt-BR')
+      }));
       if (novasFotos.length > 0) {
         setFotos(prev => [...prev, ...novasFotos]);
         mostrarToast(`📷 ${novasFotos.length} foto(s) anexada(s)! Use o botão "Salvar Fotos Agora" para sincronizar.`);
@@ -1314,6 +1264,11 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     }
     setDriverSignName(doc.driverSignName || 'Conforme motorista do embarque');
     setFotos(Array.isArray(doc.photos) ? [...doc.photos] : []);
+    void hydratePatioDocumentoPhotos(doc).then(hydrated => {
+      if (Array.isArray(hydrated.photos) && hydrated.photos.length > 0) {
+        setFotos([...hydrated.photos]);
+      }
+    }).catch(() => {});
     setModalSalvosAberto(false);
 
     // Restaurar lista de múltiplos PDFs vinculados
@@ -4072,12 +4027,15 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
                               <span className="text-purple-300">Por {autorDisplay}</span>
                             </>
                           )}
-                          {doc.photos && doc.photos.length > 0 && (
-                            <>
-                              <span>·</span>
-                              <span className="text-pink-400 font-semibold">{doc.photos.length} foto(s)</span>
-                            </>
-                          )}
+                          {(() => {
+                            const totalFotos = Number((doc as any).photos_count ?? doc.photos?.length ?? 0);
+                            return totalFotos > 0 ? (
+                              <>
+                                <span>·</span>
+                                <span className="text-pink-400 font-semibold">{totalFotos} foto(s)</span>
+                              </>
+                            ) : null;
+                          })()}
                         </p>
                       </div>
 

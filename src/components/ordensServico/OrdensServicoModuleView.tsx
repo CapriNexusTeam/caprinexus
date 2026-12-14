@@ -25,6 +25,8 @@ import {
   OS_DOCUMENT_TITLE 
 } from './types';
 import { manutencaoService } from '../../services/manutencaoService';
+import { OsStatusGiroflex, summarizeOsPendencies } from '../manutencao/OsStatusGiroflex';
+import type { StatusFilterType } from './tabs/ManutencaoOsTab';
 import { useFirestoreCollection } from '../../hooks/useFirestoreCollection';
 import { AssetRecord } from '../inventarioPatrimonial/types';
 import { DEFAULT_ASSET_RECORDS } from '../inventarioPatrimonial/mockData';
@@ -92,6 +94,9 @@ export const OrdensServicoModuleView: React.FC = () => {
   const [isFichaModalOpen, setIsFichaModalOpen] = useState(false);
   const [isImportOsModalOpen, setIsImportOsModalOpen] = useState(false);
   const [isModoTecnicoOpen, setIsModoTecnicoOpen] = useState(false);
+  const [osQuickFilter, setOsQuickFilter] = useState<StatusFilterType | null>(null);
+
+  const pendencySummary = useMemo(() => summarizeOsPendencies(orders), [orders]);
 
   // Importação em Lote via Planilha
   const handleImportOrders = async (newOrders: OrdemServico[], mode: 'append' | 'replace' = 'append') => {
@@ -238,6 +243,64 @@ export const OrdensServicoModuleView: React.FC = () => {
           }
         />
 
+        {/* Faixa de Alerta Evidente de Pendências de O.S. */}
+        {pendencySummary.total > 0 && (
+          <div
+            className={`mb-4 rounded-2xl border px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm ${
+              pendencySummary.worstColor === 'red'
+                ? 'border-red-500/50 bg-red-950/35 text-red-100'
+                : pendencySummary.worstColor === 'orange'
+                ? 'border-orange-500/50 bg-orange-950/30 text-orange-100'
+                : pendencySummary.worstColor === 'amber'
+                ? 'border-amber-500/40 bg-amber-950/25 text-amber-100'
+                : 'border-emerald-500/40 bg-emerald-950/25 text-emerald-100'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <OsStatusGiroflex
+                status="ABERTA"
+                forceColor={pendencySummary.worstColor || 'emerald'}
+                compact
+              />
+              <div className="text-xs sm:text-sm leading-snug">
+                <span className="font-bold">Atenção:</span>{' '}
+                Você possui{' '}
+                <strong className="font-extrabold">{pendencySummary.vencidas}</strong> O.S. vencida(s),{' '}
+                <strong className="font-extrabold">{pendencySummary.proximas}</strong> próxima(s) do vencimento e{' '}
+                <strong className="font-extrabold">{pendencySummary.abertas + pendencySummary.emExecucao}</strong> aguardando atendimento ou em execução.
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {pendencySummary.vencidas > 0 && (
+                <button
+                  type="button"
+                  onClick={() => { setOsQuickFilter('VENCIDAS'); setActiveTab('os'); }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-500 text-white transition-colors cursor-pointer"
+                >
+                  Ver Vencidas ({pendencySummary.vencidas})
+                </button>
+              )}
+              {pendencySummary.proximas > 0 && (
+                <button
+                  type="button"
+                  onClick={() => { setOsQuickFilter('PROXIMAS_VENCIMENTO'); setActiveTab('os'); }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-orange-500 hover:bg-orange-400 text-slate-950 transition-colors cursor-pointer"
+                >
+                  Ver Próximas de Vencer ({pendencySummary.proximas})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => { setOsQuickFilter('ABERTAS'); setActiveTab('os'); }}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-600/80 bg-slate-900/70 hover:bg-slate-800 text-slate-100 transition-colors cursor-pointer"
+              >
+                Ver Todas Pendentes ({pendencySummary.total})
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Trilha de Navegação (Breadcrumb) + Botão Contextual Global de Criação (+) */}
         <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="px-4 py-2 bg-white/70 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold shadow-2xs flex-1 min-w-0 overflow-x-auto">
@@ -332,6 +395,7 @@ export const OrdensServicoModuleView: React.FC = () => {
           {activeTab === 'os' && (
             <ManutencaoOsTab
               orders={orders}
+              externalStatusFilter={osQuickFilter}
               onOpenNovaOs={() => handleOpenNovaOs()}
               onOpenImportarOs={() => setIsImportOsModalOpen(true)}
               onSelectOrderParaAtendimento={handleOpenAtendimento}

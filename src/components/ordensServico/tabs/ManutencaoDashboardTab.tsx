@@ -1,5 +1,6 @@
 // src/components/ordensServico/tabs/ManutencaoDashboardTab.tsx - Dashboard Executivo e Operacional CMMS TALOS
 import React, { useState, useMemo } from 'react';
+import { OsStatusGiroflex, summarizeOsPendencies } from '../../manutencao/OsStatusGiroflex';
 import { 
   Wrench, 
   Clock, 
@@ -689,7 +690,19 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
         {/* KPI 2: Em Aberto */}
         <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[104px]">
           <div className="flex items-center justify-between text-sky-600 dark:text-sky-400">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Em Aberto</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+              {stats.abertas > 0 && (() => {
+                const s = summarizeOsPendencies(orders);
+                return (
+                  <OsStatusGiroflex
+                    status="ABERTA"
+                    forceColor={s.vencidas > 0 ? 'red' : s.proximas > 0 ? 'orange' : 'emerald'}
+                    compact
+                  />
+                );
+              })()}
+              <span>Em Aberto</span>
+            </span>
             <div className="p-2 rounded-xl bg-sky-50 dark:bg-sky-950/50">
               <AlertCircle size={16} />
             </div>
@@ -704,7 +717,10 @@ export const ManutencaoDashboardTab: React.FC<ManutencaoDashboardTabProps> = ({
         {/* KPI 3: Em Execução */}
         <div className="p-4 rounded-2xl bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-sm border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[104px]">
           <div className="flex items-center justify-between text-amber-600 dark:text-amber-400">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Em Execução</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+              {stats.emExecucao > 0 && <OsStatusGiroflex status="EM_EXECUCAO" compact />}
+              <span>Em Execução</span>
+            </span>
             <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/50">
               <Clock size={16} />
             </div>

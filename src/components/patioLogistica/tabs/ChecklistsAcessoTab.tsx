@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { compressImageFile } from '../../../utils/imageCompressor';
+import { hydratePatioChecklistPhotos } from '../../../services/tursoService';
 import {
   ClipboardCheck,
   CheckCircle2,
@@ -85,55 +87,9 @@ export const CATEGORIAS_FOTOS_PORTARIA: Array<{
   { id: 'outros', label: '6. Outros', desc: 'Lacre, pneus, cabine ou evidências gerais' }
 ];
 
-// Comprime imagem para Base64 ultraleve visando persistência segura no LocalStorage e nuvem (Firestore)
+// Comprime imagem sequencialmente (máx. 1280px, JPEG 0.78) com limpeza imediata do canvas
 const comprimirImagemBase64 = (file: File): Promise<string> => {
-  return new Promise((resolve) => {
-    try {
-      const objectUrl = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        try {
-          URL.revokeObjectURL(objectUrl);
-          let width = img.width;
-          let height = img.height;
-          // Resolução máxima de 720px para fotos ultraleves (~35KB-55KB) garantindo sincronização no Firestore
-          const maxDim = 720;
-          if (width > height && width > maxDim) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else if (height > maxDim) {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            resolve(canvas.toDataURL('image/jpeg', 0.60));
-          } else {
-            resolve('');
-          }
-        } catch (_) {
-          resolve('');
-        }
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        const reader = new FileReader();
-        reader.onload = (e) => resolve((e.target?.result as string) || '');
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      };
-      img.src = objectUrl;
-    } catch (_) {
-      const reader = new FileReader();
-      reader.onload = (e) => resolve((e.target?.result as string) || '');
-      reader.onerror = () => resolve('');
-      reader.readAsDataURL(file);
-    }
-  });
+  return compressImageFile(file, { maxDimension: 1280, quality: 0.78 });
 };
 
 export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
@@ -205,6 +161,11 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
     setRespostas(reg.respostas || {});
     setObservacaoGeral(reg.observacaoGeral || '');
     setFotosLocais(reg.fotos || []);
+    void hydratePatioChecklistPhotos(reg).then(hydrated => {
+      if (Array.isArray(hydrated.fotos) && hydrated.fotos.length > 0) {
+        setFotosLocais([...hydrated.fotos]);
+      }
+    }).catch(() => {});
     setErroValidacao('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -278,6 +239,17 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
         });
       }
       setFotosLocais(fotosIniciais);
+      void hydratePatioChecklistPhotos(checklistExistente).then(hydrated => {
+        if (Array.isArray(hydrated.fotos) && hydrated.fotos.length > 0) {
+          const merged = [...hydrated.fotos];
+          if (veiculoPreSelecionado.fotos) {
+            veiculoPreSelecionado.fotos.forEach(fv => {
+              if (!merged.some(fi => fi.id === fv.id)) merged.push(fv);
+            });
+          }
+          setFotosLocais(merged);
+        }
+      }).catch(() => {});
     } else {
       setChecklistEmEdicaoId(null);
       setRespostas({});
@@ -310,6 +282,17 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           });
         }
         setFotosLocais(fotosIniciais);
+      void hydratePatioChecklistPhotos(checklistExistente).then(hydrated => {
+        if (Array.isArray(hydrated.fotos) && hydrated.fotos.length > 0) {
+          const merged = [...hydrated.fotos];
+          if (veiculoPreSelecionado.fotos) {
+            veiculoPreSelecionado.fotos.forEach(fv => {
+              if (!merged.some(fi => fi.id === fv.id)) merged.push(fv);
+            });
+          }
+          setFotosLocais(merged);
+        }
+      }).catch(() => {});
       } else {
         setChecklistEmEdicaoId(null);
         setRespostas({});

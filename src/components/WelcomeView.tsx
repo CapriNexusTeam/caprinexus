@@ -19,6 +19,7 @@ import { AVATAR_UPDATED_EVENT, fetchUserAvatarFromTurso, loadUserAvatar, saveUse
 import { AvatarConfig } from '../types/avatar';
 import AvatarRenderer from './avatar/AvatarRenderer';
 import AvatarStudioModal from './avatar/AvatarStudioModal';
+import { OsStatusGiroflex, useOsPendencySummary } from './manutencao/OsStatusGiroflex';
 
 interface WelcomeViewProps {
   userRole?: UserRole;
@@ -55,6 +56,8 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   const [showAllModules, setShowAllModules] = useState(false);
 
   const userOrRole = user || userRole;
+  const canAccessOsModule = hasPermission(userOrRole, 'ordens_servico');
+  const osPendency = useOsPendencySummary(canAccessOsModule);
   const displayName = user?.name || user?.displayName || user?.username || user?.email?.split('@')[0] || 'Colaborador';
   const avatarIdentity = user?.username || user?.email || user?.id || displayName;
   const userIdentifier = String(user?.id || user?.username || user?.email || 'anon').toLowerCase().trim();
@@ -279,6 +282,23 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {item.view === 'ordens_servico' && canAccessOsModule && osPendency.total > 0 && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border animate-pulse ${
+                            osPendency.worstColor === 'red'
+                              ? 'border-red-500/70 bg-red-500/20 text-red-200'
+                              : osPendency.worstColor === 'orange'
+                              ? 'border-orange-500/60 bg-orange-500/20 text-orange-200'
+                              : osPendency.worstColor === 'amber'
+                              ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                              : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                          }`}
+                          title={`${osPendency.total} O.S. pendente(s)`}
+                        >
+                          <OsStatusGiroflex status="ABERTA" forceColor={osPendency.worstColor || 'emerald'} compact />
+                          <span>{osPendency.total}</span>
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={e => handleToggleFavorite(item.view, e)}

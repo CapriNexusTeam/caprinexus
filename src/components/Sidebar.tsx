@@ -16,6 +16,7 @@ import { hasPermission, isAdminOrMaster, ROLE_DISPLAY_NAMES } from '../rbac';
 import { requestModuleAccess, fetchUserFromTursoByIdentity } from '../services/userAccessService';
 import { useUI } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
+import { OsStatusGiroflex, useOsPendencySummary } from './manutencao/OsStatusGiroflex';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 import {
   isUserWilianjcr,
@@ -49,6 +50,7 @@ interface NavItemProps {
   onMoveToReview?: (e: React.MouseEvent) => void;
   onRestoreFromReview?: (e: React.MouseEvent) => void;
   reviewWatermark?: React.ReactNode;
+  alertBadge?: React.ReactNode;
 }
 
 const NavItem: React.FC<NavItemProps> = ({
@@ -70,7 +72,8 @@ const NavItem: React.FC<NavItemProps> = ({
   canReview,
   onMoveToReview,
   onRestoreFromReview,
-  reviewWatermark
+  reviewWatermark,
+  alertBadge
 }) => {
   const hasReorder = Boolean(onMoveUp || onMoveDown);
   const hasWrench = Boolean(canReview && onMoveToReview);
@@ -116,6 +119,7 @@ const NavItem: React.FC<NavItemProps> = ({
             <span>{isRequested ? 'Solicitado' : 'Sem acesso'}</span>
           </span>
         )}
+        {alertBadge}
         {typeof count !== 'undefined' && (
           <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-200 font-semibold rounded-full px-2 py-0.5 shrink-0">
             {count}
@@ -617,6 +621,26 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   // Validação exclusiva para os administradores de revisão (Wilianjcr e Pedro Silvério)
   const isWilian = isUserAuthorizedForRevisao(user || userEmail || username);
+
+  const canAccessOsModule = hasPermission(user || userRole, 'ordens_servico');
+  const osPendency = useOsPendencySummary(canAccessOsModule);
+  const osAlertBadge = canAccessOsModule && osPendency.total > 0 ? (
+    <span
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 animate-pulse ${
+        osPendency.worstColor === 'red'
+          ? 'border-red-500/70 bg-red-500/20 text-red-700 dark:text-red-200'
+          : osPendency.worstColor === 'orange'
+          ? 'border-orange-500/60 bg-orange-500/20 text-orange-700 dark:text-orange-200'
+          : osPendency.worstColor === 'amber'
+          ? 'border-amber-400/60 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+          : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+      }`}
+      title={`${osPendency.total} O.S. pendente(s) (${osPendency.vencidas} vencida(s), ${osPendency.proximas} próxima(s))`}
+    >
+      <OsStatusGiroflex status="ABERTA" forceColor={osPendency.worstColor || 'emerald'} compact />
+      <span>{osPendency.total}</span>
+    </span>
+  ) : null;
 
   // Chave de persistência de favoritos por usuário
   const currentUserIdentifier = (user?.username || user?.email || userEmail || user?.id || 'default').toLowerCase().trim();
@@ -1213,6 +1237,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
+                alertBadge={item.view === 'ordens_servico' ? osAlertBadge : undefined}
                 isFavorite={true}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 onMoveUp={(e) => moveFavoriteUp(item.view, e)}
@@ -1445,6 +1470,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               isActive={view === item.view}
               isHighlighted={isViewHighlighted(item.view)}
               viewKey={item.view}
+              alertBadge={item.view === 'ordens_servico' ? osAlertBadge : undefined}
               isRestricted={isRestrictedMenuItem(item)}
               isRequested={requestedModuleKeys.includes(item.view)}
               isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}

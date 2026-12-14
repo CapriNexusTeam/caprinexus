@@ -1,5 +1,6 @@
 // src/components/ordensServico/tabs/ManutencaoOsTab.tsx - Registros de Ordens de Serviço (Fila, Atendimento e Ações)
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { OsStatusGiroflex, evaluateOsSlaState } from '../../manutencao/OsStatusGiroflex';
 import { 
   Search, 
   Filter, 
@@ -44,9 +45,10 @@ interface ManutencaoOsTabProps {
   onSelectOrderParaAtendimento: (order: OrdemServico) => void;
   onOpenFicha?: (order: OrdemServico) => void;
   onOpenAtivoPorTag?: (tag: string) => void;
+  externalStatusFilter?: StatusFilterType | null;
 }
 
-type StatusFilterType = 'TODAS' | 'ABERTAS' | 'EM_EXECUCAO' | 'AGUARDANDO_MATERIAL' | 'CONCLUIDAS' | 'CANCELADAS';
+export type StatusFilterType = 'TODAS' | 'ABERTAS' | 'EM_EXECUCAO' | 'AGUARDANDO_MATERIAL' | 'CONCLUIDAS' | 'CANCELADAS' | 'VENCIDAS' | 'PROXIMAS_VENCIMENTO';
 type SortField = 'numeroOs' | 'dataAbertura';
 type SortDirection = 'asc' | 'desc';
 
@@ -83,14 +85,21 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
   onOpenImportarOs,
   onSelectOrderParaAtendimento,
   onOpenFicha,
-  onOpenAtivoPorTag
+  onOpenAtivoPorTag,
+  externalStatusFilter
 }) => {
   const { user } = useAuth();
   const { notify } = useNotify();
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilterType>('TODAS');
+  const [statusFilter, setStatusFilter] = useState<StatusFilterType>(externalStatusFilter || 'TODAS');
+
+  useEffect(() => {
+    if (externalStatusFilter) {
+      setStatusFilter(externalStatusFilter);
+    }
+  }, [externalStatusFilter]);
   const [typeFilter, setTypeFilter] = useState<string>('TODAS');
   const [departmentFilter, setDepartmentFilter] = useState<string>('TODOS');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
@@ -141,7 +150,20 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
 
       // 2. Status
       const st = (o.status || '').toUpperCase();
-      if (statusFilter === 'ABERTAS') {
+      if (statusFilter === 'VENCIDAS' || statusFilter === 'PROXIMAS_VENCIMENTO') {
+        const sla = evaluateOsSlaState({
+          status: o.status,
+          prioridade: o.prioridade,
+          maquinaParada: Boolean(o.maquinaParada || (o.tempoParadaHoras && o.tempoParadaHoras > 0)),
+          dataAbertura: o.dataAbertura,
+          criadoEm: o.criadoEm,
+          dataLimite: (o as any).dataLimite,
+          prazo: (o as any).prazo,
+          dataPrevista: (o as any).dataPrevista
+        });
+        if (statusFilter === 'VENCIDAS' && sla.color !== 'red') return false;
+        if (statusFilter === 'PROXIMAS_VENCIMENTO' && sla.color !== 'orange') return false;
+      } else if (statusFilter === 'ABERTAS') {
         if (st === 'CONCLUIDA' || st === 'CONCLUÍDO' || st === 'CANCELADA' || st === 'CANCELADO') return false;
       } else if (statusFilter === 'EM_EXECUCAO') {
         if (st !== 'EM_EXECUCAO' && st !== 'EM EXECUÇÃO' && st !== 'ATRIBUIDA') return false;
@@ -323,8 +345,8 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
       <div className="bg-[#F8FAFC] dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 mb-4">
         
         {/* Linha Superior: Busca + ViewMode + Botão Nova OS */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="relative w-full sm:w-96">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full sm:w-80 lg:w-96">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -344,13 +366,13 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
             {/* Seletor de visualização (Tabela / Cards) */}
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="h-10 flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'table' 
                     ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-xs' 
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
@@ -364,7 +386,7 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'cards' 
                     ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-white shadow-xs' 
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
@@ -447,10 +469,10 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
         </div>
 
         {/* Filtros Secundários: Ordenação Rápida, Tipo de Manutenção e Setor */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div>
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center gap-1">
-              <ArrowUpDown size={13} className="text-blue-500" />
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">
+              <ArrowUpDown size={13} className="text-blue-500 shrink-0" />
               <span>Ordenação das Ordens:</span>
             </label>
             <select
@@ -470,8 +492,8 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
           </div>
 
           <div>
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center gap-1">
-              <Filter size={13} className="text-blue-500" />
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">
+              <Filter size={13} className="text-blue-500 shrink-0" />
               <span>Tipo de Manutenção:</span>
             </label>
             <select
@@ -491,8 +513,8 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
           </div>
 
           <div>
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center gap-1">
-              <Building2 size={13} className="text-blue-500" />
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">
+              <Building2 size={13} className="text-blue-500 shrink-0" />
               <span>Setor / Departamento:</span>
             </label>
             <select
@@ -565,22 +587,8 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
         /* MODO TABELA OFICIAL (Referência Cadastro -> Colaboradores com borda completa, divisórias e centralização) */
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden capri-table-container">
             <div className="overflow-x-auto max-h-[580px] overflow-y-auto capri-table-scroll">
-              <table className="w-full min-w-[1600px] table-fixed text-center text-xs border-collapse">
-                <colgroup>
-                  <col className="w-[85px]" />   {/* 1. O.S # */}
-                  <col className="w-[110px]" />  {/* 2. Data Abertura */}
-                  <col className="w-[140px]" />  {/* 3. Solicitante */}
-                  <col className="w-[150px]" />  {/* 4. Departamento / Setor */}
-                  <col className="w-[220px]" />  {/* 5. Equipamento */}
-                  <col className="w-[125px]" />  {/* 6. Tipo Manutenção */}
-                  <col className="w-[230px]" />  {/* 7. Descrição da Ocorrência */}
-                  <col className="w-[130px]" />  {/* 8. Status */}
-                  <col className="w-[220px]" />  {/* 9. Ações Realizadas */}
-                  <col className="w-[110px]" />  {/* 10. Custo */}
-                  <col className="w-[120px]" />  {/* 11. Data Fechamento */}
-                  <col className="w-[140px]" />  {/* 12. Fechado por */}
-                  <col className="w-[100px]" />  {/* 13. Ações */}
-                </colgroup>
+              <table className="w-full min-w-[1680px] table-fixed text-center text-xs border-collapse">
+                <colgroup><col className="w-[90px]" /><col className="w-[115px]" /><col className="w-[140px]" /><col className="w-[155px]" /><col className="w-[220px]" /><col className="w-[130px]" /><col className="w-[250px]" /><col className="w-[185px]" /><col className="w-[220px]" /><col className="w-[115px]" /><col className="w-[125px]" /><col className="w-[140px]" /><col className="w-[115px]" /></colgroup>
                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-950 text-[11px] font-black uppercase text-slate-700 dark:text-slate-300 tracking-wider shadow-xs">
                   <tr className="border-b border-slate-200 dark:border-slate-800 divide-x divide-slate-200 dark:divide-slate-800">
                     {/* 1. O.S # */}
@@ -620,10 +628,10 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                     <th className="py-3 px-3 text-center whitespace-nowrap">Tipo Manutenção</th>
 
                     {/* 7. Descrição da Ocorrência */}
-                    <th className="py-3 px-3 text-center">Descrição da Ocorrência</th>
+                    <th className="py-3.5 px-4 text-left">Descrição da Ocorrência</th>
 
                     {/* 8. Status */}
-                    <th className="py-3 px-3 text-center whitespace-nowrap">Status</th>
+                    <th className="py-3.5 px-4 text-center min-w-[175px] whitespace-nowrap">Status</th>
 
                     {/* 9. Ações Realizadas */}
                     <th className="py-3 px-3 text-center">Ações Realizadas</th>
@@ -661,27 +669,27 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                         }`}
                       >
                         {/* 1. O.S # */}
-                        <td className="py-2.5 px-2 text-center font-mono font-black text-blue-600 dark:text-blue-400 whitespace-nowrap text-[11px]">
+                        <td className="py-3.5 px-4 align-middle text-center font-mono font-black text-blue-600 dark:text-blue-400 whitespace-nowrap text-[11px]">
                           {order.numeroOSFormatado || manutencaoService.formatarNumeroOs(order.numeroOs)}
                         </td>
 
                         {/* 2. Data Abertura */}
-                        <td className="py-2.5 px-3 text-center whitespace-nowrap text-slate-600 dark:text-slate-400 font-medium">
+                        <td className="py-3.5 px-4 align-middle text-center whitespace-nowrap text-slate-600 dark:text-slate-400 font-medium">
                           {formatarDataBr(order.dataAbertura)}
                         </td>
 
                         {/* 3. Solicitante */}
-                        <td className="py-2.5 px-3 text-center text-slate-700 dark:text-slate-300 truncate" title={order.solicitante}>
+                        <td className="py-3.5 px-4 align-middle text-center text-slate-700 dark:text-slate-300 truncate" title={order.solicitante}>
                           {order.solicitante || '—'}
                         </td>
 
                         {/* 4. Departamento / Setor */}
-                        <td className="py-2.5 px-3 text-center text-slate-700 dark:text-slate-300 truncate" title={limparNomeSetor(order.departamento || order.setor)}>
+                        <td className="py-3.5 px-4 align-middle text-center text-slate-700 dark:text-slate-300 truncate" title={limparNomeSetor(order.departamento || order.setor)}>
                           {limparNomeSetor(order.departamento || order.setor)}
                         </td>
 
                         {/* 5. Equipamento */}
-                        <td className="py-2.5 px-3 text-center font-medium">
+                        <td className="py-3.5 px-4 align-middle text-center font-medium">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -696,42 +704,44 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                         </td>
 
                         {/* 6. Tipo de Manutenção */}
-                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                        <td className="py-3.5 px-4 align-middle text-center whitespace-nowrap">
                           <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
                             {order.tipoManutencao || 'Corretiva'}
                           </span>
                         </td>
 
                         {/* 7. Descrição da Ocorrência */}
-                        <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-400">
-                          <p className="line-clamp-2 leading-snug text-[11px] text-center" title={order.descricaoOcorrencia || order.descricao || '—'}>
+                        <td className="py-3.5 px-4 align-middle text-left text-slate-600 dark:text-slate-400">
+                          <p className="max-w-xs line-clamp-2 leading-snug text-[11px] text-left" title={order.descricaoOcorrencia || order.descricao || '—'}>
                             {order.descricaoOcorrencia || order.descricao || '—'}
                           </p>
                         </td>
 
                         {/* 8. Status */}
-                        <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] inline-flex items-center justify-center gap-1 border ${
-                            isClosed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' :
-                            isCancelled ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700' :
-                            isExecution ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800' :
-                            isWaitingParts ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800' :
-                            'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                          }`}>
-                            {isClosed ? <CheckCircle2 size={11} /> : isCancelled ? <AlertCircle size={11} /> : <Clock size={11} />}
-                            {isWaitingParts ? 'Aguardando Peça' : order.status}
-                          </span>
+                        <td className="py-3.5 px-4 align-middle text-center min-w-[175px] whitespace-nowrap">
+                          <div className="flex items-center justify-center">
+                            <OsStatusGiroflex
+                              status={order.status}
+                              prioridade={order.prioridade}
+                              maquinaParada={Boolean(order.maquinaParada || (order.tempoParadaHoras && order.tempoParadaHoras > 0))}
+                              dataAbertura={order.dataAbertura}
+                              criadoEm={order.criadoEm}
+                              dataLimite={(order as any).dataLimite}
+                              prazo={(order as any).prazo}
+                              dataPrevista={(order as any).dataPrevista}
+                            />
+                          </div>
                         </td>
 
                         {/* 9. Ações Realizadas */}
-                        <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-400">
+                        <td className="py-3.5 px-4 align-middle text-center text-slate-600 dark:text-slate-400">
                           <p className="line-clamp-2 leading-snug text-[11px] text-center" title={order.acoesRealizadas || order.solucaoAplicada || '—'}>
                             {order.acoesRealizadas || order.solucaoAplicada || '—'}
                           </p>
                         </td>
 
                         {/* 10. Custo Total */}
-                        <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                        <td className="py-3.5 px-4 align-middle text-center font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
                           {isCancelled ? (
                             <span className="text-slate-400 dark:text-slate-500 font-medium">R$ 0,00</span>
                           ) : Number(order.custo || 0) > 0 ? (
@@ -788,14 +798,16 @@ export const ManutencaoOsTab: React.FC<ManutencaoOsTabProps> = ({
                       <span className="font-mono text-sm font-black text-blue-600 dark:text-blue-400">
                         {order.numeroOSFormatado || manutencaoService.formatarNumeroOs(order.numeroOs)}
                       </span>
-                      <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                        isClosed ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' :
-                        isCancelled ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400' :
-                        order.status === 'EM_EXECUCAO' ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300' :
-                        'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
-                      }`}>
-                        {order.status}
-                      </span>
+                      <OsStatusGiroflex
+                        status={order.status}
+                        prioridade={order.prioridade}
+                        maquinaParada={Boolean(order.maquinaParada || (order.tempoParadaHoras && order.tempoParadaHoras > 0))}
+                        dataAbertura={order.dataAbertura}
+                        criadoEm={order.criadoEm}
+                        dataLimite={(order as any).dataLimite}
+                        prazo={(order as any).prazo}
+                        dataPrevista={(order as any).dataPrevista}
+                      />
                     </div>
 
                     <div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { OsStatusGiroflex } from '../../manutencao/OsStatusGiroflex';
 import { 
   Wrench, 
   Clock, 
@@ -394,10 +395,15 @@ export const OsAberturaTab: React.FC<OsAberturaTabProps> = ({
               <Wrench size={22} />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
                   Abertura de Ordem de Serviço
                 </h2>
+                <OsStatusGiroflex
+                  status="ABERTA"
+                  maquinaParada={maquinaParada}
+                  labelOverride={maquinaParada ? 'Abertura Crítica (Parada de Máquina)' : 'Nova Abertura (ABERTA)'}
+                />
                 <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Registro oficial para manutenção corretiva, preventiva e predial

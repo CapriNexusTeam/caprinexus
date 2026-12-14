@@ -1,6 +1,7 @@
 // src/components/ordensServico/components/ManutencaoAtendimentoModal.tsx - Atendimento Técnico, Gestão de Peças com Baixa no Almoxarifado e Fechamento de O.S
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { OsStatusGiroflex } from '../../manutencao/OsStatusGiroflex';
 import { 
   X, 
   Wrench, 
@@ -701,6 +702,17 @@ export const ManutencaoAtendimentoModal: React.FC<ManutencaoAtendimentoModalProp
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-600/20 text-blue-300 border border-blue-500/30 shrink-0">
                   {order.tipoManutencao || 'Manutenção'}
                 </span>
+
+                <OsStatusGiroflex
+                  status={status}
+                  prioridade={order.prioridade}
+                  maquinaParada={teveParadaMaquina}
+                  dataAbertura={order.dataAbertura}
+                  criadoEm={order.criadoEm}
+                  dataLimite={(order as any).dataLimite}
+                  prazo={(order as any).prazo}
+                  dataPrevista={(order as any).dataPrevista}
+                />
 
                 {order.dataAbertura && (
                   <span className="text-[11px] text-slate-300 font-mono flex items-center gap-1 bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-700/60 shrink-0">

@@ -816,18 +816,184 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
     return;
   }
 
+  function stripHeavyPhotoDataUrls(photos: any[] | undefined): any[] {
+    if (!Array.isArray(photos)) return [];
+    return photos.map(p => {
+      if (!p || typeof p !== 'object') return p;
+      const url = typeof p.url === 'string' ? p.url : '';
+      const isHeavyBase64 = url.startsWith('data:image/') && url.length > 4096;
+      return isHeavyBase64 ? { ...p, url: '', hasRemoteMidia: true } : p;
+    });
+  }
+
+  export async function savePatioMidiasInBatches(
+    parentId: string,
+    modulo: 'embarque' | 'checklist',
+    photos: any[] | undefined
+  ): Promise<void> {
+    const client = getTursoClient();
+    if (!client || !parentId) return;
+
+    const lista = Array.isArray(photos) ? photos : [];
+    const midiasComBase64 = lista
+      .map((f, idx) => ({ f, idx }))
+      .filter(({ f }) => f && typeof f.url === 'string' && f.url.startsWith('data:image/'));
+
+    const activeIds = new Set(
+      midiasComBase64.map(({ f, idx }) => String(f.id || `${parentId}_foto_${idx}`))
+    );
+
+    // Remove mídias que foram excluídas pelo operador
+    try {
+      const existingRs = await client.execute({
+        sql: 'SELECT id FROM patio_midias WHERE parent_id = ?',
+        args: [parentId]
+      });
+      const toDelete = (existingRs.rows || [])
+        .map(r => String(r.id || ''))
+        .filter(id => id && !activeIds.has(id));
+      for (let i = 0; i < toDelete.length; i += 20) {
+        const chunk = toDelete.slice(i, i + 20);
+        await client.batch(
+          chunk.map(id => ({ sql: 'DELETE FROM patio_midias WHERE id = ?', args: [id] }))
+        );
+      }
+    } catch (_) {
+      // Silencioso caso a tabela ainda esteja vazia
+    }
+
+    // Grava em micro-lotes de até 3 fotos por requisição (evita ultrapassar limite de 4,5 MB da Vercel)
+    const now = new Date().toISOString();
+    const MICRO_BATCH_SIZE = 3;
+    for (let i = 0; i < midiasComBase64.length; i += MICRO_BATCH_SIZE) {
+      const chunk = midiasComBase64.slice(i, i + MICRO_BATCH_SIZE);
+      const stmts = chunk.map(({ f, idx }) => {
+        const midiaId = String(f.id || `${parentId}_foto_${idx}`);
+        return {
+          sql: `INSERT OR REPLACE INTO patio_midias (id, parent_id, modulo, ordem, categoria, legenda, data_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            midiaId,
+            parentId,
+            modulo,
+            idx,
+            String(f.tipo || f.categoria || ''),
+            String(f.descricao || f.legenda || ''),
+            String(f.url),
+            String(f.data || now)
+          ]
+        };
+      });
+      await client.batch(stmts);
+    }
+  }
+
+  export async function fetchPatioMidiasByParentId(parentId: string): Promise<any[]> {
+    const client = getTursoClient();
+    if (!client || !parentId) return [];
+    try {
+      const rs = await client.execute({
+        sql: 'SELECT id, ordem, categoria, legenda, data_url, created_at FROM patio_midias WHERE parent_id = ? ORDER BY ordem ASC',
+        args: [parentId]
+      });
+      return (rs.rows || []).map(row => ({
+        id: String(row.id || ''),
+        tipo: String(row.categoria || 'carga'),
+        descricao: String(row.legenda || ''),
+        url: String(row.data_url || ''),
+        data: String(row.created_at || '')
+      }));
+    } catch (err) {
+      console.warn('[Turso] Erro ao buscar mídias sob demanda:', err);
+      return [];
+    }
+  }
+
+  export async function deletePatioMidiasByParentId(parentId: string): Promise<void> {
+    const client = getTursoClient();
+    if (!client || !parentId) return;
+    try {
+      await client.execute({
+        sql: 'DELETE FROM patio_midias WHERE parent_id = ?',
+        args: [parentId]
+      });
+    } catch (_) {
+      // Silencioso
+    }
+  }
+
+  export async function hydratePatioDocumentoPhotos(doc: DocumentacaoEmbarque): Promise<DocumentacaoEmbarque> {
+    if (!doc || !doc.id) return doc;
+    const existingPhotos = Array.isArray(doc.photos) ? doc.photos : [];
+    const hasMissingUrl = existingPhotos.length === 0
+      ? Number((doc as any).photos_count || 0) > 0
+      : existingPhotos.some(p => !p?.url);
+
+    if (!hasMissingUrl) return doc;
+
+    const remoteMidias = await fetchPatioMidiasByParentId(doc.id);
+    if (remoteMidias.length === 0) return doc;
+
+    const byId = new Map<string, any>();
+    remoteMidias.forEach(m => {
+      if (m.id) byId.set(m.id, m);
+    });
+
+    if (existingPhotos.length === 0) {
+      return { ...doc, photos: remoteMidias };
+    }
+
+    const hydrated = existingPhotos.map(p => {
+      if (p?.url) return p;
+      const match = p?.id ? byId.get(p.id) : null;
+      return match ? { ...p, url: match.url } : p;
+    });
+    return { ...doc, photos: hydrated };
+  }
+
+  export async function hydratePatioChecklistPhotos(checklist: RegistroChecklistAcesso): Promise<RegistroChecklistAcesso> {
+    if (!checklist || !checklist.id) return checklist;
+    const existingFotos = Array.isArray(checklist.fotos) ? checklist.fotos : [];
+    const hasMissingUrl = existingFotos.length === 0
+      ? Number((checklist as any).fotos_count || 0) > 0
+      : existingFotos.some(p => !p?.url);
+
+    if (!hasMissingUrl) return checklist;
+
+    const remoteMidias = await fetchPatioMidiasByParentId(checklist.id);
+    if (remoteMidias.length === 0) return checklist;
+
+    const byId = new Map<string, any>();
+    remoteMidias.forEach(m => {
+      if (m.id) byId.set(m.id, m);
+    });
+
+    if (existingFotos.length === 0) {
+      return { ...checklist, fotos: remoteMidias as any };
+    }
+
+    const hydrated = existingFotos.map(p => {
+      if (p?.url) return p;
+      const match = p?.id ? byId.get(p.id) : null;
+      return match ? { ...p, url: match.url } : p;
+    });
+    return { ...checklist, fotos: hydrated as any };
+  }
+
   export async function fetchPatioDocumentosFromTurso(): Promise<DocumentacaoEmbarque[]> {
     const client = getTursoClient();
     if (!client) return [];
     await initTursoPatioTables();
     try {
-      const rs = await client.execute('SELECT raw_data FROM patio_documentacao ORDER BY atualizado_em DESC, id ASC');
+      const rs = await client.execute('SELECT id, photos_count, raw_data FROM patio_documentacao ORDER BY atualizado_em DESC, id ASC');
       const docs: DocumentacaoEmbarque[] = [];
       for (const row of rs.rows) {
         if (row.raw_data) {
           try {
             const parsed = JSON.parse(String(row.raw_data));
-            if (parsed && parsed.id) docs.push(parsed);
+            if (parsed && parsed.id) {
+              const photosCount = Number(row.photos_count ?? parsed.photos_count ?? (Array.isArray(parsed.photos) ? parsed.photos.length : 0));
+              docs.push({ ...parsed, photos_count: photosCount });
+            }
           } catch (_) { }
         }
       }
@@ -844,7 +1010,16 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
     if (!client || !doc || !doc.id) return;
     await initTursoPatioTables();
     const updatedAt = doc.atualizadoEm || new Date().toISOString();
-    const photosCount = Array.isArray(doc.photos) ? doc.photos.length : 0;
+    const photosCount = Array.isArray(doc.photos) ? doc.photos.length : Number((doc as any).photos_count || 0);
+
+    await savePatioMidiasInBatches(doc.id, 'embarque', doc.photos);
+
+    const lightDoc = {
+      ...doc,
+      photos_count: photosCount,
+      photos: stripHeavyPhotoDataUrls(doc.photos)
+    };
+
     await client.execute({
       sql: `
       INSERT OR REPLACE INTO patio_documentacao (
@@ -869,7 +1044,7 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
         doc.criadoEm || updatedAt,
         updatedAt,
         photosCount,
-        JSON.stringify(doc)
+        JSON.stringify(lightDoc)
       ]
     });
   }
@@ -878,6 +1053,7 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
     const client = getTursoClient();
     if (!client || !id) return;
     await initTursoPatioTables();
+    await deletePatioMidiasByParentId(id);
     await client.execute({
       sql: 'DELETE FROM patio_documentacao WHERE id = ?',
       args: [id]
@@ -888,11 +1064,21 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
     const client = getTursoClient();
     if (!client || !docs || docs.length === 0) return;
     await initTursoPatioTables();
+    for (const doc of docs) {
+      if (doc && doc.id && Array.isArray(doc.photos) && doc.photos.some(p => typeof p?.url === 'string' && p.url.startsWith('data:image/'))) {
+        await savePatioMidiasInBatches(doc.id, 'embarque', doc.photos);
+      }
+    }
     const statements = docs
       .filter(doc => doc && doc.id)
       .map(doc => {
         const updatedAt = doc.atualizadoEm || new Date().toISOString();
-        const photosCount = Array.isArray(doc.photos) ? doc.photos.length : 0;
+        const photosCount = Array.isArray(doc.photos) ? doc.photos.length : Number((doc as any).photos_count || 0);
+        const lightDoc = {
+          ...doc,
+          photos_count: photosCount,
+          photos: stripHeavyPhotoDataUrls(doc.photos)
+        };
         return {
           sql: `
           INSERT OR REPLACE INTO patio_documentacao (
@@ -917,7 +1103,7 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
             doc.criadoEm || updatedAt,
             updatedAt,
             photosCount,
-            JSON.stringify(doc)
+            JSON.stringify(lightDoc)
           ]
         };
       });
@@ -1010,6 +1196,16 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
     if (!client || !checklist || !checklist.id) return;
     await initTursoPatioTables();
     const updatedAt = (checklist as any).atualizadoEm || checklist.criadoEm || new Date().toISOString();
+    const fotosCount = Array.isArray(checklist.fotos) ? checklist.fotos.length : Number((checklist as any).fotos_count || 0);
+
+    await savePatioMidiasInBatches(checklist.id, 'checklist', checklist.fotos);
+
+    const lightChecklist = {
+      ...checklist,
+      fotos_count: fotosCount,
+      fotos: stripHeavyPhotoDataUrls(checklist.fotos)
+    };
+
     await client.execute({
       sql: `
       INSERT OR REPLACE INTO patio_checklists (
@@ -1023,7 +1219,7 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
         checklist.bloqueanteReprovado ? 'REPROVADO' : 'APROVADO',
         (checklist as any).dataHora || checklist.data || updatedAt,
         updatedAt,
-        JSON.stringify(checklist)
+        JSON.stringify(lightChecklist)
       ]
     });
   }
