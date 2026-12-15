@@ -46,7 +46,10 @@ import {
   NcAc2FiltroTipoDado,
   isNcAc2TestRecord,
   getEficaciaEAprovacaoStatus,
-  isCausaRaizConfirmada
+  isCausaRaizConfirmada,
+  isNcAc2RecordOverdue,
+  getOverdue5W2HActions,
+  normalizeDateToYmd
 } from '../../../services/ncAc2Data';
 
 interface NcAc2VisaoGeralTabProps {
@@ -101,13 +104,13 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     const hojeStr = getLocalDateStr();
 
     records.forEach(r => {
+      if (isNcAc2RecordOverdue(r, hojeStr)) {
+        atrasadasCount++;
+      }
       if (!r.planos5W2H) return;
       r.planos5W2H.forEach(p => {
         total++;
         if (p.status === 'Em Andamento') emAndamentoCount++;
-        if (p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr) {
-          atrasadasCount++;
-        }
       });
     });
 
@@ -208,11 +211,30 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
     const hojeStr = getLocalDateStr();
     const list: { record: NcAc2Record; planoWhat: string; deadline: string; who: string }[] = [];
     records.forEach(r => {
-      r.planos5W2H?.forEach(p => {
-        if (p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr) {
-          list.push({ record: r, planoWhat: p.what, deadline: p.whenDeadline, who: p.who });
-        }
-      });
+      const overdueActions = getOverdue5W2HActions(r, hojeStr);
+      if (overdueActions.length > 0) {
+        overdueActions.forEach(p => {
+          list.push({
+            record: r,
+            planoWhat: p.what,
+            deadline: normalizeDateToYmd(p.whenDeadline) || p.whenDeadline,
+            who: p.who
+          });
+        });
+      } else if (isNcAc2RecordOverdue(r, hojeStr)) {
+        const deadline =
+          normalizeDateToYmd(r.prazoEtapaAtual) ||
+          normalizeDateToYmd(r.prazoInicial) ||
+          normalizeDateToYmd(r.proximaEntrega) ||
+          normalizeDateToYmd(r.sla_deadline) ||
+          hojeStr;
+        list.push({
+          record: r,
+          planoWhat: r.titulo || r.descricaoDesvio || 'Prazo da etapa/SLA vencido',
+          deadline,
+          who: r.responsavelEtapaAtual || r.responsavelTratamento || r.responsavelInicial || r.emitente || 'Não atribuído'
+        });
+      }
     });
     return list;
   }, [records]);
@@ -646,7 +668,7 @@ export const NcAc2VisaoGeralTab: React.FC<NcAc2VisaoGeralTabProps> = ({
               </div>
             ) : (
               <p className="text-xs text-slate-400 italic text-center py-6">
-                Todas as ações 5W2H estão rigorosamente em dia.
+                Nenhuma NC ou ação em atraso no momento.
               </p>
             )}
           </div>

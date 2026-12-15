@@ -68,7 +68,9 @@ import {
   loadStoredNcAc2ColWidths,
   saveStoredNcAc2ColWidths,
   fetchNcAc2ColWidthsFromFirestore,
-  subscribeNcAc2ColWidths
+  subscribeNcAc2ColWidths,
+  getLocalDateStr,
+  isNcAc2RecordOverdue
 } from '../../../services/ncAc2Data';
 import { isWilianUser } from '../../../context/UIContext';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
@@ -843,8 +845,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       if (planoFilter === 'em_andamento') {
         matchPlano = (r.planos5W2H || []).some(p => p.status === 'Em Andamento');
       } else if (planoFilter === 'atrasadas') {
-        const hojeStr = new Date().toISOString().split('T')[0];
-        matchPlano = (r.planos5W2H || []).some(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < hojeStr);
+        const hojeStr = getLocalDateStr();
+        matchPlano = isNcAc2RecordOverdue(r, hojeStr);
       } else if (planoFilter === 'proximos') {
         const hojeTime = new Date().getTime();
         matchPlano = (r.planos5W2H || []).some(p => {

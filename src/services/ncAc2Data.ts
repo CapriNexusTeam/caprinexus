@@ -28,6 +28,7 @@ import {
   deleteCollectionDocFromTurso
 } from './tursoService';
 import { isWilianUser } from '../context/UIContext';
+import { calculateRecordSla } from './businessTimeService';
 
 export const STORAGE_KEY_NCAC2 = 'talos_ncac2_records_v2';
 export const STORAGE_KEY_NCAC2_TOMBSTONES = 'talos_ncac2_tombstones_v1';
@@ -58,6 +59,94 @@ export function getLocalDateStr(date: Date = new Date()): string {
     const localTime = new Date(date.getTime() - tzOffset);
     return localTime.toISOString().split('T')[0];
   }
+}
+
+/**
+ * Normaliza datas em formatos YYYY-MM-DD, ISO (YYYY-MM-DDTHH:mm...) ou DD/MM/YYYY para YYYY-MM-DD.
+ * Retorna null quando o texto não representa uma data válida.
+ */
+export function normalizeDateToYmd(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+
+  const brMatch = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (brMatch) {
+    return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+  }
+
+  return null;
+}
+
+/**
+ * Retorna as ações 5W2H vencidas (não concluídas e com prazo anterior à data de referência).
+ */
+export function getOverdue5W2HActions(
+  record: NcAc2Record,
+  hojeStr: string = getLocalDateStr()
+) {
+  if (
+    record.status === 'ENCERRADA' ||
+    record.status === 'CANCELADA' ||
+    record.workflowStage === 'encerrada'
+  ) {
+    return [];
+  }
+  return (record.planos5W2H || []).filter((p) => {
+    if (p.status === 'Concluído') return false;
+    const ymd = normalizeDateToYmd(p.whenDeadline);
+    return ymd !== null && ymd < hojeStr;
+  });
+}
+
+/**
+ * Verifica se um registro de NC/OM está atrasado por ação 5W2H vencida,
+ * prazo da etapa/registro ultrapassado ou SLA calculado vencido.
+ */
+export function isNcAc2RecordOverdue(
+  record: NcAc2Record,
+  hojeStr: string = getLocalDateStr()
+): boolean {
+  if (
+    record.status === 'ENCERRADA' ||
+    record.status === 'CANCELADA' ||
+    record.workflowStage === 'encerrada'
+  ) {
+    return false;
+  }
+
+  if (getOverdue5W2HActions(record, hojeStr).length > 0) {
+    return true;
+  }
+
+  const recordDeadlines = [
+    record.prazoEtapaAtual,
+    record.prazoInicial,
+    record.proximaEntrega,
+    record.sla_deadline
+  ];
+  for (const rawDate of recordDeadlines) {
+    const ymd = normalizeDateToYmd(rawDate);
+    if (ymd && ymd < hojeStr) {
+      return true;
+    }
+  }
+
+  try {
+    const sla = calculateRecordSla(record);
+    if (sla.isAtrasado || sla.slaStatus === 'ATRASADO') {
+      return true;
+    }
+  } catch (_) {
+    // Fallback defensivo caso algum registro legado não possua datas válidas para cálculo de SLA
+  }
+
+  return record.sla_status === 'ATRASADO';
 }
 
 /**
@@ -2659,7 +2748,7 @@ export function calcularProximaEntrega(record: NcAc2Record): string {
   }
 
   if (totalAcoes > 0) {
-    const acoesAtrasadas = record.planos5W2H?.filter(p => p.status !== 'Concluído' && p.whenDeadline && p.whenDeadline < getLocalDateStr()).length || 0;
+    const acoesAtrasadas = getOverdue5W2HActions(record, getLocalDateStr()).length;
     if (acoesAtrasadas > 0) {
       return `Executar e atualizar ${acoesAtrasadas} ação(ões) 5W2H com prazo vencido`;
     }
