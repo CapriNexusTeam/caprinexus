@@ -17,6 +17,7 @@ import { requestModuleAccess, fetchUserFromTursoByIdentity } from '../services/u
 import { useUI } from '../context/UIContext';
 import RoleAvatar from './RoleAvatar';
 import { OsStatusGiroflex, useOsPendencySummary } from './manutencao/OsStatusGiroflex';
+import { NcStatusGiroflex, useNcPendencySummary } from './nc_ac2/components/NcStatusGiroflex';
 import { fetchUserFavoritesFromTurso, saveUserFavoritesToTurso } from '../services/tursoService';
 import {
   isUserWilianjcr,
@@ -642,6 +643,26 @@ const Sidebar: React.FC<SidebarProps> = ({
     </span>
   ) : null;
 
+  const canAccessNcModule = hasPermission(user || userRole, 'nc_ac2');
+  const ncPendency = useNcPendencySummary(canAccessNcModule);
+  const ncAlertBadge = canAccessNcModule && ncPendency.total > 0 ? (
+    <span
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 animate-pulse ${
+        ncPendency.worstColor === 'red'
+          ? 'border-red-500/70 bg-red-500/20 text-red-700 dark:text-red-200'
+          : ncPendency.worstColor === 'orange'
+          ? 'border-orange-500/60 bg-orange-500/20 text-orange-700 dark:text-orange-200'
+          : ncPendency.worstColor === 'amber'
+          ? 'border-amber-400/60 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+          : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+      }`}
+      title={`${ncPendency.total} ocorrência(s) em aberto (${ncPendency.vencidas} atrasada(s), ${ncPendency.proximas} próxima(s))`}
+    >
+      <NcStatusGiroflex forceColor={ncPendency.worstColor || 'emerald'} compact />
+      <span>{ncPendency.total}</span>
+    </span>
+  ) : null;
+
   // Chave de persistência de favoritos por usuário
   const currentUserIdentifier = (user?.username || user?.email || userEmail || user?.id || 'default').toLowerCase().trim();
   const storageKey = `talos_favorites_${currentUserIdentifier}`;
@@ -1237,7 +1258,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 isActive={view === item.view}
                 isHighlighted={isViewHighlighted(item.view)}
                 viewKey={item.view}
-                alertBadge={item.view === 'ordens_servico' ? osAlertBadge : undefined}
+                alertBadge={item.view === 'ordens_servico' ? osAlertBadge : item.view === 'nc_ac2' ? ncAlertBadge : undefined}
                 isFavorite={true}
                 onToggleFavorite={(e) => toggleFavorite(item.view, e)}
                 onMoveUp={(e) => moveFavoriteUp(item.view, e)}
@@ -1470,7 +1491,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               isActive={view === item.view}
               isHighlighted={isViewHighlighted(item.view)}
               viewKey={item.view}
-              alertBadge={item.view === 'ordens_servico' ? osAlertBadge : undefined}
+              alertBadge={item.view === 'ordens_servico' ? osAlertBadge : item.view === 'nc_ac2' ? ncAlertBadge : undefined}
               isRestricted={isRestrictedMenuItem(item)}
               isRequested={requestedModuleKeys.includes(item.view)}
               isFavorite={!isRestrictedMenuItem(item) && favorites.includes(item.view)}

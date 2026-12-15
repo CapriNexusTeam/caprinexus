@@ -216,6 +216,15 @@ export interface NcAc2HistoricoParecer {
   motivoInvalidacao?: string;
 }
 
+export interface NcAc2EficaciaProrrogacao {
+  data: string;
+  usuario: string;
+  diasProrrogados: number;
+  justificativa: string;
+  prazoAnterior?: string;
+  novoPrazo?: string;
+}
+
 export interface NcAc2EficaciaData {
   status: NcAc2EficaciaStatus;
   dataValidacao?: string;
@@ -226,6 +235,13 @@ export interface NcAc2EficaciaData {
   reavaliacaoNecessaria?: boolean;
   motivoReavaliacao?: string;
   historicoPareceres?: NcAc2HistoricoParecer[];
+  // Controle de prazo dedicado à Verificação da Eficácia (desatrelado das 48h úteis)
+  prazoDiasInicial?: number;
+  prazoInicio?: string;
+  prazoLimiteAtual?: string;
+  diasProrrogadosTotal?: number;
+  alertaSupervisao?: boolean;
+  prorrogacoes?: NcAc2EficaciaProrrogacao[];
 }
 
 export type NcAc2Status = 

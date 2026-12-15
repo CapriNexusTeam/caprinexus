@@ -104,7 +104,11 @@ import {
   loadStoredNcAc2Origens,
   loadStoredNcAc2Setores,
   loadStoredNcAc2Locais,
-  formatNcAc2DisplayId
+  formatNcAc2DisplayId,
+  isRecordInEficaciaStage,
+  getEficaciaDeadlineInfo,
+  applyEficaciaInitialDeadline,
+  applyEficaciaProrrogacao
 } from '../../../services/ncAc2Data';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { NcAc2ConfirmarCausaModal } from '../components/NcAc2ConfirmarCausaModal';
@@ -965,6 +969,92 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // Estados locais para Dispensa Formal de Eficácia (Etapa 5)
   const [dispensaEficaciaAtiva, setDispensaEficaciaAtiva] = useState(record.dispensaEficacia || false);
   const [justificativaDispensaEficaciaTemp, setJustificativaDispensaEficaciaTemp] = useState(record.justificativaDispensaEficacia || '');
+
+  // Estados locais para Controle de Prazo da Verificação da Eficácia (1..15d + prorrogação até +15d)
+  const eficaciaDeadlineInfo = useMemo(() => getEficaciaDeadlineInfo(record), [record, slaTick]);
+  const [eficaciaDiasInput, setEficaciaDiasInput] = useState<string>(String(eficaciaDeadlineInfo.prazoDiasInicial));
+  const [prorrogacaoDiasInput, setProrrogacaoDiasInput] = useState<string>('5');
+  const [prorrogacaoJustificativa, setProrrogacaoJustificativa] = useState<string>('');
+  const [erroPrazoEficacia, setErroPrazoEficacia] = useState<string | null>(null);
+  const [salvandoPrazoEficacia, setSalvandoPrazoEficacia] = useState<boolean>(false);
+
+  useEffect(() => {
+    setEficaciaDiasInput(String(getEficaciaDeadlineInfo(record).prazoDiasInicial));
+    setErroPrazoEficacia(null);
+  }, [record.id, record.eficacia?.prazoDiasInicial]);
+
+  const handleSalvarPrazoInicialEficacia = async () => {
+    setErroPrazoEficacia(null);
+    const diasNum = Number(eficaciaDiasInput);
+    const res = applyEficaciaInitialDeadline(record, diasNum);
+    if (res.ok === false) {
+      setErroPrazoEficacia(res.error);
+      showMsg(res.error, 'erro');
+      return;
+    }
+    setSalvandoPrazoEficacia(true);
+    try {
+      const usuarioNome = currentUser?.name || currentUser?.email || 'Usuário';
+      const updated: NcAc2Record = {
+        ...record,
+        eficacia: res.eficacia,
+        atualizadoEm: new Date().toISOString()
+      };
+      await onSaveRecord(updated);
+      addNcAc2Log(
+        'Prazo da Verificação da Eficácia Definido',
+        `Prazo inicial da eficácia definido para ${diasNum} dia(s) na NC ${record.numRegistro}`,
+        `Prazo inicial: ${diasNum} dia(s) | Limite vigente: ${formatLocalDateBr(res.eficacia?.prazoLimiteAtual || '')}.`,
+        usuarioNome,
+        record.id
+      );
+      await syncNcAc2ToFirestore(updated);
+      showMsg(`Prazo inicial da verificação da eficácia definido para ${diasNum} dia(s).`);
+    } catch (_) {
+      showMsg('Falha ao salvar prazo da verificação da eficácia.', 'erro');
+    } finally {
+      setSalvandoPrazoEficacia(false);
+    }
+  };
+
+  const handleProrrogarPrazoEficacia = async () => {
+    setErroPrazoEficacia(null);
+    const diasNum = Number(prorrogacaoDiasInput);
+    const usuarioNome = currentUser?.name || currentUser?.email || 'Usuário';
+    const res = applyEficaciaProrrogacao(record, {
+      diasProrrogados: diasNum,
+      justificativa: prorrogacaoJustificativa,
+      usuario: usuarioNome
+    });
+    if (res.ok === false) {
+      setErroPrazoEficacia(res.error);
+      showMsg(res.error, 'erro');
+      return;
+    }
+    setSalvandoPrazoEficacia(true);
+    try {
+      const updated: NcAc2Record = {
+        ...record,
+        eficacia: res.eficacia,
+        atualizadoEm: new Date().toISOString()
+      };
+      await onSaveRecord(updated);
+      addNcAc2Log(
+        'Prorrogação da Verificação da Eficácia',
+        `Prazo da eficácia prorrogado por +${diasNum} dia(s) na NC ${record.numRegistro}`,
+        `Novo limite: ${formatLocalDateBr(res.novoPrazoYmd)}. Justificativa: ${prorrogacaoJustificativa.trim()}`,
+        usuarioNome,
+        record.id
+      );
+      await syncNcAc2ToFirestore(updated);
+      setProrrogacaoJustificativa('');
+      showMsg(`Prazo prorrogado por +${diasNum} dia(s) com alerta de supervisão registrado.`);
+    } catch (_) {
+      showMsg('Falha ao prorrogar prazo da verificação da eficácia.', 'erro');
+    } finally {
+      setSalvandoPrazoEficacia(false);
+    }
+  };
 
   // Estados locais para edição rápida de Investigação
   const [profundidadePorques, setProfundidadePorques] = useState<3 | 5>(() => {
@@ -3099,7 +3189,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   {isEncerrada ? 'Processo Concluído — Governança e Rastreabilidade SGQ' : 'Governança do Processo — Rastreabilidade e SLA'}
                 </h4>
                 <p className="text-[11px] text-slate-400">
-                  {slaCalc.formattedHorasUteis || '48 horas úteis'} • Expediente: {slaCalc.formattedJornada || 'Segunda a Sexta, 07:30 às 17:30'}
+                  {isRecordInEficaciaStage(record)
+                    ? `Verificação da Eficácia (prazo inicial de ${eficaciaDeadlineInfo.prazoDiasInicial} dia(s), desatrelado das 48h úteis)`
+                    : `${slaCalc.formattedHorasUteis || '48 horas úteis'} • Expediente: ${slaCalc.formattedJornada || 'Segunda a Sexta, 07:30 às 17:30'}`}
                 </p>
               </div>
             </div>
@@ -3113,6 +3205,18 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   }`}>
                   <CheckCircle2 className="w-4 h-4" />
                   {slaCalc.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'CONCLUÍDO NO PRAZO' : 'CONCLUÍDO COM ATRASO'}
+                </span>
+              ) : isRecordInEficaciaStage(record) ? (
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${eficaciaDeadlineInfo.isVencido
+                  ? 'bg-red-500/20 text-red-300 border border-red-500/40 animate-pulse'
+                  : eficaciaDeadlineInfo.isProximo
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse'
+                    : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
+                  }`}>
+                  <Clock className="w-4 h-4" />
+                  {eficaciaDeadlineInfo.isVencido
+                    ? `EFICÁCIA VENCIDA HÁ ${Math.abs(eficaciaDeadlineInfo.diasRestantes)} DIA(S)`
+                    : `EFICÁCIA: ${eficaciaDeadlineInfo.diasRestantes} DIA(S) RESTANTE(S)`}
                 </span>
               ) : (
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${slaCalc.slaStatus === 'DENTRO_DO_PRAZO'
@@ -5612,6 +5716,130 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 <span>Modo visualização: apenas o responsável pelo tratamento pode editar esta etapa.</span>
               </div>
             ) : null}
+
+            {/* Controle de Prazo da Verificação da Eficácia (1 a 15 dias + prorrogação de até +15 dias) */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-teal-300/60 dark:border-teal-800/70 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                    Prazo da Verificação da Eficácia (Desatrelado das 48h Úteis)
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Prazo inicial de 1 a 15 dias corridos a partir de {formatLocalDateBr(eficaciaDeadlineInfo.prazoInicioYmd)}. Limite vigente:{' '}
+                    <strong className="text-slate-800 dark:text-slate-200">{formatLocalDateBr(eficaciaDeadlineInfo.prazoLimiteAtualYmd)}</strong>
+                    {' '}({eficaciaDeadlineInfo.isVencido ? `vencido há ${Math.abs(eficaciaDeadlineInfo.diasRestantes)} dia(s)` : `${eficaciaDeadlineInfo.diasRestantes} dia(s) restante(s)`}).
+                  </p>
+                </div>
+                {eficaciaDeadlineInfo.alertaSupervisao && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/50 animate-pulse">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    Alerta de Supervisão {eficaciaDeadlineInfo.isProrrogado ? `(+${eficaciaDeadlineInfo.diasProrrogadosTotal}d prorrogados)` : '(15d iniciais ultrapassados)'}
+                  </span>
+                )}
+              </div>
+
+              {erroPrazoEficacia && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-semibold">
+                  {erroPrazoEficacia}
+                </div>
+              )}
+
+              {!isEncerrada && podeEditarTratamento && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Definição de Prazo Inicial (1 a 15 dias) */}
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <label className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                      Prazo Inicial (máximo 15 dias)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={15}
+                        value={eficaciaDiasInput}
+                        onChange={(e) => setEficaciaDiasInput(e.target.value)}
+                        className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-white"
+                      />
+                      <span className="text-xs text-slate-500">dias</span>
+                      <button
+                        type="button"
+                        disabled={salvandoPrazoEficacia}
+                        onClick={handleSalvarPrazoInicialEficacia}
+                        className="ml-auto px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Definir Prazo
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Prorrogação (+1 a +15 dias com justificativa obrigatória — liberada apenas após vencimento do prazo inicial) */}
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Prorrogar Prazo (até +15 dias pós-vencimento)
+                      </label>
+                    </div>
+                    {!eficaciaDeadlineInfo.prazoInicialVencido ? (
+                      <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5">
+                        A prorrogação de até +15 dias com justificativa será liberada somente após o vencimento do prazo inicial.
+                      </p>
+                    ) : eficaciaDeadlineInfo.isProrrogado ? (
+                      <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">
+                        Prorrogação pós-vencimento já utilizada (+{eficaciaDeadlineInfo.diasProrrogadosTotal} dia(s)). Não são permitidas novas prorrogações.
+                      </p>
+                    ) : eficaciaDeadlineInfo.podeProrrogar ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={15}
+                            value={prorrogacaoDiasInput}
+                            onChange={(e) => setProrrogacaoDiasInput(e.target.value)}
+                            className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-white"
+                          />
+                          <span className="text-xs text-slate-500">dias extras</span>
+                          <button
+                            type="button"
+                            disabled={salvandoPrazoEficacia}
+                            onClick={handleProrrogarPrazoEficacia}
+                            className="ml-auto px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                          >
+                            Prorrogar Prazo
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={prorrogacaoJustificativa}
+                          onChange={(e) => setProrrogacaoJustificativa(e.target.value)}
+                          placeholder="Justificativa obrigatória para prorrogação (mínimo 5 caracteres)..."
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+
+              {(record.eficacia?.prorrogacoes?.length || 0) > 0 && (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                    Histórico de Prorrogações ({record.eficacia?.prorrogacoes?.length})
+                  </span>
+                  <div className="space-y-1">
+                    {record.eficacia?.prorrogacoes?.map((pr, idx) => (
+                      <div key={idx} className="text-xs p-2 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          +{pr.diasProrrogados} dia(s) por {pr.usuario} • Novo limite: {formatLocalDateBr(pr.novoPrazo || '')}
+                        </span>
+                        <span className="text-slate-500 dark:text-slate-400 italic">"{pr.justificativa}"</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="space-y-6 w-full">
               {/* Bloco 1 e 2: Grid Responsivo (2 colunas no Desktop / 1 no Mobile) */}

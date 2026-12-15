@@ -7,6 +7,7 @@ import { notificationService } from '../../services/notificationService';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
+import { NcStatusGiroflex, summarizeNcPendencies } from './components/NcStatusGiroflex';
 import {
   NcAc2Record,
   NcAc2SubTab,
@@ -964,6 +965,57 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             </div>
           }
         />
+
+        {/* Faixa de Alerta de Pendências por SLA Útil */}
+        {(() => {
+          const ncPendencySummary = summarizeNcPendencies(records);
+          if (ncPendencySummary.total === 0) return null;
+          return (
+            <div className={`mb-4 rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs ${
+              ncPendencySummary.worstColor === 'red'
+                ? 'bg-red-50/90 dark:bg-red-950/35 border-red-300 dark:border-red-800/70 text-red-900 dark:text-red-100'
+                : ncPendencySummary.worstColor === 'orange'
+                  ? 'bg-orange-50/90 dark:bg-orange-950/35 border-orange-300 dark:border-orange-800/70 text-orange-900 dark:text-orange-100'
+                  : 'bg-amber-50/90 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800/60 text-amber-900 dark:text-amber-100'
+            }`}>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <NcStatusGiroflex forceColor={ncPendencySummary.worstColor || 'emerald'} compact />
+                <span className="font-bold">
+                  {ncPendencySummary.total} ocorrência(s) em aberto
+                </span>
+                {ncPendencySummary.vencidas > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-500/20 text-red-800 dark:text-red-200 border border-red-500/40">
+                    {ncPendencySummary.vencidas} com SLA ou prazo vencido
+                  </span>
+                )}
+                {ncPendencySummary.proximas > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-500/20 text-orange-800 dark:text-orange-200 border border-orange-500/40">
+                    {ncPendencySummary.proximas} próxima(s) do SLA
+                  </span>
+                )}
+                {ncPendencySummary.emAndamento > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/40">
+                    {ncPendencySummary.emAndamento} em andamento
+                  </span>
+                )}
+                {ncPendencySummary.abertas > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40">
+                    {ncPendencySummary.abertas} no prazo
+                  </span>
+                )}
+              </div>
+              {ncPendencySummary.vencidas > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleFilterNavigateFromKpi('planoAtrasado', 'true')}
+                  className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition cursor-pointer shrink-0"
+                >
+                  Filtrar Atrasadas
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Navegação Entre as 5 Abas Oficiais */}
         <ModuleTabNav

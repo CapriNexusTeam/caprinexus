@@ -70,11 +70,14 @@ import {
   fetchNcAc2ColWidthsFromFirestore,
   subscribeNcAc2ColWidths,
   getLocalDateStr,
-  isNcAc2RecordOverdue
+  isNcAc2RecordOverdue,
+  isRecordInEficaciaStage,
+  getEficaciaDeadlineInfo
 } from '../../../services/ncAc2Data';
 import { isWilianUser } from '../../../context/UIContext';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
 import { extractDimensionValue } from '../../../services/paretoService';
+import { NcStatusGiroflex } from '../components/NcStatusGiroflex';
 
 interface NcAc2ListaMestreTabProps {
   records: NcAc2Record[];
@@ -1759,16 +1762,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                             const stReal = getStatusReal(rec);
                             return (
                               <div>
-                                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
-                                    stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                                      stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                                        stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
-                                          stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
-                                            stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
-                                              'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                                  }`}>
-                                  {stReal}
-                                </span>
+                                <div className="inline-flex flex-col items-center gap-1">
+                                  <NcStatusGiroflex record={rec} beaconOnly />
+                                  <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
+                                      stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                                        stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                          stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                            stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                                              stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                                                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                    }`}>
+                                    {stReal}
+                                  </span>
+                                </div>
                                 <div className="mt-1 flex items-center justify-center">
                                   {isConcluido ? (
                                     <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded ${slaRec.slaStatus === 'CONCLUIDO_NO_PRAZO'
@@ -1778,7 +1784,29 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                       <Clock className="w-2.5 h-2.5" />
                                       {slaRec.slaStatus === 'CONCLUIDO_NO_PRAZO' ? 'SLA: No Prazo' : `SLA: ${slaRec.formattedDelay}`}
                                     </span>
-                                  ) : (
+                                  ) : isRecordInEficaciaStage(rec) ? (() => {
+                                    const efInfo = getEficaciaDeadlineInfo(rec);
+                                    return (
+                                      <div className="flex flex-col items-center gap-0.5">
+                                        <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded ${efInfo.isVencido
+                                            ? 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30 animate-pulse'
+                                            : efInfo.isProximo
+                                              ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 animate-pulse'
+                                              : 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/30'
+                                          }`}>
+                                          <Clock className="w-2.5 h-2.5" />
+                                          {efInfo.isVencido
+                                            ? `Eficácia vencida (${Math.abs(efInfo.diasRestantes)}d)`
+                                            : `Eficácia: ${efInfo.diasRestantes}d restante(s)`}
+                                        </span>
+                                        {efInfo.alertaSupervisao && (
+                                          <span className="inline-flex items-center gap-0.5 text-[8px] font-bold px-1 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
+                                            Prorrogada • Supervisão
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })() : (
                                     <span className={`inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded ${slaRec.slaStatus === 'DENTRO_DO_PRAZO'
                                         ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
                                         : slaRec.slaStatus === 'PROXIMO_DO_VENCIMENTO'
@@ -1946,22 +1974,38 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {/* SLA Clock Badge */}
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${isConcluido
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
-                            : slaRec.isAtrasado
-                              ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 animate-pulse'
-                              : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                          }`}>
-                          <Clock size={10} />
-                          <span>{isConcluido ? 'Concluído' : slaRec.isAtrasado ? `Atrasado (${slaRec.formattedDelay})` : `SLA: ${slaRec.formattedRemaining}`}</span>
-                        </span>
+                        {isRecordInEficaciaStage(rec) && !isConcluido ? (() => {
+                          const efInfo = getEficaciaDeadlineInfo(rec);
+                          return (
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${efInfo.isVencido
+                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 animate-pulse'
+                                : 'bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300'
+                              }`}>
+                              <Clock size={10} />
+                              <span>{efInfo.isVencido ? `Eficácia vencida (${Math.abs(efInfo.diasRestantes)}d)` : `Eficácia: ${efInfo.diasRestantes}d`}</span>
+                            </span>
+                          );
+                        })() : (
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${isConcluido
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                              : slaRec.isAtrasado
+                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 animate-pulse'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                            }`}>
+                            <Clock size={10} />
+                            <span>{isConcluido ? 'Concluído' : slaRec.isAtrasado ? `Atrasado (${slaRec.formattedDelay})` : `SLA: ${slaRec.formattedRemaining}`}</span>
+                          </span>
+                        )}
 
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800' :
-                            rec.status === 'ENCERRADA' ? 'bg-emerald-100 text-emerald-800' :
-                              'bg-blue-100 text-blue-800'
-                          }`}>
-                          {rec.status || 'ABERTA'}
-                        </span>
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <NcStatusGiroflex record={rec} beaconOnly />
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${rec.status === 'ABERTA' ? 'bg-amber-100 text-amber-800' :
+                              rec.status === 'ENCERRADA' ? 'bg-emerald-100 text-emerald-800' :
+                                'bg-blue-100 text-blue-800'
+                            }`}>
+                            {rec.status || 'ABERTA'}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -2322,16 +2366,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
                       <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
                         <span>Status:</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
-                            stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                              stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                                stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
-                                  stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
-                                    stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
-                                      'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                          }`}>
-                          {stReal}
-                        </span>
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <NcStatusGiroflex record={rec} beaconOnly />
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 dark:border-purple-700 font-extrabold animate-pulse' :
+                              stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                                stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                  stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                    stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                                      stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                                        'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            }`}>
+                            {stReal}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -2538,16 +2585,19 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                                 <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 space-y-1">
                                   <div className="flex items-center justify-between text-[10px]">
                                     <span className="text-slate-500 dark:text-slate-400">Status:</span>
-                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 font-extrabold animate-pulse' :
-                                        stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
-                                          stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
-                                            stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
-                                              stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
-                                                stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
-                                                  'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                                      }`}>
-                                      {stReal}
-                                    </span>
+                                    <div className="inline-flex flex-col items-center gap-1">
+                                      <NcStatusGiroflex record={rec} beaconOnly />
+                                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${stReal === 'Aguardando Plano de Ação' ? 'bg-purple-100 text-purple-900 dark:bg-purple-950/80 dark:text-purple-200 border border-purple-300 font-extrabold animate-pulse' :
+                                          stReal === 'ABERTA' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300' :
+                                            stReal === 'EM INVESTIGAÇÃO' || stReal === 'EM ANÁLISE' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300' :
+                                              stReal === 'PLANO DE AÇÃO' || stReal === 'EM PLANO DE AÇÃO' ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300' :
+                                                stReal === 'EM EXECUÇÃO' ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300' :
+                                                  stReal === 'AGUARDANDO EFICÁCIA' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300' :
+                                                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                        }`}>
+                                        {stReal}
+                                      </span>
+                                    </div>
                                   </div>
                                   {proximaAcao && (
                                     <div className="flex items-center justify-between text-[10px] pt-1 border-t border-slate-200/50 dark:border-slate-800">

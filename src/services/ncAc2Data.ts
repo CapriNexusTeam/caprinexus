@@ -105,7 +105,246 @@ export function getOverdue5W2HActions(
 }
 
 /**
+ * Soma N dias corridos a uma data YYYY-MM-DD sem deriva de fuso horário.
+ */
+export function addDaysToYmd(ymd: string, days: number): string {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return ymd;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days));
+  const y = dt.getUTCFullYear();
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${mo}-${d}`;
+}
+
+/**
+ * Diferença em dias inteiros entre duas datas YYYY-MM-DD (toYmd - fromYmd).
+ */
+export function diffDaysBetweenYmd(fromYmd: string, toYmd: string): number {
+  const m1 = fromYmd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m2 = toYmd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m1 || !m2) return 0;
+  const t1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const t2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.round((t2 - t1) / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Indica se o registro está na etapa de Verificação da Eficácia (em aberto).
+ */
+export function isRecordInEficaciaStage(record: NcAc2Record): boolean {
+  if (
+    record.status === 'ENCERRADA' ||
+    record.status === 'CANCELADA' ||
+    record.workflowStage === 'encerrada' ||
+    record.statusGeral === 'Concluído'
+  ) {
+    return false;
+  }
+  if (record.status === 'AGUARDANDO EFICÁCIA' || record.workflowStage === 'validacao_eficacia') {
+    return true;
+  }
+  const planos = record.planos5W2H || [];
+  return planos.length > 0 && planos.every(p => p.status === 'Concluído');
+}
+
+export interface NcAc2EficaciaDeadlineInfo {
+  inEficaciaStage: boolean;
+  prazoDiasInicial: number;
+  prazoInicioYmd: string;
+  prazoInicialYmd: string;
+  prazoInicialVencido: boolean;
+  diasProrrogadosTotal: number;
+  diasProrrogacaoDisponiveis: number;
+  prazoLimiteAtualYmd: string;
+  diasRestantes: number;
+  isVencido: boolean;
+  isProximo: boolean;
+  isProrrogado: boolean;
+  alertaSupervisao: boolean;
+  podeProrrogar: boolean;
+}
+
+/**
+ * Calcula o prazo vigente da Verificação da Eficácia (1 a 15 dias iniciais + até +15 dias prorrogados).
+ */
+export function getEficaciaDeadlineInfo(
+  record: NcAc2Record,
+  hojeStr: string = getLocalDateStr()
+): NcAc2EficaciaDeadlineInfo {
+  const inEficaciaStage = isRecordInEficaciaStage(record);
+  const rawDiasInicial = Number(record.eficacia?.prazoDiasInicial);
+  const prazoDiasInicial =
+    Number.isFinite(rawDiasInicial) && rawDiasInicial >= 1
+      ? Math.min(15, Math.floor(rawDiasInicial))
+      : 15;
+
+  const prazoInicioYmd =
+    normalizeDateToYmd(record.eficacia?.prazoInicio) ||
+    normalizeDateToYmd(record.atualizadoEm) ||
+    normalizeDateToYmd(record.dataAbertura) ||
+    hojeStr;
+
+  const prazoInicialYmd = addDaysToYmd(prazoInicioYmd, prazoDiasInicial);
+  const prazoInicialVencido = hojeStr > prazoInicialYmd;
+  const prorrogacoes = record.eficacia?.prorrogacoes || [];
+  const somaProrrogacoes = prorrogacoes.reduce((acc, p) => acc + (Number(p.diasProrrogados) || 0), 0);
+  const rawTotalProrrogado = Math.max(somaProrrogacoes, Number(record.eficacia?.diasProrrogadosTotal) || 0);
+  const diasProrrogadosTotal = Math.min(15, Math.max(0, Math.floor(rawTotalProrrogado)));
+  const isProrrogado = diasProrrogadosTotal > 0 || prorrogacoes.length > 0;
+  const diasProrrogacaoDisponiveis = isProrrogado ? 0 : 15;
+
+  const prazoLimiteAtualYmd =
+    normalizeDateToYmd(record.eficacia?.prazoLimiteAtual) ||
+    addDaysToYmd(prazoInicialYmd, diasProrrogadosTotal);
+
+  const diasRestantes = diffDaysBetweenYmd(hojeStr, prazoLimiteAtualYmd);
+  const isVencido = diasRestantes < 0;
+  const isProximo = !isVencido && diasRestantes <= 2;
+  const alertaSupervisao = Boolean(
+    record.eficacia?.alertaSupervisao ||
+    isProrrogado ||
+    prazoInicialVencido
+  );
+
+  return {
+    inEficaciaStage,
+    prazoDiasInicial,
+    prazoInicioYmd,
+    prazoInicialYmd,
+    prazoInicialVencido,
+    diasProrrogadosTotal,
+    diasProrrogacaoDisponiveis,
+    prazoLimiteAtualYmd,
+    diasRestantes,
+    isVencido,
+    isProximo,
+    isProrrogado,
+    alertaSupervisao,
+    podeProrrogar: prazoInicialVencido && !isProrrogado && diasProrrogacaoDisponiveis > 0
+  };
+}
+
+/**
+ * Valida se o prazo inicial da Verificação da Eficácia está entre 1 e 15 dias.
+ */
+export function validateEficaciaInitialDays(dias: number): { valid: boolean; error?: string } {
+  if (!Number.isFinite(dias) || !Number.isInteger(dias) || dias < 1 || dias > 15) {
+    return {
+      valid: false,
+      error: 'O prazo inicial da verificação da eficácia deve ser entre 1 e 15 dias.'
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Define ou atualiza o prazo inicial (1 a 15 dias) da Verificação da Eficácia.
+ */
+export function applyEficaciaInitialDeadline(
+  record: NcAc2Record,
+  dias: number,
+  inicioYmd?: string
+): { ok: true; eficacia: NcAc2Record['eficacia'] } | { ok: false; error: string } {
+  const check = validateEficaciaInitialDays(dias);
+  if (!check.valid) {
+    return { ok: false, error: check.error || 'Prazo inicial inválido.' };
+  }
+  const baseInicio =
+    normalizeDateToYmd(inicioYmd) ||
+    normalizeDateToYmd(record.eficacia?.prazoInicio) ||
+    getLocalDateStr();
+  const existingProrrogado = Math.min(15, Math.max(0, Number(record.eficacia?.diasProrrogadosTotal) || 0));
+  const novoLimite = addDaysToYmd(baseInicio, dias + existingProrrogado);
+
+  return {
+    ok: true,
+    eficacia: {
+      ...(record.eficacia || { status: 'Pendente' }),
+      prazoDiasInicial: dias,
+      prazoInicio: baseInicio,
+      prazoLimiteAtual: novoLimite
+    }
+  };
+}
+
+/**
+ * Aplica prorrogação de 1 a +15 dias na Verificação da Eficácia mediante justificativa obrigatória.
+ */
+export function applyEficaciaProrrogacao(
+  record: NcAc2Record,
+  params: {
+    diasProrrogados: number;
+    justificativa: string;
+    usuario: string;
+    dataHora?: string;
+    hojeStr?: string;
+  }
+): { ok: true; eficacia: NcAc2Record['eficacia']; novoPrazoYmd: string } | { ok: false; error: string } {
+  const hojeStr = params.hojeStr || getLocalDateStr();
+  const info = getEficaciaDeadlineInfo(record, hojeStr);
+
+  if (!info.prazoInicialVencido) {
+    return {
+      ok: false,
+      error: 'A prorrogação de até +15 dias com justificativa será liberada somente após o vencimento do prazo inicial.'
+    };
+  }
+  if (info.isProrrogado) {
+    return {
+      ok: false,
+      error: 'A prorrogação pós-vencimento já foi utilizada para esta ocorrência. Não são permitidas novas prorrogações.'
+    };
+  }
+
+  const dias = Math.floor(Number(params.diasProrrogados));
+  const just = (params.justificativa || '').trim();
+  if (!just || just.length < 5) {
+    return {
+      ok: false,
+      error: 'Informe uma justificativa obrigatória (mínimo 5 caracteres) para prorrogar a verificação da eficácia.'
+    };
+  }
+
+  if (!Number.isFinite(dias) || dias < 1 || dias > 15) {
+    return {
+      ok: false,
+      error: 'Informe entre 1 e 15 dias para prorrogação pós-vencimento.'
+    };
+  }
+
+  const basePrazo = hojeStr > info.prazoLimiteAtualYmd ? hojeStr : info.prazoLimiteAtualYmd;
+  const novoPrazoYmd = addDaysToYmd(basePrazo, dias);
+  const novaLista = [
+    ...(record.eficacia?.prorrogacoes || []),
+    {
+      data: params.dataHora || new Date().toISOString(),
+      usuario: (params.usuario || 'Usuário').trim(),
+      diasProrrogados: dias,
+      justificativa: just,
+      prazoAnterior: info.prazoLimiteAtualYmd,
+      novoPrazo: novoPrazoYmd
+    }
+  ];
+
+  return {
+    ok: true,
+    novoPrazoYmd,
+    eficacia: {
+      ...(record.eficacia || { status: 'Pendente' }),
+      prazoDiasInicial: info.prazoDiasInicial,
+      prazoInicio: info.prazoInicioYmd,
+      prazoLimiteAtual: novoPrazoYmd,
+      diasProrrogadosTotal: info.diasProrrogadosTotal + dias,
+      alertaSupervisao: true,
+      prorrogacoes: novaLista
+    }
+  };
+}
+
+/**
  * Verifica se um registro de NC/OM está atrasado por ação 5W2H vencida,
+ * prazo da verificação de eficácia vencido (desatrelado das 48h úteis),
  * prazo da etapa/registro ultrapassado ou SLA calculado vencido.
  */
 export function isNcAc2RecordOverdue(
@@ -122,6 +361,11 @@ export function isNcAc2RecordOverdue(
 
   if (getOverdue5W2HActions(record, hojeStr).length > 0) {
     return true;
+  }
+
+  // Na etapa de Verificação da Eficácia, desatrela das 48h úteis e usa o prazo próprio (até 15d + prorrogação)
+  if (isRecordInEficaciaStage(record)) {
+    return getEficaciaDeadlineInfo(record, hojeStr).isVencido;
   }
 
   const recordDeadlines = [
@@ -244,6 +488,11 @@ export function saveStoredNcAc2Records(records: NcAc2Record[]): void {
       };
     });
     localStorage.setItem(STORAGE_KEY_NCAC2, JSON.stringify(cleanRecords));
+    if (typeof window !== 'undefined') {
+      setTimeout(() => {
+        window.dispatchEvent(new Event('nc_ac2_records_updated'));
+      }, 0);
+    }
   } catch (_) { }
 }
 
