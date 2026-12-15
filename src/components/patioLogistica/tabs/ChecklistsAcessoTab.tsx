@@ -29,7 +29,8 @@ import {
   ChevronRight,
   ShieldCheck,
   Maximize2,
-  Minimize2
+  Minimize2,
+  ZoomOut
 } from 'lucide-react';
 import { useFullscreenToggle } from '../../../hooks/useFullscreenToggle';
 import {
@@ -202,7 +203,13 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
   // Zoom / Lightbox
   const [fotoZoom, setFotoZoom] = useState<FotoEvidencia | null>(null);
-  const { containerRef: zoomContainerRef, isFullscreen: isZoomFullscreen, toggleFullscreen: toggleZoomFullscreen } = useFullscreenToggle(Boolean(fotoZoom));
+  const {
+    containerRef: zoomContainerRef,
+    isFullscreen: isZoomFullscreen,
+    toggleFullscreen: toggleZoomFullscreen,
+    isActualSize: isZoomActualSize,
+    toggleActualSize: toggleZoomActualSize
+  } = useFullscreenToggle(Boolean(fotoZoom), () => setFotoZoom(null));
 
   // Mensagem de validação
   const [erroValidacao, setErroValidacao] = useState<string>('');
@@ -1644,7 +1651,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
       {fotoZoom && (
         <div
           onClick={() => setFotoZoom(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm cursor-zoom-out"
+          className={`fixed inset-0 ${isZoomFullscreen ? 'z-[9999] p-0' : 'z-50 p-4'} flex items-center justify-center bg-black/90 backdrop-blur-sm cursor-zoom-out`}
         >
           <div
             ref={zoomContainerRef}
@@ -1652,7 +1659,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
             className={
               isZoomFullscreen
                 ? 'fixed inset-0 z-[9999] bg-black/95 w-screen h-screen flex flex-col overflow-hidden'
-                : 'relative max-w-4xl max-h-[90vh] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col'
+                : 'relative max-w-5xl w-full h-[88vh] max-h-[92vh] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col'
             }
           >
             <div className="flex items-center justify-between p-3 bg-slate-900/80 border-b border-slate-800 text-white shrink-0">
@@ -1660,6 +1667,20 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                 {fotoZoom.descricao} · {fotoZoom.data}
               </span>
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleZoomActualSize}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                    isZoomActualSize
+                      ? 'bg-teal-600 hover:bg-teal-500 text-white'
+                      : 'hover:bg-slate-800 text-slate-300 hover:text-white'
+                  }`}
+                  title={isZoomActualSize ? 'Ajustar imagem à tela' : 'Ver em tamanho real (100%)'}
+                  aria-label={isZoomActualSize ? 'Ajustar à tela' : 'Tamanho real'}
+                >
+                  {isZoomActualSize ? <ZoomOut size={14} /> : <ZoomIn size={14} />}
+                  <span className="hidden sm:inline">{isZoomActualSize ? 'Ajustar' : '100%'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={toggleZoomFullscreen}
@@ -1681,12 +1702,16 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
               </div>
             </div>
 
-            <div className={`flex items-center justify-center overflow-auto p-2 ${isZoomFullscreen ? 'flex-1 min-h-0' : 'max-h-[80vh]'}`}>
+            <div className={`flex-1 min-h-0 overflow-auto p-2 ${isZoomActualSize ? 'grid place-items-center' : 'flex items-center justify-center'}`}>
               {fotoZoom.url ? (
                 <img
                   src={fotoZoom.url}
                   alt={fotoZoom.descricao}
-                  className={`${isZoomFullscreen ? 'max-h-[calc(100vh-80px)]' : 'max-h-[75vh]'} w-auto max-w-full object-contain rounded-lg`}
+                  className={
+                    isZoomActualSize
+                      ? 'max-w-none max-h-none w-auto h-auto rounded-lg'
+                      : 'w-full h-full object-contain rounded-lg'
+                  }
                   onError={e => {
                     const imgEl = e.currentTarget;
                     imgEl.style.display = 'none';

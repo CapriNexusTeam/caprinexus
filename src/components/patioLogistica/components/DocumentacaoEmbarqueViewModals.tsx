@@ -8,7 +8,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
-  Minimize2
+  Minimize2,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
 import { useFullscreenToggle } from '../../../hooks/useFullscreenToggle';
 import { FotoEvidencia } from '../types';
@@ -128,11 +130,14 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
   onChangeFoto: (next: { foto: FotoEvidencia; index: number }) => void;
   onDownload: (foto: FotoEvidencia, index: number) => void;
 }> = ({ fotoAmpliadaModal, fotos, onClose, onChangeFoto, onDownload }) => {
-  const { containerRef, isFullscreen, toggleFullscreen } = useFullscreenToggle(Boolean(fotoAmpliadaModal));
+  const { containerRef, isFullscreen, toggleFullscreen, isActualSize, toggleActualSize } = useFullscreenToggle(
+    Boolean(fotoAmpliadaModal),
+    onClose
+  );
   if (!fotoAmpliadaModal) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-in fade-in"
+      className={`fixed inset-0 ${isFullscreen ? 'z-[9999] p-0' : 'z-50 p-2 sm:p-4'} flex items-center justify-center bg-black/90 backdrop-blur-md animate-in fade-in`}
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -142,7 +147,7 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
         className={
           isFullscreen
             ? 'fixed inset-0 z-[9999] bg-black/95 w-screen h-screen flex flex-col overflow-hidden'
-            : 'relative max-w-5xl w-full max-h-[94vh] bg-slate-950 rounded-3xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col'
+            : 'relative max-w-6xl w-full h-[90vh] max-h-[94vh] bg-slate-950 rounded-3xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col'
         }
       >
         <div className="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
@@ -155,6 +160,20 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleActualSize}
+              className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                isActualSize
+                  ? 'bg-pink-600 hover:bg-pink-500 text-white border-pink-500'
+                  : 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700'
+              }`}
+              title={isActualSize ? 'Ajustar imagem à tela' : 'Ver em tamanho real (100%)'}
+              aria-label={isActualSize ? 'Ajustar à tela' : 'Tamanho real'}
+            >
+              {isActualSize ? <ZoomOut size={14} /> : <ZoomIn size={14} />}
+              <span className="hidden sm:inline">{isActualSize ? 'Ajustar à tela' : 'Tamanho real'}</span>
+            </button>
             <button
               type="button"
               onClick={toggleFullscreen}
@@ -186,7 +205,7 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto p-2 sm:p-4 flex items-center justify-center min-h-[300px] bg-black/60 relative select-none">
+        <div className={`flex-1 min-h-0 overflow-auto p-2 sm:p-4 ${isActualSize ? 'grid place-items-center' : 'flex items-center justify-center'} bg-black/60 relative select-none`}>
           {fotos.length > 1 && (
             <button
               type="button"
@@ -198,7 +217,7 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
                   onChangeFoto({ foto: fotos[prevIdx], index: prevIdx });
                 }
               }}
-              className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white border border-white/20 shadow-lg disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer transition z-10"
+              className="fixed left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white border border-white/20 shadow-lg disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer transition z-10"
               title="Foto anterior"
               aria-label="Foto anterior"
             >
@@ -209,7 +228,11 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
           <img
             src={fotoAmpliadaModal.foto.url}
             alt={fotoAmpliadaModal.foto.descricao || `Foto ${fotoAmpliadaModal.index + 1}`}
-            className={`max-w-full ${isFullscreen ? 'max-h-[calc(100vh-88px)]' : 'max-h-[82vh]'} object-contain rounded-2xl select-none`}
+            className={
+              isActualSize
+                ? 'max-w-none max-h-none w-auto h-auto rounded-lg select-none'
+                : 'w-full h-full object-contain rounded-2xl select-none'
+            }
             onError={e => {
               const imgEl = e.currentTarget;
               imgEl.style.display = 'none';
