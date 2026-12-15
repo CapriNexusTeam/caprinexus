@@ -1625,7 +1625,7 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
    */
   export async function compressImageDataUrlForTurso(
     dataUrl: string,
-    maxWidth = 1280,
+    maxDimension = 1280,
     quality = 0.8
   ): Promise<string> {
     if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
@@ -1639,7 +1639,8 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
         const img = new Image();
         img.onload = () => {
           try {
-            const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+            const maxSide = Math.max(img.width, img.height);
+            const scale = maxSide > maxDimension ? maxDimension / maxSide : 1;
             const targetW = Math.max(1, Math.round(img.width * scale));
             const targetH = Math.max(1, Math.round(img.height * scale));
             const canvas = document.createElement('canvas');
@@ -1649,6 +1650,12 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
             if (!ctx) {
               resolve(dataUrl);
               return;
+            }
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            if (dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/webp')) {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, targetW, targetH);
             }
             ctx.drawImage(img, 0, 0, targetW, targetH);
             const compressed = canvas.toDataURL('image/jpeg', quality);

@@ -6,8 +6,11 @@ import {
   X,
   Trash2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
+import { useFullscreenToggle } from '../../../hooks/useFullscreenToggle';
 import { FotoEvidencia } from '../types';
 
 export const DocumentacaoPdfViewerModal: React.FC<{
@@ -125,6 +128,7 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
   onChangeFoto: (next: { foto: FotoEvidencia; index: number }) => void;
   onDownload: (foto: FotoEvidencia, index: number) => void;
 }> = ({ fotoAmpliadaModal, fotos, onClose, onChangeFoto, onDownload }) => {
+  const { containerRef, isFullscreen, toggleFullscreen } = useFullscreenToggle(Boolean(fotoAmpliadaModal));
   if (!fotoAmpliadaModal) return null;
   return (
     <div
@@ -133,7 +137,14 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative max-w-5xl w-full max-h-[94vh] bg-slate-950 rounded-3xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+      <div
+        ref={containerRef}
+        className={
+          isFullscreen
+            ? 'fixed inset-0 z-[9999] bg-black/95 w-screen h-screen flex flex-col overflow-hidden'
+            : 'relative max-w-5xl w-full max-h-[94vh] bg-slate-950 rounded-3xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col'
+        }
+      >
         <div className="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 text-xs font-bold shrink-0">
@@ -144,6 +155,16 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+              title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+              aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            >
+              {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+              <span className="hidden sm:inline">{isFullscreen ? 'Sair' : 'Tela cheia'}</span>
+            </button>
             <button
               type="button"
               onClick={() => onDownload(fotoAmpliadaModal.foto, fotoAmpliadaModal.index)}
@@ -188,8 +209,20 @@ export const DocumentacaoPhotoZoomModal: React.FC<{
           <img
             src={fotoAmpliadaModal.foto.url}
             alt={fotoAmpliadaModal.foto.descricao || `Foto ${fotoAmpliadaModal.index + 1}`}
-            className="max-w-full max-h-[82vh] object-contain rounded-2xl select-none"
+            className={`max-w-full ${isFullscreen ? 'max-h-[calc(100vh-88px)]' : 'max-h-[82vh]'} object-contain rounded-2xl select-none`}
+            onError={e => {
+              const imgEl = e.currentTarget;
+              imgEl.style.display = 'none';
+              const fallbackEl = imgEl.nextElementSibling as HTMLElement | null;
+              if (fallbackEl) fallbackEl.style.display = 'flex';
+            }}
           />
+          <div
+            style={{ display: 'none' }}
+            className="flex-col items-center justify-center text-slate-400 text-xs p-8 text-center gap-2"
+          >
+            <span>Não foi possível carregar esta imagem.</span>
+          </div>
 
           {fotos.length > 1 && (
             <button

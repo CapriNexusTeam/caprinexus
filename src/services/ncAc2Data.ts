@@ -3194,7 +3194,7 @@ export const NCAC2_FOTOS_CONFIG = {
   MAX_FOTOS: 5,
   MAX_FILE_SIZE_BYTES: 10 * 1024 * 1024, // 10 MB
   MAX_DIMENSAO_PX: 1280,
-  MAX_THUMB_PX: 240, // 240px garante miniatura ultraleve (~10-15KB) que não incha o documento mestre
+  MAX_THUMB_PX: 360, // 360px garante nitidez em telas HiDPI mantendo peso reduzido (~15-22KB)
   ACCEPTED_MIME_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'],
   ACCEPTED_EXTENSIONS: ['.jpg', '.jpeg', '.png', '.webp']
 };
@@ -3287,9 +3287,9 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
           let thumbnailUrl = optimizedDataUrl;
           if (thumbCtx) {
             thumbCtx.imageSmoothingEnabled = true;
-            thumbCtx.imageSmoothingQuality = 'medium';
-            thumbCtx.drawImage(img, 0, 0, thumbW, thumbH);
-            thumbnailUrl = thumbCanvas.toDataURL('image/jpeg', 0.70);
+            thumbCtx.imageSmoothingQuality = 'high';
+            thumbCtx.drawImage(canvas, 0, 0, thumbW, thumbH);
+            thumbnailUrl = thumbCanvas.toDataURL('image/jpeg', 0.76);
           }
 
           // Converte dataUrl para Blob

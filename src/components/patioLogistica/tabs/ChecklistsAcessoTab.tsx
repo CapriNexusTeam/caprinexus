@@ -27,8 +27,11 @@ import {
   RotateCcw,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck
+  ShieldCheck,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
+import { useFullscreenToggle } from '../../../hooks/useFullscreenToggle';
 import {
   PerfilAcessoChecklist,
   VeiculoPatio,
@@ -199,6 +202,7 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
 
   // Zoom / Lightbox
   const [fotoZoom, setFotoZoom] = useState<FotoEvidencia | null>(null);
+  const { containerRef: zoomContainerRef, isFullscreen: isZoomFullscreen, toggleFullscreen: toggleZoomFullscreen } = useFullscreenToggle(Boolean(fotoZoom));
 
   // Mensagem de validação
   const [erroValidacao, setErroValidacao] = useState<string>('');
@@ -1221,12 +1225,12 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                           {fotosDoItem.map(f => (
                             <div
                               key={f.id}
-                              className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
+                              className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-[4/3] bg-slate-950"
                             >
                               <img
                                 src={f.url}
                                 alt={f.descricao}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                               />
 
                               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
@@ -1294,12 +1298,12 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
                   {fotosLocais.map(f => (
                     <div
                       key={f.id}
-                      className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video bg-slate-950"
+                      className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-[4/3] bg-slate-950"
                     >
                       <img
                         src={f.url}
                         alt={f.descricao}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                       />
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                         <button
@@ -1643,28 +1647,61 @@ export const ChecklistsAcessoTab: React.FC<ChecklistsAcessoTabProps> = ({
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm cursor-zoom-out"
         >
           <div
+            ref={zoomContainerRef}
             onClick={e => e.stopPropagation()}
-            className="relative max-w-4xl max-h-[90vh] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col"
+            className={
+              isZoomFullscreen
+                ? 'fixed inset-0 z-[9999] bg-black/95 w-screen h-screen flex flex-col overflow-hidden'
+                : 'relative max-w-4xl max-h-[90vh] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl flex flex-col'
+            }
           >
-            <div className="flex items-center justify-between p-3 bg-slate-900/80 border-b border-slate-800 text-white">
+            <div className="flex items-center justify-between p-3 bg-slate-900/80 border-b border-slate-800 text-white shrink-0">
               <span className="text-xs font-bold truncate max-w-md">
                 {fotoZoom.descricao} · {fotoZoom.data}
               </span>
-              <button
-                type="button"
-                onClick={() => setFotoZoom(null)}
-                className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleZoomFullscreen}
+                  className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer transition"
+                  title={isZoomFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                  aria-label={isZoomFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                >
+                  {isZoomFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFotoZoom(null)}
+                  className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer transition"
+                  title="Fechar visualizador"
+                  aria-label="Fechar visualizador"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center justify-center overflow-auto p-2 max-h-[80vh]">
-              <img
-                src={fotoZoom.url}
-                alt={fotoZoom.descricao}
-                className="max-h-[75vh] w-auto object-contain rounded-lg"
-              />
+            <div className={`flex items-center justify-center overflow-auto p-2 ${isZoomFullscreen ? 'flex-1 min-h-0' : 'max-h-[80vh]'}`}>
+              {fotoZoom.url ? (
+                <img
+                  src={fotoZoom.url}
+                  alt={fotoZoom.descricao}
+                  className={`${isZoomFullscreen ? 'max-h-[calc(100vh-80px)]' : 'max-h-[75vh]'} w-auto max-w-full object-contain rounded-lg`}
+                  onError={e => {
+                    const imgEl = e.currentTarget;
+                    imgEl.style.display = 'none';
+                    const fallbackEl = imgEl.nextElementSibling as HTMLElement | null;
+                    if (fallbackEl) fallbackEl.style.display = 'flex';
+                  }}
+                />
+              ) : null}
+              <div
+                style={{ display: fotoZoom.url ? 'none' : 'flex' }}
+                className="flex-col items-center justify-center text-slate-400 text-xs p-8 text-center gap-2"
+              >
+                <Camera className="w-8 h-8 opacity-50" />
+                <span>Não foi possível carregar esta imagem no momento.</span>
+              </div>
             </div>
           </div>
         </div>

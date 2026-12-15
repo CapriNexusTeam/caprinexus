@@ -6,8 +6,11 @@ import {
   X,
   Trash2,
   Calendar,
-  FileText
+  FileText,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
+import { useFullscreenToggle } from '../../../hooks/useFullscreenToggle';
 import {
   NcAc2EvidenciaItem,
   NcAc2Reuniao,
@@ -23,9 +26,12 @@ import {
 export const NcAc2FotoZoomImage: React.FC<{ foto: NcAc2EvidenciaItem; recordId?: string }> = ({ foto, recordId }) => {
   const [src, setSrc] = useState<string>(() => obterNcAc2ThumbSrc(foto));
   const [loading, setLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setHasError(false);
+    setLoading(true);
     const initialThumb = obterNcAc2ThumbSrc(foto);
     if (initialThumb) setSrc(initialThumb);
 
@@ -34,6 +40,7 @@ export const NcAc2FotoZoomImage: React.FC<{ foto: NcAc2EvidenciaItem; recordId?:
         if (!active) return;
         if (res.dataUrl) {
           setSrc(res.dataUrl);
+          setHasError(false);
         } else if (initialThumb) {
           setSrc(initialThumb);
         }
@@ -48,16 +55,17 @@ export const NcAc2FotoZoomImage: React.FC<{ foto: NcAc2EvidenciaItem; recordId?:
 
   return (
     <>
-      {src ? (
+      {src && !hasError ? (
         <img
           src={src}
           alt={foto.nomeArquivo || 'Evidência Fotográfica'}
           className="max-h-[70vh] w-auto max-w-full object-contain"
+          onError={() => setHasError(true)}
         />
       ) : (
-        <div className="text-slate-400 text-xs flex flex-col items-center gap-2 p-6">
+        <div className="text-slate-400 text-xs flex flex-col items-center gap-2 p-6 text-center">
           <Camera className="w-8 h-8 opacity-50" />
-          <span>Imagem indisponível ou em carregamento</span>
+          <span>{hasError ? 'Não foi possível carregar esta imagem.' : 'Imagem indisponível ou em carregamento'}</span>
         </div>
       )}
       {loading && !src && (
@@ -355,6 +363,7 @@ export const NcAc2FotoZoomModal: React.FC<{
   emitente?: string;
   onClose: () => void;
 }> = ({ fotoZoom, recordId, emitente, onClose }) => {
+  const { containerRef, isFullscreen, toggleFullscreen } = useFullscreenToggle(Boolean(fotoZoom));
   if (!fotoZoom) return null;
   return (
     <div
@@ -362,22 +371,40 @@ export const NcAc2FotoZoomModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-3xl w-full p-4 sm:p-5 space-y-3 shadow-2xl"
+        ref={containerRef}
+        className={
+          isFullscreen
+            ? 'fixed inset-0 z-[9999] bg-black/95 w-screen h-screen flex flex-col p-4 sm:p-6 space-y-3'
+            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-3xl w-full p-4 sm:p-5 space-y-3 shadow-2xl'
+        }
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
-          <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
+        <div className={`flex items-center justify-between border-b pb-2.5 ${isFullscreen ? 'border-slate-800' : 'border-slate-200 dark:border-slate-800'}`}>
+          <span className={`text-xs sm:text-sm font-bold truncate ${isFullscreen ? 'text-slate-100' : 'text-slate-800 dark:text-slate-200'}`}>
             {fotoZoom.nomeArquivo || 'Evidência Fotográfica'}
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg cursor-pointer transition hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className={`p-1.5 rounded-lg cursor-pointer transition ${isFullscreen ? 'text-slate-300 hover:text-white hover:bg-slate-800' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+              aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className={`p-1 rounded-lg cursor-pointer transition ${isFullscreen ? 'text-slate-300 hover:text-white hover:bg-slate-800' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              title="Fechar visualizador"
+              aria-label="Fechar visualizador"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
-        <div className="max-h-[70vh] flex items-center justify-center overflow-hidden rounded-xl bg-slate-950 relative min-h-[220px]">
+        <div className={`${isFullscreen ? 'flex-1 min-h-0' : 'max-h-[70vh] min-h-[220px]'} flex items-center justify-center overflow-hidden rounded-xl bg-slate-950 relative`}>
           <NcAc2FotoZoomImage foto={fotoZoom} recordId={recordId} />
         </div>
         <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1.5 pt-1">

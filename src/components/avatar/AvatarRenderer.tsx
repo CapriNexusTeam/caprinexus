@@ -97,7 +97,7 @@ export const AvatarRenderer: React.FC<AvatarRendererProps> = ({
                 <img
                     src={dataUri}
                     alt={name ? `Avatar de ${name}` : 'Avatar personalizado'}
-                    className="w-full h-full object-cover object-center block scale-100 translate-y-0.5"
+                    className="w-full h-full object-contain object-bottom block"
                     draggable={false}
                 />
             </div>

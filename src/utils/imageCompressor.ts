@@ -39,6 +39,12 @@ export async function compressImageFile(
           canvas.height = Math.max(1, height);
           const ctx = canvas.getContext('2d');
           if (ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            if (file.type === 'image/png' || file.type === 'image/webp') {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             const dataUrl = canvas.toDataURL('image/jpeg', quality);
             resolve(dataUrl);
