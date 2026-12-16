@@ -748,6 +748,21 @@ export async function syncNcAc2ToFirestore(
         cleanRecord.evidencias_externas = sanitizeEvidenciasList(cleanRecord.evidencias_externas);
       }
     }
+    // Proteção contra sobrescrita de numRegistro por cache/aba desatualizada:
+    // se a ocorrência já existe no Turso com um numRegistro oficial diferente, preserva o do Turso.
+    try {
+      const existingRemotoNum = await fetchCollectionDocFromTurso<NcAc2Record>(FIRESTORE_COLLECTION, record.id);
+      if (
+        existingRemotoNum?.numRegistro &&
+        existingRemotoNum.numRegistro !== cleanRecord.numRegistro &&
+        !/TEST-/i.test(existingRemotoNum.numRegistro)
+      ) {
+        cleanRecord.numRegistro = existingRemotoNum.numRegistro;
+      }
+    } catch (_) {
+      // Silencioso caso seja criação inédita ou offline
+    }
+
     // 1. Gravação oficial e atômica no Turso (/api/turso -> capri_collection_docs + nc_ac2_records)
     const savedTurso = await saveCollectionDocToTurso(FIRESTORE_COLLECTION, record.id, cleanRecord);
     if (!savedTurso) {
