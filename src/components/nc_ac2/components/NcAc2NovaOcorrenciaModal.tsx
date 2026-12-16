@@ -82,6 +82,7 @@ import {
   saveStoredNcAc2Notificacoes,
   loadStoredNcAc2Notificacoes,
   generateNextNcAc2NumRegistro,
+  allocateNextNcAc2NumRegistro,
   validateAndEnsureUniqueNcAc2NumRegistro,
   loadStoredNcAc2Records,
   getLocalDateStr,
@@ -936,7 +937,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   }, [isOpen, initialTipo, tipo, records]);
 
   // Salvar rascunho manualmente ou no auto-save (com suporte a fechar e sair)
-  const salvarRascunho = (manual = false, fecharAposSalvar = false) => {
+  const salvarRascunho = async (manual = false, fecharAposSalvar = false) => {
     try {
       const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
       const temDados = Boolean(
@@ -983,7 +984,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         const targetId = draftRecordId || `ncac2-${Date.now()}`;
         currentRecordId = targetId;
         const existingRec = baseRegistros.find(r => r.id === targetId);
-        const numReg = existingRec?.numRegistro || generateNextNcAc2NumRegistro(baseRegistros, tipo || initialTipo || 'NC');
+        const numReg =
+          existingRec?.numRegistro ||
+          (await allocateNextNcAc2NumRegistro(baseRegistros, tipo || initialTipo || 'NC', { titulo }));
         const nowIso = new Date().toISOString();
         const deptoFinal = setorDestino || departamento || setorAtual?.nome || 'Produção';
         const localFinal = localOcorrido.trim() || localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined);
@@ -1428,7 +1431,9 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       // 1. Obter base de registros mais atualizada para cálculo atômico único (Item 4: NC/AC-01/2026 e OM-01/2026)
       const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
       const existingDraftRec = draftRecordId ? baseRegistros.find(r => r.id === draftRecordId) : null;
-      const numRegistro = existingDraftRec?.numRegistro || generateNextNcAc2NumRegistro(baseRegistros, tipo);
+      const numRegistro =
+        existingDraftRec?.numRegistro ||
+        (await allocateNextNcAc2NumRegistro(baseRegistros, tipo, { titulo }));
       const nowIso = existingDraftRec?.criadoEm || new Date().toISOString();
 
       // 1.1 Upload das fotos anexadas (com proteção contra perdas, timeout estrito, feedback de etapa e limpeza de órfãos)

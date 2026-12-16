@@ -2648,6 +2648,63 @@ export function generateNextNcAc2NumRegistro(
 export const gerarProximoNumeroNcAc2 = generateNextNcAc2NumRegistro;
 
 /**
+ * Aloca o próximo número sequencial de NC/OM sincronizando primeiro com o cursor e registros reais do Turso.
+ * Impede dessincronização entre navegadores/usuários e evita que registros de teste ([TESTE-QA]) avancem o cursor oficial.
+ */
+export async function allocateNextNcAc2NumRegistro(
+  records: NcAc2Record[],
+  tipo: NcAc2Type = 'NC',
+  options: { isTest?: boolean; titulo?: string; year?: number } = {}
+): Promise<string> {
+  const year = options.year ?? new Date().getFullYear();
+  const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
+  const isTestRecord = Boolean(
+    options.isTest || /\[TESTE-?QA\]|TESTE AUDITORIA/i.test(String(options.titulo || ''))
+  );
+
+  if (isTestRecord) {
+    return `${normTipo} TEST-${String(Date.now()).slice(-4)}`;
+  }
+
+  let remoteMaxActive = 0;
+  let remoteCursor = 0;
+
+  try {
+    const [cursorDoc, remoteRecords] = await Promise.all([
+      fetchCollectionDocFromTurso('nc_ac2_metadata', `cursor_${normTipo}_${year}`).catch(() => null),
+      fetchCollectionFromTurso<NcAc2Record>(FIRESTORE_COLLECTION).catch(() => [])
+    ]);
+    if (cursorDoc && typeof cursorDoc.maxSeq === 'number') {
+      remoteCursor = cursorDoc.maxSeq;
+    }
+    if (Array.isArray(remoteRecords) && remoteRecords.length > 0) {
+      remoteMaxActive = getMaxActiveNcAc2Seq(remoteRecords, year, normTipo);
+    }
+  } catch {
+    // Fallback resiliente para base local quando offline
+  }
+
+  const localMaxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
+  const localCursor = getStoredNcAc2SeqCursor(year, normTipo);
+  const baseSeq = Math.max(localMaxActive, remoteMaxActive, localCursor, remoteCursor);
+  const nextSeq = baseSeq + 1;
+
+  setStoredNcAc2SeqCursor(year, nextSeq, normTipo);
+  try {
+    await saveCollectionDocToTurso('nc_ac2_metadata', `cursor_${normTipo}_${year}`, {
+      maxSeq: nextSeq,
+      year,
+      tipo: normTipo,
+      updatedAt: new Date().toISOString()
+    });
+  } catch {
+    // Silencioso caso offline
+  }
+
+  return `${normTipo} ${String(nextSeq).padStart(2, '0')}`;
+}
+
+/**
  * Executa a purga segura e definitiva do lote fictício de homologação (NC/AC-2026-017 a 034)
  * com preparação da base para o início do uso operacional real.
  * Requer confirmação explícita na interface pelo usuário autorizado.
