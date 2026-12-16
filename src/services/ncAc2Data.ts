@@ -2668,17 +2668,20 @@ export async function allocateNextNcAc2NumRegistro(
 
   let remoteMaxActive = 0;
   let remoteCursor = 0;
+  let hasRemoteAuthoritativeState = false;
 
   try {
     const [cursorDoc, remoteRecords] = await Promise.all([
       fetchCollectionDocFromTurso('nc_ac2_metadata', `cursor_${normTipo}_${year}`).catch(() => null),
-      fetchCollectionFromTurso<NcAc2Record>(FIRESTORE_COLLECTION).catch(() => [])
+      fetchCollectionFromTurso<NcAc2Record>(FIRESTORE_COLLECTION).catch(() => null)
     ]);
     if (cursorDoc && typeof cursorDoc.maxSeq === 'number') {
       remoteCursor = cursorDoc.maxSeq;
+      hasRemoteAuthoritativeState = true;
     }
-    if (Array.isArray(remoteRecords) && remoteRecords.length > 0) {
+    if (Array.isArray(remoteRecords)) {
       remoteMaxActive = getMaxActiveNcAc2Seq(remoteRecords, year, normTipo);
+      hasRemoteAuthoritativeState = true;
     }
   } catch {
     // Fallback resiliente para base local quando offline
@@ -2686,7 +2689,10 @@ export async function allocateNextNcAc2NumRegistro(
 
   const localMaxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
   const localCursor = getStoredNcAc2SeqCursor(year, normTipo);
-  const baseSeq = Math.max(localMaxActive, remoteMaxActive, localCursor, remoteCursor);
+  // Quando o Turso responde, ele é a fonte autoritativa única (impede que localStorage antigo de um navegador cause saltos)
+  const baseSeq = hasRemoteAuthoritativeState
+    ? Math.max(remoteMaxActive, remoteCursor)
+    : Math.max(localMaxActive, localCursor);
   const nextSeq = baseSeq + 1;
 
   setStoredNcAc2SeqCursor(year, nextSeq, normTipo);
