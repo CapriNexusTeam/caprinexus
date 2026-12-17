@@ -252,6 +252,13 @@ export const SYSTEM_MODULES: SystemModuleConfig[] = [
     defaultActions: ['view', 'create', 'edit', 'delete']
   },
   {
+    id: 'compras_suprimentos',
+    label: 'Compras e Suprimentos',
+    category: 'Operações Manutenção',
+    description: 'Base compartilhada de materiais, fornecedores, centros de custo e parâmetros operacionais',
+    defaultActions: ['view', 'create', 'edit', 'delete']
+  },
+  {
     id: 'ordens_servico',
     label: 'Ordens de Serviço (O.S)',
     category: 'Operações Manutenção',
@@ -361,6 +368,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
     'calculadora_paletizacao',
     'consumo_glp',
     'almoxarifado',
+    'compras_suprimentos',
     'almoxarifado_armazem',
     'almoxarifado_embalagem',
     'almoxarifado_administrativo',
@@ -390,6 +398,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, (AppModule | View)[]> = 
   manutencao: [
     'nuvem_ideias',
     'almoxarifado',
+    'compras_suprimentos',
     'almoxarifado_armazem',
     'almoxarifado_embalagem',
     'almoxarifado_administrativo',
@@ -611,6 +620,7 @@ export function getDefaultRouteForUser(userOrRole: AppUser | UserRole | null | u
     'ordens_servico',
     'nc_ac2',
     'almoxarifado',
+    'compras_suprimentos',
     'consumo_glp',
     'fog',
     'cadastro_colaboradores',
@@ -721,7 +731,7 @@ export function isAdminOrMaster(userOrIdent?: any): boolean {
 export function isMasterAdmin(userOrIdent?: any): boolean {
   if (!userOrIdent) return false;
   if (typeof userOrIdent === 'string') {
-    const clean = userOrIdent.toLowerCase().trim();
+    const clean = userOrIdent.toLowerCase().trim().replace(/^@+/, '');
     return (
       clean === 'developments' ||
       clean === 'master_developments_admin' ||
@@ -732,7 +742,7 @@ export function isMasterAdmin(userOrIdent?: any): boolean {
     );
   }
   const id = (userOrIdent.id || '').toLowerCase().trim();
-  const username = (userOrIdent.username || '').toLowerCase().trim();
+  const username = (userOrIdent.username || '').toLowerCase().trim().replace(/^@+/, '');
   const email = (userOrIdent.email || '').toLowerCase().trim();
   return (
     id === 'master_developments_admin' ||

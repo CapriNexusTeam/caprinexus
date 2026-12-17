@@ -5,6 +5,7 @@
 import { AppUser, UserRole, UserPermissions } from '../types';
 import {
   NAVIGATION_CONFIG,
+  SPECIAL_CAPABILITIES,
   getPermissionNodes,
   normalizeNavigationId
 } from '../constants/navigationConfig';
@@ -360,18 +361,16 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
   // Administrador possui acesso irrestrito a todos os nós de permissão e capacidades
   if (isAdmin) {
     const allModuleIds = getPermissionNodes().map(n => n.id);
-    const allCapabilities = [
-      'rdv_validar_pagamento',
-      'he_aprovar',
-      'despesas_aprovar',
-      'aprovador_etapa8_limpeza',
-      'nc_master_edit',
-      'patio_portaria',
-      'patio_balanca',
-      'patio_armazem',
-      'patio_qualidade',
-      'patio_logistica_chk'
-    ];
+    const allCapabilities = Array.from(
+      new Set([
+        ...SPECIAL_CAPABILITIES.map(c => c.id),
+        'patio_portaria',
+        'patio_balanca',
+        'patio_armazem',
+        'patio_qualidade',
+        'patio_logistica_chk'
+      ])
+    );
 
     return {
       userId: user.id || '',

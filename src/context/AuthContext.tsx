@@ -6,9 +6,10 @@ import { sessionRestoreService } from '../services/sessionRestoreService';
 import {
   convertAllowedModulesToPermissions,
   getOperationalModules,
-  fetchUserFromTursoByIdentity
+  fetchUserFromTursoByIdentity,
+  effectiveAccess
 } from '../services/userAccessService';
-import { isAdminOrMaster } from '../rbac';
+import { isAdminOrMaster, isMasterAdmin } from '../rbac';
 import { logSystemEvent } from '../services/systemLogService';
 
 /**
@@ -47,6 +48,20 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const AUTH_STORAGE_KEY = 'talos_auth_user_v2';
 const USERS_STORAGE_KEY = 'talos_registered_accounts_v2';
+
+async function hashLocalPassword(plain: string): Promise<string> {
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.subtle) {
+      const data = new TextEncoder().encode(`caprinexus-local-v1:${plain}`);
+      const digest = await window.crypto.subtle.digest('SHA-256', data);
+      const hex = Array.from(new Uint8Array(digest))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+      return `sha256:${hex}`;
+    }
+  } catch (_) {}
+  return '';
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AppUser | null>(null);
@@ -101,10 +116,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 if (!tursoUser) return;
                 setUser(prev => {
                   if (!prev) return null;
-                  const newAllowed = getOperationalModules(
-                    Array.isArray(tursoUser.allowedModules) ? tursoUser.allowedModules : []
-                  );
-                  const newCaps = Array.isArray(tursoUser.specialCapabilities)
+                  const mergedCandidate = { ...prev, ...tursoUser };
+                  const isMasterOrAdmin = isMasterAdmin(mergedCandidate) || isAdminOrMaster(mergedCandidate);
+                  const masterAccess = isMasterOrAdmin ? effectiveAccess(mergedCandidate) : null;
+                  const newAllowed = masterAccess
+                    ? masterAccess.allowedModules
+                    : getOperationalModules(Array.isArray(tursoUser.allowedModules) ? tursoUser.allowedModules : []);
+                  const newCaps = masterAccess
+                    ? masterAccess.specialCapabilities
+                    : Array.isArray(tursoUser.specialCapabilities)
                     ? tursoUser.specialCapabilities
                     : prev.specialCapabilities || [];
                   const resolvedPerms = convertAllowedModulesToPermissions(newAllowed, newCaps);
@@ -117,12 +137,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     ...prev,
                     ...tursoUser,
                     id: prev.id || tursoUser.id,
+                    isMaster: isMasterAdmin(mergedCandidate) || Boolean(tursoUser.isMaster),
                     permissions: resolvedPerms,
                     allowedModules: newAllowed,
                     specialCapabilities: newCaps,
                     rdvAccess: tursoUser.rdvAccess ?? prev.rdvAccess,
                     useCustomPermissions: true,
-                    role: (tursoUser.role as UserRole) || prev.role
+                    role: (isMasterOrAdmin ? 'admin' : (tursoUser.role as UserRole) || prev.role)
                   };
                   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(freshUser));
                   return freshUser;
@@ -182,19 +203,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         const rawMods = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
-        const newSpecialCapabilities = data.specialCapabilities !== undefined
+        const mergedCandidate = { ...prev, ...data };
+        const isMasterOrAdmin = isMasterAdmin(mergedCandidate) || isAdminOrMaster(mergedCandidate);
+        const masterAccess = isMasterOrAdmin ? effectiveAccess(mergedCandidate) : null;
+        const newSpecialCapabilities = masterAccess
+          ? masterAccess.specialCapabilities
+          : data.specialCapabilities !== undefined
           ? parseArraySafe(data.specialCapabilities, [])
           : ((prev as any).specialCapabilities || []);
         const parsedIncomingPerms = parseRecordSafe(data.permissions);
         const permKeys = parsedIncomingPerms
           ? Object.keys(parsedIncomingPerms).filter(k => Array.isArray(parsedIncomingPerms[k]) && parsedIncomingPerms[k].length > 0)
           : [];
-        const newAllowedModules = getOperationalModules(
-          Array.from(new Set([...parseArraySafe(rawMods, []), ...permKeys]))
-        );
-        const resolvedPermissions = newAllowedModules.length > 0 || data.allowedModules !== undefined
-          ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities)
-          : (parsedIncomingPerms || prev.permissions);
+        const newAllowedModules = masterAccess
+          ? masterAccess.allowedModules
+          : getOperationalModules(
+              Array.from(new Set([...parseArraySafe(rawMods, []), ...permKeys]))
+            );
+        const resolvedPermissions =
+          masterAccess || newAllowedModules.length > 0 || data.allowedModules !== undefined
+            ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities)
+            : (parsedIncomingPerms || prev.permissions);
 
         const isMismatchedUsername = Boolean(
           data.username &&
@@ -380,14 +409,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         if (tursoLoginJson?.success && tursoLoginJson?.user) {
           const rawTursoUser = tursoLoginJson.user as AppUser;
-          const cleanMods = getOperationalModules(
-            Array.isArray(rawTursoUser.allowedModules) ? rawTursoUser.allowedModules : []
-          );
-          const cleanCaps = Array.isArray(rawTursoUser.specialCapabilities)
+          const isMasterOrAdmin = isMasterAdmin(rawTursoUser) || isAdminOrMaster(rawTursoUser);
+          const masterAccess = isMasterOrAdmin ? effectiveAccess(rawTursoUser) : null;
+          const cleanMods = masterAccess
+            ? masterAccess.allowedModules
+            : getOperationalModules(
+                Array.isArray(rawTursoUser.allowedModules) ? rawTursoUser.allowedModules : []
+              );
+          const cleanCaps = masterAccess
+            ? masterAccess.specialCapabilities
+            : Array.isArray(rawTursoUser.specialCapabilities)
             ? rawTursoUser.specialCapabilities
             : [];
           const tursoUser: AppUser = {
             ...rawTursoUser,
+            isMaster: isMasterAdmin(rawTursoUser) || Boolean(rawTursoUser.isMaster),
+            role: (isMasterOrAdmin ? 'admin' : rawTursoUser.role) as UserRole,
             username: String(rawTursoUser.username || cleanId).trim().toLowerCase().replace(/^@+/, ''),
             allowedModules: cleanMods,
             specialCapabilities: cleanCaps,
@@ -408,6 +445,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           await syncFirebaseAuthSession(tursoUser, pass);
 
+          const hashedPass = await hashLocalPassword(pass);
           const accounts = getStoredAccounts();
           const existingIdx = accounts.findIndex(a =>
             a.user.username?.toLowerCase() === cleanId ||
@@ -415,9 +453,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             a.user.id === tursoUser.id
           );
           if (existingIdx !== -1) {
-            accounts[existingIdx] = { user: tursoUser, passwordHash: pass };
+            accounts[existingIdx] = { user: tursoUser, passwordHash: hashedPass };
           } else {
-            accounts.push({ user: tursoUser, passwordHash: pass });
+            accounts.push({ user: tursoUser, passwordHash: hashedPass });
           }
           saveStoredAccounts(accounts);
           return;
@@ -451,10 +489,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Seu acesso está inativo no sistema. Procure o administrador.');
       }
 
-      const isLocalMatch = account.passwordHash === pass || 
-        ((account.passwordHash === '000' || account.passwordHash === '0000' || account.passwordHash === '000000') && (pass === '000' || pass === '0000' || pass === '000000'));
+      const hashedInput = await hashLocalPassword(pass);
+      const isHashedStored = typeof account.passwordHash === 'string' && account.passwordHash.startsWith('sha256:');
+      const isDefaultZeroPass = (p: string) => p === '000' || p === '0000' || p === '000000';
+      const isLocalMatch = isHashedStored
+        ? Boolean(hashedInput && account.passwordHash === hashedInput)
+        : Boolean(
+            account.passwordHash &&
+              (account.passwordHash === pass ||
+                (isDefaultZeroPass(account.passwordHash) && isDefaultZeroPass(pass)))
+          );
       if (!isLocalMatch) {
         throw new Error('Usuário ou senha inválidos.');
+      }
+      if (!isHashedStored && hashedInput) {
+        account.passwordHash = hashedInput;
+        saveStoredAccounts(accounts);
       }
 
       const mustChange = pass === '000' || pass === '0000' || pass === '000000' || Boolean(account.user.forcePasswordChange);
@@ -524,19 +574,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       favoriteAssets: []
     };
 
-    const profilePayload: any = {
-      ...newUser,
-      password: pass,
-      senha: pass,
-      forcePasswordChange: false,
-      criadoEm: new Date().toISOString(),
-      createdAt: new Date().toISOString()
-    };
-
-    // Salva no catálogo local como pendente de contingência (sem espelho legado no Firestore)
+    // Salva no catálogo local como pendente de contingência (sem senha em texto plano)
+    const hashedPass = await hashLocalPassword(pass);
     accounts.push({
       user: newUser,
-      passwordHash: pass
+      passwordHash: hashedPass
     });
     saveStoredAccounts(accounts);
 
@@ -638,16 +680,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error(apiJson?.error || `Falha ao atualizar senha no servidor (HTTP ${apiRes.status}).`);
     }
 
+    const hashedNewPass = await hashLocalPassword(newPass);
     const accounts = getStoredAccounts();
     const acc = accounts.find(a => a.user.id === user.id || a.user.username?.toLowerCase() === (user.username || '').toLowerCase());
     if (acc) {
-      acc.passwordHash = newPass;
+      acc.passwordHash = hashedNewPass;
       acc.user.forcePasswordChange = false;
       saveStoredAccounts(accounts);
     } else {
       accounts.push({
         user: { ...user, forcePasswordChange: false },
-        passwordHash: newPass
+        passwordHash: hashedNewPass
       });
       saveStoredAccounts(accounts);
     }
