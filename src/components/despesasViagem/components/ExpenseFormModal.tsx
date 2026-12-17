@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Building, Calendar, DollarSign, Plus, Trash2, Check, Upload, Sparkles, RefreshCw, FileText, Globe, Crop } from 'lucide-react';
-import { Expense, ExpenseCategory, PaymentMethod, ExpenseItem, RDVReport } from '../types/rdv';
+import {
+  Expense,
+  ExpenseCategory,
+  PaymentMethod,
+  ExpenseItem,
+  RDVReport,
+  EXPENSE_CATEGORY_OPTIONS,
+  PAYMENT_METHOD_OPTIONS,
+  LEGACY_PAYMENT_METHOD_LABELS,
+  normalizeExpenseCategory
+} from '../types/rdv';
 import { StorageService } from '../services/storage';
 import { processPdfDocument } from '../services/pdfService';
 import { analyzeReceiptImage } from '../services/receiptScanner';
@@ -288,8 +298,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setIssuingCountry(editingExpense.issuingCountry || (cur === 'JPY' ? 'Japão' : cur === 'USD' ? 'Estados Unidos' : 'Brasil'));
       setSubtotal(editingExpense.subtotal ? editingExpense.subtotal.toString() : '');
       setTaxAmount(editingExpense.taxAmount ? editingExpense.taxAmount.toString() : '');
-      setCategory(editingExpense.category);
-      setPaymentMethod(editingExpense.paymentMethod);
+      setCategory(normalizeExpenseCategory(editingExpense.category));
+      setPaymentMethod(editingExpense.paymentMethod || 'Recurso Próprio');
       setIsFiscalDocument(editingExpense.isFiscalDocument);
       setFiscalKey(editingExpense.fiscalKey || '');
       setNotes(editingExpense.notes || '');
@@ -315,7 +325,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setSubtotal('');
       setTaxAmount('');
       setCategory('Alimentação');
-      setPaymentMethod('Cartão Pessoal');
+      setPaymentMethod('Recurso Próprio');
       setIsFiscalDocument(true);
       setFiscalKey('');
       setNotes('');
@@ -359,6 +369,16 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
         title: 'Valor inválido',
         description: 'O valor da despesa deve ser maior que zero.'
       });
+      return;
+    }
+
+    if (category === 'Outros' && !notes.trim()) {
+      toast({
+        type: 'warning',
+        title: 'Justificativa obrigatória',
+        description: 'Preencha o campo Observações / Justificativa ao selecionar a categoria Outros.'
+      });
+      document.getElementById('expense-notes-textarea')?.focus();
       return;
     }
 
@@ -668,16 +688,9 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 onChange={e => setCategory(e.target.value as ExpenseCategory)}
                 className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
               >
-                <option value="Passagens">Passagens</option>
-                <option value="Hospedagem">Hospedagem</option>
-                <option value="Alimentação">Alimentação</option>
-                <option value="Transporte">Transporte</option>
-                <option value="Combustível">Combustível</option>
-                <option value="Pedágios">Pedágios</option>
-                <option value="Estacionamento">Estacionamento</option>
-                <option value="Despesas operacionais">Despesas operacionais</option>
-                <option value="Outras despesas">Outras despesas</option>
-                <option value="Outros">Outros</option>
+                {EXPENSE_CATEGORY_OPTIONS.map(cat => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
               </select>
             </div>
             <div>
@@ -701,21 +714,12 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                 onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
                 className="w-full text-xs sm:text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100"
               >
-                <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
-                <option value="VISA final 5945">VISA final 5945</option>
-                <option value="AMEX final 69">AMEX final 69</option>
-                <option value="VISA final 5947">VISA final 5947</option>
-                <option value="Faturado CNPJ">Faturado CNPJ</option>
-                <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
-                <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
-                <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
-                <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
-                {paymentMethod === 'Cartão Corporativo' && (
-                  <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
+                {PAYMENT_METHOD_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+                {LEGACY_PAYMENT_METHOD_LABELS[paymentMethod] && (
+                  <option value={paymentMethod}>{LEGACY_PAYMENT_METHOD_LABELS[paymentMethod]}</option>
                 )}
-                <option value="PIX">PIX</option>
-                <option value="Dinheiro">Dinheiro</option>
-                <option value="Faturado pela Empresa">Faturado pela Empresa</option>
               </select>
             </div>
             <div>
@@ -829,15 +833,28 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Observações / Justificativa
+            <label
+              htmlFor="expense-notes-textarea"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+            >
+              Observações / Justificativa {category === 'Outros' && <span className="text-rose-600 dark:text-rose-400 font-bold">* Obrigatório para Outros</span>}
             </label>
             <textarea
+              id="expense-notes-textarea"
               rows={2}
+              required={category === 'Outros'}
               value={notes}
               onChange={e => setNotes(e.target.value)}
-              placeholder="Descreva detalhes adicionais ou justificativa para auditoria..."
-              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              placeholder={
+                category === 'Outros'
+                  ? 'Justifique obrigatoriamente o motivo desta despesa em "Outros"...'
+                  : 'Descreva detalhes adicionais ou justificativa para auditoria...'
+              }
+              className={`w-full text-xs px-3 py-2 rounded-xl border bg-slate-50 dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                category === 'Outros' && !notes.trim()
+                  ? 'border-rose-400 dark:border-rose-700 focus:ring-rose-500/30 focus:border-rose-500'
+                  : 'border-slate-200 dark:border-slate-800 focus:ring-rose-500/20 focus:border-rose-500'
+              }`}
             />
           </div>
 

@@ -27,6 +27,43 @@ export type PaymentMethod =
   | 'Faturado pela Empresa'
   | 'Outro';
 
+export const EXPENSE_CATEGORY_OPTIONS: ExpenseCategory[] = [
+  'Passagens',
+  'Hospedagem',
+  'Alimentação',
+  'Transporte',
+  'Combustível',
+  'Pedágios',
+  'Estacionamento',
+  'Outros',
+];
+
+export function normalizeExpenseCategory(cat?: ExpenseCategory): ExpenseCategory {
+  if (cat === 'Despesas operacionais' || cat === 'Outras despesas') return 'Outros';
+  if (cat === 'Pedágio') return 'Pedágios';
+  return cat || 'Alimentação';
+}
+
+export const PAYMENT_METHOD_OPTIONS: Array<{ value: PaymentMethod; label: string }> = [
+  { value: 'Recurso Próprio', label: 'Recurso Próprio (Reembolsável)' },
+  { value: 'Cartão Corporativo — VISA final 5945', label: 'Cartão Corporativo — VISA final 5945' },
+  { value: 'Cartão Corporativo — AMEX final 69', label: 'Cartão Corporativo — AMEX final 69' },
+  { value: 'Cartão Corporativo — VISA final 5947', label: 'Cartão Corporativo — VISA final 5947' },
+  { value: 'Faturado CNPJ', label: 'Faturado CNPJ' },
+  { value: 'PIX', label: 'PIX' },
+  { value: 'Dinheiro', label: 'Dinheiro' },
+];
+
+export const LEGACY_PAYMENT_METHOD_LABELS: Partial<Record<PaymentMethod, string>> = {
+  'Cartão Pessoal': 'Cartão Pessoal (Reembolsável — Histórico)',
+  'VISA final 5945': 'VISA final 5945 (Histórico)',
+  'AMEX final 69': 'AMEX final 69 (Histórico)',
+  'VISA final 5947': 'VISA final 5947 (Histórico)',
+  'Cartão Corporativo': 'Cartão Corporativo (Histórico)',
+  'Faturado pela Empresa': 'Faturado pela Empresa (Histórico)',
+  'Outro': 'Outro (Histórico)',
+};
+
 export type RDVStatus =
   | 'Em preenchimento'
   | 'Aguardando aprovação'

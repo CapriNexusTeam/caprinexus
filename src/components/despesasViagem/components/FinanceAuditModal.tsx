@@ -48,7 +48,10 @@ import {
   PaymentMethod,
   AuditHistoryItem,
   CorrectionRequest,
-  VerificationStatus
+  VerificationStatus,
+  EXPENSE_CATEGORY_OPTIONS,
+  PAYMENT_METHOD_OPTIONS,
+  LEGACY_PAYMENT_METHOD_LABELS
 } from '../types/rdv';
 import { StorageService, calculateRDVFinancials } from '../services/storage';
 import { CurrencyService, SUPPORTED_CURRENCIES, parseCurrencyBR, parseExchangeRate } from '../services/currencyService';
@@ -1926,21 +1929,12 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
                         className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
                       >
-                        <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
-                        <option value="VISA final 5945">VISA final 5945</option>
-                        <option value="AMEX final 69">AMEX final 69</option>
-                        <option value="VISA final 5947">VISA final 5947</option>
-                        <option value="Faturado CNPJ">Faturado CNPJ</option>
-                        <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
-                        <option value="Cartão Corporativo — VISA final 5945">Cartão Corporativo — VISA final 5945</option>
-                        <option value="Cartão Corporativo — AMEX final 69">Cartão Corporativo — AMEX final 69</option>
-                        <option value="Cartão Corporativo — VISA final 5947">Cartão Corporativo — VISA final 5947</option>
-                        {editPaymentMethod === 'Cartão Corporativo' && (
-                          <option value="Cartão Corporativo">Cartão Corporativo (Histórico)</option>
+                        {PAYMENT_METHOD_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                        {LEGACY_PAYMENT_METHOD_LABELS[editPaymentMethod] && (
+                          <option value={editPaymentMethod}>{LEGACY_PAYMENT_METHOD_LABELS[editPaymentMethod]}</option>
                         )}
-                        <option value="PIX">PIX</option>
-                        <option value="Dinheiro">Dinheiro</option>
-                        <option value="Faturado pela Empresa">Faturado pela Empresa</option>
                       </select>
                     </div>
                     <div className="sm:col-span-4">
@@ -1952,16 +1946,12 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         onChange={e => setEditCategory(e.target.value as ExpenseCategory)}
                         className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 cursor-pointer"
                       >
-                        <option value="Alimentação">Alimentação</option>
-                        <option value="Hospedagem">Hospedagem</option>
-                        <option value="Transporte">Transporte</option>
-                        <option value="Combustível">Combustível</option>
-                        <option value="Pedágios">Pedágios</option>
-                        <option value="Estacionamento">Estacionamento</option>
-                        <option value="Passagens">Passagens</option>
-                        <option value="Despesas operacionais">Despesas operacionais</option>
-                        <option value="Outras despesas">Outras despesas</option>
-                        <option value="Outros">Outros</option>
+                        {EXPENSE_CATEGORY_OPTIONS.map(cat => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                        {(editCategory === 'Despesas operacionais' || editCategory === 'Outras despesas' || editCategory === 'Pedágio') && (
+                          <option value={editCategory}>{editCategory} (Histórico)</option>
+                        )}
                       </select>
                     </div>
                     <div className="sm:col-span-3">
