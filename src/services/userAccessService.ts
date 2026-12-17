@@ -187,6 +187,14 @@ export function convertAllowedModulesToPermissions(
     perms['aprovador_etapa8_limpeza'] = ['view'];
   }
 
+  if (specialCapabilities.includes('nc_master_edit')) {
+    if (!perms['nc_ac2']) perms['nc_ac2'] = ['view', 'create', 'edit'];
+    if (!perms['nc_ac2'].includes('nc_master_edit' as any)) {
+      perms['nc_ac2'].push('nc_master_edit' as any);
+    }
+    perms['nc_master_edit'] = ['view'];
+  }
+
   // Se tem qualquer almoxarifado filho, garante acesso ao portal pai 'almoxarifado'
   const hasAnyAlmox =
     allowedModules.includes('almoxarifado') ||
@@ -296,6 +304,13 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
           ) {
             capsSet.add('aprovador_etapa8_limpeza');
           }
+          if (
+            (key === 'nc_master_edit' ||
+              (canonicalId === 'nc_ac2' && acts.includes('nc_master_edit' as any))) &&
+            modulesSet.has('nc_ac2')
+          ) {
+            capsSet.add('nc_master_edit');
+          }
         }
       });
     }
@@ -350,6 +365,7 @@ export function effectiveAccess(user: AppUser | null | undefined): EffectiveAcce
       'he_aprovar',
       'despesas_aprovar',
       'aprovador_etapa8_limpeza',
+      'nc_master_edit',
       'patio_portaria',
       'patio_balanca',
       'patio_armazem',

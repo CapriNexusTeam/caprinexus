@@ -27,6 +27,9 @@ import {
   NcAc2TipoFalhaItem
 } from '../../../types/ncAc2Types';
 import { isWilianUser, useUI } from '../../../context/UIContext';
+import { useAuth } from '../../../context/AuthContext';
+import { canReopenOrEditAnyNc } from '../../../rbac';
+import { logSystemEvent } from '../../../services/systemLogService';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -173,6 +176,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   const isOM = record.tipo === 'OM' || record.tipoRegistro === 'OM';
   const foiReclassificadaParaOM = isOM && record.tipoOriginal === 'NC';
   const { addNotification } = useUI();
+  const { user: authUser } = useAuth();
+  const resolvedUser = authUser || (currentUser as any);
 
   // Atualizador dinâmico do relógio de SLA (a cada 60s enquanto a tela estiver aberta)
   const [slaTick, setSlaTick] = useState(0);
@@ -193,13 +198,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Permissões de edição e governança (Requisito Oficial)
   const isAdmin = Boolean(
-    currentUser?.role === 'admin' ||
-    (currentUser as any)?.role === 'administrador' ||
-    (currentUser as any)?.role === 'master' ||
-    (currentUser as any)?.isAdmin === true ||
-    isWilianUser(currentUser?.email)
+    resolvedUser?.role === 'admin' ||
+    (resolvedUser as any)?.role === 'administrador' ||
+    (resolvedUser as any)?.role === 'master' ||
+    (resolvedUser as any)?.isAdmin === true ||
+    isWilianUser(resolvedUser?.email || currentUser?.email)
   );
-  const podeHomologarAprovacao = useMemo(() => canApproveCriticalNc(currentUser), [currentUser]);
+  const canMasterNc = useMemo(() => canReopenOrEditAnyNc(resolvedUser), [resolvedUser]);
+  const podeHomologarAprovacao = useMemo(() => canApproveCriticalNc(resolvedUser), [resolvedUser]);
   const isEmitente = Boolean(
     (record.opened_by_user_id && (currentUser as any)?.id && String(record.opened_by_user_id) === String((currentUser as any)?.id)) ||
     (record.opened_by_name && currentUserName && record.opened_by_name.trim().toLowerCase() === currentUserName.trim().toLowerCase()) ||
@@ -218,10 +224,11 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   // Status atual
   const statusAtual: NcAc2Status = record.status || 'ABERTA';
   const isEncerrada = statusAtual === 'ENCERRADA' || record.workflowStage === 'encerrada' || record.statusGeral === 'Concluído';
+  const isBloqueadaPorEncerramento = isEncerrada && !canMasterNc;
 
-  // 1. Dados iniciais (Abertura): Apenas o criador/emitente da NC (ou admin) pode editar enquanto não encerrada.
-  const podeEditarAbertura = !isEncerrada && (isAdmin || isEmitente);
-  const podeAlterarParaOM = !isOM && !isEncerrada && (isAdmin || isEmitente);
+  // 1. Dados iniciais (Abertura): Criador/emitente (enquanto aberta) ou Master NC / Admin (sempre).
+  const podeEditarAbertura = canMasterNc || (!isEncerrada && (isAdmin || isEmitente));
+  const podeAlterarParaOM = !isOM && (canMasterNc || (!isEncerrada && (isAdmin || isEmitente)));
 
   // Modal de Alteração de NC para OM (Oportunidade de Melhoria)
   const [isAlterarOmModalOpen, setIsAlterarOmModalOpen] = useState(false);
@@ -280,9 +287,9 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
   };
 
-  // 2. Dados de tratamento (Etapas subsequentes 2 a 6): Apenas o responsável pelo tratamento (ou admin) pode editar.
+  // 2. Dados de tratamento (Etapas subsequentes 2 a 6): Responsável pelo tratamento (enquanto aberta) ou Master NC / Admin (sempre).
   const semResponsavelAtribuido = !record.responsavelTratamento && !record.assigned_user_id && !record.assigned_user_name && !record.responsavelInicial;
-  const podeEditarTratamento = !isEncerrada && (isAdmin || isResponsavelTratamento || semResponsavelAtribuido);
+  const podeEditarTratamento = canMasterNc || (!isEncerrada && (isAdmin || isResponsavelTratamento || semResponsavelAtribuido));
 
   // Compartilhamento direto via Deep Link (?ncId=...)
   const [linkCopiado, setLinkCopiado] = useState(false);
@@ -1166,7 +1173,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   const handleUploadEvidencias = async (files: FileList | null, tipo: 'interna' | 'externa') => {
     if (!files || files.length === 0) return;
-    if (!podeEditarTratamento || isEncerrada) {
+    if (!podeEditarTratamento || isBloqueadaPorEncerramento) {
       showMsg('Você não tem permissão para anexar evidências nesta etapa.', 'erro');
       return;
     }
@@ -1231,7 +1238,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   };
 
   const handleRemoverEvidencia = async (item: NcAc2EvidenciaItem, tipo: 'interna' | 'externa') => {
-    if (!podeEditarTratamento || isEncerrada) {
+    if (!podeEditarTratamento || isBloqueadaPorEncerramento) {
       showMsg('Você não tem permissão para remover evidências.', 'erro');
       return;
     }
@@ -2882,28 +2889,55 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       onBack();
     };
 
-    // Reabertura formal
+    // Reabertura formal (Master NC / Admin)
     const handleReabrirNc = () => {
+      if (!canMasterNc) {
+        showMsg('Acesso negado: você não possui permissão para reabrir ocorrências encerradas.', 'erro');
+        return;
+      }
       const motivo = window.prompt('Informe o motivo formal da reabertura desta NC:');
-      if (!motivo) return;
+      if (!motivo || !motivo.trim()) return;
 
-      const updated: NcAc2Record = {
+      const nowIso = new Date().toISOString();
+      const updatedBase: NcAc2Record = {
         ...record,
         status: 'EM INVESTIGAÇÃO',
         workflowStage: 'analise_causa',
         statusGeral: 'Em Andamento',
-        atualizadoEm: new Date().toISOString(),
-        atualizadoPor: currentUserName
+        atualizadoEm: nowIso,
+        atualizadoPor: currentUserName,
+        updatedBy: currentUserName
       };
 
-      onSaveRecord(updated, true);
+      const updated = registrarHistoricoAlteracao(
+        'Reabertura de NC',
+        `Ocorrência ${record.numRegistro} reaberta por ${currentUserName} (Master NC). Motivo: ${motivo.trim()}`,
+        updatedBase
+      );
+
+      void onSaveRecord(updated, true);
       addNcAc2Log(
-        'NC Reaberta',
+        'Reabertura de NC',
         `Ocorrência ${record.numRegistro} foi reaberta formalmente`,
-        `Motivo: "${motivo}". Autorizado por ${currentUserName}.`,
+        `Motivo: "${motivo.trim()}". Autorizado por ${currentUserName} (Master NC).`,
         currentUserName,
         record.id
       );
+      void logSystemEvent({
+        action: 'nc_reaberta',
+        category: 'TICKET',
+        userId: resolvedUser?.id,
+        username: resolvedUser?.email || resolvedUser?.username || currentUserName,
+        userName: currentUserName,
+        level: resolvedUser?.role,
+        details: {
+          recordId: record.id,
+          numRegistro: record.numRegistro,
+          motivo: motivo.trim(),
+          acao: 'Reabertura de NC (Master NC)'
+        },
+        userSnapshot: resolvedUser
+      });
       showMsg('Ocorrência reaberta com sucesso.');
     };
 
@@ -3042,8 +3076,8 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </button>
               )}
 
-              {/* Reabrir se Encerrada */}
-              {statusAtual === 'ENCERRADA' && (
+              {/* Reabrir se Encerrada (exclusivo Admin / Master NC) */}
+              {statusAtual === 'ENCERRADA' && canMasterNc && (
                 <button
                   type="button"
                   onClick={handleReabrirNc}
@@ -3100,7 +3134,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               Nível: {nivelAtual}
             </span>
 
-            {(podeEditarAbertura || isAdmin) && statusAtual !== 'ENCERRADA' ? (
+            {(podeEditarAbertura || isAdmin || canMasterNc) && (!isEncerrada || canMasterNc) ? (
               <select
                 value={gravidadeTemp}
                 onChange={(e) => {
@@ -3283,7 +3317,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   <Calendar className="w-3.5 h-3.5 text-purple-400" />
                   Prazo de Tratamento
                 </span>
-                {isAdmin && !isEncerrada && (
+                {(isAdmin || canMasterNc) && !isBloqueadaPorEncerramento && (
                   <button
                     type="button"
                     onClick={() => setIsModalEditarSlaOpen(true)}
@@ -3847,12 +3881,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                               className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-emerald-500 transition-all shadow-xs hover:shadow-md flex flex-col"
                               title={foto.descricao || foto.nomeArquivo || 'Foto da evidência'}
                             >
-                              <div className="h-28 sm:h-32 w-full overflow-hidden bg-slate-950 flex items-center justify-center relative">
+                              <div className="aspect-[4/3] w-full overflow-hidden bg-slate-950 flex items-center justify-center relative">
                                 {thumb ? (
                                   <img
                                     src={thumb}
                                     alt={foto.descricao || foto.nomeArquivo || 'Evidência'}
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
                                     loading="lazy"
                                   />
                                 ) : (
@@ -4395,7 +4429,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
               <span className="text-xs text-slate-500">
                 Selecione um bloco abaixo para expandir e investigar. Apenas um bloco permanece aberto por vez.
               </span>
-              {podeEditarTratamento && !isEncerrada && (
+              {podeEditarTratamento && !isBloqueadaPorEncerramento && (
                 <button
                   type="button"
                   onClick={handleSalvarProgressoInvestigacao}
@@ -5041,7 +5075,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   </div>
 
                   {/* Botão de Upload Interno */}
-                  {podeEditarTratamento && !isEncerrada && (
+                  {podeEditarTratamento && !isBloqueadaPorEncerramento && (
                     <label className={`w-full p-3 rounded-xl border-2 border-dashed border-emerald-300 dark:border-emerald-800/80 hover:border-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/20 hover:bg-emerald-50/60 dark:hover:bg-emerald-950/40 transition flex items-center justify-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer ${uploadingEvidenciasInternas ? 'opacity-50 pointer-events-none' : ''}`}>
                       <input
                         type="file"
@@ -5149,7 +5183,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                 </button>
                               )}
 
-                              {podeEditarTratamento && !isEncerrada && (
+                              {podeEditarTratamento && !isBloqueadaPorEncerramento && (
                                 <button
                                   type="button"
                                   onClick={() => handleRemoverEvidencia(item, 'interna')}
@@ -5185,7 +5219,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   </div>
 
                   {/* Botão de Upload Externo */}
-                  {podeEditarTratamento && !isEncerrada && (
+                  {podeEditarTratamento && !isBloqueadaPorEncerramento && (
                     <label className={`w-full p-3 rounded-xl border-2 border-dashed border-sky-300 dark:border-sky-800/80 hover:border-sky-500 bg-sky-50/30 dark:bg-sky-950/20 hover:bg-sky-50/60 dark:hover:bg-sky-950/40 transition flex items-center justify-center gap-2 text-xs font-bold text-sky-700 dark:text-sky-300 cursor-pointer ${uploadingEvidenciasExternas ? 'opacity-50 pointer-events-none' : ''}`}>
                       <input
                         type="file"
@@ -5293,7 +5327,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                 </button>
                               )}
 
-                              {podeEditarTratamento && !isEncerrada && (
+                              {podeEditarTratamento && !isBloqueadaPorEncerramento && (
                                 <button
                                   type="button"
                                   onClick={() => handleRemoverEvidencia(item, 'externa')}
@@ -5330,7 +5364,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                   O que será feito para que o problema nunca mais volte a ocorrer?
                 </p>
               </div>
-              {podeEditarTratamento && !isEncerrada && (
+              {podeEditarTratamento && !isBloqueadaPorEncerramento && (
                 <button
                   type="button"
                   onClick={handleAbrirNovaAcao}
@@ -5745,7 +5779,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </div>
               )}
 
-              {!isEncerrada && podeEditarTratamento && (
+              {!isBloqueadaPorEncerramento && podeEditarTratamento && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {/* Definição de Prazo Inicial (1 a 15 dias) */}
                   <div className="p-3 rounded-xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 space-y-2">

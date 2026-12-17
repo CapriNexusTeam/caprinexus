@@ -524,6 +524,9 @@ export const hasPermission = (
     if (viewOrModule === 'despesas_viagem' && (action === 'validate' || (action as any) === 'approve')) {
       return access.hasCapability('despesas_aprovar');
     }
+    if (viewOrModule === 'nc_ac2' && (action as any) === 'nc_master_edit') {
+      return access.hasCapability('nc_master_edit');
+    }
 
     // Regra unificada do sistema: quem tem acesso ao módulo possui acesso operacional pleno
     return access.hasAccess(viewOrModule);
@@ -2009,5 +2012,24 @@ export function canUserApproveEtapa8Limpeza(user: AppUser | null | undefined): b
     return true;
   }
 
+  return false;
+}
+
+/**
+ * Verifica se o usuário pode reabrir NCs encerradas e editar qualquer NC/AC/OM (Master NC).
+ * Retorna true para Administradores/Master ou usuários com a capacidade granular 'nc_master_edit'.
+ */
+export function canReopenOrEditAnyNc(user: AppUser | null | undefined): boolean {
+  if (!user) return false;
+  if (isAdminOrMaster(user)) return true;
+  const access = effectiveAccess(user);
+  if (access.hasCapability('nc_master_edit')) return true;
+  if (Array.isArray((user as any).specialCapabilities) && (user as any).specialCapabilities.includes('nc_master_edit')) {
+    return true;
+  }
+  const ncPerms = user.permissions?.nc_ac2;
+  if (Array.isArray(ncPerms) && ncPerms.includes('nc_master_edit' as any)) {
+    return true;
+  }
   return false;
 }

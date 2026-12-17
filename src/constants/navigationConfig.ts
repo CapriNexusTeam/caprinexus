@@ -33,6 +33,11 @@ export const SPECIAL_CAPABILITIES: NavigationSpecialCapability[] = [
     id: 'aprovador_etapa8_limpeza',
     label: 'Aprovador Etapa 8 — Limpeza',
     description: 'Permite emitir parecer técnico e aprovar ou solicitar correção na Etapa 8 da Limpeza da Linha'
+  },
+  {
+    id: 'nc_master_edit',
+    label: 'REABRIR E EDITAR NC (MASTER NC)',
+    description: 'Permite reabrir ocorrências encerradas e editar dados de qualquer NC, AC ou OM, atuando como Master NC'
   }
 ];
 

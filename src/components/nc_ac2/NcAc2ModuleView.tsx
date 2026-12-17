@@ -4,6 +4,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { systemSyncService } from '../../services/systemSyncService';
 import { notificationService } from '../../services/notificationService';
+import { useAuth } from '../../context/AuthContext';
+import { canReopenOrEditAnyNc } from '../../rbac';
 import { ModuleContainer } from '../ModuleContainer';
 import { ModuleBanner } from '../ModuleBanner';
 import ModuleTabNav, { TabItem, resetModuleScroll, getInitialTabFromUrl } from '../ModuleTabNav';
@@ -96,6 +98,8 @@ interface NcAc2ModuleViewProps {
 }
 
 export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser }) => {
+  const { user: authUser } = useAuth();
+  const resolvedUser = authUser || (currentUser as any);
   const currentUserName = currentUser?.name || currentUser?.email?.split('@')[0] || 'Gestor da Qualidade';
 
   // Base central única de registros da NCAC 2 (Zero mock, dados 100% reais)
@@ -586,7 +590,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       existing.statusGeral === 'Concluído'
     );
 
-    if (isRecordEncerrado && !isAuthorizedOverride) {
+    const hasMasterNcPermission = canReopenOrEditAnyNc(resolvedUser);
+    const effectiveOverride = Boolean(isAuthorizedOverride || hasMasterNcPermission);
+
+    if (isRecordEncerrado && !effectiveOverride) {
       const isOnlyAddingRetificacao =
         (savedRecord.retificacoesPosEncerramento?.length || 0) > (existing?.retificacoesPosEncerramento?.length || 0);
 
@@ -605,7 +612,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
     // 3. BLOQUEIO DE SEGURANÇA SGQ NA TRANSIÇÃO PARA ENCERRADA (CRITÉRIO 1):
     // Impede que qualquer camada grave a NC como ENCERRADA sem atender às regras homologadas
-    if (savedRecord.status === 'ENCERRADA' && (!existing || existing.status !== 'ENCERRADA') && !isAuthorizedOverride) {
+    if (savedRecord.status === 'ENCERRADA' && (!existing || existing.status !== 'ENCERRADA') && !effectiveOverride) {
       const validacao = validarEncerramentoNc(savedRecord);
       if (!validacao.podeEncerrar) {
         console.warn(`[SGQ Proteção] Tentativa bloqueada de encerramento sem atendimento integral aos critérios: ${savedRecord.numRegistro}`);
@@ -679,7 +686,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     let syncError: string | undefined;
 
     try {
-      const syncRes = await syncNcAc2ToFirestore(finalRecord, previousStatus, isAuthorizedOverride);
+      const syncRes = await syncNcAc2ToFirestore(finalRecord, previousStatus, effectiveOverride);
       setPendingSyncCount(getPendingSyncRecordIds().length);
       if (syncRes.success) {
         setSyncState('saved_cloud');
