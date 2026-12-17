@@ -7,6 +7,8 @@
  * - Geração de thumbnail/preview leve para visualização rápida em cards/tabelas.
  */
 
+import { drawImageStepped } from '../../../utils/imageCompressor';
+
 export interface ImageOptimizationResult {
   dataUrl: string;
   thumbnailUrl: string;
@@ -53,6 +55,8 @@ export async function processAndOptimizeImage(file: File): Promise<ImageOptimiza
           let storedSize = originalSize;
 
           if (ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(img, 0, 0, width, height);
 
             // Exporta no formato adequado sem compressão destrutiva
@@ -71,8 +75,8 @@ export async function processAndOptimizeImage(file: File): Promise<ImageOptimiza
           }
 
           // 2. Geração do Thumbnail / Preview Leve (Requisito 25)
-          // Redimensiona apenas para a miniatura visual rápida da UI
-          const maxThumbDimension = 320;
+          // Redimensiona em etapas suaves a partir do canvas já preparado para preservar nitidez
+          const maxThumbDimension = 360;
           let thumbWidth = width;
           let thumbHeight = height;
 
@@ -87,15 +91,11 @@ export async function processAndOptimizeImage(file: File): Promise<ImageOptimiza
           }
 
           const thumbCanvas = document.createElement('canvas');
-          thumbCanvas.width = thumbWidth;
-          thumbCanvas.height = thumbHeight;
-          const thumbCtx = thumbCanvas.getContext('2d');
+          const thumbSource = ctx ? canvas : img;
+          const thumbCtx = drawImageStepped(thumbSource, thumbCanvas, thumbWidth, thumbHeight, false);
           let thumbnailUrl = optimizedDataUrl;
 
           if (thumbCtx) {
-            thumbCtx.imageSmoothingEnabled = true;
-            thumbCtx.imageSmoothingQuality = 'high';
-            thumbCtx.drawImage(img, 0, 0, thumbWidth, thumbHeight);
             thumbnailUrl = thumbCanvas.toDataURL('image/webp', 0.82);
           }
 

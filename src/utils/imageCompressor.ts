@@ -6,6 +6,74 @@ export interface ImageCompressOptions {
   quality?: number;
 }
 
+/**
+ * Redimensiona uma imagem/canvas em etapas suaves (reduzindo pela metade quando > 2x o alvo)
+ * para preservar nitidez em textos, placas e etiquetas sem serrilhamento.
+ */
+export function drawImageStepped(
+  source: HTMLImageElement | HTMLCanvasElement,
+  targetCanvas: HTMLCanvasElement,
+  targetWidth: number,
+  targetHeight: number,
+  fillWhiteBackground = false
+): CanvasRenderingContext2D | null {
+  const safeTargetW = Math.max(1, Math.round(targetWidth));
+  const safeTargetH = Math.max(1, Math.round(targetHeight));
+  targetCanvas.width = safeTargetW;
+  targetCanvas.height = safeTargetH;
+
+  const targetCtx = targetCanvas.getContext('2d');
+  if (!targetCtx) return null;
+
+  const srcW = source instanceof HTMLImageElement ? (source.naturalWidth || source.width) : source.width;
+  const srcH = source instanceof HTMLImageElement ? (source.naturalHeight || source.height) : source.height;
+
+  targetCtx.imageSmoothingEnabled = true;
+  targetCtx.imageSmoothingQuality = 'high';
+  if (fillWhiteBackground) {
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.fillRect(0, 0, safeTargetW, safeTargetH);
+  }
+
+  if (srcW <= safeTargetW * 2 && srcH <= safeTargetH * 2) {
+    targetCtx.drawImage(source, 0, 0, safeTargetW, safeTargetH);
+    return targetCtx;
+  }
+
+  let curSource: HTMLImageElement | HTMLCanvasElement = source;
+  let curW = srcW;
+  let curH = srcH;
+  const tempCanvases: HTMLCanvasElement[] = [];
+
+  try {
+    while (curW * 0.5 > safeTargetW && curH * 0.5 > safeTargetH) {
+      const nextW = Math.max(safeTargetW, Math.round(curW * 0.5));
+      const nextH = Math.max(safeTargetH, Math.round(curH * 0.5));
+      const stepCanvas = document.createElement('canvas');
+      stepCanvas.width = nextW;
+      stepCanvas.height = nextH;
+      const stepCtx = stepCanvas.getContext('2d');
+      if (!stepCtx) break;
+      stepCtx.imageSmoothingEnabled = true;
+      stepCtx.imageSmoothingQuality = 'high';
+      stepCtx.drawImage(curSource, 0, 0, nextW, nextH);
+      tempCanvases.push(stepCanvas);
+      curSource = stepCanvas;
+      curW = nextW;
+      curH = nextH;
+    }
+
+    targetCtx.drawImage(curSource, 0, 0, safeTargetW, safeTargetH);
+  } finally {
+    for (const c of tempCanvases) {
+      c.width = 0;
+      c.height = 0;
+    }
+  }
+
+  return targetCtx;
+}
+
 export async function compressImageFile(
   file: File,
   options: ImageCompressOptions = {}
@@ -35,17 +103,9 @@ export async function compressImageFile(
             height = maxDimension;
           }
 
-          canvas.width = Math.max(1, width);
-          canvas.height = Math.max(1, height);
-          const ctx = canvas.getContext('2d');
+          const hasAlphaSource = file.type === 'image/png' || file.type === 'image/webp';
+          const ctx = drawImageStepped(img, canvas, width, height, hasAlphaSource);
           if (ctx) {
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            if (file.type === 'image/png' || file.type === 'image/webp') {
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(0, 0, canvas.width, canvas.height);
-            }
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             const dataUrl = canvas.toDataURL('image/jpeg', quality);
             resolve(dataUrl);
           } else {

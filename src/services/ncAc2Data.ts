@@ -1,6 +1,8 @@
 // src/services/ncAc2Data.ts
 // Camada de Dados, Persistência Local (LocalStorage v2) e Sincronização da NCAC 2 Integrada
 
+import { drawImageStepped } from '../utils/imageCompressor';
+
 import {
   NcAc2Record,
   NcAc2Status,
@@ -3256,18 +3258,13 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
           }
 
           const canvas = document.createElement('canvas');
-          canvas.width = targetW;
-          canvas.height = targetH;
-          const ctx = canvas.getContext('2d');
+          const hasAlphaSource = file.type === 'image/png' || file.type === 'image/webp';
+          const ctx = drawImageStepped(img, canvas, targetW, targetH, hasAlphaSource);
           if (!ctx) throw new Error('Contexto 2D não suportado pelo navegador.');
-
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, 0, 0, targetW, targetH);
 
           const optimizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
 
-          // 2. Geração da miniatura leve (máx 240px) para cards e listas instantâneas
+          // 2. Geração da miniatura leve (máx 360px) a partir do canvas já reduzido em etapas suaves
           let thumbW = targetW;
           let thumbH = targetH;
           if (targetW > NCAC2_FOTOS_CONFIG.MAX_THUMB_PX || targetH > NCAC2_FOTOS_CONFIG.MAX_THUMB_PX) {
@@ -3281,15 +3278,10 @@ export async function otimizarFotoCliente(file: File): Promise<OtimizacaoFotoRes
           }
 
           const thumbCanvas = document.createElement('canvas');
-          thumbCanvas.width = thumbW;
-          thumbCanvas.height = thumbH;
-          const thumbCtx = thumbCanvas.getContext('2d');
+          const thumbCtx = drawImageStepped(canvas, thumbCanvas, thumbW, thumbH, false);
           let thumbnailUrl = optimizedDataUrl;
           if (thumbCtx) {
-            thumbCtx.imageSmoothingEnabled = true;
-            thumbCtx.imageSmoothingQuality = 'high';
-            thumbCtx.drawImage(canvas, 0, 0, thumbW, thumbH);
-            thumbnailUrl = thumbCanvas.toDataURL('image/jpeg', 0.76);
+            thumbnailUrl = thumbCanvas.toDataURL('image/jpeg', 0.8);
           }
 
           // Converte dataUrl para Blob

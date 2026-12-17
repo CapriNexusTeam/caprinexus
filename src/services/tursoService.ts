@@ -6,6 +6,7 @@ import {
   CadastroMotoristaHistorico
 } from '../components/patioLogistica/types';
 import { RdvRecord, RdvLogItem, RdvSugestaoItem } from '../components/rdv/types/rdv';
+import { drawImageStepped } from '../utils/imageCompressor';
 
 // SEGURANÇA: Credenciais e conexões Turso residem exclusivamente no servidor (/api/*).
 
@@ -1644,20 +1645,12 @@ export async function saveProductionEntryToTurso(entry: ProductionEntry): Promis
             const targetW = Math.max(1, Math.round(img.width * scale));
             const targetH = Math.max(1, Math.round(img.height * scale));
             const canvas = document.createElement('canvas');
-            canvas.width = targetW;
-            canvas.height = targetH;
-            const ctx = canvas.getContext('2d');
+            const hasAlphaSource = dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/webp');
+            const ctx = drawImageStepped(img, canvas, targetW, targetH, hasAlphaSource);
             if (!ctx) {
               resolve(dataUrl);
               return;
             }
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            if (dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/webp')) {
-              ctx.fillStyle = '#ffffff';
-              ctx.fillRect(0, 0, targetW, targetH);
-            }
-            ctx.drawImage(img, 0, 0, targetW, targetH);
             const compressed = canvas.toDataURL('image/jpeg', quality);
             resolve(compressed && compressed.length < dataUrl.length ? compressed : dataUrl);
           } catch {

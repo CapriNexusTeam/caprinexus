@@ -5,6 +5,8 @@
  * evitando estouro de cota do localStorage/IndexedDB e garantindo exibição instantânea.
  */
 
+import { drawImageStepped } from '../../../utils/imageCompressor';
+
 export async function otimizarFotoMobile(
   file: File,
   maxDim: number = 900,
@@ -41,12 +43,10 @@ export async function otimizarFotoMobile(
           }
 
           const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
+          const hasAlphaSource = file.type === 'image/png' || file.type === 'image/webp';
+          const ctx = drawImageStepped(img, canvas, width, height, hasAlphaSource);
 
           if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
             const optimized = canvas.toDataURL('image/jpeg', qualidade);
             resolve(optimized);
           } else {
