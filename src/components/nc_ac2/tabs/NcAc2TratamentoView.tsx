@@ -1308,9 +1308,16 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
   };
 
-  const handleOpenArquivo = async (item: NcAc2EvidenciaItem, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const isPdfEvidencia = (item: NcAc2EvidenciaItem): boolean =>
+    Boolean(
+      item.formato === 'pdf' ||
+      item.tipoArquivo?.toLowerCase().includes('pdf') ||
+      item.nomeArquivo?.toLowerCase().endsWith('.pdf') ||
+      item.url?.startsWith('data:application/pdf') ||
+      item.dataUrl?.startsWith('data:application/pdf')
+    );
+
+  const resolveArquivoUrl = async (item: NcAc2EvidenciaItem): Promise<string> => {
     let targetUrl = item.url || item.urlOuDescricao || item.dataUrl || '';
     if (!targetUrl && item.storagePath) targetUrl = item.storagePath;
 
@@ -1320,6 +1327,13 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         if (full?.dataUrl) targetUrl = full.dataUrl;
       } catch (_) { }
     }
+    return targetUrl;
+  };
+
+  const handleOpenArquivo = async (item: NcAc2EvidenciaItem, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const targetUrl = await resolveArquivoUrl(item);
 
     if (targetUrl.startsWith('data:application/pdf')) {
       try {
@@ -1341,29 +1355,84 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     if (targetUrl) {
       window.open(targetUrl, '_blank');
+    } else {
+      showMsg('Não foi possível localizar o arquivo PDF.', 'erro');
     }
   };
 
-  // Manipulação de fotos locais antes do envio
+  const handleDownloadArquivo = async (item: NcAc2EvidenciaItem, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const targetUrl = await resolveArquivoUrl(item);
+    if (!targetUrl) {
+      showMsg('Não foi possível baixar o arquivo PDF.', 'erro');
+      return;
+    }
+
+    const fileName = item.nomeArquivo || `evidencia_${record.numRegistro || 'nc'}.pdf`;
+    try {
+      let hrefUrl = targetUrl;
+      let revokeAfter = false;
+      if (targetUrl.startsWith('data:application/pdf')) {
+        const byteCharacters = atob(targetUrl.split(',')[1]);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+        hrefUrl = URL.createObjectURL(blob);
+        revokeAfter = true;
+      }
+      const a = document.createElement('a');
+      a.href = hrefUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      if (revokeAfter) {
+        setTimeout(() => URL.revokeObjectURL(hrefUrl), 4000);
+      }
+      showMsg(`Download iniciado: ${fileName}`, 'ok');
+    } catch (_) {
+      window.open(targetUrl, '_blank');
+    }
+  };
+
+  const handleRemoverEvidenciaAbertura = async (item: NcAc2EvidenciaItem, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!podeEditarAbertura || isBloqueadaPorEncerramento) {
+      showMsg('Você não tem permissão para remover evidências desta etapa.', 'erro');
+      return;
+    }
+    if (!window.confirm(`Deseja realmente remover o anexo "${item.nomeArquivo || 'Evidência'}"?`)) {
+      return;
+    }
+    try {
+      await deleteNcAc2ArquivoEvidencia(record.id, item);
+      const todosEvidencias = (record.evidencias || []).filter(ev => ev.id !== item.id);
+      const updatedRecord: NcAc2Record = {
+        ...record,
+        evidencias: todosEvidencias,
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: currentUserName
+      };
+      await onSaveRecord(updatedRecord, false);
+      await syncNcAc2ToFirestore(updatedRecord, undefined, true).catch(() => { });
+      showMsg('Anexo removido com sucesso.', 'ok');
+    } catch (err: any) {
+      showMsg(`Falha ao remover anexo: ${err?.message || 'Erro de rede'}.`, 'erro');
+    }
+  };
+
+  // Manipulação de fotos e PDFs locais antes do envio
   const handleAdicionarFotosLocais = (
     e: React.ChangeEvent<HTMLInputElement>,
     destino: 'abertura' | 'acao' | 'eficacia'
   ) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    const lista = Array.from(files).slice(0, 5);
-    const novos = lista.map(file => ({
-      file,
-      previewUrl: URL.createObjectURL(file),
-      descricao: ''
-    }));
-    if (destino === 'abertura') {
-      setFotosAberturaArquivos(prev => [...prev, ...novos].slice(0, 5));
-    } else if (destino === 'acao') {
-      setFotosAcaoArquivos(prev => [...prev, ...novos].slice(0, 5));
-    } else {
-      setFotosEficaciaArquivos(prev => [...prev, ...novos].slice(0, 5));
-    }
+    handleAdicionarArquivosFotosLocais(Array.from(files), destino);
     e.target.value = '';
   };
 
@@ -1372,12 +1441,34 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     destino: 'abertura' | 'acao' | 'eficacia'
   ) => {
     if (!files || files.length === 0) return;
-    const lista = files.filter(f => f.type.startsWith('image/')).slice(0, 5);
-    const novos = lista.map(file => ({
-      file,
-      previewUrl: URL.createObjectURL(file),
-      descricao: ''
-    }));
+    const validos: File[] = [];
+    for (const f of files) {
+      const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+      const isImg = f.type.startsWith('image/');
+      if (!isPdf && !isImg) {
+        showMsg(`Formato não suportado para "${f.name}". Use imagem (JPG, PNG, WEBP) ou PDF.`, 'erro');
+        continue;
+      }
+      if (isPdf && f.size > 15 * 1024 * 1024) {
+        showMsg(`O PDF "${f.name}" excede o limite de 15 MB.`, 'erro');
+        continue;
+      }
+      if (isImg && f.size > 10 * 1024 * 1024) {
+        showMsg(`A imagem "${f.name}" excede o limite de 10 MB.`, 'erro');
+        continue;
+      }
+      validos.push(f);
+    }
+    if (validos.length === 0) return;
+    const lista = validos.slice(0, 5);
+    const novos = lista.map(file => {
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      return {
+        file,
+        previewUrl: isPdf ? '' : URL.createObjectURL(file),
+        descricao: ''
+      };
+    });
     if (destino === 'abertura') {
       setFotosAberturaArquivos(prev => [...prev, ...novos].slice(0, 5));
     } else if (destino === 'acao') {
@@ -1797,15 +1888,26 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           setEnviandoFotosAbertura(true);
           for (let i = 0; i < fotosAberturaArquivos.length; i++) {
             const item = fotosAberturaArquivos[i];
-            setProgressoFotoAbertura(`Enviando foto ${i + 1} de ${fotosAberturaArquivos.length}...`);
-            const ev = await uploadNcAc2FotoEvidencia(
-              record.id,
-              item.file,
-              currentUserName,
-              item.descricao || 'Evidência fotográfica complementar da ocorrência',
-              undefined,
-              'abertura'
-            );
+            const isPdf = item.file.type === 'application/pdf' || item.file.name.toLowerCase().endsWith('.pdf');
+            setProgressoFotoAbertura(`Enviando ${isPdf ? 'PDF' : 'foto'} ${i + 1} de ${fotosAberturaArquivos.length}...`);
+            const ev = isPdf
+              ? await uploadNcAc2ArquivoEvidencia(
+                  record.id,
+                  item.file,
+                  currentUserName,
+                  'interna',
+                  item.descricao || 'Documento PDF complementar da ocorrência',
+                  undefined,
+                  'abertura'
+                )
+              : await uploadNcAc2FotoEvidencia(
+                  record.id,
+                  item.file,
+                  currentUserName,
+                  item.descricao || 'Evidência fotográfica complementar da ocorrência',
+                  undefined,
+                  'abertura'
+                );
             novasEvidencias.push(ev);
           }
         } catch (err: any) {
@@ -2495,16 +2597,27 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         try {
           for (let i = 0; i < fotosAcaoArquivos.length; i++) {
             const item = fotosAcaoArquivos[i];
-            setProgressoFotoAcao(`Enviando foto ${i + 1} de ${fotosAcaoArquivos.length}...`);
-            const ev = await uploadNcAc2FotoEvidencia(
-              record.id,
-              item.file,
-              currentUserName,
-              item.descricao || `Evidência de conclusão da ação 5W2H`,
-              undefined,
-              'plano_5w2h',
-              acaoId
-            );
+            const isPdf = item.file.type === 'application/pdf' || item.file.name.toLowerCase().endsWith('.pdf');
+            setProgressoFotoAcao(`Enviando ${isPdf ? 'PDF' : 'foto'} ${i + 1} de ${fotosAcaoArquivos.length}...`);
+            const ev = isPdf
+              ? await uploadNcAc2ArquivoEvidencia(
+                  record.id,
+                  item.file,
+                  currentUserName,
+                  'interna',
+                  item.descricao || `Documento PDF de conclusão da ação 5W2H`,
+                  undefined,
+                  'plano_5w2h'
+                )
+              : await uploadNcAc2FotoEvidencia(
+                  record.id,
+                  item.file,
+                  currentUserName,
+                  item.descricao || `Evidência de conclusão da ação 5W2H`,
+                  undefined,
+                  'plano_5w2h',
+                  acaoId
+                );
             novasEvidencias.push(ev);
           }
         } catch (err: any) {
@@ -2653,15 +2766,26 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         try {
           for (let i = 0; i < fotosEficaciaArquivos.length; i++) {
             const item = fotosEficaciaArquivos[i];
-            setProgressoFotoEficacia(`Enviando foto ${i + 1} de ${fotosEficaciaArquivos.length}...`);
-            const ev = await uploadNcAc2FotoEvidencia(
-              record.id,
-              item.file,
-              currentUserName,
-              item.descricao || `Evidência da validação de eficácia`,
-              undefined,
-              'validacao_eficacia'
-            );
+            const isPdf = item.file.type === 'application/pdf' || item.file.name.toLowerCase().endsWith('.pdf');
+            setProgressoFotoEficacia(`Enviando ${isPdf ? 'PDF' : 'foto'} ${i + 1} de ${fotosEficaciaArquivos.length}...`);
+            const ev = isPdf
+              ? await uploadNcAc2ArquivoEvidencia(
+                  record.id,
+                  item.file,
+                  currentUserName,
+                  'interna',
+                  item.descricao || `Documento PDF da validação de eficácia`,
+                  undefined,
+                  'validacao_eficacia'
+                )
+              : await uploadNcAc2FotoEvidencia(
+                  record.id,
+                  item.file,
+                  currentUserName,
+                  item.descricao || `Evidência da validação de eficácia`,
+                  undefined,
+                  'validacao_eficacia'
+                );
             novasEvidencias.push(ev);
           }
         } catch (err: any) {
@@ -4016,16 +4140,22 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     {fotosAbertura.length > 0 ? (
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                         {fotosAbertura.map((foto, idx) => {
-                          const thumb = obterNcAc2ThumbSrc(foto);
+                          const isPdf = isPdfEvidencia(foto);
+                          const thumb = isPdf ? undefined : obterNcAc2ThumbSrc(foto);
                           return (
                             <div
                               key={foto.id || idx}
-                              onClick={() => setFotoZoom(foto)}
+                              onClick={(e) => (isPdf ? handleOpenArquivo(foto, e) : setFotoZoom(foto))}
                               className="group relative cursor-pointer rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-emerald-500 transition-all shadow-xs hover:shadow-md flex flex-col"
-                              title={foto.descricao || foto.nomeArquivo || 'Foto da evidência'}
+                              title={foto.descricao || foto.nomeArquivo || (isPdf ? 'Documento PDF' : 'Foto da evidência')}
                             >
-                              <div className="aspect-[4/3] w-full overflow-hidden bg-slate-950 flex items-center justify-center relative">
-                                {thumb ? (
+                              <div className={`aspect-[4/3] w-full overflow-hidden flex items-center justify-center relative ${isPdf ? 'bg-red-50 dark:bg-red-950/30' : 'bg-slate-950'}`}>
+                                {isPdf ? (
+                                  <div className="flex flex-col items-center justify-center text-red-600 dark:text-red-400 p-2 text-center">
+                                    <FileText className="w-8 h-8 mb-1" />
+                                    <span className="text-[10px] font-black uppercase tracking-wider">PDF</span>
+                                  </div>
+                                ) : thumb ? (
                                   <img
                                     src={thumb}
                                     alt={foto.descricao || foto.nomeArquivo || 'Evidência'}
@@ -4039,21 +4169,42 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                   </div>
                                 )}
                                 <div className="absolute inset-0 bg-slate-950/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                                  <Eye className="w-4 h-4 drop-shadow" />
+                                  {isPdf ? <ExternalLink className="w-4 h-4 drop-shadow" /> : <Eye className="w-4 h-4 drop-shadow" />}
                                 </div>
                               </div>
-                              <div className="p-2 space-y-0.5 text-xs">
+                              <div className="p-2 space-y-1 text-xs">
                                 <p className="font-semibold text-slate-800 dark:text-slate-200 text-[11px] truncate" title={foto.nomeArquivo}>
-                                  {foto.nomeArquivo || `Evidência ${idx + 1}`}
+                                  {foto.nomeArquivo || (isPdf ? `Documento ${idx + 1}.pdf` : `Evidência ${idx + 1}`)}
                                 </p>
                                 {foto.descricao && (
                                   <p className="text-slate-500 dark:text-slate-400 text-[10px] line-clamp-1" title={foto.descricao}>
                                     {foto.descricao}
                                   </p>
                                 )}
-                                <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono pt-1 border-t border-slate-100 dark:border-slate-800">
-                                  <span className="truncate max-w-[80px]">{foto.autor || record.emitente || 'Colaborador'}</span>
-                                  <span>{foto.dataHora ? formatLocalDateBr(foto.dataHora) : ''}</span>
+                                <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono pt-1 border-t border-slate-100 dark:border-slate-800 gap-1">
+                                  <span className="truncate max-w-[70px]">{foto.autor || record.emitente || 'Colaborador'}</span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {isPdf && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => handleDownloadArquivo(foto, e)}
+                                        className="p-1 rounded text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 cursor-pointer"
+                                        title="Baixar PDF"
+                                      >
+                                        <Download className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                    {podeEditarAbertura && !isBloqueadaPorEncerramento && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => handleRemoverEvidenciaAbertura(foto, e)}
+                                        className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                        title="Remover anexo"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
                             </div>
@@ -4087,12 +4238,12 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     )}
 
                     {/* Seção de Adição de Novas Fotos / Evidências na Abertura (Pós-abertura) */}
-                    {statusAtual !== 'ENCERRADA' && (
+                    {!isBloqueadaPorEncerramento && (
                       <div className="pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-3">
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                             <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            <span>Adicionar Novas Fotos e Evidências da Ocorrência</span>
+                            <span>Adicionar Novas Fotos e Evidências (Imagens ou PDF)</span>
                             {fotosAberturaArquivos.length > 0 && (
                               <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
                                 ({fotosAberturaArquivos.length}/5 selecionadas)
@@ -4104,7 +4255,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                         {/* Inputs de arquivo ocultos */}
                         <input
                           type="file"
-                          accept="image/jpeg,image/png,image/webp,image/jpg"
+                          accept="image/jpeg,image/png,image/webp,image/jpg,application/pdf,.pdf"
                           multiple
                           ref={fileInputAberturaRef}
                           onChange={(e) => handleAdicionarFotosLocais(e, 'abertura')}
@@ -4219,16 +4370,25 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                               <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
                               <span>Novas fotos prontas para anexar ({fotosAberturaArquivos.length}):</span>
                             </div>
-                            {fotosAberturaArquivos.map((foto, idx) => (
+                            {fotosAberturaArquivos.map((foto, idx) => {
+                              const isPdf = foto.file.type === 'application/pdf' || foto.file.name.toLowerCase().endsWith('.pdf');
+                              return (
                               <div
                                 key={idx}
                                 className="flex items-center gap-3 p-2 rounded-xl bg-emerald-50/40 dark:bg-slate-800/80 border border-emerald-200 dark:border-emerald-800/50"
                               >
-                                <img
-                                  src={foto.previewUrl}
-                                  alt={`Prévia nova ${idx + 1}`}
-                                  className="w-14 h-14 object-cover rounded-lg border border-emerald-200 dark:border-slate-700 shrink-0"
-                                />
+                                {isPdf ? (
+                                  <div className="w-14 h-14 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 flex flex-col items-center justify-center text-red-600 dark:text-red-400 shrink-0">
+                                    <FileText size={20} />
+                                    <span className="text-[8px] font-black uppercase tracking-wider">PDF</span>
+                                  </div>
+                                ) : (
+                                  <img
+                                    src={foto.previewUrl}
+                                    alt={`Prévia nova ${idx + 1}`}
+                                    className="w-14 h-14 object-cover rounded-lg border border-emerald-200 dark:border-slate-700 shrink-0"
+                                  />
+                                )}
                                 <div className="flex-1 min-w-0 space-y-1">
                                   <div className="flex items-center justify-between text-[11px]">
                                     <span className="font-bold text-slate-700 dark:text-slate-200 truncate" title={foto.file.name}>
@@ -4251,13 +4411,14 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                   type="button"
                                   onClick={() => handleRemoverFotoLocal(idx, 'abertura')}
                                   disabled={enviandoFotosAbertura}
-                                  title="Remover esta foto antes de salvar"
+                                  title="Remover este anexo antes de salvar"
                                   className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
                                 >
                                   <Trash2 size={15} />
                                 </button>
                               </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
 
@@ -5307,14 +5468,24 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
                             <div className="flex items-center gap-1 shrink-0">
                               {isPdf ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleOpenArquivo(item, e)}
-                                  className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
-                                  title="Abrir / Baixar PDF"
-                                >
-                                  <ExternalLink size={15} />
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenArquivo(item, e)}
+                                    className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
+                                    title="Visualizar PDF"
+                                  >
+                                    <ExternalLink size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDownloadArquivo(item, e)}
+                                    className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
+                                    title="Baixar PDF"
+                                  >
+                                    <Download size={15} />
+                                  </button>
+                                </>
                               ) : (
                                 <button
                                   type="button"
@@ -5451,14 +5622,24 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
                             <div className="flex items-center gap-1 shrink-0">
                               {isPdf ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleOpenArquivo(item, e)}
-                                  className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
-                                  title="Abrir / Baixar PDF"
-                                >
-                                  <ExternalLink size={15} />
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleOpenArquivo(item, e)}
+                                    className="p-1.5 rounded-lg text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition cursor-pointer"
+                                    title="Visualizar PDF"
+                                  >
+                                    <ExternalLink size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDownloadArquivo(item, e)}
+                                    className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
+                                    title="Baixar PDF"
+                                  >
+                                    <Download size={15} />
+                                  </button>
+                                </>
                               ) : (
                                 <button
                                   type="button"
@@ -5730,7 +5911,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                                 <span>Adicionar Foto</span>
                                 <input
                                   type="file"
-                                  accept="image/jpeg,image/png,image/webp"
+                                  accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
                                   multiple
                                   className="hidden"
                                   onChange={(e) => handleAdicionarFotosLocais(e, 'acao')}
@@ -6158,7 +6339,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                       <span>Adicionar Foto</span>
                       <input
                         type="file"
-                        accept="image/jpeg,image/png,image/webp"
+                        accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
                         multiple
                         className="hidden"
                         onChange={(e) => handleAdicionarFotosLocais(e, 'eficacia')}

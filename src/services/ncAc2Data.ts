@@ -512,11 +512,11 @@ export interface NcAc2SyncResult<T = NcAc2Record[]> {
 }
 
 export function isNcAc2TestRecord(r: NcAc2Record): boolean {
-  if (r.isTestRecord === true || r.isSimulacao === true) return true;
+  if (r.isTestRecord === true || (r as any).is_test === true || r.isSimulacao === true) return true;
   const num = (r.numRegistro || '').toUpperCase();
   const tit = (r.titulo || '').toUpperCase();
   const des = (r.descricaoDesvio || '').toUpperCase();
-  return num.includes('TESTE') || tit.includes('TESTE') || tit.includes('SIMULAÇÃO') || tit.includes('SIMULACAO') || des.includes('AUDITORIA NCAC');
+  return num.includes('TEST-') || num.includes('TESTE') || tit.includes('TESTE') || tit.includes('SIMULAÇÃO') || tit.includes('SIMULACAO') || des.includes('AUDITORIA NCAC');
 }
 
 export function filterNcAc2ByTipoDado(records: NcAc2Record[], tipo: NcAc2FiltroTipoDado): NcAc2Record[] {
@@ -2671,12 +2671,14 @@ export const gerarProximoNumeroNcAc2 = generateNextNcAc2NumRegistro;
 export async function allocateNextNcAc2NumRegistro(
   records: NcAc2Record[],
   tipo: NcAc2Type = 'NC',
-  options: { isTest?: boolean; titulo?: string; year?: number } = {}
+  options: { isTest?: boolean; is_test?: boolean; titulo?: string; year?: number } = {}
 ): Promise<string> {
   const year = options.year ?? new Date().getFullYear();
   const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
   const isTestRecord = Boolean(
-    options.isTest || /\[TESTE-?QA\]|TESTE AUDITORIA/i.test(String(options.titulo || ''))
+    options.isTest ||
+    options.is_test ||
+    /\[TESTE-?QA\]|TESTE AUDITORIA/i.test(String(options.titulo || ''))
   );
 
   if (isTestRecord) {
@@ -3478,7 +3480,7 @@ export async function uploadNcAc2ArquivoEvidencia(
         },
         `Tempo limite ao salvar PDF "${file.name}".`
       );
-      downloadUrl = dataUrl;
+      downloadUrl = storagePath || dataUrl;
       if (onProgress) onProgress({ etapa: 'salvando', porcentagem: 100 });
     } catch (persistErr: any) {
       console.error('[NCAC 2] Falha ao persistir PDF na nuvem:', persistErr);

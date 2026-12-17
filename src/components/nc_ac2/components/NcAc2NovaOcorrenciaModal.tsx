@@ -90,7 +90,9 @@ import {
   recomendarNivelNc,
   NCAC2_FOTOS_CONFIG,
   uploadNcAc2FotoEvidencia,
-  deleteNcAc2FotoEvidencia
+  uploadNcAc2ArquivoEvidencia,
+  deleteNcAc2FotoEvidencia,
+  isNcAc2TestRecord
 } from '../../../services/ncAc2Data';
 import {
   calculateBusinessDeadline,
@@ -622,17 +624,19 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     const novasFotos: Array<{ id: string; file: File; previewUrl: string; descricao: string; tamanhoBytes: number }> = [];
 
     for (const f of arquivosParaAdicionar) {
-      if (f.size > NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES) {
-        setErro(`O arquivo "${f.name}" excede o tamanho máximo de ${NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB.`);
+      const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+      const maxBytes = isPdf ? 15 * 1024 * 1024 : NCAC2_FOTOS_CONFIG.MAX_FILE_SIZE_BYTES;
+      if (f.size > maxBytes) {
+        setErro(`O arquivo "${f.name}" excede o tamanho máximo de ${maxBytes / (1024 * 1024)} MB.`);
         continue;
       }
-      const isAccepted = NCAC2_FOTOS_CONFIG.ACCEPTED_MIME_TYPES.some(t => f.type.toLowerCase().includes(t.replace('image/', ''))) || f.type.startsWith('image/');
+      const isAccepted = isPdf || NCAC2_FOTOS_CONFIG.ACCEPTED_MIME_TYPES.some(t => f.type.toLowerCase().includes(t.replace('image/', ''))) || f.type.startsWith('image/');
       if (!isAccepted) {
-        setErro(`O arquivo "${f.name}" não é uma imagem suportada (use JPG, PNG ou WEBP).`);
+        setErro(`O arquivo "${f.name}" não é um formato suportado (use JPG, PNG, WEBP ou PDF).`);
         continue;
       }
 
-      const previewUrl = URL.createObjectURL(f);
+      const previewUrl = isPdf ? '' : URL.createObjectURL(f);
       novasFotos.push({
         id: `foto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         file: f,
@@ -1449,21 +1453,40 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
           });
 
           try {
-            const item = await uploadNcAc2FotoEvidencia(
-              id,
-              foto.file,
-              currentUserName,
-              foto.descricao,
-              (prog) => {
-                setUploadProgressState({
-                  current: i + 1,
-                  total: fotosEvidencias.length,
-                  stage: prog.etapa,
-                  porcentagem: prog.porcentagem,
-                  nomeArquivo: foto.file.name
-                });
-              }
-            );
+            const isPdf = foto.file.type === 'application/pdf' || foto.file.name.toLowerCase().endsWith('.pdf');
+            const item = isPdf
+              ? await uploadNcAc2ArquivoEvidencia(
+                  id,
+                  foto.file,
+                  currentUserName,
+                  'interna',
+                  foto.descricao,
+                  (prog) => {
+                    setUploadProgressState({
+                      current: i + 1,
+                      total: fotosEvidencias.length,
+                      stage: prog.etapa,
+                      porcentagem: prog.porcentagem,
+                      nomeArquivo: foto.file.name
+                    });
+                  },
+                  'abertura'
+                )
+              : await uploadNcAc2FotoEvidencia(
+                  id,
+                  foto.file,
+                  currentUserName,
+                  foto.descricao,
+                  (prog) => {
+                    setUploadProgressState({
+                      current: i + 1,
+                      total: fotosEvidencias.length,
+                      stage: prog.etapa,
+                      porcentagem: prog.porcentagem,
+                      nomeArquivo: foto.file.name
+                    });
+                  }
+                );
             evidenciasCadastradas.push(item);
           } catch (uploadErr: any) {
             // Limpeza transacional imediata de fotos já enviadas para evitar órfãos
@@ -1527,11 +1550,18 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       );
       const prazoFinalCalculadoIso = prazoInicial || computedDeadline.toISOString().split('T')[0];
 
+      const isTestOcorrencia = isNcAc2TestRecord({
+        numRegistro,
+        titulo: titulo.trim(),
+        descricaoDesvio: descricaoDesvio.trim()
+      } as NcAc2Record);
+
       const newRecord: NcAc2Record = {
         id,
         numRegistro,
         titulo: titulo.trim() || (descricaoDesvio.trim() ? `${descricaoDesvio.trim().slice(0, 50)}...` : `Não Conformidade ${numRegistro}`),
         tipo,
+        ...(isTestOcorrencia ? { isTestRecord: true, is_test: true } : {}),
         dataAbertura: hojeStr,
         dataOcorrido: dataOcorrido || hojeStr,
         emitente: currentUserName,
@@ -2628,7 +2658,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     <span>5. Evidências ({fotosEvidencias.length}/{NCAC2_FOTOS_CONFIG.MAX_FOTOS})</span>
                   </h4>
                   <span className="text-[10px] text-slate-400">
-                    JPG, PNG, WEBP (máx. 10 MB por foto, até 5 fotos)
+                    JPG, PNG, WEBP ou PDF (máx. 15 MB PDF, até 5 anexos)
                   </span>
                 </div>
 
@@ -2637,7 +2667,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   <input
                     type="file"
                     multiple
-                    accept="image/jpeg,image/png,image/webp,image/jpg"
+                    accept="image/jpeg,image/png,image/webp,image/jpg,application/pdf,.pdf"
                     ref={fileInputRef}
                     onChange={handleFilesSelected}
                     className="hidden"
@@ -2738,16 +2768,25 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                 {/* Grade de Miniaturas das Fotos Selecionadas */}
                 {fotosEvidencias.length > 0 && (
                   <div className="space-y-2 pt-1">
-                    {fotosEvidencias.map((foto, idx) => (
+                    {fotosEvidencias.map((foto, idx) => {
+                      const isPdf = foto.file.type === 'application/pdf' || foto.file.name.toLowerCase().endsWith('.pdf');
+                      return (
                       <div
                         key={foto.id}
                         className="flex items-center gap-3 p-2 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700"
                       >
-                        <img
-                          src={foto.previewUrl}
-                          alt={`Prévia ${idx + 1}`}
-                          className="w-14 h-14 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
-                        />
+                        {isPdf ? (
+                          <div className="w-14 h-14 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 flex flex-col items-center justify-center text-red-600 dark:text-red-400 shrink-0">
+                            <FileText size={20} />
+                            <span className="text-[8px] font-black uppercase tracking-wider">PDF</span>
+                          </div>
+                        ) : (
+                          <img
+                            src={foto.previewUrl}
+                            alt={`Prévia ${idx + 1}`}
+                            className="w-14 h-14 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
+                          />
+                        )}
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-center justify-between text-[11px]">
                             <span className="font-bold text-slate-700 dark:text-slate-200 truncate" title={foto.file.name}>
@@ -2770,13 +2809,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                           type="button"
                           onClick={() => handleRemoveFoto(foto.id)}
                           disabled={isSubmitting}
-                          title="Remover esta foto"
+                          title="Remover este anexo"
                           className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
                         >
                           <Trash2 size={15} />
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 

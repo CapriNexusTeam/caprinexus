@@ -1223,6 +1223,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             const newRec = records.find(r => r.id === recordId);
             const isTest = newRec ? isNcAc2TestRecord(newRec) : false;
 
+            const isLocalOrQa =
+              typeof window !== 'undefined' &&
+              (window.location.hostname === 'localhost' ||
+                window.location.hostname === '127.0.0.1' ||
+                window.location.hash.includes('qaTest=1'));
+
             const resetFiltros: NcAc2FiltrosState = {
               searchTerm: '',
               statusFilter: 'TODOS',
@@ -1232,7 +1238,7 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               periodoFilter: 'TODOS',
               periodoDataInicio: '',
               periodoDataFim: '',
-              tipoDadoFilter: (activeFiltrosLista.tipoDadoFilter === 'OPERACIONAIS' && isTest) ? 'TODOS' : activeFiltrosLista.tipoDadoFilter,
+              tipoDadoFilter: (activeFiltrosLista.tipoDadoFilter === 'OPERACIONAIS' && isTest && isLocalOrQa) ? 'TESTES' : activeFiltrosLista.tipoDadoFilter,
               planoFilter: null
             };
             setActiveFiltrosLista(resetFiltros);
