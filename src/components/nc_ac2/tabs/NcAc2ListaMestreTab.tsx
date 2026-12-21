@@ -72,7 +72,8 @@ import {
   getLocalDateStr,
   isNcAc2RecordOverdue,
   isRecordInEficaciaStage,
-  getEficaciaDeadlineInfo
+  getEficaciaDeadlineInfo,
+  normalizeDateToYmd
 } from '../../../services/ncAc2Data';
 import { isWilianUser } from '../../../context/UIContext';
 import { getOrigemBadge } from './NcAc2AnalisesTab';
@@ -545,6 +546,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [setorDestinoFilter, setSetorDestinoFilter] = useState<string>(() => filtrosAtivos?.setorDestinoFilter || 'TODOS');
   const [gravidadeFilter, setGravidadeFilter] = useState<string>(() => filtrosAtivos?.gravidadeFilter || 'TODAS');
   const [periodoFilter, setPeriodoFilter] = useState<string>(() => filtrosAtivos?.periodoFilter || 'TODOS');
+  const [periodoDataInicio, setPeriodoDataInicio] = useState<string>(() => filtrosAtivos?.periodoDataInicio || '');
+  const [periodoDataFim, setPeriodoDataFim] = useState<string>(() => filtrosAtivos?.periodoDataFim || '');
   const [slaFilter, setSlaFilter] = useState<string>(() => filtrosAtivos?.slaFilter || 'TODOS');
   const [causaFilter, setCausaFilter] = useState<string | null>(() => filtrosAtivos?.causaFilter || null);
 
@@ -564,6 +567,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       if (kpiNavigationIntent.setorDestinoFilter !== undefined) setSetorDestinoFilter(kpiNavigationIntent.setorDestinoFilter);
       if (kpiNavigationIntent.gravidadeFilter !== undefined) setGravidadeFilter(kpiNavigationIntent.gravidadeFilter);
       if (kpiNavigationIntent.periodoFilter !== undefined) setPeriodoFilter(kpiNavigationIntent.periodoFilter);
+      if (kpiNavigationIntent.periodoDataInicio !== undefined) setPeriodoDataInicio(kpiNavigationIntent.periodoDataInicio);
+      if (kpiNavigationIntent.periodoDataFim !== undefined) setPeriodoDataFim(kpiNavigationIntent.periodoDataFim);
       if (kpiNavigationIntent.searchTerm !== undefined) setSearchTerm(kpiNavigationIntent.searchTerm);
       if (kpiNavigationIntent.causaFilter !== undefined) setCausaFilter(kpiNavigationIntent.causaFilter);
 
@@ -586,6 +591,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     const nextSetorDestino = patch.setorDestinoFilter !== undefined ? patch.setorDestinoFilter : setorDestinoFilter;
     const nextGravidade = patch.gravidadeFilter !== undefined ? patch.gravidadeFilter : gravidadeFilter;
     const nextPeriodo = patch.periodoFilter !== undefined ? patch.periodoFilter : periodoFilter;
+    const nextPeriodoInicio = patch.periodoDataInicio !== undefined ? patch.periodoDataInicio : periodoDataInicio;
+    const nextPeriodoFim = patch.periodoDataFim !== undefined ? patch.periodoDataFim : periodoDataFim;
     const nextSla = patch.slaFilter !== undefined ? patch.slaFilter : slaFilter;
     const nextPlano = patch.planoFilter !== undefined ? patch.planoFilter : planoFilter;
     const nextCausa = patch.causaFilter !== undefined ? patch.causaFilter : causaFilter;
@@ -599,6 +606,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     if (patch.setorDestinoFilter !== undefined) setSetorDestinoFilter(patch.setorDestinoFilter);
     if (patch.gravidadeFilter !== undefined) setGravidadeFilter(patch.gravidadeFilter);
     if (patch.periodoFilter !== undefined) setPeriodoFilter(patch.periodoFilter);
+    if (patch.periodoDataInicio !== undefined) setPeriodoDataInicio(patch.periodoDataInicio);
+    if (patch.periodoDataFim !== undefined) setPeriodoDataFim(patch.periodoDataFim);
     if (patch.slaFilter !== undefined) setSlaFilter(patch.slaFilter);
     if (patch.planoFilter !== undefined) setPlanoFilter(patch.planoFilter);
     if (patch.causaFilter !== undefined) setCausaFilter(patch.causaFilter);
@@ -614,6 +623,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         setorDestinoFilter: nextSetorDestino,
         gravidadeFilter: nextGravidade,
         periodoFilter: nextPeriodo,
+        periodoDataInicio: nextPeriodoInicio,
+        periodoDataFim: nextPeriodoFim,
         slaFilter: nextSla,
         planoFilter: nextPlano,
         causaFilter: nextCausa
@@ -633,6 +644,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
       setorDestinoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
+      periodoDataInicio: '',
+      periodoDataFim: '',
       planoFilter: null,
       causaFilter: null
     };
@@ -645,6 +658,8 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
     setSetorDestinoFilter('TODOS');
     setGravidadeFilter('TODAS');
     setPeriodoFilter('TODOS');
+    setPeriodoDataInicio('');
+    setPeriodoDataFim('');
     setSlaFilter('TODOS');
     setPlanoFilter(null);
     setCausaFilter(null);
@@ -834,7 +849,21 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
       // Período
       let matchPeriodo = true;
-      if (periodoFilter !== 'TODOS' && r.dataAbertura) {
+      if (periodoFilter === 'PERSONALIZADO') {
+        const recYmd =
+          normalizeDateToYmd(r.dataAbertura) ||
+          normalizeDateToYmd(r.dataOcorrido) ||
+          normalizeDateToYmd(r.opened_at) ||
+          normalizeDateToYmd(r.criadoEm);
+        if (periodoDataInicio || periodoDataFim) {
+          if (!recYmd) {
+            matchPeriodo = false;
+          } else {
+            if (periodoDataInicio && recYmd < periodoDataInicio) matchPeriodo = false;
+            if (periodoDataFim && recYmd > periodoDataFim) matchPeriodo = false;
+          }
+        }
+      } else if (periodoFilter !== 'TODOS' && r.dataAbertura) {
         const dataAberturaDate = new Date(r.dataAbertura);
         const diffDias = (hoje.getTime() - dataAberturaDate.getTime()) / (1000 * 60 * 60 * 24);
 
@@ -862,11 +891,21 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
         });
       }
 
-      // Filtro de SLA (48h Úteis)
+      // Filtro de SLA (48h Úteis, ou Prazo da Verificação de Eficácia quando em AGUARDANDO EFICÁCIA)
       let matchSla = true;
       if (slaFilter !== 'TODOS') {
-        const sla = calculateRecordSla(r);
-        matchSla = sla.slaStatus === slaFilter;
+        if (isRecordInEficaciaStage(r)) {
+          const efInfo = getEficaciaDeadlineInfo(r);
+          const efSlaStatus = efInfo.isVencido
+            ? 'ATRASADO'
+            : efInfo.isProximo
+              ? 'PROXIMO_DO_VENCIMENTO'
+              : 'DENTRO_DO_PRAZO';
+          matchSla = efSlaStatus === slaFilter;
+        } else {
+          const sla = calculateRecordSla(r);
+          matchSla = sla.slaStatus === slaFilter;
+        }
       }
 
       // Filtro por Setor Emitente
@@ -898,7 +937,7 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
 
       return matchSearch && matchTipo && matchStatus && matchOrigem && matchDepto && matchGravidade && matchPeriodo && matchPlano && matchSla && matchSetorEmitente && matchSetorDestino && matchCausa;
     }).sort((a, b) => compareNcAc2Records(a, b, sortBy, sortOrder));
-  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, planoFilter, slaFilter, causaFilter, sortBy, sortOrder]);
+  }, [recordsDaVisao, searchTerm, statusFilter, tipoFilter, origemFilter, deptoFilter, setorEmitenteFilter, setorDestinoFilter, gravidadeFilter, periodoFilter, periodoDataInicio, periodoDataFim, planoFilter, slaFilter, causaFilter, sortBy, sortOrder]);
 
   // Mover Estágio no Kanban
   const handleMudarStatusKanban = (record: NcAc2Record, targetStatus: NcAc2Status) => {
@@ -1395,7 +1434,37 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             <option value="30DIAS">Últimos 30 dias</option>
             <option value="90DIAS">Últimos 90 dias</option>
             <option value="ANO">Este ano</option>
+            <option value="PERSONALIZADO">Período personalizado</option>
           </select>
+
+          {periodoFilter === 'PERSONALIZADO' && (
+            <div className="inline-flex items-center gap-1.5 flex-wrap px-2 py-1 rounded-xl border border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20 text-xs">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">De</label>
+              <input
+                type="date"
+                aria-label="Data inicial do período"
+                value={periodoDataInicio}
+                onChange={(e) => handleFilterUpdate({ periodoDataInicio: e.target.value })}
+                className="px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 outline-none"
+              />
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Até</label>
+              <input
+                type="date"
+                aria-label="Data final do período"
+                value={periodoDataFim}
+                onChange={(e) => handleFilterUpdate({ periodoDataFim: e.target.value })}
+                className="px-1.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200 outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => handleFilterUpdate({ periodoFilter: 'TODOS', periodoDataInicio: '', periodoDataFim: '' })}
+                className="px-1.5 py-0.5 rounded-lg text-[11px] font-bold text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                title="Limpar datas e voltar para Todo o Período"
+              >
+                Limpar
+              </button>
+            </div>
+          )}
 
           {/* Status do SLA (48h Úteis) */}
           <select
@@ -1928,12 +1997,15 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
               filteredRecords.map(rec => {
                 const isConcluido = rec.status === 'ENCERRADA' || rec.statusGeral === 'Concluído';
                 const slaRec = calculateRecordSla(rec);
+                const isAtrasadoCard = isRecordInEficaciaStage(rec)
+                  ? getEficaciaDeadlineInfo(rec).isVencido
+                  : slaRec.isAtrasado;
                 return (
                   <div
                     key={rec.id}
                     className={`p-4 space-y-2.5 text-xs border-l-4 transition-all hover:bg-slate-50 dark:hover:bg-slate-800/50 ${isConcluido
                         ? 'border-l-emerald-500 bg-emerald-950/20 dark:bg-emerald-950/30'
-                        : slaRec.isAtrasado
+                        : isAtrasadoCard
                           ? 'border-l-rose-500 bg-rose-50/25 dark:bg-rose-950/20'
                           : 'border-l-amber-500 bg-white dark:bg-slate-900'
                       }`}

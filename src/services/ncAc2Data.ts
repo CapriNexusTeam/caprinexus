@@ -361,13 +361,13 @@ export function isNcAc2RecordOverdue(
     return false;
   }
 
-  if (getOverdue5W2HActions(record, hojeStr).length > 0) {
-    return true;
-  }
-
   // Na etapa de Verificação da Eficácia, desatrela das 48h úteis e usa o prazo próprio (até 15d + prorrogação)
   if (isRecordInEficaciaStage(record)) {
     return getEficaciaDeadlineInfo(record, hojeStr).isVencido;
+  }
+
+  if (getOverdue5W2HActions(record, hojeStr).length > 0) {
+    return true;
   }
 
   const recordDeadlines = [

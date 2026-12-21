@@ -210,6 +210,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       deptoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
+      periodoDataInicio: '',
+      periodoDataFim: '',
       planoFilter: null,
       setorEmitenteFilter: 'TODOS',
       setorDestinoFilter: 'TODOS',
@@ -798,6 +800,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       setorDestinoFilter: 'TODOS',
       gravidadeFilter: 'TODAS',
       periodoFilter: 'TODOS',
+      periodoDataInicio: '',
+      periodoDataFim: '',
       slaFilter: 'TODOS',
       planoFilter: null
     };
@@ -1226,6 +1230,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
               deptoFilter: 'TODOS',
               gravidadeFilter: 'TODAS',
               periodoFilter: 'TODOS',
+              periodoDataInicio: '',
+              periodoDataFim: '',
               tipoDadoFilter: (activeFiltrosLista.tipoDadoFilter === 'OPERACIONAIS' && isTest) ? 'TODOS' : activeFiltrosLista.tipoDadoFilter,
               planoFilter: null
             };

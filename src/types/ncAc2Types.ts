@@ -588,6 +588,8 @@ export interface NcAc2FiltrosState {
   deptoFilter: string;
   gravidadeFilter: string;
   periodoFilter: string;
+  periodoDataInicio?: string;
+  periodoDataFim?: string;
   tipoDadoFilter?: NcAc2FiltroTipoDado;
   planoFilter?: 'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null;
   slaFilter?: string;
