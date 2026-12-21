@@ -3,6 +3,7 @@
 // Permite que Administradores registrem e editem RDVs para qualquer colaborador cadastrado.
 
 import {
+  applyCorsHeaders,
   authenticateAndLoadUser,
   getSharedTursoClient,
   parseRequestJsonBody
@@ -44,14 +45,7 @@ function checkCanManageRdv(user: any): boolean {
 const checkIsAdmin = checkCanManageRdv;
 
 export default async function handler(req: any, res: any) {
-  // CORS Headers
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,DELETE');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
-  );
+  applyCorsHeaders(req, res, 'GET,OPTIONS,POST,DELETE');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -74,6 +68,9 @@ export default async function handler(req: any, res: any) {
     const authedUser = await authenticateAndLoadUser(req, client, parsedBody);
     if (!authedUser) {
       return res.status(401).json({ error: 'Sessão não autenticada ou usuário inativo. Faça login novamente.' });
+    }
+    if ((req.method === 'POST' || req.method === 'DELETE') && !authedUser.verifiedByToken) {
+      return res.status(401).json({ error: 'Token de sessão assinado obrigatório para alterar ou excluir RDVs. Faça login novamente.' });
     }
     // 1. GET — Listagem de dados
     if (req.method === 'GET') {
@@ -184,9 +181,37 @@ export default async function handler(req: any, res: any) {
 
     // 2. DELETE — Exclusão de RDV
     if (req.method === 'DELETE') {
-      const id = req.query?.id || parsedBody?.id;
+      const id = String(req.query?.id || parsedBody?.id || '').trim();
       if (!id) {
         return res.status(400).json({ error: 'ID do RDV obrigatório para exclusão.' });
+      }
+
+      const isAdminDel = authedUser.isAdmin || checkIsAdmin(authedUser);
+      const isFinanceDel =
+        isAdminDel ||
+        authedUser.rdvAccess?.financeiro === true ||
+        (Array.isArray(authedUser.permissions?.despesas_viagem) &&
+          (authedUser.permissions.despesas_viagem.includes('approve') ||
+            authedUser.permissions.despesas_viagem.includes('validate')));
+
+      const existingRs = await client.execute({
+        sql: 'SELECT id, collaborator_id, created_by_user_id, criado_por_usuario_id, payment_status FROM rdv_records WHERE id = ? LIMIT 1',
+        args: [id]
+      });
+      const existingRow: any = existingRs.rows?.[0] || null;
+      if (existingRow && !isAdminDel) {
+        const callerColabId = String(parsedBody?.user?.collaboratorId || '').trim();
+        const isOwner =
+          (callerColabId && String(existingRow.collaborator_id || '') === callerColabId) ||
+          String(existingRow.created_by_user_id || '') === authedUser.id ||
+          String(existingRow.criado_por_usuario_id || '') === authedUser.id;
+        if (!isOwner) {
+          return res.status(403).json({ error: 'Acesso negado (403): Você só pode excluir seus próprios RDVs.' });
+        }
+        const payStatus = String(existingRow.payment_status || '').toUpperCase();
+        if (!isFinanceDel && (payStatus === 'PAID' || payStatus === 'APPROVED')) {
+          return res.status(403).json({ error: 'Acesso negado (403): RDVs já aprovados ou pagos não podem ser excluídos.' });
+        }
       }
 
       await client.execute({
@@ -305,8 +330,28 @@ export default async function handler(req: any, res: any) {
 
       // 3.2 Exclusão de RDV
       if (action === 'delete_rdv') {
-        const deleteId = id || record?.id;
+        const deleteId = String(id || record?.id || '').trim();
         if (!deleteId) return res.status(400).json({ error: 'ID do registro ausente.' });
+
+        const existingRs = await client.execute({
+          sql: 'SELECT id, collaborator_id, created_by_user_id, criado_por_usuario_id, payment_status FROM rdv_records WHERE id = ? LIMIT 1',
+          args: [deleteId]
+        });
+        const existingRow: any = existingRs.rows?.[0] || null;
+        if (existingRow && !isAdmin) {
+          const callerColabId = String(user?.collaboratorId || '').trim();
+          const isOwner =
+            (callerColabId && String(existingRow.collaborator_id || '') === callerColabId) ||
+            String(existingRow.created_by_user_id || '') === authedUser.id ||
+            String(existingRow.criado_por_usuario_id || '') === authedUser.id;
+          if (!isOwner) {
+            return res.status(403).json({ error: 'Acesso negado (403): Você só pode excluir seus próprios RDVs.' });
+          }
+          const payStatus = String(existingRow.payment_status || '').toUpperCase();
+          if (!isFinanceAuth && (payStatus === 'PAID' || payStatus === 'APPROVED')) {
+            return res.status(403).json({ error: 'Acesso negado (403): RDVs já aprovados ou pagos não podem ser excluídos.' });
+          }
+        }
 
         await client.execute({
           sql: 'DELETE FROM rdv_records WHERE id = ?',
@@ -323,6 +368,9 @@ export default async function handler(req: any, res: any) {
         const targetPixKey = updateColabPix?.pixKey || record?.pixKey;
 
         if (!targetColabId) return res.status(400).json({ error: 'collaboratorId obrigatório.' });
+        if (!isAdmin && (!user?.collaboratorId || String(targetColabId) !== String(user.collaboratorId))) {
+          return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem alterar a chave PIX de outro colaborador.' });
+        }
 
         await client.execute({
           sql: `

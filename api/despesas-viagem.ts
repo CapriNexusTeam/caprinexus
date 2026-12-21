@@ -2,6 +2,7 @@
 // Vercel Serverless Function — Backend Oficial do Módulo Despesas de Viagem (#/despesas-viagem) com Turso libSQL
 
 import {
+  applyCorsHeaders,
   authenticateAndLoadUser,
   getSharedTursoClient,
   parseRequestJsonBody
@@ -304,13 +305,7 @@ async function upsertItem(
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,PUT,DELETE');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
-  );
+  applyCorsHeaders(req, res, 'GET,OPTIONS,POST,PUT,DELETE');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -334,6 +329,9 @@ export default async function handler(req: any, res: any) {
     const authedUser = await authenticateAndLoadUser(req, client, parsedBody);
     if (!authedUser) {
       return res.status(401).json({ error: 'Sessão não autenticada ou usuário inativo. Faça login novamente.' });
+    }
+    if ((req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') && !authedUser.verifiedByToken) {
+      return res.status(401).json({ error: 'Token de sessão assinado obrigatório para alterar ou auditar despesas de viagem. Faça login novamente.' });
     }
 
     if (!canAccessDespesasViagem(authedUser)) {

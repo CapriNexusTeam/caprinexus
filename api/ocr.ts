@@ -1,7 +1,7 @@
 // Vercel Serverless Function — OCR e Reconhecimento Fiscal com Visão Computacional
 // Suporta Gemini Vision API e OpenAI Vision como acelerador serverless, com fallback automático para cliente.
 
-import { authenticateAndLoadUser, getSharedTursoClient, parseRequestJsonBody, verifySignedSessionToken } from './_lib/authMiddleware.js';
+import { applyCorsHeaders, authenticateAndLoadUser, getSharedTursoClient, parseRequestJsonBody, verifySignedSessionToken } from './_lib/authMiddleware.js';
 
 export const config = {
   maxDuration: 30
@@ -15,14 +15,7 @@ interface OcrRequestBody {
 }
 
 export default async function handler(req: any, res: any) {
-  // CORS Headers
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
-  );
+  applyCorsHeaders(req, res, 'GET,OPTIONS,POST');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -58,8 +51,30 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ error: 'imageBase64 ou extractedText é obrigatório' });
     }
 
+    const MAX_IMAGE_BYTES = 6 * 1024 * 1024; // 6 MB
+    const MAX_BASE64_LENGTH = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 1024;
+    if (typeof imageBase64 === 'string' && imageBase64.length > MAX_BASE64_LENGTH) {
+      return res.status(413).json({
+        success: false,
+        error: 'Arquivo excede o limite máximo permitido de 6 MB para processamento OCR.'
+      });
+    }
+    if (typeof extractedText === 'string' && extractedText.length > 200_000) {
+      return res.status(413).json({
+        success: false,
+        error: 'Texto extraído excede o limite máximo permitido para processamento OCR.'
+      });
+    }
+
     const dataUriMimeMatch = typeof imageBase64 === 'string' ? imageBase64.match(/^data:([^;]+);base64,/) : null;
-    const resolvedMime = dataUriMimeMatch?.[1] || mimeType;
+    const resolvedMime = String(dataUriMimeMatch?.[1] || mimeType || 'image/jpeg').toLowerCase().trim();
+    const ALLOWED_OCR_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf']);
+    if (imageBase64 && !ALLOWED_OCR_MIMES.has(resolvedMime)) {
+      return res.status(400).json({
+        success: false,
+        error: `Tipo de arquivo não suportado para OCR (${resolvedMime}). Utilize JPEG, PNG, WEBP ou PDF.`
+      });
+    }
     const base64Data = typeof imageBase64 === 'string' ? imageBase64.replace(/^data:[^;]+;base64,/, '') : '';
 
     const headerGeminiKey = req.headers?.['x-gemini-key'] || req.headers?.['x-api-key'];

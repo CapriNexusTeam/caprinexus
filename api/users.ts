@@ -2,6 +2,7 @@
 // Vercel Serverless Function — Leitura e atualização segura de usuários diretamente no Turso libSQL.
 
 import {
+  applyCorsHeaders,
   authenticateAndLoadUser,
   getSharedTursoClient,
   hasModuleAccess,
@@ -132,13 +133,7 @@ async function ensureApprovalColumns(client: any): Promise<void> {
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,PATCH,POST,OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User, x-user-id, x-username, x-user-email'
-  );
+  applyCorsHeaders(req, res, 'GET,PUT,PATCH,POST,OPTIONS');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
   if (req.method === 'OPTIONS') {
@@ -160,20 +155,14 @@ export default async function handler(req: any, res: any) {
       }
       parsedBody = bodyResult.data;
     }
-    let verifiedUser = await authenticateAndLoadUser(req, client, parsedBody);
-
-    // Fallback apenas quando não há sessão Bearer válida (transição de sessões legadas no navegador),
-    // nunca permitindo que um usuário autenticado não-admin sobrescreva sua identidade via header.
-    if (!verifiedUser && req.method !== 'GET') {
-      const noAuthReq = { ...req, headers: { ...(req.headers || {}), authorization: '', Authorization: '' } };
-      const fallbackUser = await authenticateAndLoadUser(noAuthReq, client, parsedBody);
-      if (fallbackUser && (fallbackUser.isAdmin || fallbackUser.isMaster)) {
-        verifiedUser = fallbackUser;
-      }
-    }
+    const verifiedUser = await authenticateAndLoadUser(req, client, parsedBody);
 
     if (!verifiedUser) {
       return res.status(401).json({ error: 'Sessão não autenticada ou expirada. Faça login novamente.' });
+    }
+
+    if (req.method !== 'GET' && !verifiedUser.verifiedByToken) {
+      return res.status(401).json({ error: 'Token de sessão assinado obrigatório para alterações de usuários. Faça login novamente.' });
     }
 
     if (req.method === 'GET') {

@@ -15,6 +15,7 @@ export interface AuthenticatedServerUser {
   role: string;
   isAdmin: boolean;
   isMaster: boolean;
+  verifiedByToken: boolean;
   allowedModules: string[];
   specialCapabilities: string[];
   permissions: Record<string, string[]>;
@@ -419,6 +420,7 @@ export async function authenticateAndLoadUser(
       role: isAdmin ? 'admin' : role,
       isAdmin,
       isMaster,
+      verifiedByToken: caller.verifiedByToken,
       allowedModules,
       specialCapabilities,
       permissions,
@@ -438,4 +440,57 @@ export function hasModuleAccess(user: AuthenticatedServerUser, moduleKey: string
     return action ? perms.includes(action) : true;
   }
   return user.allowedModules.includes(moduleKey);
+}
+
+const ALLOWED_CORS_EXACT_ORIGINS = new Set([
+  'https://caprinexus.vercel.app',
+  'https://capri-nexus.vercel.app',
+  'https://caprinexus.com.br',
+  'https://www.caprinexus.com.br',
+  'https://capricorniocoffees.com.br',
+  'https://app.capricorniocoffees.com.br'
+]);
+
+export function isAllowedCorsOrigin(origin: string, host?: string): boolean {
+  if (!origin) return false;
+  const normalized = origin.trim().replace(/\/+$/, '');
+  if (ALLOWED_CORS_EXACT_ORIGINS.has(normalized)) return true;
+  if (/^https:\/\/(caprinexus|capri-nexus)(-[a-z0-9-]+)?\.vercel\.app$/i.test(normalized)) {
+    return true;
+  }
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
+    return true;
+  }
+  if (host) {
+    const cleanHost = String(host).trim().toLowerCase();
+    if (cleanHost && (normalized.toLowerCase() === `https://${cleanHost}` || normalized.toLowerCase() === `http://${cleanHost}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Aplica headers de segurança HTTP e CORS restrito à allowlist oficial (sem '*'+Allow-Credentials).
+ */
+export function applyCorsHeaders(req: any, res: any, methods: string = 'GET,OPTIONS,POST'): void {
+  const origin = String(req?.headers?.origin || req?.headers?.Origin || '').trim();
+  const host = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '').trim();
+
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Vary', 'Origin');
+
+  if (origin && isAllowedCorsOrigin(origin, host)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  } else if (!origin && host) {
+    const proto = /^localhost(?::|$)|^127\.0\.0\.1(?::|$)/i.test(host) ? 'http' : 'https';
+    res.setHeader('Access-Control-Allow-Origin', `${proto}://${host}`);
+  }
+
+  res.setHeader('Access-Control-Allow-Methods', methods);
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User, x-user-id, x-username, x-user-email'
+  );
 }

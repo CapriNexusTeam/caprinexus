@@ -5,6 +5,7 @@
 import * as crypto from 'node:crypto';
 import { createClient } from '@libsql/client/web';
 import {
+  applyCorsHeaders,
   authenticateAndLoadUser,
   getServerTursoConfig,
   parseRequestJsonBody,
@@ -288,13 +289,7 @@ function mapTursoRowToUser(row: any) {
 
 export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor | null) {
   return async function userAccessHandler(req: any, res: any) {
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST,DELETE');
-    res.setHeader(
-      'Access-Control-Allow-Headers',
-      'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
-    );
+    applyCorsHeaders(req, res, 'GET,OPTIONS,POST,DELETE');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
@@ -765,6 +760,12 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         return res.status(200).json({
           success: true,
           user: mapTursoRowToUser(freshRow)
+        });
+      }
+
+      if (!authedUser.verifiedByToken) {
+        return res.status(401).json({
+          error: 'Token de sessão assinado obrigatório para esta operação. Faça login novamente.'
         });
       }
 

@@ -3,6 +3,7 @@
 // Protege credenciais e isola operações SQL no ambiente do servidor.
 
 import {
+  applyCorsHeaders,
   authenticateAndLoadUser,
   getSharedTursoClient,
   parseRequestJsonBody
@@ -44,6 +45,90 @@ function filterChecklistRowsForUser(rows: any[], allowedAcessos: string[]): any[
     }
     return Boolean(acesso && allowedAcessos.includes(acesso));
   });
+}
+
+function sanitizeSensitiveUserRow(row: any): any {
+  if (!row || typeof row !== 'object') return row;
+  const copy: Record<string, any> = { ...row };
+  delete copy.password_plain;
+  delete copy.password_hash;
+  delete copy.passwordHash;
+  delete copy.password;
+  delete copy.senha;
+  if (typeof copy.raw_data === 'string' && copy.raw_data.trim()) {
+    try {
+      const parsed = JSON.parse(copy.raw_data);
+      if (parsed && typeof parsed === 'object') {
+        delete parsed.password_plain;
+        delete parsed.password_hash;
+        delete parsed.passwordHash;
+        delete parsed.password;
+        delete parsed.senha;
+        copy.raw_data = JSON.stringify(parsed);
+      }
+    } catch (_) {}
+  }
+  return copy;
+}
+
+const RESTRICTED_FINANCE_TABLES = [
+  'rdv_records',
+  'rdv_logs',
+  'rdv_colaboradores_pix',
+  'despesas_viagem_relatorios',
+  'despesas_viagem_itens'
+] as const;
+
+const RESTRICTED_AUDIT_TABLES = [
+  'system_audit_logs',
+  'audit_logs'
+] as const;
+
+function validateSqlSafety(sql: string, verifiedUser: any): string | null {
+  if (/(?:^\s*|;\s*)(drop|truncate|alter)\b/i.test(sql)) {
+    return 'Operação DDL destrutiva não permitida via API.';
+  }
+  const isDdl = /^\s*create\s+(table|index)\s+if\s+not\s+exists/i.test(sql);
+  if (isDdl) return null;
+
+  if (/^\s*(delete|update)\b/i.test(sql) && !/\bwhere\b/i.test(sql)) {
+    return 'Operação bloqueada (403): DELETE ou UPDATE sem cláusula WHERE não é permitido via API.';
+  }
+
+  const lower = sql.toLowerCase();
+  const isWrite = /^\s*(insert|replace|update|delete)\b/i.test(sql);
+  const touchesUserTable = /\b(capri_users|users)\b/.test(lower);
+  if (touchesUserTable) {
+    if (!verifiedUser?.isAdmin) {
+      return 'Acesso negado (403): Apenas administradores podem consultar ou alterar tabelas de usuários.';
+    }
+    if (isWrite && !verifiedUser?.verifiedByToken) {
+      return 'Sessão sem token assinado válido (401): Faça login novamente para alterar usuários.';
+    }
+  }
+
+  const touchesAuditTable = RESTRICTED_AUDIT_TABLES.some(tbl => new RegExp(`\\b${tbl}\\b`, 'i').test(lower));
+  if (touchesAuditTable) {
+    if (/^\s*(update|delete)\b/i.test(sql) && !(verifiedUser?.isAdmin && verifiedUser?.verifiedByToken)) {
+      return 'Acesso negado (403): Logs de auditoria não podem ser alterados ou excluídos por este perfil.';
+    }
+    if (/^\s*select\b/i.test(sql) && !verifiedUser?.isAdmin) {
+      return 'Acesso negado (403): Apenas administradores podem consultar logs globais via SQL.';
+    }
+  }
+
+  const touchesFinanceTable = RESTRICTED_FINANCE_TABLES.some(tbl => new RegExp(`\\b${tbl}\\b`, 'i').test(lower));
+  if (touchesFinanceTable && isWrite) {
+    const allowedFinance = verifiedUser?.isAdmin || canPerformFinanceRdvAction(verifiedUser);
+    if (!allowedFinance) {
+      return 'Acesso negado (403): Utilize os endpoints oficiais de RDV/Despesas de Viagem para alterar registros financeiros.';
+    }
+    if (!verifiedUser?.verifiedByToken) {
+      return 'Sessão sem token assinado válido: Faça login novamente para alterações financeiras.';
+    }
+  }
+
+  return null;
 }
 
 const FINANCIAL_RDV_STATUSES = new Set([
@@ -98,13 +183,7 @@ function hasFinancialAuditPayload(targetCollection: string, payload: any): boole
 }
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, X-Capri-User'
-  );
+  applyCorsHeaders(req, res, 'GET,OPTIONS,POST');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -515,6 +594,12 @@ export default async function handler(req: any, res: any) {
       if (!targetCollection || !docId) {
         return res.status(400).json({ error: 'collection e docId são obrigatórios.' });
       }
+      if ((targetCollection === 'users' || targetCollection === 'capri_users') && !verifiedUser.isAdmin) {
+        return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem excluir registros de usuários.' });
+      }
+      if (docId === 'master_developments_admin') {
+        return res.status(403).json({ error: 'Operação negada (403): A conta Master não pode ser excluída.' });
+      }
       await client.execute({
         sql: 'DELETE FROM capri_collection_docs WHERE collection_name = ? AND doc_id = ?',
         args: [targetCollection, docId]
@@ -533,8 +618,9 @@ export default async function handler(req: any, res: any) {
       if (!sql || typeof sql !== 'string') {
         return res.status(400).json({ error: 'Instrução SQL obrigatória.' });
       }
-      if (/^\s*(drop|truncate|alter)\s+/i.test(sql)) {
-        return res.status(403).json({ error: 'Operação DDL destrutiva não permitida via API.' });
+      const sqlSafetyError = validateSqlSafety(sql, verifiedUser);
+      if (sqlSafetyError) {
+        return res.status(403).json({ error: sqlSafetyError });
       }
 
       const lowerSql = sql.toLowerCase();
@@ -573,6 +659,9 @@ export default async function handler(req: any, res: any) {
       if (touchesChecklists && !isDdl && !verifiedUser.isAdmin && /^\s*select\s+/i.test(sql)) {
         rows = filterChecklistRowsForUser(rows, verifiedUser.allowedChecklists);
       }
+      if (/\b(capri_users|users)\b/i.test(sql) && /^\s*select\s+/i.test(sql)) {
+        rows = (rows || []).map(sanitizeSensitiveUserRow);
+      }
 
       return res.status(200).json({
         success: true,
@@ -587,12 +676,12 @@ export default async function handler(req: any, res: any) {
       if (!Array.isArray(statements) || statements.length === 0) {
         return res.status(400).json({ error: 'Lista de statements obrigatória para batch.' });
       }
-      const hasDestructiveDdl = statements.some((s: any) => {
+      for (const s of statements) {
         const sSql = String(typeof s === 'string' ? s : s?.sql || '');
-        return /^\s*(drop|truncate|alter)\s+/i.test(sSql);
-      });
-      if (hasDestructiveDdl) {
-        return res.status(403).json({ error: 'Operação DDL destrutiva não permitida em batch.' });
+        const batchSafetyError = validateSqlSafety(sSql, verifiedUser);
+        if (batchSafetyError) {
+          return res.status(403).json({ error: batchSafetyError });
+        }
       }
       const checklistStatements = statements.filter((s: any) => {
         const sSql = String(typeof s === 'string' ? s : s?.sql || '');
@@ -622,6 +711,9 @@ export default async function handler(req: any, res: any) {
       if (!table) return res.status(400).json({ error: 'Tabela não informada.' });
       const safeTable = String(table).replace(/[^a-zA-Z0-9_]/g, '');
       if (!safeTable) return res.status(400).json({ error: 'Nome de tabela inválido.' });
+      if ((safeTable === 'capri_users' || safeTable === 'users') && !verifiedUser.isAdmin) {
+        return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem consultar tabelas de usuários.' });
+      }
       if (safeTable === 'patio_checklists' && !verifiedUser.isAdmin && verifiedUser.allowedChecklists.length === 0) {
         return res.status(403).json({ error: 'Acesso negado (403): Sem permissão para visualizar checklists.' });
       }
@@ -639,9 +731,12 @@ export default async function handler(req: any, res: any) {
       query += ` LIMIT ${limit}`;
 
       const rs = await client.execute({ sql: query, args: [] });
-      const rows = (safeTable === 'patio_checklists' && !verifiedUser.isAdmin)
+      let rows = (safeTable === 'patio_checklists' && !verifiedUser.isAdmin)
         ? filterChecklistRowsForUser(rs.rows, verifiedUser.allowedChecklists)
         : rs.rows;
+      if (safeTable === 'capri_users' || safeTable === 'users') {
+        rows = (rows || []).map(sanitizeSensitiveUserRow);
+      }
       return res.status(200).json({ success: true, rows });
     }
 
@@ -650,8 +745,29 @@ export default async function handler(req: any, res: any) {
       if (!table || !id) return res.status(400).json({ error: 'Tabela e ID obrigatórios.' });
       const safeTable = String(table).replace(/[^a-zA-Z0-9_]/g, '');
       if (!safeTable) return res.status(400).json({ error: 'Nome de tabela inválido.' });
+      if ((safeTable === 'capri_users' || safeTable === 'users') && (!verifiedUser.isAdmin || !verifiedUser.verifiedByToken)) {
+        return res.status(verifiedUser.isAdmin ? 401 : 403).json({
+          error: verifiedUser.isAdmin
+            ? 'Token de sessão ausente ou expirado. Faça login novamente para excluir usuários.'
+            : 'Acesso negado (403): Apenas administradores podem excluir usuários.'
+        });
+      }
+      if ((safeTable === 'capri_users' || safeTable === 'users') && String(id).trim() === 'master_developments_admin') {
+        return res.status(403).json({ error: 'Operação negada (403): A conta Master não pode ser excluída.' });
+      }
       if (safeTable === 'patio_checklists' && !verifiedUser.isAdmin) {
         return res.status(403).json({ error: 'Acesso negado (403): Apenas administradores podem excluir checklists.' });
+      }
+      if (
+        (RESTRICTED_FINANCE_TABLES as readonly string[]).includes(safeTable) ||
+        (RESTRICTED_AUDIT_TABLES as readonly string[]).includes(safeTable)
+      ) {
+        if (!verifiedUser.isAdmin) {
+          return res.status(403).json({ error: `Acesso negado (403): Exclusão direta bloqueada na tabela "${safeTable}".` });
+        }
+        if (!verifiedUser.verifiedByToken) {
+          return res.status(401).json({ error: 'Token de sessão ausente ou expirado. Faça login novamente.' });
+        }
       }
       await client.execute({
         sql: `DELETE FROM ${safeTable} WHERE id = ?`,
