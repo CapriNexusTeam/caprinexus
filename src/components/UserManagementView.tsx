@@ -54,6 +54,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = (props) => 
     if (typeof window !== 'undefined') {
       window.addEventListener('capri_permissions_updated', handleRefresh);
       window.addEventListener('capri_user_deleted', handleRefresh);
+      window.addEventListener('capri_user_created', handleRefresh);
     }
 
     return () => {
@@ -61,6 +62,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = (props) => 
       if (typeof window !== 'undefined') {
         window.removeEventListener('capri_permissions_updated', handleRefresh);
         window.removeEventListener('capri_user_deleted', handleRefresh);
+        window.removeEventListener('capri_user_created', handleRefresh);
       }
     };
   }, []);

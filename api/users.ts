@@ -212,7 +212,28 @@ export default async function handler(req: any, res: any) {
         const cuname = String((cr as any).username || '').trim().toLowerCase().replace(/^@+/, '');
         if ((cid && seen.has(cid)) || (cuname && seen.has(`u:${cuname}`))) continue;
         mergedRows.push(sanitizeUserRow(cr));
+        if (cid) seen.add(cid);
+        if (cuname) seen.add(`u:${cuname}`);
       }
+
+      try {
+        const docsRs = await client.execute({
+          sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users'`,
+          args: []
+        });
+        for (const row of docsRs.rows || []) {
+          try {
+            const parsed = (row as any).raw_data ? JSON.parse(String((row as any).raw_data)) : {};
+            const docId = String(parsed.id || (row as any).doc_id || '').trim();
+            const did = docId.toLowerCase();
+            const duname = String(parsed.username || '').trim().toLowerCase().replace(/^@+/, '');
+            if ((did && seen.has(did)) || (duname && seen.has(`u:${duname}`))) continue;
+            mergedRows.push(sanitizeUserRow({ ...parsed, id: docId }));
+            if (did) seen.add(did);
+            if (duname) seen.add(`u:${duname}`);
+          } catch { }
+        }
+      } catch { }
 
       const validUsers = mergedRows.filter(u => Boolean(u && u.id));
 

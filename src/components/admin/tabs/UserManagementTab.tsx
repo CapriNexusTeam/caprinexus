@@ -137,9 +137,14 @@ export const UserManagementTab: React.FC<UserManagementTabProps> = ({
 
   // Identificação de Usuários Pendentes de Primeiro Acesso
   const isPendingUser = useCallback((u: AppUser): boolean => {
-    return u.status === 'pending' ||
-      u.status === 'AGUARDANDO_LIBERACAO' ||
-      u.status === 'Pendente';
+    const st = String(u.status || '').trim().toLowerCase();
+    return (
+      st === 'pending' ||
+      st === 'pendente' ||
+      st === 'aguardando_liberacao' ||
+      st === 'aguardando_aprovacao' ||
+      st === 'aguardando aprovacao'
+    );
   }, []);
 
   // Separação de Cadastrados (Ativos/Inativos)

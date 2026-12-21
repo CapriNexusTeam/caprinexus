@@ -524,6 +524,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
       }
 
       if (rawAction === 'request_access') {
+        await ensureUsersTable(client);
         const cleanUsername = normalizeUsernameValue(body.username || body.identifier || '');
         const cleanFullName = String(body.fullName || body.name || body.displayName || cleanUsername).trim();
         const rawPassword = String(body.password || '');

@@ -155,7 +155,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       return;
     }
 
-    const cleanUser = newUsername.trim().toLowerCase().replace(/\s+/g, '.');
+    const cleanUser = newUsername.trim().toLowerCase().replace(/^@+/, '').replace(/\s+/g, '.');
     if (!cleanUser || cleanUser.length < 3) {
       setLocalError('O nome de usuário deve ter pelo menos 3 caracteres.');
       return;
