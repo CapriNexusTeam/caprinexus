@@ -3267,6 +3267,37 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                 </button>
               )}
 
+              {/* Acesso rápido Master NC: Editar / Editando e Reabrir */}
+              {canMasterNc && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleAtivarEdicaoMasterNc}
+                    title={isMasterEditMode ? 'Modo de edição Master NC ativo' : 'Liberar edição completa desta ocorrência'}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs ${
+                      isMasterEditMode
+                        ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-500'
+                        : 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500'
+                    }`}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>{isMasterEditMode ? 'Editando' : 'Editar'}</span>
+                  </button>
+
+                  {statusAtual === 'ENCERRADA' && (
+                    <button
+                      type="button"
+                      onClick={handleReabrirNc}
+                      title={`Reabrir ${isOM ? 'Melhoria' : 'NC'} encerrada`}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                      <span>Reabrir {isOM ? 'Melhoria' : 'NC'}</span>
+                    </button>
+                  )}
+                </>
+              )}
+
               {/* Menu de Ações (Editar NC, Editar Título e Reabrir NC para Master NC / Admin) */}
               {(canMasterNc || isAdmin) && (
                 <div className="relative" ref={actionsMenuRef}>
