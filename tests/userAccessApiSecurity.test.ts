@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createUserAccessHandler, TursoQueryExecutor } from '../api/user-access';
+import { signSessionToken } from '../api/_lib/authMiddleware';
+
+process.env.CAPRI_SESSION_SECRET = process.env.CAPRI_SESSION_SECRET || 'caprinexus_test_session_secret_2026';
 import {
   effectiveAccess,
   extractLegacyUnmappedModules,
@@ -136,16 +139,18 @@ function createInMemoryTursoEnv(options?: { failWrite?: boolean }) {
   });
 
   seed({
-    id: 'master_wilian_admin',
-    username: 'wilianjcr',
-    email: 'wilian@capricorniocoffees.com.br',
-    name: 'Wilian Master',
+    id: 'master_developments_admin',
+    username: 'developments',
+    email: 'developments@capricorniocoffees.com.br',
+    name: 'Developments Master',
     role: 'admin',
     password_plain: 'senha_master_intocavel',
     raw_data: JSON.stringify({
-      id: 'master_wilian_admin',
-      username: 'wilianjcr',
+      id: 'master_developments_admin',
+      username: 'developments',
+      email: 'developments@capricorniocoffees.com.br',
       role: 'admin',
+      isMaster: true,
       cargo: 'ADM MASTER'
     })
   });
@@ -156,6 +161,26 @@ function createInMemoryTursoEnv(options?: { failWrite?: boolean }) {
 
       if (normalized.startsWith('CREATE TABLE IF NOT EXISTS capri_users')) {
         return { rows: [], rowsAffected: 0 };
+      }
+
+      if (normalized === 'SELECT * FROM capri_users') {
+        return { rows: Array.from(rows.values()) };
+      }
+
+      if (normalized.startsWith("SELECT * FROM capri_users WHERE (? != '' AND id = ?)")) {
+        const id = String(args[0] || '');
+        const uname = String(args[2] || '').toLowerCase();
+        const email = String(args[4] || '').toLowerCase();
+        for (const r of rows.values()) {
+          if (
+            (id && r.id === id) ||
+            (uname && r.username.trim().toLowerCase().replace(/^@+/, '') === uname) ||
+            (email && r.email.trim().toLowerCase() === email)
+          ) {
+            return { rows: [r] };
+          }
+        }
+        return { rows: [] };
       }
 
       if (normalized.startsWith('SELECT * FROM capri_users ORDER BY name ASC, username ASC')) {
@@ -359,13 +384,25 @@ function makeAdminHeader(uid = 'admin_uid_1', username = 'admin.master') {
   return JSON.stringify({ id: uid, username, role: 'admin' });
 }
 
+function makeAdminAuthHeaders(uid = 'admin_uid_1', username = 'admin.master') {
+  return {
+    authorization: `Bearer ${signSessionToken({
+      id: uid,
+      username,
+      email: `${username}@capricorniocoffees.com.br`,
+      role: 'admin'
+    })}`,
+    'x-capri-user': makeAdminHeader(uid, username)
+  };
+}
+
 test('liberar e revogar módulo para admin_uid_1 via Turso atualiza apenas o alvo e preserva senha/dados cadastrais', async () => {
   const { rows, executor } = createInMemoryTursoEnv();
   const handler = createUserAccessHandler(() => executor);
 
   const reqGrant: any = {
     method: 'POST',
-    headers: { 'x-capri-user': makeAdminHeader() },
+    headers: makeAdminAuthHeaders(),
     body: {
       targetUserId: 'user_a',
       allowedModules: ['patio_logistica', 'rdv'],
@@ -393,7 +430,7 @@ test('liberar e revogar módulo para admin_uid_1 via Turso atualiza apenas o alv
   // Revogar módulo rdv
   const reqRevoke: any = {
     method: 'POST',
-    headers: { 'x-capri-user': makeAdminHeader() },
+    headers: makeAdminAuthHeaders(),
     body: {
       targetUserId: 'user_a',
       allowedModules: ['patio_logistica'],
@@ -426,7 +463,7 @@ test('atualização parcial via Turso preserva campos omitidos e UPSERT cria reg
   // Atualização parcial de user_a (somente allowedModules)
   const reqPartial: any = {
     method: 'POST',
-    headers: { 'x-capri-user': makeAdminHeader() },
+    headers: makeAdminAuthHeaders(),
     body: {
       targetUserId: 'user_a',
       allowedModules: ['patio_logistica', 'qualidade']
@@ -444,7 +481,7 @@ test('atualização parcial via Turso preserva campos omitidos e UPSERT cria reg
   // UPSERT de usuário novo ainda não presente na tabela capri_users
   const reqNewUser: any = {
     method: 'POST',
-    headers: { 'x-capri-user': makeAdminHeader() },
+    headers: makeAdminAuthHeaders(),
     body: {
       targetUserId: 'novo_usuario_99',
       allowedModules: ['almoxarifado'],
@@ -473,7 +510,7 @@ test('reset_password atualiza force_password_change no Turso e bloqueia conta ma
 
   const reqReset: any = {
     method: 'POST',
-    headers: { 'x-capri-user': makeAdminHeader() },
+    headers: makeAdminAuthHeaders(),
     body: {
       action: 'reset_password',
       targetUserId: 'user_a',
@@ -489,17 +526,17 @@ test('reset_password atualiza force_password_change no Turso e bloqueia conta ma
 
   const reqMasterReset: any = {
     method: 'POST',
-    headers: { 'x-capri-user': makeAdminHeader() },
+    headers: makeAdminAuthHeaders(),
     body: {
       action: 'reset_password',
-      targetUserId: 'master_wilian_admin'
+      targetUserId: 'master_developments_admin'
     }
   };
   const resMasterReset = createMockRes();
   await handler(reqMasterReset, resMasterReset);
 
   assert.equal(resMasterReset.statusCode, 403);
-  assert.equal(rows.get('master_wilian_admin')!.password_plain, 'senha_master_intocavel');
+  assert.equal(rows.get('master_developments_admin')!.password_plain, 'senha_master_intocavel');
 });
 
 test('usuário comum recebe 403 e requisição sem sessão recebe 401', async () => {
@@ -509,6 +546,12 @@ test('usuário comum recebe 403 e requisição sem sessão recebe 401', async ()
   const reqCommon: any = {
     method: 'POST',
     headers: {
+      authorization: `Bearer ${signSessionToken({
+        id: 'user_a',
+        username: 'apimenta01',
+        email: 'apimenta01@capricorniocoffees.com.br',
+        role: 'requester'
+      })}`,
       'x-capri-user': JSON.stringify({ id: 'user_a', username: 'apimenta01', role: 'requester' })
     },
     body: {
@@ -539,7 +582,7 @@ test('falha de escrita no Turso retorna HTTP 500 com campo JSON error detalhado'
 
   const reqFail: any = {
     method: 'POST',
-    headers: { 'x-capri-user': makeAdminHeader() },
+    headers: makeAdminAuthHeaders(),
     body: {
       targetUserId: 'user_a',
       allowedModules: ['patio_logistica']
@@ -576,7 +619,7 @@ test('GET /api/user-access retorna usuários do Turso com no-store e mergeUsersW
 
   const reqGet: any = {
     method: 'GET',
-    headers: { 'x-capri-user': makeAdminHeader() }
+    headers: makeAdminAuthHeaders()
   };
   const resGet = createMockRes();
   await handler(reqGet, resGet);
@@ -670,7 +713,7 @@ test('aprovação de usuário pendente atualiza status para Ativo no Turso e log
   await handler(
     {
       method: 'POST',
-      headers: { 'x-capri-user': makeAdminHeader() },
+      headers: makeAdminAuthHeaders(),
       body: {
         action: 'update_permissions',
         targetUserId: 'user_testechecks',
@@ -709,7 +752,7 @@ test('delete_user e método DELETE removem usuário no Turso e protegem conta ma
   await handler(
     {
       method: 'POST',
-      headers: { 'x-capri-user': makeAdminHeader() },
+      headers: makeAdminAuthHeaders(),
       body: { action: 'delete_user', targetUserId: 'user_b', username: 'colaborador.b' }
     },
     resDeletePost
@@ -723,7 +766,7 @@ test('delete_user e método DELETE removem usuário no Turso e protegem conta ma
   await handler(
     {
       method: 'DELETE',
-      headers: { 'x-capri-user': makeAdminHeader() },
+      headers: makeAdminAuthHeaders(),
       body: { targetUserId: 'user_a', username: 'apimenta01' }
     },
     resDeleteHttp
@@ -736,13 +779,13 @@ test('delete_user e método DELETE removem usuário no Turso e protegem conta ma
   await handler(
     {
       method: 'POST',
-      headers: { 'x-capri-user': makeAdminHeader() },
-      body: { action: 'delete_user', targetUserId: 'master_wilian_admin' }
+      headers: makeAdminAuthHeaders(),
+      body: { action: 'delete_user', targetUserId: 'master_developments_admin' }
     },
     resDeleteMaster
   );
   assert.equal(resDeleteMaster.statusCode, 403);
-  assert.equal(rows.has('master_wilian_admin'), true);
+  assert.equal(rows.has('master_developments_admin'), true);
 });
 
 test('CHECKLISTS DE ACESSO: parse seguro de JSON string em allowedModules e preservação dos 5 slugs', async () => {

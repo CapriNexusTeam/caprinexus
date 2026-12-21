@@ -28,6 +28,9 @@ import despesasViagemHandler from '../api/despesas-viagem';
 import rdvHandler from '../api/rdv';
 import tursoHandler from '../api/turso';
 import usersHandler from '../api/users';
+import { signSessionToken } from '../api/_lib/authMiddleware';
+
+process.env.CAPRI_SESSION_SECRET = process.env.CAPRI_SESSION_SECRET || 'caprinexus_test_session_secret_2026';
 import {
   fetchDespesasViagemFromApi,
   saveDespesasViagemToApi,
@@ -468,6 +471,15 @@ describe('Regressão Completa Pós-Integração — Despesas de Viagem (#/despes
           role: 'operador'
         })
       );
+      localStorage.setItem(
+        'capri_session_token_v1',
+        signSessionToken({
+          id: 'user-viajante-1',
+          username: 'viajante.teste',
+          email: 'viajante.teste@capricorniocoffees.com.br',
+          role: 'operador'
+        })
+      );
 
       const restoreFetch = installFetchRouter(despesasViagemHandler);
       try {
@@ -539,6 +551,12 @@ describe('Regressão Completa Pós-Integração — Despesas de Viagem (#/despes
         {
           method: 'POST',
           headers: {
+            authorization: `Bearer ${signSessionToken({
+              id: 'user-viajante-1',
+              username: 'viajante.teste',
+              email: 'viajante.teste@capricorniocoffees.com.br',
+              role: 'operador'
+            })}`,
             'x-capri-user': encodeUserHeader({
               id: 'user-viajante-1',
               username: 'viajante.teste',
@@ -563,6 +581,12 @@ describe('Regressão Completa Pós-Integração — Despesas de Viagem (#/despes
         {
           method: 'PUT',
           headers: {
+            authorization: `Bearer ${signSessionToken({
+              id: 'user-viajante-1',
+              username: 'viajante.teste',
+              email: 'viajante.teste@capricorniocoffees.com.br',
+              role: 'operador'
+            })}`,
             'x-capri-user': encodeUserHeader({
               id: 'user-viajante-1',
               username: 'viajante.teste',
@@ -589,6 +613,12 @@ describe('Regressão Completa Pós-Integração — Despesas de Viagem (#/despes
         {
           method: 'PUT',
           headers: {
+            authorization: `Bearer ${signSessionToken({
+              id: 'user-fin-1',
+              username: 'financeiro.teste',
+              email: 'financeiro.teste@capricorniocoffees.com.br',
+              role: 'operador'
+            })}`,
             'x-capri-user': encodeUserHeader({
               id: 'user-fin-1',
               username: 'financeiro.teste',
@@ -616,6 +646,12 @@ describe('Regressão Completa Pós-Integração — Despesas de Viagem (#/despes
         {
           method: 'DELETE',
           headers: {
+            authorization: `Bearer ${signSessionToken({
+              id: 'master-dev-id',
+              username: 'developments',
+              email: 'developments@capricorniocoffees.com.br',
+              role: 'admin'
+            })}`,
             'x-capri-user': encodeUserHeader({
               id: 'master-dev-id',
               username: 'developments',
@@ -641,6 +677,12 @@ describe('Regressão Completa Pós-Integração — Despesas de Viagem (#/despes
         {
           method: 'PUT',
           headers: {
+            authorization: `Bearer ${signSessionToken({
+              id: 'master-dev-id',
+              username: 'developments',
+              email: 'developments@capricorniocoffees.com.br',
+              role: 'admin'
+            })}`,
             'x-capri-user': encodeUserHeader({
               id: 'master-dev-id',
               username: 'developments',

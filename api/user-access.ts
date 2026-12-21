@@ -463,17 +463,32 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           });
         }
 
-        // Upgrade transparente para hash scrypt quando senha pessoal em texto plano é validada com sucesso
+        // Upgrade transparente para hash scrypt e limpeza de senha em texto plano em raw_data
         if (savedPass && !isScrypt && !isDefaultZeroPass(savedPass)) {
           try {
             const upgradedHash = hashPasswordScrypt(pass);
+            const cleanedExtra = { ...rawExtra };
+            delete cleanedExtra.password;
+            delete cleanedExtra.senha;
+            delete cleanedExtra.password_plain;
             await client.execute({
-              sql: `UPDATE capri_users SET password_plain = ? WHERE id = ?`,
-              args: [upgradedHash, String(row.id)]
+              sql: `UPDATE capri_users SET password_plain = ?, raw_data = ? WHERE id = ?`,
+              args: [upgradedHash, JSON.stringify(cleanedExtra), String(row.id)]
             });
           } catch (_) {
             // Nunca bloqueia o login caso o upgrade oportunista falhe
           }
+        } else if (isScrypt && (rawExtra.password || rawExtra.senha || rawExtra.password_plain)) {
+          try {
+            const cleanedExtra = { ...rawExtra };
+            delete cleanedExtra.password;
+            delete cleanedExtra.senha;
+            delete cleanedExtra.password_plain;
+            await client.execute({
+              sql: `UPDATE capri_users SET raw_data = ? WHERE id = ?`,
+              args: [JSON.stringify(cleanedExtra), String(row.id)]
+            });
+          } catch (_) { }
         }
 
         const stNorm = normalizeText(row.status || rawExtra.status || 'ativo');

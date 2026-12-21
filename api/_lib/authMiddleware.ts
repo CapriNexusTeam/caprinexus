@@ -93,10 +93,16 @@ export function normalizeAuthText(value: unknown): string {
     .trim();
 }
 
+let warnedMissingSessionSecret = false;
+
 function getSigningSecret(): string {
   const explicitSecret = process.env.CAPRI_SESSION_SECRET || process.env.JWT_SECRET;
   if (explicitSecret && explicitSecret.trim().length >= 16) {
     return explicitSecret.trim();
+  }
+  if (!warnedMissingSessionSecret && (process.env.VERCEL === '1' || process.env.NODE_ENV === 'production')) {
+    warnedMissingSessionSecret = true;
+    console.warn('[authMiddleware] CAPRI_SESSION_SECRET explícito não configurado; usando derivação de TURSO_AUTH_TOKEN. Defina CAPRI_SESSION_SECRET nas variáveis de ambiente.');
   }
   const tursoToken =
     process.env.TURSO_AUTH_TOKEN ||

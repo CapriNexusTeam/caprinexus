@@ -83,7 +83,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const saveStoredAccounts = useCallback((accounts: StoredAccount[]) => {
     try {
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(accounts));
+      const sanitized = (accounts || []).map(acc => ({
+        ...acc,
+        passwordHash: ''
+      }));
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(sanitized));
     } catch (_) {}
   }, []);
 
@@ -253,7 +257,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           specialCapabilities: newSpecialCapabilities
         };
         try {
-          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
+          const safeSessionUser = { ...updated } as Record<string, any>;
+          delete safeSessionUser.password;
+          delete safeSessionUser.passwordHash;
+          delete safeSessionUser.password_plain;
+          delete safeSessionUser.senha;
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(safeSessionUser));
         } catch (_) {}
         return updated;
       });

@@ -26,6 +26,9 @@ vi.mock('../api/_lib/tursoClient.js', () => ({
 
 import tursoHandler from '../api/turso';
 import usersHandler from '../api/users';
+import { signSessionToken } from '../api/_lib/authMiddleware';
+
+process.env.CAPRI_SESSION_SECRET = process.env.CAPRI_SESSION_SECRET || 'caprinexus_test_session_secret_2026';
 import { effectiveAccess, hasPermission } from '../src/rbac';
 import { StorageService, ActiveUser } from '../src/components/despesasViagem/services/storage';
 import { normalizeEntryDateToISO } from '../src/services/tursoService';
@@ -417,10 +420,35 @@ describe('Bateria Completa de Regressão Pós-Migração — CapriNexus', () => 
   // 1. AUTENTICAÇÃO, RBAC, GOVERNANÇA DE USUÁRIOS E AVATAR
   // =========================================================================
   describe('1. Autenticação, RBAC, Usuários e Avatar', () => {
-    it('Admin Master (@developments) salva acessos via PUT /api/users com 200 OK mesmo sem token JWT legado', async () => {
+    it('Admin Master (@developments) salva acessos via PUT /api/users com 200 OK com token assinado (e rejeita 401 sem token)', async () => {
+      const noTokenRes = createMockRes();
+      await usersHandler(
+        {
+          method: 'PUT',
+          headers: {
+            'x-capri-user': encodeUserHeader({
+              id: 'master-dev-id',
+              username: 'developments',
+              email: 'developments@capricorniocoffees.com.br',
+              role: 'admin',
+              isMaster: true
+            })
+          },
+          body: { id: 'user-logistica-1', allowedModules: ['patio_checklist_logistica'] }
+        } as any,
+        noTokenRes
+      );
+      expect(noTokenRes.statusCode).toBe(401);
+
       const req: any = {
         method: 'PUT',
         headers: {
+          authorization: `Bearer ${signSessionToken({
+            id: 'master-dev-id',
+            username: 'developments',
+            email: 'developments@capricorniocoffees.com.br',
+            role: 'admin'
+          })}`,
           'x-capri-user': encodeUserHeader({
             id: 'master-dev-id',
             username: 'developments',
@@ -452,6 +480,12 @@ describe('Bateria Completa de Regressão Pós-Migração — CapriNexus', () => 
       const req: any = {
         method: 'PUT',
         headers: {
+          authorization: `Bearer ${signSessionToken({
+            id: 'user-comum-1',
+            username: 'comum.teste',
+            email: 'comum.teste@capricorniocoffees.com.br',
+            role: 'operador'
+          })}`,
           'x-capri-user': encodeUserHeader({
             id: 'user-comum-1',
             username: 'comum.teste',
