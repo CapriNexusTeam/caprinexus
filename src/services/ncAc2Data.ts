@@ -3028,6 +3028,81 @@ export function encontrarOcorrenciasSemelhantes(
   });
 }
 
+function normalizeDuplicateMatchText(value?: string): string {
+  return (value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Detecta possíveis duplicidades entre a ocorrência sendo aberta e registros ainda ativos/abertos.
+ * Normaliza caixa, acentos e espaços, e também compara chaves numéricas longas (ex.: contratos, guias, lotes).
+ */
+export function encontrarPossiveisDuplicidadesNcAc2(
+  titulo: string,
+  descricao: string,
+  currentId?: string,
+  records: NcAc2Record[] = []
+): NcAc2Record[] {
+  if (!records || records.length === 0) return [];
+
+  const normTit = normalizeDuplicateMatchText(titulo);
+  const normDesc = normalizeDuplicateMatchText(descricao);
+  if (normTit.length < 6 && normDesc.length < 15) return [];
+
+  const titTokens = normTit
+    .split(/[^a-z0-9]+/)
+    .filter(t => t.length >= 4);
+  const keyCodes = Array.from(
+    new Set(`${normTit} ${normDesc}`.match(/\b\d{5,}\b/g) || [])
+  );
+
+  return records.filter(r => {
+    if (currentId && r.id === currentId) return false;
+    if (r.status === 'ENCERRADA' || r.status === 'CANCELADA') return false;
+    if (/TEST|RASCUNHO/i.test(r.numRegistro || '')) return false;
+
+    const rNormTit = normalizeDuplicateMatchText(r.titulo);
+    const rNormDesc = normalizeDuplicateMatchText(r.descricaoDesvio);
+
+    // 1. Título idêntico ou contido
+    if (normTit.length >= 6 && rNormTit.length >= 6) {
+      if (normTit === rNormTit) return true;
+      if (normTit.length >= 12 && rNormTit.length >= 12 && (rNormTit.includes(normTit) || normTit.includes(rNormTit))) {
+        return true;
+      }
+      if (titTokens.length >= 3) {
+        const rTokens = new Set(rNormTit.split(/[^a-z0-9]+/).filter(t => t.length >= 4));
+        const matches = titTokens.filter(t => rTokens.has(t));
+        if (matches.length / titTokens.length >= 0.7) {
+          return true;
+        }
+      }
+    }
+
+    // 2. Descrição idêntica ou contida
+    if (normDesc.length >= 20 && rNormDesc.length >= 20) {
+      if (normDesc === rNormDesc) return true;
+      if (normDesc.length >= 30 && rNormDesc.length >= 30 && (rNormDesc.includes(normDesc) || normDesc.includes(rNormDesc))) {
+        return true;
+      }
+    }
+
+    // 3. Mesma chave numérica longa (contrato, guia, lote)
+    if (keyCodes.length > 0) {
+      const rCombined = `${rNormTit} ${rNormDesc} ${normalizeDuplicateMatchText(r.lote)}`;
+      if (keyCodes.some(code => rCombined.includes(code))) {
+        return true;
+      }
+    }
+
+    return false;
+  });
+}
+
 export interface NcAc2OcorrenciaSemelhanteDetalhe {
   registro: NcAc2Record;
   motivo: string;

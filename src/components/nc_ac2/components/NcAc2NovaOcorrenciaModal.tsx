@@ -87,6 +87,7 @@ import {
   loadStoredNcAc2Records,
   getLocalDateStr,
   encontrarOcorrenciasSemelhantes,
+  encontrarPossiveisDuplicidadesNcAc2,
   recomendarNivelNc,
   NCAC2_FOTOS_CONFIG,
   uploadNcAc2FotoEvidencia,
@@ -413,12 +414,30 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     return () => window.removeEventListener('capri_ncac2_cadastros_updated', handleSync);
   }, []);
 
-  // Rascunho Persistente (Salvar e voltar de onde parou para NC e OM)
-  const draftKey = `capri_ncac2_draft_${initialTipo || 'NC'}`;
+  // Controle anti-rascunho residual e confirmação anti-duplicidade
   const [hasDraft, setHasDraft] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [toastDraftMsg, setToastDraftMsg] = useState<string | null>(null);
   const [draftRecordId, setDraftRecordId] = useState<string | null>(null);
+  const [confirmarDuplicidade, setConfirmarDuplicidade] = useState(false);
+
+  const clearResidualNcAc2Drafts = () => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('capri_ncac2_draft_')) {
+            keysToRemove.push(key);
+          }
+        }
+        keysToRemove.forEach(k => localStorage.removeItem(k));
+      }
+    } catch (_) { }
+    setHasDraft(false);
+    setDraftSavedAt(null);
+    setDraftRecordId(null);
+  };
 
 
   // 1. Setores obtidos dinamicamente da aba Cadastros (Source of Truth Oficial)
@@ -845,361 +864,18 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
   }, [isLocalDropdownOpen]);
 
 
-  // Carregar rascunho salvo ao abrir o modal (para NC e OM)
-  // Carregar rascunho persistente ao abrir o modal (com validação estrita da regra do botão +)
+  // Limpar qualquer rascunho residual ao abrir o modal (fluxo sempre limpo, sem pré-preenchimento)
   useEffect(() => {
     if (!isOpen) return;
-    try {
-      const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
-      const raw = localStorage.getItem(currentDraftKey);
-      if (raw) {
-        const d = JSON.parse(raw);
-        if (d && typeof d === 'object') {
-          // Checar se este rascunho já possui um registro correspondente na base
-          if (d.draftRecordId) {
-            const allRecs = (records && records.length > 0) ? records : loadStoredNcAc2Records();
-            const recExistente = allRecs.find(r => r.id === d.draftRecordId);
-            if (recExistente) {
-              const passouDeAbertura = 
-                recExistente.workflowStage !== 'aberto' ||
-                recExistente.atribuicaoConfirmada === true ||
-                (recExistente.historicoPassagens && recExistente.historicoPassagens.length > 0) ||
-                recExistente.status !== 'ABERTA';
+    clearResidualNcAc2Drafts();
+    setConfirmarDuplicidade(false);
+  }, [isOpen]);
 
-              if (passouDeAbertura) {
-                // REGRA DE BLOQUEIO DO BOTÃO '+':
-                // Se a ocorrência já avançou da etapa de abertura pelos Registros,
-                // limpa o rascunho do botão '+' para iniciar um formulário limpo!
-                localStorage.removeItem(currentDraftKey);
-                setHasDraft(false);
-                setDraftSavedAt(null);
-                setDraftRecordId(null);
-                return;
-              }
-            }
-            setDraftRecordId(d.draftRecordId);
-          }
-
-          if (d.tipo) setTipo(d.tipo);
-          if (d.descricaoDesvio) setDescricaoDesvio(d.descricaoDesvio);
-          if (d.titulo) setTitulo(d.titulo);
-          if (d.acaoImediataTexto) setAcaoImediataTexto(d.acaoImediataTexto);
-          if (d.impactoCusto) setImpactoCusto(d.impactoCusto);
-          if (d.dataOcorrido) setDataOcorrido(d.dataOcorrido);
-          if (d.setorEmitente) setSetorEmitente(d.setorEmitente);
-          if (d.setorDestino) {
-            setSetorDestino(d.setorDestino);
-            setDepartamento(d.setorDestino);
-          }
-          if (d.localOcorrido) setLocalOcorrido(d.localOcorrido);
-          if (d.localEspecifico) setLocalEspecifico(d.localEspecifico);
-          if (d.atividade) setAtividade(d.atividade);
-          if (d.origem) setOrigem(d.origem);
-          if (d.origemEmpresa) setOrigemEmpresa(d.origemEmpresa);
-          if (d.origemContexto) setOrigemContexto(d.origemContexto);
-          if (d.disposicao) setDisposicao(d.disposicao);
-          if (d.disposicaoDescricaoOutro) setDisposicaoDescricaoOutro(d.disposicaoDescricaoOutro);
-          if (d.lote) setLote(d.lote);
-          if (d.quantidade) setQuantidade(d.quantidade);
-          if (d.prazoInicio) setPrazoInicio(d.prazoInicio);
-          if (d.prazoInicial) setPrazoInicial(d.prazoInicial);
-          if (d.tipoFalha) setTipoFalha(d.tipoFalha);
-          if (d.gravidade) setGravidade(d.gravidade);
-          if (d.responsavelInicial) setResponsavelInicial(d.responsavelInicial);
-          if (d.envolveMaquina !== undefined) setEnvolveMaquina(Boolean(d.envolveMaquina));
-          if (d.selectedEquipamentoTag) setSelectedEquipamentoTag(d.selectedEquipamentoTag);
-          if (d.tipoFalhaMaquina) setTipoFalhaMaquina(d.tipoFalhaMaquina);
-          if (d.descricaoFalhaMaquina) setDescricaoFalhaMaquina(d.descricaoFalhaMaquina);
-          if (d.gerarOsSimultanea !== undefined) setGerarOsSimultanea(Boolean(d.gerarOsSimultanea));
-          if (d.evidenciasAnexo) setEvidenciasAnexo(d.evidenciasAnexo);
-          if (d.showAvancado !== undefined) setShowAvancado(Boolean(d.showAvancado));
-          if (d.isConfigSlaExpanded !== undefined) setIsConfigSlaExpanded(Boolean(d.isConfigSlaExpanded));
-          if (d.slaCustomAtivo !== undefined) setSlaCustomAtivo(Boolean(d.slaCustomAtivo));
-          if (typeof d.slaHorasUteis === 'number') setSlaHorasUteis(d.slaHorasUteis);
-          if (Array.isArray(d.slaDiasUteis)) setSlaDiasUteis(d.slaDiasUteis);
-          if (d.slaHoraInicio) setSlaHoraInicio(d.slaHoraInicio);
-          if (d.slaHoraFim) setSlaHoraFim(d.slaHoraFim);
-          if (d.slaIgnoraFeriados !== undefined) setSlaIgnoraFeriados(Boolean(d.slaIgnoraFeriados));
-
-          setHasDraft(true);
-          const dataHoraSalva = d.salvoEm ? new Date(d.salvoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
-          setDraftSavedAt(dataHoraSalva);
-
-          if (typeof d.scrollPosition === 'number' && d.scrollPosition > 0) {
-            setTimeout(() => {
-              if (formScrollRef.current) {
-                formScrollRef.current.scrollTop = d.scrollPosition;
-              }
-            }, 100);
-          }
-          return;
-        }
-      }
-    } catch (_) { }
-    setHasDraft(false);
-    setDraftSavedAt(null);
-  }, [isOpen, initialTipo, tipo, records]);
-
-  // Salvar rascunho manualmente ou no auto-save (com suporte a fechar e sair)
-  const salvarRascunho = async (manual = false, fecharAposSalvar = false) => {
-    try {
-      const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
-      const temDados = Boolean(
-        titulo.trim() ||
-        descricaoDesvio.trim() ||
-        acaoImediataTexto.trim() ||
-        localOcorrido.trim() ||
-        localEspecifico.trim() ||
-        atividade.trim() ||
-        origemEmpresa.trim() ||
-        origemContexto.trim() ||
-        setorEmitente.trim() ||
-        setorDestino.trim() ||
-        departamento.trim() ||
-        lote.trim() ||
-        quantidade.trim() ||
-        disposicao ||
-        disposicaoDescricaoOutro.trim() ||
-        origem ||
-        prazoInicio ||
-        prazoInicial ||
-        tipoFalha.trim() ||
-        envolveMaquina ||
-        selectedEquipamentoTag ||
-        descricaoFalhaMaquina.trim() ||
-        evidenciasAnexo.trim() ||
-        fotosEvidencias.length > 0 ||
-        slaCustomAtivo
-      );
-
-      if (!temDados) {
-        if (fecharAposSalvar) {
-          setShowConfirmDiscard(false);
-          onClose();
-        }
-        return;
-      }
-
-      let currentRecordId = draftRecordId;
-
-      // Inserção Imediata nos Registros ao salvar para continuar depois (Requisito 3)
-      if (manual || fecharAposSalvar) {
-        const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
-        const targetId = draftRecordId || `ncac2-${Date.now()}`;
-        currentRecordId = targetId;
-        const existingRec = baseRegistros.find(r => r.id === targetId);
-        const numReg =
-          existingRec?.numRegistro ||
-          `${tipo || initialTipo || 'NC'} RASCUNHO`;
-        const nowIso = new Date().toISOString();
-        const deptoFinal = setorDestino || departamento || setorAtual?.nome || 'Produção';
-        const localFinal = localOcorrido.trim() || localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined);
-        const acaoImediataFinal = acaoImediataTexto.trim() || (
-          disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : disposicao
-        );
-
-        const recordToSave: NcAc2Record = {
-          id: targetId,
-          numRegistro: numReg,
-          titulo: titulo.trim() || (descricaoDesvio.trim() ? `${descricaoDesvio.trim().slice(0, 50)}...` : `Não Conformidade ${numReg}`),
-          tipo: tipo || initialTipo || 'NC',
-          dataAbertura: existingRec?.dataAbertura || hojeStr,
-          dataOcorrido: dataOcorrido || hojeStr,
-          emitente: existingRec?.emitente || currentUserName,
-          opened_by_user_id: existingRec?.opened_by_user_id || (currentUser as any)?.id || currentUser?.email || currentUserName,
-          opened_by_name: existingRec?.opened_by_name || currentUserName,
-          opened_at: existingRec?.opened_at || nowIso,
-          assigned_sector_id: deptoFinal,
-          assigned_user_id: responsavelInicial.trim() || undefined,
-          assigned_user_name: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
-          assigned_at: existingRec?.assigned_at || nowIso,
-          sla_status: existingRec?.sla_status || 'DENTRO_DO_PRAZO',
-          sla_deadline: existingRec?.sla_deadline || new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
-          sla_tempo_util_minutos: existingRec?.sla_tempo_util_minutos || 0,
-          sla_atraso_minutos: existingRec?.sla_atraso_minutos || 0,
-          setorEmitente: setorEmitente.trim() || undefined,
-          setorDestino: deptoFinal,
-          departamento: deptoFinal,
-          localOcorrido: localFinal,
-          localEspecifico: localFinal,
-          atividade: atividade.trim() || undefined,
-          origem,
-          origemEmpresa: (origem === 'Cliente' || origem === 'Fornecedor' || origem === 'Empresa/Parceiro') ? (origemEmpresa.trim() || undefined) : undefined,
-          empresaOrigem: (origem === 'Cliente' || origem === 'Fornecedor' || origem === 'Empresa/Parceiro') ? (origemEmpresa.trim() || undefined) : undefined,
-          origemContexto: origem === 'Auditoria' ? (origemContexto.trim() || undefined) : undefined,
-          gravidade,
-          descricaoDesvio: (descricaoDesvio.trim() || titulo.trim()),
-          onde: localFinal,
-          quando: `${dataOcorrido || hojeStr} às ${agoraStr}`,
-          lote: lote.trim() || undefined,
-          quantidade: quantidade.trim() || undefined,
-          acaoImediataContencao: acaoImediataFinal,
-          responsavelInicial: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
-          responsavelEtapaAtual: responsavelInicial.trim() || (setorDestino ? `Liderança - ${setorDestino}` : 'Qualidade'),
-          prazoInicio: prazoInicio || undefined,
-          prazoInicial: prazoInicial || undefined,
-          tipoFalha: tipoFalha.trim() || undefined,
-          prazoEtapaAtual: prazoInicial || undefined,
-          proximaEntrega: 'Atribuição da condução e investigação',
-          evidenciasAnexo: evidenciasAnexo.trim() || undefined,
-          nivel: recomendarNivelNc(gravidade, false, envolveMaquina),
-          disposicao: disposicao === 'Outro' && disposicaoDescricaoOutro.trim() ? disposicaoDescricaoOutro.trim() as any : disposicao,
-          disposicaoOutros: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
-          disposicaoDescricaoOutro: disposicao === 'Outro' ? disposicaoDescricaoOutro.trim() : undefined,
-          disposicaoResponsavel: currentUserName,
-          disposicaoData: hojeStr,
-          envolveMaquina,
-          equipamentoId: maquinaSelecionada?.id,
-          equipamentoTag: maquinaSelecionada?.tag,
-          equipamentoNome: maquinaSelecionada?.description,
-          tipoFalhaMaquina: envolveMaquina ? tipoFalhaMaquina : undefined,
-          descricaoFalhaMaquina: envolveMaquina ? (descricaoFalhaMaquina.trim() || descricaoDesvio.trim()) : undefined,
-          ishikawa: existingRec?.ishikawa || {
-            metodo: [],
-            maquina: [],
-            maoDeObra: [],
-            material: [],
-            medicao: [],
-            meioAmbiente: [],
-            causaRaizConclusiva: '',
-            cincoPorques: { p1: '', r1: '', p2: '', r2: '', p3: '', r3: '', p4: '', r4: '', p5: '', r5: '', causaRaizFinal: '' }
-          },
-          fmea: existingRec?.fmea || [],
-          planos5W2H: existingRec?.planos5W2H || [],
-          eficacia: existingRec?.eficacia || { status: 'Pendente' },
-          status: existingRec?.status || 'ABERTA',
-          workflowStage: existingRec?.workflowStage || 'aberto',
-          statusGeral: existingRec?.statusGeral || 'Aberto',
-          criadoEm: existingRec?.criadoEm || nowIso,
-          atualizadoEm: nowIso,
-          criadoPor: existingRec?.criadoPor || currentUserName
-        };
-
-        // Salvar imediatamente nos registros do sistema para aparecer na tabela e visão geral
-        onSave(recordToSave);
-        setDraftRecordId(targetId);
-      }
-
-      const draftObj = {
-        draftRecordId: currentRecordId || undefined,
-        tipo: tipo || initialTipo || 'NC',
-        descricaoDesvio,
-        titulo,
-        acaoImediataTexto,
-        impactoCusto,
-        dataOcorrido,
-        setorEmitente,
-        setorDestino,
-        departamento: setorDestino || departamento,
-        localOcorrido: localOcorrido || localEspecifico,
-        localEspecifico: localEspecifico || localOcorrido,
-        atividade,
-        origem,
-        origemEmpresa,
-        origemContexto,
-        disposicao,
-        disposicaoDescricaoOutro,
-        lote,
-        quantidade,
-        prazoInicio,
-        prazoInicial,
-        tipoFalha,
-        gravidade,
-        responsavelInicial,
-        envolveMaquina,
-        selectedEquipamentoTag,
-        tipoFalhaMaquina,
-        descricaoFalhaMaquina,
-        gerarOsSimultanea,
-        evidenciasAnexo,
-        showAvancado,
-        isConfigSlaExpanded,
-        slaCustomAtivo,
-        slaHorasUteis,
-        slaDiasUteis,
-        slaHoraInicio,
-        slaHoraFim,
-        slaIgnoraFeriados,
-        scrollPosition: formScrollRef.current ? formScrollRef.current.scrollTop : 0,
-        salvoEm: new Date().toISOString()
-      };
-
-      try {
-        localStorage.setItem(currentDraftKey, JSON.stringify(draftObj));
-      } catch (storageErr) {
-        console.warn('Falha ao salvar rascunho no localStorage:', storageErr);
-      }
-
-      setHasDraft(true);
-      const horario = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      setDraftSavedAt(horario);
-
-      if (fecharAposSalvar) {
-        setShowConfirmDiscard(false);
-        onClose();
-      } else if (manual) {
-        setToastDraftMsg('Progresso salvo com sucesso! Ocorrência inserida nos Registros. Você pode fechar e continuar de onde parou a qualquer momento.');
-        setTimeout(() => setToastDraftMsg(null), 3500);
-      }
-    } catch (_) { }
-  };
-
-  // Auto-save inteligente a cada 1.2 segundos após alterações
-  useEffect(() => {
-    if (!isOpen) return;
-    const timer = setTimeout(() => {
-      salvarRascunho(false, false);
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [
-    isOpen,
-    titulo,
-    descricaoDesvio,
-    acaoImediataTexto,
-    impactoCusto,
-    dataOcorrido,
-    setorEmitente,
-    setorDestino,
-    localOcorrido,
-    localEspecifico,
-    atividade,
-    origem,
-    origemEmpresa,
-    origemContexto,
-    disposicao,
-    disposicaoDescricaoOutro,
-    lote,
-    quantidade,
-    prazoInicio,
-    prazoInicial,
-    tipoFalha,
-    gravidade,
-    responsavelInicial,
-    envolveMaquina,
-    selectedEquipamentoTag,
-    tipoFalhaMaquina,
-    descricaoFalhaMaquina,
-    gerarOsSimultanea,
-    evidenciasAnexo,
-    showAvancado,
-    slaCustomAtivo,
-    slaHorasUteis,
-    slaDiasUteis,
-    slaHoraInicio,
-    slaHoraFim,
-    slaIgnoraFeriados
-  ]);
-
+  // Descartar e limpar quaisquer rascunhos residuais sem enviar para a fila nem consumir sequência
   const descartarRascunho = () => {
-    try {
-      const currentDraftKey = `capri_ncac2_draft_${tipo || initialTipo || 'NC'}`;
-      localStorage.removeItem(currentDraftKey);
-      setHasDraft(false);
-      setDraftSavedAt(null);
-      resetFormState();
-      setToastDraftMsg('Rascunho descartado com sucesso. O formulário foi reiniciado do zero.');
-      setTimeout(() => setToastDraftMsg(null), 3000);
-    } catch (_) { }
+    clearResidualNcAc2Drafts();
+    setConfirmarDuplicidade(false);
+    resetFormState();
   };
 
   // Atualiza dados da máquina selecionada
@@ -1300,9 +976,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     descricaoFalhaMaquina
   ]);
 
-  // Fechamento forçado (limpa tudo e fecha)
+  // Fechamento forçado (limpa rascunhos residuais, reseta formulário e fecha)
   const handleForceCloseModal = () => {
-    salvarRascunho(false);
+    clearResidualNcAc2Drafts();
+    setConfirmarDuplicidade(false);
+    resetFormState();
     setShowConfirmDiscard(false);
     onClose();
   };
@@ -1334,12 +1012,12 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
   const handleCloseModal = handleRequestCloseModal;
 
-  // Resetar completamente o formulário e status sempre que isOpen mudar
+  // Resetar completamente o formulário e limpar rascunhos sempre que isOpen mudar
   useEffect(() => {
-    if (isOpen) {
-      setShowConfirmDiscard(false);
-    } else {
-      setShowConfirmDiscard(false);
+    setShowConfirmDiscard(false);
+    setConfirmarDuplicidade(false);
+    clearResidualNcAc2Drafts();
+    if (!isOpen) {
       resetFormState();
     }
   }, [isOpen]);
@@ -1376,17 +1054,33 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
     };
   }, [isOpen, isSubmitting, isLocalDropdownOpen, showConfirmDiscard, hasUnsavedChanges]);
 
+  // Trava anti-duplicidade em tempo real (título, descrição ou chaves numéricas)
+  const possiveisDuplicidades = useMemo(() => {
+    if (!isOpen) return [];
+    return encontrarPossiveisDuplicidadesNcAc2(
+      titulo,
+      descricaoDesvio,
+      draftRecordId || undefined,
+      records || []
+    );
+  }, [isOpen, titulo, descricaoDesvio, draftRecordId, records]);
+
+  useEffect(() => {
+    setConfirmarDuplicidade(false);
+  }, [titulo, descricaoDesvio]);
+
   // Ocorrências semelhantes em tempo real para alerta de reincidência (Item 28)
   const ocorrenciasSemelhantes = useMemo(() => {
     if (!isOpen) return [];
+    const dupIds = new Set(possiveisDuplicidades.map(d => d.id));
     return encontrarOcorrenciasSemelhantes(
       titulo || descricaoDesvio,
       setorDestino || departamento,
       maquinaSelecionada?.id,
       undefined,
       records || []
-    );
-  }, [isOpen, titulo, descricaoDesvio, setorDestino, departamento, maquinaSelecionada, records]);
+    ).filter(r => !dupIds.has(r.id));
+  }, [isOpen, titulo, descricaoDesvio, setorDestino, departamento, maquinaSelecionada, records, possiveisDuplicidades]);
 
   if (!isOpen) return null;
 
@@ -1396,6 +1090,14 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
 
     if (!titulo.trim() && !descricaoDesvio.trim()) {
       setErro('Por favor, informe o título da ocorrência ou a descrição detalhada do que ocorreu.');
+      return;
+    }
+
+    if (possiveisDuplicidades.length > 0 && !confirmarDuplicidade) {
+      const ref = possiveisDuplicidades[0];
+      setErro(
+        `Possível duplicidade detectada com ${ref.numRegistro} ("${ref.titulo || ref.descricaoDesvio}"). Verifique a ocorrência em aberto acima ou marque a confirmação de abertura antes de salvar.`
+      );
       return;
     }
 
@@ -1936,7 +1638,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
             {/* Formulário */}
             <form ref={formScrollRef} onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
 
-              {/* Toast de notificação de rascunho */}
               {toastDraftMsg && (
                 <div className="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold shadow-md flex items-center justify-between animate-fadeIn">
                   <div className="flex items-center gap-2">
@@ -1948,47 +1649,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   </button>
                 </div>
               )}
-
-              {/* Banner de Rascunho Recuperado */}
-              {hasDraft && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 animate-fadeIn">
-                  <div className="flex items-center gap-2">
-                    <Bookmark size={15} className="text-amber-600 shrink-0" />
-                    <span>
-                      <strong>Rascunho recuperado</strong> {draftSavedAt ? `(salvo às ${draftSavedAt})` : ''} • Você está continuando exatamente de onde parou.
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => salvarRascunho(true, false)}
-                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
-                      title="Salvar rascunho imediatamente e continuar editando"
-                    >
-                      <Bookmark size={12} />
-                      <span>Salvar rascunho</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => salvarRascunho(true, true)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition cursor-pointer flex items-center gap-1 shadow-sm"
-                      title="Salvar progresso e fechar o formulário com segurança"
-                    >
-                      <Save size={12} />
-                      <span>Salvar e Sair</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={descartarRascunho}
-                      className="px-2.5 py-1 rounded-lg border border-amber-600/40 hover:bg-amber-500/20 text-amber-900 dark:text-amber-100 font-bold text-[11px] transition cursor-pointer"
-                      title="Descartar este rascunho e recomeçar do zero"
-                    >
-                      Descartar Rascunho
-                    </button>
-                  </div>
-                </div>
-              )}
-
 
               {erro && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center space-x-2">
@@ -2179,6 +1839,46 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                     onChange={(e) => setTitulo(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
                   />
+                  {possiveisDuplicidades.length > 0 && (
+                    <div className="mt-2 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200 text-[11px] space-y-2 animate-fade-in">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-bold">
+                          <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                          <span>
+                            Possível duplicidade detectada ({possiveisDuplicidades.length} ocorrência(s) em aberto)
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-rose-700 dark:text-rose-300 font-bold bg-rose-200/60 dark:bg-rose-900/60 px-2 py-0.5 rounded">
+                          Trava Anti-Duplicidade
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 max-h-28 overflow-y-auto pl-2 border-l-2 border-rose-400 dark:border-rose-600">
+                        {possiveisDuplicidades.slice(0, 4).map((dup) => (
+                          <div key={dup.id} className="text-[10px]">
+                            <strong className="font-mono text-rose-700 dark:text-rose-300">{dup.numRegistro}</strong>
+                            <span className="mx-1 text-slate-400">•</span>
+                            <span className="font-semibold">{dup.status}</span>
+                            <span className="mx-1 text-slate-400">•</span>
+                            <span>{dup.titulo || dup.descricaoDesvio}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <label className="flex items-start gap-2 pt-1.5 border-t border-rose-200 dark:border-rose-800 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={confirmarDuplicidade}
+                          onChange={(e) => setConfirmarDuplicidade(e.target.checked)}
+                          className="mt-0.5 rounded border-rose-400 text-rose-600 focus:ring-rose-500"
+                        />
+                        <span className="text-[11px] font-semibold">
+                          Confirmo que verifiquei a(s) ocorrência(s) em aberto acima e desejo registrar uma nova ocorrência mesmo assim.
+                        </span>
+                      </label>
+                    </div>
+                  )}
+
                   {ocorrenciasSemelhantes.length > 0 && (
                     <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] space-y-2 animate-fade-in">
                       <div className="flex items-center justify-between gap-2">
@@ -2980,26 +2680,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => salvarRascunho(true, true)}
-                      disabled={isSubmitting}
-                      className="flex-1 sm:flex-initial px-3.5 py-2.5 min-h-[44px] rounded-xl border border-emerald-500/50 bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center justify-center gap-1.5 text-xs cursor-pointer active:scale-98 shadow-sm"
-                      title="Salvar o progresso e fechar para continuar depois de onde parou exatamente"
-                    >
-                      <Save size={14} className="text-white" />
-                      <span>Salvar e Sair</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => salvarRascunho(true, false)}
-                      disabled={isSubmitting}
-                      className="flex-1 sm:flex-initial px-3.5 py-2.5 min-h-[44px] rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold transition flex items-center justify-center gap-1.5 text-xs cursor-pointer active:scale-98"
-                      title="Salvar rascunho e continuar preenchendo nesta tela"
-                    >
-                      <Bookmark size={14} />
-                      <span>Salvar Rascunho</span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={handleCloseModal}
                       disabled={isSubmitting}
                       className="px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold transition disabled:opacity-50 cursor-pointer active:scale-98"
@@ -3049,11 +2729,11 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
               <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
                 <AlertTriangle className="w-6 h-6 shrink-0" />
                 <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
-                  Salvar progresso antes de sair?
+                  Descartar alterações e sair?
                 </h3>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Você possui dados preenchidos no formulário de {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}. Deseja salvar seu progresso para continuar exatamente de onde parou depois?
+                Você possui dados preenchidos no formulário de {isOM ? 'Oportunidade de Melhoria' : 'Não Conformidade'}. Se sair agora sem finalizar o registro, os dados digitados serão descartados.
               </p>
               <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                 <button
@@ -3073,16 +2753,6 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
                   className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold transition cursor-pointer shadow-lg shadow-rose-600/20 text-xs"
                 >
                   Descartar e Sair
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    salvarRascunho(true, true);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition cursor-pointer shadow-lg shadow-emerald-600/20 text-xs flex items-center gap-1.5"
-                >
-                  <Save size={13} />
-                  <span>Salvar e Sair</span>
                 </button>
               </div>
             </div>
