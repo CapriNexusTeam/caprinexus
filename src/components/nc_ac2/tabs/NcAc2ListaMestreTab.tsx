@@ -554,7 +554,6 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
   const [planoFilter, setPlanoFilter] = useState<'todos' | 'em_andamento' | 'atrasadas' | 'proximos' | null>(() => filtrosAtivos?.planoFilter || null);
   const [sortBy, setSortBy] = useState<'data' | 'id'>('data');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-  const [dataOrder, setDataOrder] = useState<'desc' | 'asc'>('desc');
 
   // Consumir atalho disparado por KPI da Visão Geral (execução one-shot)
   React.useEffect(() => {
@@ -863,13 +862,22 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
             if (periodoDataFim && recYmd > periodoDataFim) matchPeriodo = false;
           }
         }
-      } else if (periodoFilter !== 'TODOS' && r.dataAbertura) {
-        const dataAberturaDate = new Date(r.dataAbertura);
-        const diffDias = (hoje.getTime() - dataAberturaDate.getTime()) / (1000 * 60 * 60 * 24);
+      } else if (periodoFilter !== 'TODOS') {
+        const recYmd =
+          normalizeDateToYmd(r.dataAbertura) ||
+          normalizeDateToYmd(r.dataOcorrido) ||
+          normalizeDateToYmd(r.opened_at) ||
+          normalizeDateToYmd(r.criadoEm);
+        if (recYmd) {
+          const dataAberturaDate = new Date(`${recYmd}T00:00:00`);
+          const diffDias = (hoje.getTime() - dataAberturaDate.getTime()) / (1000 * 60 * 60 * 24);
 
-        if (periodoFilter === '30DIAS') matchPeriodo = diffDias <= 30;
-        else if (periodoFilter === '90DIAS') matchPeriodo = diffDias <= 90;
-        else if (periodoFilter === 'ANO') matchPeriodo = dataAberturaDate.getFullYear() === hoje.getFullYear();
+          if (periodoFilter === '30DIAS') matchPeriodo = diffDias <= 30;
+          else if (periodoFilter === '90DIAS') matchPeriodo = diffDias <= 90;
+          else if (periodoFilter === 'ANO') matchPeriodo = dataAberturaDate.getFullYear() === hoje.getFullYear();
+        } else {
+          matchPeriodo = false;
+        }
       }
 
       // Filtro contextual de planos 5W2H
@@ -1551,15 +1559,22 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         setSortBy('data');
                         setSortOrder('desc');
                       }
-                      setDataOrder(prev => prev === 'desc' ? 'asc' : 'desc');
                     }}
-                    title={`Clique para ordenar por data: atualmente ${sortBy === 'data' && sortOrder === 'desc' ? 'mais recente primeiro' : 'mais antiga primeiro'}`}
+                    title={
+                      sortBy === 'data'
+                        ? `Clique para ordenar por data: atualmente ${sortOrder === 'desc' ? 'mais recente primeiro' : 'mais antiga primeiro'}`
+                        : 'Clique para ordenar por data (mais recente primeiro)'
+                    }
                   >
                     <div className="inline-flex items-center gap-1.5 justify-center">
                       <span>Data</span>
-                      {sortBy === 'data' && (
-                        <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs">
+                      {sortBy === 'data' ? (
+                        <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs" aria-hidden="true">
                           {sortOrder === 'desc' ? '▼' : '▲'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 group-hover:text-slate-300 font-mono text-[10px]" aria-hidden="true">
+                          ↕
                         </span>
                       )}
                     </div>
@@ -1576,13 +1591,21 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         setSortOrder('desc');
                       }
                     }}
-                    title={`Clique para ordenar numericamente por ID: atualmente ${sortBy === 'id' && sortOrder === 'desc' ? 'maior para menor' : 'menor para maior'}`}
+                    title={
+                      sortBy === 'id'
+                        ? `Clique para ordenar numericamente por ID: atualmente ${sortOrder === 'desc' ? 'maior para menor' : 'menor para maior'}`
+                        : 'Clique para ordenar numericamente por ID (maior para menor)'
+                    }
                   >
                     <div className="inline-flex items-center justify-center gap-1.5">
                       <span>ID / Título</span>
-                      {sortBy === 'id' && (
-                        <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs">
+                      {sortBy === 'id' ? (
+                        <span className="text-amber-400 group-hover:text-amber-300 font-mono font-black text-xs" aria-hidden="true">
                           {sortOrder === 'desc' ? '▼' : '▲'}
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 group-hover:text-slate-300 font-mono text-[10px]" aria-hidden="true">
+                          ↕
                         </span>
                       )}
                     </div>
@@ -1686,7 +1709,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                           className="py-3 px-2 text-center text-slate-700 dark:text-slate-300 whitespace-nowrap font-mono text-[11px]"
                           style={{ width: `${colWidths.data}px`, minWidth: `${colWidths.data}px`, maxWidth: `${colWidths.data}px` }}
                         >
-                          {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
+                          {(() => {
+                            const ymd = normalizeDateToYmd(rec.dataAbertura) || normalizeDateToYmd(rec.dataOcorrido) || normalizeDateToYmd(rec.criadoEm);
+                            return ymd ? ymd.split('-').reverse().join('/') : '-';
+                          })()}
                         </td>
 
                         {/* 2. ID / TÍTULO (Linha 1 = ID + Pendências; Linha 2 = Título -> Dossiê) */}
@@ -2040,7 +2066,10 @@ export const NcAc2ListaMestreTab: React.FC<NcAc2ListaMestreTabProps> = ({
                         })()}
 
                         <span className="text-[10px] text-slate-400 font-mono">
-                          {rec.dataAbertura ? rec.dataAbertura.split('-').reverse().join('/') : '-'}
+                          {(() => {
+                            const ymd = normalizeDateToYmd(rec.dataAbertura) || normalizeDateToYmd(rec.dataOcorrido) || normalizeDateToYmd(rec.criadoEm);
+                            return ymd ? ymd.split('-').reverse().join('/') : '-';
+                          })()}
                         </span>
                       </div>
 

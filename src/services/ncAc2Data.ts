@@ -2424,16 +2424,32 @@ export function compareNcAc2Records(
     if (seqA !== seqB) {
       return isDesc ? seqB - seqA : seqA - seqB;
     }
-    return 0;
+    return isDesc
+      ? (b.criadoEm || b.id || '').localeCompare(a.criadoEm || a.id || '')
+      : (a.criadoEm || a.id || '').localeCompare(b.criadoEm || b.id || '');
   }
 
-  // Ordenação por Data (padrão)
-  const dateA = a.dataAbertura || a.dataOcorrido || a.criadoEm || '';
-  const dateB = b.dataAbertura || b.dataOcorrido || b.criadoEm || '';
-  const dateCmp = isDesc ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
-  if (dateCmp !== 0) return dateCmp;
+  // Ordenação por Data (padrão) normalizada em YYYY-MM-DD
+  const dateA =
+    normalizeDateToYmd(a.dataAbertura) ||
+    normalizeDateToYmd(a.dataOcorrido) ||
+    normalizeDateToYmd(a.opened_at) ||
+    normalizeDateToYmd(a.criadoEm) ||
+    '';
+  const dateB =
+    normalizeDateToYmd(b.dataAbertura) ||
+    normalizeDateToYmd(b.dataOcorrido) ||
+    normalizeDateToYmd(b.opened_at) ||
+    normalizeDateToYmd(b.criadoEm) ||
+    '';
 
-  // Desempate estável pelo ID numérico
+  if (dateA !== dateB) {
+    if (!dateA) return 1;
+    if (!dateB) return -1;
+    return isDesc ? dateB.localeCompare(dateA) : dateA.localeCompare(dateB);
+  }
+
+  // Desempate estável pelo ID numérico (ex.: NC52 acima de NC47 na mesma data)
   const tipoA = a.tipo === 'OM' ? 'OM' : 'NC';
   const tipoB = b.tipo === 'OM' ? 'OM' : 'NC';
   if (tipoA !== tipoB) {
@@ -2441,7 +2457,12 @@ export function compareNcAc2Records(
   }
   const seqA = getNcAc2SequenceNumber(a);
   const seqB = getNcAc2SequenceNumber(b);
-  return isDesc ? seqB - seqA : seqA - seqB;
+  if (seqA !== seqB) {
+    return isDesc ? seqB - seqA : seqA - seqB;
+  }
+  return isDesc
+    ? (b.criadoEm || b.id || '').localeCompare(a.criadoEm || a.id || '')
+    : (a.criadoEm || a.id || '').localeCompare(b.criadoEm || b.id || '');
 }
 
 export interface NcAc2PendenciasInfo {
