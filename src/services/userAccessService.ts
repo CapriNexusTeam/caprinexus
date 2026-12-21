@@ -506,18 +506,24 @@ export interface UserAccessMutationResult {
 
 function normalizeFetchedUser(u: any): AppUser {
   const rawStatus = String(u?.status ?? '').trim().toLowerCase();
+  const isPending =
+    rawStatus === 'pending' ||
+    rawStatus === 'pendente' ||
+    rawStatus === 'aguardando_liberacao';
   const isInactive =
-    u?.active === 0 ||
-    u?.active === false ||
-    u?.ativo === false ||
-    rawStatus === 'inativo' ||
-    rawStatus === 'bloqueado';
+    !isPending && (
+      u?.active === 0 ||
+      u?.active === false ||
+      u?.ativo === false ||
+      rawStatus === 'inativo' ||
+      rawStatus === 'bloqueado'
+    );
 
-  const normalizedStatus: AppUser['status'] = isInactive
-    ? 'Inativo'
-    : (rawStatus === 'pending' || rawStatus === 'pendente' || rawStatus === 'aguardando_liberacao'
-        ? (u.status as AppUser['status'])
-        : 'Ativo');
+  const normalizedStatus: AppUser['status'] = isPending
+    ? (u.status as AppUser['status'])
+    : isInactive
+      ? 'Inativo'
+      : 'Ativo';
 
   const parseJsonValue = <T,>(val: unknown, fallback: T): T => {
     let cur: unknown = val;

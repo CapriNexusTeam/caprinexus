@@ -535,55 +535,53 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     throw new Error('Usuário não cadastrado. Entre em contato com o administrador.');
   }, [getStoredAccounts, saveStoredAccounts]);
 
-  // Função de Solicitar Acesso (Cria usuário pendente de aprovação pelos administradores)
+  // Função de Solicitar Acesso (Cria usuário pendente de aprovação pelos administradores no Turso)
   const handleRequestAccess = useCallback(async (username: string, pass: string, fullName?: string): Promise<void> => {
     setLoginError(null);
-    const cleanUser = username.trim().toLowerCase().replace(/\s+/g, '.');
+    const cleanUser = username.trim().toLowerCase().replace(/^@+/, '').replace(/\s+/g, '.');
 
     if (cleanUser === 'developments' || cleanUser === MASTER_ADMIN_EMAIL.toLowerCase()) {
       throw new Error('Este nome de usuário é reservado ao Administrador.');
     }
 
-    const accounts = getStoredAccounts();
-    const jaExiste = accounts.some(a => 
-      a.user.username?.toLowerCase() === cleanUser || 
-      a.user.email?.toLowerCase() === `${cleanUser}@caprinexus.local` ||
-      a.user.email?.toLowerCase() === `${cleanUser}@capricorniocoffees.com.br`
-    );
+    const candidateEmail = `${cleanUser}@caprinexus.local`;
+    const cleanName = fullName?.trim() || cleanUser;
 
-    if (jaExiste) {
-      throw new Error(`O usuário "${cleanUser}" já está cadastrado no sistema.`);
+    let apiRes: Response;
+    try {
+      apiRes = await fetch('/api/user-access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'request_access',
+          username: cleanUser,
+          email: candidateEmail,
+          fullName: cleanName,
+          password: pass
+        })
+      });
+    } catch {
+      throw new Error('Não foi possível conectar ao servidor para registrar a solicitação. Tente novamente.');
     }
 
-    const candidateEmail = `${cleanUser}@caprinexus.local`;
-    const targetUid = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const apiData = await apiRes.json().catch(() => ({}));
+    if (!apiRes.ok || !apiData?.success || !apiData?.user) {
+      throw new Error(apiData?.error || `Falha ao registrar solicitação no servidor (HTTP ${apiRes.status}).`);
+    }
 
-    // Cria perfil pendente conforme regras de segurança (sem permissões até aprovação do admin)
-    const newUser: AppUser = {
-      id: targetUid,
-      username: cleanUser,
-      email: candidateEmail,
-      name: fullName || cleanUser,
-      displayName: fullName || cleanUser,
-      role: 'requester',
-      specialty: fullName || cleanUser,
-      cargo: 'Solicitante de Acesso',
-      status: 'pending',
-      useCustomPermissions: true,
-      permissions: {},
-      favoriteAssets: []
-    };
-
-    // Salva no catálogo local como pendente de contingência (sem senha em texto plano)
+    const createdUser: AppUser = apiData.user;
+    const accounts = getStoredAccounts().filter(
+      a => a.user.username?.toLowerCase() !== cleanUser && a.user.id !== createdUser.id
+    );
     const hashedPass = await hashLocalPassword(pass);
     accounts.push({
-      user: newUser,
+      user: createdUser,
       passwordHash: hashedPass
     });
     saveStoredAccounts(accounts);
 
     // Notifica administradores em tempo real via canal de sincronização
-    systemSyncService.publishSystemUpdate('CONFIG', 'users', { userId: targetUid }).catch(() => {});
+    systemSyncService.publishSystemUpdate('CONFIG', 'users', { userId: createdUser.id }).catch(() => {});
   }, [getStoredAccounts, saveStoredAccounts]);
 
   // Logout Oficial Seguro

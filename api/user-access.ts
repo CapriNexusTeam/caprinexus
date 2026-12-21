@@ -2,6 +2,7 @@
 // Vercel Serverless Function — Gerenciamento Seguro de Permissões e Reset de Senha exclusivamente via Turso libSQL
 // Sem dependências de Firebase / Firebase Admin SDK.
 
+import * as crypto from 'node:crypto';
 import { createClient } from '@libsql/client/web';
 import {
   authenticateAndLoadUser,
@@ -55,6 +56,28 @@ export interface RequestIdentity {
 
 export interface TursoQueryExecutor {
   execute: (query: { sql: string; args?: any[] }) => Promise<{ rows: any[]; rowsAffected?: number }>;
+}
+
+const SCRYPT_PREFIX = 'scrypt$';
+
+function hashPasswordScrypt(plain: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(plain, salt, 64).toString('hex');
+  return `${SCRYPT_PREFIX}${salt}$${derived}`;
+}
+
+function verifyPasswordScrypt(plain: string, stored: string): boolean {
+  try {
+    const parts = stored.split('$');
+    if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+    const [, salt, expectedHex] = parts;
+    if (!salt || !expectedHex) return false;
+    const derivedBuf = crypto.scryptSync(plain, salt, 64);
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    return derivedBuf.length === expectedBuf.length && crypto.timingSafeEqual(derivedBuf, expectedBuf);
+  } catch {
+    return false;
+  }
 }
 
 function normalizeText(value: unknown): string {
@@ -327,6 +350,14 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
               ) {
                 continue;
               }
+              const rawDocStatus = String(parsed.status || '').trim();
+              const rawDocStatusNorm = normalizeText(rawDocStatus);
+              const resolvedDocStatus =
+                parsed.active === false || rawDocStatusNorm === 'inativo' || rawDocStatusNorm === 'bloqueado'
+                  ? 'Inativo'
+                  : (rawDocStatusNorm === 'pendente' || rawDocStatusNorm === 'pending' || rawDocStatusNorm === 'aguardando_liberacao'
+                      ? (rawDocStatus || 'Pendente')
+                      : 'Ativo');
               const mapped = mapTursoRowToUser({
                 id,
                 name: parsed.displayName || parsed.name || parsed.Nome || username,
@@ -334,7 +365,7 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
                 username,
                 email,
                 role: parsed.role || parsed.Cargo || 'requester',
-                status: parsed.active === false || String(parsed.status || '').toLowerCase() === 'inativo' ? 'Inativo' : 'Ativo',
+                status: resolvedDocStatus,
                 use_custom_permissions: parsed.useCustomPermissions !== false ? 1 : 0,
                 force_password_change: parsed.forcePasswordChange ? 1 : 0,
                 allowed_modules: JSON.stringify(Array.isArray(parsed.allowedModules) ? parsed.allowedModules : []),
@@ -422,11 +453,12 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
         } catch (_) { }
 
         const savedPass = String(row.password_plain || rawExtra.password || rawExtra.senha || '');
+        const isScrypt = savedPass.startsWith(SCRYPT_PREFIX);
         const isDefaultZeroPass = (p: string) => p === '000' || p === '0000' || p === '000000';
-        const passMatched =
-          (savedPass && (pass === savedPass || (isDefaultZeroPass(savedPass) && isDefaultZeroPass(pass)))) ||
-          (!savedPass && (pass === '123' || isDefaultZeroPass(pass))) ||
-          isDefaultZeroPass(pass);
+        const passMatched = isScrypt
+          ? verifyPasswordScrypt(pass, savedPass)
+          : (savedPass && (pass === savedPass || (isDefaultZeroPass(savedPass) && isDefaultZeroPass(pass)))) ||
+            (!savedPass && (pass === '123' || isDefaultZeroPass(pass)));
 
         if (!passMatched) {
           return res.status(200).json({
@@ -434,6 +466,19 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
             code: 'INVALID_PASSWORD',
             error: 'Usuário ou senha inválidos.'
           });
+        }
+
+        // Upgrade transparente para hash scrypt quando senha pessoal em texto plano é validada com sucesso
+        if (savedPass && !isScrypt && !isDefaultZeroPass(savedPass)) {
+          try {
+            const upgradedHash = hashPasswordScrypt(pass);
+            await client.execute({
+              sql: `UPDATE capri_users SET password_plain = ? WHERE id = ?`,
+              args: [upgradedHash, String(row.id)]
+            });
+          } catch (_) {
+            // Nunca bloqueia o login caso o upgrade oportunista falhe
+          }
         }
 
         const stNorm = normalizeText(row.status || rawExtra.status || 'ativo');
@@ -475,6 +520,133 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           success: true,
           sessionToken,
           user: mappedUser
+        });
+      }
+
+      if (rawAction === 'request_access') {
+        const cleanUsername = normalizeUsernameValue(body.username || body.identifier || '');
+        const cleanFullName = String(body.fullName || body.name || body.displayName || cleanUsername).trim();
+        const rawPassword = String(body.password || '');
+
+        if (!cleanUsername || cleanUsername.length < 3) {
+          return res.status(400).json({ error: 'Informe um nome de usuário válido (mínimo 3 caracteres).' });
+        }
+        if (
+          ADMIN_USERNAMES.has(cleanUsername) ||
+          ADMIN_EMAILS.has(normalizeEmailValue(body.email)) ||
+          cleanUsername === 'developments'
+        ) {
+          return res.status(403).json({ error: 'Este nome de usuário é reservado ao Administrador.' });
+        }
+        if (rawPassword.trim().length < 4) {
+          return res.status(400).json({ error: 'A senha deve ter pelo menos 4 caracteres.' });
+        }
+
+        const candidateEmail = normalizeEmailValue(body.email) || `${cleanUsername}@caprinexus.local`;
+        const [existingCapriRs, existingUsersRs] = await Promise.all([
+          client.execute({
+            sql: `
+              SELECT id FROM capri_users
+              WHERE LOWER(TRIM(REPLACE(username, '@', ''))) = ?
+                 OR (email IS NOT NULL AND LOWER(TRIM(email)) = ?)
+              LIMIT 1
+            `,
+            args: [cleanUsername, candidateEmail]
+          }),
+          client.execute({
+            sql: `
+              SELECT id FROM users
+              WHERE LOWER(TRIM(REPLACE(username, '@', ''))) = ?
+                 OR (email IS NOT NULL AND LOWER(TRIM(email)) = ?)
+              LIMIT 1
+            `,
+            args: [cleanUsername, candidateEmail]
+          }).catch(() => ({ rows: [] as any[] }))
+        ]);
+
+        if ((existingCapriRs.rows && existingCapriRs.rows.length > 0) || (existingUsersRs.rows && existingUsersRs.rows.length > 0)) {
+          return res.status(409).json({ error: `O usuário "${cleanUsername}" já está cadastrado no sistema.` });
+        }
+
+        const nowIso = new Date().toISOString();
+        const targetUid = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+        const passwordHash = hashPasswordScrypt(rawPassword);
+
+        const pendingUserPayload = {
+          id: targetUid,
+          username: cleanUsername,
+          email: candidateEmail,
+          name: cleanFullName || cleanUsername,
+          displayName: cleanFullName || cleanUsername,
+          role: 'requester',
+          cargo: 'Solicitante de Acesso',
+          specialty: cleanFullName || cleanUsername,
+          status: 'Pendente',
+          ativo: false,
+          isMaster: false,
+          isAdmin: false,
+          forcePasswordChange: false,
+          useCustomPermissions: true,
+          allowedModules: [],
+          specialCapabilities: [],
+          permissions: {},
+          rdvAccess: {},
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+
+        await client.execute({
+          sql: `
+            INSERT INTO capri_users (
+              id, username, email, name, display_name, role, status,
+              password_plain, force_password_change, use_custom_permissions,
+              allowed_modules, special_capabilities, permissions, rdv_access,
+              raw_data, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'requester', 'Pendente', ?, 0, 1, '[]', '[]', '{}', '{}', ?, ?, ?)
+          `,
+          args: [
+            targetUid,
+            cleanUsername,
+            candidateEmail,
+            cleanFullName || cleanUsername,
+            cleanFullName || cleanUsername,
+            passwordHash,
+            JSON.stringify(pendingUserPayload),
+            nowIso,
+            nowIso
+          ]
+        });
+
+        try {
+          await client.execute({
+            sql: `
+              INSERT INTO users (
+                id, username, email, name, role, active, permissions_json, password_hash, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, 'requester', 0, '{}', ?, ?, ?)
+            `,
+            args: [
+              targetUid,
+              cleanUsername,
+              candidateEmail,
+              cleanFullName || cleanUsername,
+              passwordHash,
+              nowIso,
+              nowIso
+            ]
+          });
+        } catch {
+          // Tabela users opcional dependendo da migração — capri_users já é a fonte principal
+        }
+
+        const freshRs = await client.execute({
+          sql: 'SELECT * FROM capri_users WHERE id = ? LIMIT 1',
+          args: [targetUid]
+        });
+        const createdUser = freshRs.rows?.[0] ? mapTursoRowToUser(freshRs.rows[0]) : pendingUserPayload;
+
+        return res.status(201).json({
+          success: true,
+          user: createdUser
         });
       }
 
@@ -522,13 +694,15 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           updatedAt: nowIso
         };
 
+        const hashedNextPass = hashPasswordScrypt(nextPass);
+
         await client.execute({
           sql: `
             UPDATE capri_users
             SET password_plain = ?, force_password_change = 0, raw_data = ?, updated_at = ?
             WHERE id = ?
           `,
-          args: [nextPass, JSON.stringify(nextCapriRaw), nowIso, String(capriRow.id)]
+          args: [hashedNextPass, JSON.stringify(nextCapriRaw), nowIso, String(capriRow.id)]
         });
 
         try {

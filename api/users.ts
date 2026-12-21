@@ -70,19 +70,25 @@ function sanitizeUserRow(row: any) {
   );
 
   const rawStatus = String(row?.status ?? cleanRaw.status ?? '').trim().toLowerCase();
+  const isPending =
+    rawStatus === 'pending' ||
+    rawStatus === 'pendente' ||
+    rawStatus === 'aguardando_liberacao';
   const isInactive =
-    row?.active === 0 ||
-    row?.active === false ||
-    cleanRaw.active === false ||
-    cleanRaw.ativo === false ||
-    rawStatus === 'inativo' ||
-    rawStatus === 'bloqueado';
+    !isPending && (
+      row?.active === 0 ||
+      row?.active === false ||
+      cleanRaw.active === false ||
+      cleanRaw.ativo === false ||
+      rawStatus === 'inativo' ||
+      rawStatus === 'bloqueado'
+    );
 
-  const normalizedStatus = isInactive
-    ? 'Inativo'
-    : (rawStatus === 'pending' || rawStatus === 'pendente' || rawStatus === 'aguardando_liberacao'
-        ? String(row?.status ?? cleanRaw.status)
-        : 'Ativo');
+  const normalizedStatus = isPending
+    ? String(row?.status ?? cleanRaw.status ?? 'Pendente')
+    : isInactive
+      ? 'Inativo'
+      : 'Ativo';
 
   return {
     ...cleanRaw,
@@ -156,9 +162,9 @@ export default async function handler(req: any, res: any) {
     }
     let verifiedUser = await authenticateAndLoadUser(req, client, parsedBody);
 
-    // Fallback seguro caso haja token legado no navegador: extrai identidade explícita de X-Capri-User / x-username / body
-    // e confirma diretamente no Turso (users e capri_users) se o operador ativo é administrador ou isMaster
-    if ((!verifiedUser || (!verifiedUser.isAdmin && !verifiedUser.isMaster)) && req.method !== 'GET') {
+    // Fallback apenas quando não há sessão Bearer válida (transição de sessões legadas no navegador),
+    // nunca permitindo que um usuário autenticado não-admin sobrescreva sua identidade via header.
+    if (!verifiedUser && req.method !== 'GET') {
       const noAuthReq = { ...req, headers: { ...(req.headers || {}), authorization: '', Authorization: '' } };
       const fallbackUser = await authenticateAndLoadUser(noAuthReq, client, parsedBody);
       if (fallbackUser && (fallbackUser.isAdmin || fallbackUser.isMaster)) {
@@ -306,15 +312,44 @@ export default async function handler(req: any, res: any) {
         existingCapriRow?.raw_data ?? existingUserRow?.raw_data,
         {}
       );
+      const isTargetMasterAccount =
+        resolvedUserId === 'master_developments_admin' ||
+        resolvedUsername === 'developments' ||
+        String(existingCapriRow?.email || existingUserRow?.email || '').trim().toLowerCase() === 'developments@capricorniocoffees.com.br' ||
+        Boolean(existingRaw.isMaster);
+
+      if (isTargetMasterAccount && !verifiedUser.isMaster) {
+        return res.status(403).json({
+          error: 'Acesso negado (403): Apenas a conta Master pode alterar configurações da conta Master.'
+        });
+      }
+
       const nowIso = new Date().toISOString();
 
-      const nextActive = body.active !== undefined
+      const nextActive = isTargetMasterAccount
+        ? 1
+        : body.active !== undefined
         ? (body.active === false || body.active === 0 ? 0 : 1)
         : (body.status !== undefined
             ? (String(body.status).trim().toLowerCase() === 'inativo' ? 0 : 1)
             : (existingUserRow?.active === 0 || String(existingCapriRow?.status || '').toLowerCase() === 'inativo' ? 0 : 1));
       const nextStatus = nextActive === 1 ? 'Ativo' : 'Inativo';
-      const nextRole = String(body.role ?? baseRow?.role ?? 'operador').trim() || 'operador';
+      const nextRole = isTargetMasterAccount
+        ? 'admin'
+        : String(body.role ?? baseRow?.role ?? 'operador').trim() || 'operador';
+
+      const requestedRoleNorm = normalizeAuthText(nextRole);
+      const isPromotingToAdminRole = ['admin', 'adm', 'adm master', 'admin master', 'administrador', 'super_admin', 'superadmin', 'super admin', 'master'].includes(requestedRoleNorm);
+      if (!verifiedUser.isAdmin && !verifiedUser.isMaster && (isPromotingToAdminRole || body.isMaster === true || body.isAdmin === true)) {
+        return res.status(403).json({
+          error: 'Acesso negado (403): Apenas administradores podem conceder perfil administrativo ou Master.'
+        });
+      }
+      if (!verifiedUser.isMaster && body.isMaster === true && !isTargetMasterAccount) {
+        return res.status(403).json({
+          error: 'Acesso negado (403): Apenas a conta Master pode conceder privilégio Master.'
+        });
+      }
       const nextName = String(body.name ?? baseRow?.name ?? resolvedUsername).trim();
       const nextEmail = String(body.email ?? baseRow?.email ?? `${resolvedUsername}@caprinexus.local`).trim().toLowerCase();
 
