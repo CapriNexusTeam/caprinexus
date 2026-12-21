@@ -300,16 +300,17 @@ export default async function handler(req: any, res: any) {
 
       let existingUserRow: any = usersMatchRs.rows?.[0] || null;
       let existingCapriRow: any = capriMatchRs.rows?.[0] || null;
+      let existingDocRow: { doc_id: string; parsed: Record<string, any> } | null = null;
 
       if (!existingUserRow && targetUsername) {
-        const allU = await client.execute({ sql: `SELECT * FROM users`, args: [] });
+        const allU = await client.execute({ sql: `SELECT * FROM users`, args: [] }).catch(() => ({ rows: [] as any[] }));
         const normTarget = normalizeAuthText(targetUsername);
         existingUserRow = (allU.rows || []).find(
           (r: any) => normalizeAuthText(r.username).replace(/^@+/, '') === normTarget
         ) || null;
       }
       if (!existingCapriRow && targetUsername) {
-        const allC = await client.execute({ sql: `SELECT * FROM capri_users`, args: [] });
+        const allC = await client.execute({ sql: `SELECT * FROM capri_users`, args: [] }).catch(() => ({ rows: [] as any[] }));
         const normTarget = normalizeAuthText(targetUsername);
         existingCapriRow = (allC.rows || []).find(
           (r: any) => normalizeAuthText(r.username).replace(/^@+/, '') === normTarget
@@ -317,22 +318,48 @@ export default async function handler(req: any, res: any) {
       }
 
       if (!existingUserRow && !existingCapriRow) {
+        try {
+          const docsRs = await client.execute({
+            sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users'`,
+            args: []
+          });
+          const normTarget = normalizeAuthText(targetUsername);
+          for (const row of docsRs.rows || []) {
+            const parsed = parseJsonSafe<Record<string, any>>((row as any).raw_data, {});
+            const docId = String((row as any).doc_id || parsed.id || '').trim();
+            const docUsername = normalizeAuthText(parsed.username || '').replace(/^@+/, '');
+            const docEmail = String(parsed.email || '').trim().toLowerCase();
+            if (
+              (targetId && (docId === targetId || String(parsed.id || '').trim() === targetId)) ||
+              (normTarget && docUsername === normTarget) ||
+              (targetEmail && docEmail === targetEmail)
+            ) {
+              existingDocRow = { doc_id: docId, parsed };
+              break;
+            }
+          }
+        } catch { }
+      }
+
+      if (!existingUserRow && !existingCapriRow && !existingDocRow) {
         return res.status(404).json({
           error: `Usuário não encontrado no Turso (id=${targetId || '-'}, username=${targetUsername || '-'}).`
         });
       }
 
-      const baseRow = existingUserRow || existingCapriRow;
-      const resolvedUserId = String(existingUserRow?.id || existingCapriRow?.id || targetId);
-      const resolvedCapriId = String(existingCapriRow?.id || existingUserRow?.id || targetId);
+      const baseRow = existingUserRow || existingCapriRow || existingDocRow?.parsed;
+      const resolvedUserId = String(existingUserRow?.id || existingCapriRow?.id || existingDocRow?.parsed?.id || existingDocRow?.doc_id || targetId);
+      const resolvedCapriId = String(existingCapriRow?.id || existingUserRow?.id || existingDocRow?.parsed?.id || existingDocRow?.doc_id || targetId);
       const resolvedUsername = String(
-        existingUserRow?.username || existingCapriRow?.username || targetUsername || resolvedUserId
+        existingUserRow?.username || existingCapriRow?.username || existingDocRow?.parsed?.username || targetUsername || resolvedUserId
       ).trim().toLowerCase().replace(/^@+/, '');
 
-      const existingRaw = parseJsonSafe<Record<string, any>>(
-        existingCapriRow?.raw_data ?? existingUserRow?.raw_data,
-        {}
-      );
+      const existingRaw = existingDocRow
+        ? existingDocRow.parsed
+        : parseJsonSafe<Record<string, any>>(
+            existingCapriRow?.raw_data ?? existingUserRow?.raw_data,
+            {}
+          );
       const isTargetMasterAccount =
         resolvedUserId === 'master_developments_admin' ||
         resolvedUsername === 'developments' ||
@@ -480,6 +507,115 @@ export default async function handler(req: any, res: any) {
           ]
         });
         totalAffected += Number(cRes.rowsAffected || 0);
+      }
+
+      if (existingDocRow && !existingUserRow && !existingCapriRow) {
+        const capsJson = JSON.stringify(nextCaps || []);
+        const docPassword = String(
+          existingDocRow.parsed.passwordHash ||
+          existingDocRow.parsed.password_hash ||
+          existingDocRow.parsed.password ||
+          existingDocRow.parsed.password_plain ||
+          ''
+        );
+        const forcePwdChange = existingDocRow.parsed.forcePasswordChange ? 1 : 0;
+
+        try {
+          const cUpsert = await client.execute({
+            sql: `
+              INSERT INTO capri_users (
+                id, username, email, name, display_name, role, status,
+                password_plain, force_password_change, use_custom_permissions,
+                allowed_modules, special_capabilities, permissions, rdv_access,
+                raw_data, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                email = excluded.email,
+                name = excluded.name,
+                display_name = excluded.display_name,
+                role = excluded.role,
+                status = excluded.status,
+                use_custom_permissions = 1,
+                allowed_modules = excluded.allowed_modules,
+                special_capabilities = excluded.special_capabilities,
+                permissions = excluded.permissions,
+                rdv_access = excluded.rdv_access,
+                raw_data = excluded.raw_data,
+                updated_at = excluded.updated_at
+            `,
+            args: [
+              resolvedCapriId,
+              resolvedUsername,
+              nextEmail,
+              nextName,
+              nextName,
+              nextRole,
+              nextStatus,
+              docPassword,
+              forcePwdChange,
+              JSON.stringify(nextAllowed || []),
+              capsJson,
+              JSON.stringify(nextPerms || {}),
+              JSON.stringify(nextRdv || {}),
+              rawJson,
+              String(existingDocRow.parsed.createdAt || nowIso),
+              nowIso
+            ]
+          });
+          totalAffected += Number(cUpsert.rowsAffected || 1);
+        } catch { }
+
+        try {
+          const uUpsert = await client.execute({
+            sql: `
+              INSERT INTO users (
+                id, username, email, name, role, active, permissions_json,
+                special_capabilities, approvals, password_hash, raw_data, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                email = excluded.email,
+                name = excluded.name,
+                role = excluded.role,
+                active = excluded.active,
+                permissions_json = excluded.permissions_json,
+                special_capabilities = excluded.special_capabilities,
+                approvals = excluded.approvals,
+                raw_data = excluded.raw_data,
+                updated_at = excluded.updated_at
+            `,
+            args: [
+              resolvedUserId,
+              resolvedUsername,
+              nextEmail,
+              nextName,
+              nextRole,
+              nextActive,
+              JSON.stringify(nextPerms || {}),
+              capsJson,
+              capsJson,
+              docPassword,
+              rawJson,
+              String(existingDocRow.parsed.createdAt || nowIso),
+              nowIso
+            ]
+          });
+          totalAffected += Number(uUpsert.rowsAffected || 1);
+        } catch { }
+
+        try {
+          await client.execute({
+            sql: `UPDATE capri_collection_docs SET raw_data = ?, updated_at = ? WHERE collection_name = 'users' AND doc_id = ?`,
+            args: [rawJson, nowIso, existingDocRow.doc_id]
+          });
+          totalAffected += 1;
+        } catch { }
+      } else if (existingDocRow) {
+        try {
+          await client.execute({
+            sql: `UPDATE capri_collection_docs SET raw_data = ?, updated_at = ? WHERE collection_name = 'users' AND doc_id = ?`,
+            args: [rawJson, nowIso, existingDocRow.doc_id]
+          });
+        } catch { }
       }
 
       if (totalAffected === 0) {

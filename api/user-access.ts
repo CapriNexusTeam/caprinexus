@@ -848,6 +848,32 @@ export function createUserAccessHandler(clientProvider: () => TursoQueryExecutor
           args: [resolvedId, resolvedUsername, resolvedUsername]
         }).catch(() => { });
 
+        try {
+          await client.execute({
+            sql: `DELETE FROM capri_collection_docs WHERE collection_name = 'users' AND doc_id = ?`,
+            args: [resolvedId]
+          });
+          if (resolvedUsername) {
+            const docsRs = await client.execute({
+              sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users'`,
+              args: []
+            });
+            for (const row of docsRs.rows || []) {
+              try {
+                const parsed = (row as any).raw_data ? JSON.parse(String((row as any).raw_data)) : {};
+                const docUname = normalizeUsernameValue(parsed.username || '');
+                const docId = String((row as any).doc_id || '').trim();
+                if (docId === resolvedId || String(parsed.id || '').trim() === resolvedId || (docUname && docUname === resolvedUsername)) {
+                  await client.execute({
+                    sql: `DELETE FROM capri_collection_docs WHERE collection_name = 'users' AND doc_id = ?`,
+                    args: [docId]
+                  });
+                }
+              } catch { }
+            }
+          }
+        } catch { }
+
         return res.status(200).json({
           success: true,
           deletedUserId: resolvedId,
