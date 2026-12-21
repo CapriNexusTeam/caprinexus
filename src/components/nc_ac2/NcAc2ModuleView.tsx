@@ -29,6 +29,9 @@ import {
   fetchNcAc2FromFirestoreDetailed,
   syncNcAc2ToFirestore,
   deleteNcAc2FromFirestore,
+  recalculateNcAc2SeqCursor,
+  getMaxActiveNcAc2Seq,
+  setStoredNcAc2SeqCursor,
   getPendingSyncRecordIds,
   removePendingSyncRecordId,
   flushPendingSyncQueue,
@@ -716,20 +719,20 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
     return { success: !syncError, isRemoteConfirmed, error: syncError };
   };
 
-  // Excluir Registro definitivamente com sincronização remota e estrita monotonicidade de sequência (sem reutilização)
+  // Excluir Registro definitivamente com sincronização remota e recálculo seguro do cursor da ponta
   const handleDeleteRecord = async (id: string) => {
     const currentYear = new Date().getFullYear();
     const targetRecord = records.find(r => r.id === id);
-    const deletedSeq = targetRecord ? extractNcAc2Seq(targetRecord.numRegistro, currentYear) : null;
+    const normTipo: 'NC' | 'OM' = (targetRecord?.tipo === 'OM' || targetRecord?.numRegistro?.startsWith('OM')) ? 'OM' : 'NC';
+    let remainingAfterDelete: NcAc2Record[] = [];
 
     setRecords(prev => {
       const updated = prev.filter(r => r.id !== id);
+      remainingAfterDelete = updated;
       saveStoredNcAc2Records(updated);
 
-      if (deletedSeq !== null && deletedSeq > 0) {
-        const normTipo: 'NC' | 'OM' = (targetRecord?.tipo === 'OM' || targetRecord?.numRegistro.startsWith('OM-')) ? 'OM' : 'NC';
-        updateStoredNcAc2SeqCursor(currentYear, deletedSeq, normTipo);
-      }
+      const remainingMax = getMaxActiveNcAc2Seq(updated, currentYear, normTipo);
+      setStoredNcAc2SeqCursor(currentYear, remainingMax, normTipo);
 
       if (activeRecordId === id) {
         const nextId = updated[0]?.id || null;
@@ -753,9 +756,10 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
       return updated;
     });
 
-    // Dispara exclusão remota silenciosa em segundo plano (preserva Optimistic UI sem rollback destrutivo)
+    // Dispara exclusão remota silenciosa em segundo plano e recalcula o cursor oficial no Turso
     deleteNcAc2FromFirestore(id).then(delRes => {
       if (delRes.success) {
+        void recalculateNcAc2SeqCursor(remainingAfterDelete, currentYear, normTipo, true);
         systemSyncService.publishSystemUpdate('CONFIG', 'nc_ac2', { deletedId: id }).catch(() => { });
       }
     }).catch(() => { });

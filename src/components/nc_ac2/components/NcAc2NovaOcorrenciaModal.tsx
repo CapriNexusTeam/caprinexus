@@ -990,7 +990,7 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
         const existingRec = baseRegistros.find(r => r.id === targetId);
         const numReg =
           existingRec?.numRegistro ||
-          (await allocateNextNcAc2NumRegistro(baseRegistros, tipo || initialTipo || 'NC', { titulo }));
+          `${tipo || initialTipo || 'NC'} RASCUNHO`;
         const nowIso = new Date().toISOString();
         const deptoFinal = setorDestino || departamento || setorAtual?.nome || 'Produção';
         const localFinal = localOcorrido.trim() || localEspecifico.trim() || (maquinaSelecionada ? `${maquinaSelecionada.tag} - ${maquinaSelecionada.description}` : undefined);
@@ -1435,8 +1435,13 @@ export const NcAc2NovaOcorrenciaModal: React.FC<NcAc2NovaOcorrenciaModalProps> =
       // 1. Obter base de registros mais atualizada para cálculo atômico único (Item 4: NC/AC-01/2026 e OM-01/2026)
       const baseRegistros = (records && records.length > 0) ? records : loadStoredNcAc2Records();
       const existingDraftRec = draftRecordId ? baseRegistros.find(r => r.id === draftRecordId) : null;
+      const existingOfficialNum =
+        existingDraftRec?.numRegistro &&
+        !/RASCUNHO/i.test(existingDraftRec.numRegistro)
+          ? existingDraftRec.numRegistro
+          : undefined;
       const numRegistro =
-        existingDraftRec?.numRegistro ||
+        existingOfficialNum ||
         (await allocateNextNcAc2NumRegistro(baseRegistros, tipo, { titulo }));
       const nowIso = existingDraftRec?.criadoEm || new Date().toISOString();
 

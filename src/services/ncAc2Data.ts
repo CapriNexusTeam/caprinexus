@@ -2289,6 +2289,7 @@ export function extractNcAc2Seq(
 ): number | null {
   if (!numRegistro) return null;
   const num = numRegistro.trim();
+  if (/TEST|RASCUNHO/i.test(num)) return null;
 
   // 1. Formato direto padrão: "NC01", "OM01", "NC 01", "OM 01", "NC-01", "OM-01" (sem ano ou com barra de ano)
   const matchCompacto = num.match(/^(NC(?:\/AC)?|OM)[\s-]?(\d+)(?:\/(\d{4}))?$/i);
@@ -2708,19 +2709,24 @@ export async function allocateNextNcAc2NumRegistro(
 
   let remoteMaxActive = 0;
   let remoteCursor = 0;
+  let remoteCursorUpdatedAtMs = 0;
+  let hasRemoteRecords = false;
   let hasRemoteAuthoritativeState = false;
 
   try {
     const [cursorDoc, remoteRecords] = await Promise.all([
-      fetchCollectionDocFromTurso('nc_ac2_metadata', `cursor_${normTipo}_${year}`).catch(() => null),
+      fetchCollectionDocFromTurso<any>('nc_ac2_metadata', `cursor_${normTipo}_${year}`).catch(() => null),
       fetchCollectionFromTurso<NcAc2Record>(FIRESTORE_COLLECTION).catch(() => null)
     ]);
     if (cursorDoc && typeof cursorDoc.maxSeq === 'number') {
       remoteCursor = cursorDoc.maxSeq;
+      const parsedTs = cursorDoc.updatedAt ? Date.parse(String(cursorDoc.updatedAt)) : 0;
+      remoteCursorUpdatedAtMs = Number.isFinite(parsedTs) ? parsedTs : 0;
       hasRemoteAuthoritativeState = true;
     }
     if (Array.isArray(remoteRecords)) {
       remoteMaxActive = getMaxActiveNcAc2Seq(remoteRecords, year, normTipo);
+      hasRemoteRecords = true;
       hasRemoteAuthoritativeState = true;
     }
   } catch {
@@ -2729,9 +2735,15 @@ export async function allocateNextNcAc2NumRegistro(
 
   const localMaxActive = getMaxActiveNcAc2Seq(records, year, normTipo);
   const localCursor = getStoredNcAc2SeqCursor(year, normTipo);
-  // Quando o Turso responde, ele é a fonte autoritativa única (impede que localStorage antigo de um navegador cause saltos)
+  // Quando o Turso responde, ele é a fonte autoritativa única.
+  // Se o cursor estiver acima do maior registro ativo e não houver alocação recente (< 30s) em andamento,
+  // assume-se exclusão na ponta e reaproveita-se a sequência a partir de remoteMaxActive.
+  const hasRecentInFlightAllocation =
+    remoteCursorUpdatedAtMs > 0 && (Date.now() - remoteCursorUpdatedAtMs) < 30_000;
   const baseSeq = hasRemoteAuthoritativeState
-    ? Math.max(remoteMaxActive, remoteCursor)
+    ? (hasRemoteRecords && remoteCursor > remoteMaxActive && !hasRecentInFlightAllocation
+        ? remoteMaxActive
+        : Math.max(remoteMaxActive, remoteCursor))
     : Math.max(localMaxActive, localCursor);
   const nextSeq = baseSeq + 1;
 
@@ -2748,6 +2760,40 @@ export async function allocateNextNcAc2NumRegistro(
   }
 
   return `${normTipo} ${String(nextSeq).padStart(2, '0')}`;
+}
+
+/**
+ * Recalcula o cursor oficial após exclusão de ocorrência, permitindo reaproveitar números
+ * da ponta quando as últimas NCs/OMs são excluídas (sem renumerar registros existentes).
+ */
+export async function recalculateNcAc2SeqCursor(
+  localRemainingRecords: NcAc2Record[],
+  year: number = new Date().getFullYear(),
+  tipo: NcAc2Type = 'NC',
+  syncRemote: boolean = true
+): Promise<number> {
+  const normTipo: 'NC' | 'OM' = tipo === 'OM' ? 'OM' : 'NC';
+  let authoritativeMax = getMaxActiveNcAc2Seq(localRemainingRecords, year, normTipo);
+
+  if (syncRemote) {
+    try {
+      const remoteRecords = await fetchCollectionFromTurso<NcAc2Record>(FIRESTORE_COLLECTION).catch(() => null);
+      if (Array.isArray(remoteRecords)) {
+        authoritativeMax = getMaxActiveNcAc2Seq(remoteRecords, year, normTipo);
+      }
+      await saveCollectionDocToTurso('nc_ac2_metadata', `cursor_${normTipo}_${year}`, {
+        maxSeq: authoritativeMax,
+        year,
+        tipo: normTipo,
+        updatedAt: new Date().toISOString()
+      });
+    } catch {
+      // Fallback local caso offline
+    }
+  }
+
+  setStoredNcAc2SeqCursor(year, authoritativeMax, normTipo);
+  return authoritativeMax;
 }
 
 /**
