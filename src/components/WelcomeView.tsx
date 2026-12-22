@@ -7,7 +7,9 @@ import {
   ChevronUp,
   Pencil,
   QrCode,
-  X
+  X,
+  Clock,
+  AlertTriangle
 } from 'lucide-react';
 import { UserRole, View, AppUser } from '../types';
 import { hasPermission, ROLE_DISPLAY_NAMES } from '../rbac';
@@ -203,6 +205,76 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </p>
           </div>
         </div>
+
+        {/* Alerta discreto e evidente de Verificação da Eficácia (NC/AC) */}
+        {canAccessNcModule && ncPendency.eficaciaAlerts.length > 0 && (
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-950/20 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock size={16} className="text-amber-400 shrink-0" />
+                <h2 className="text-xs sm:text-sm font-bold text-amber-200">
+                  Verificação da Eficácia com Prazo Próximo ou Vencido ({ncPendency.eficaciaAlerts.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setView?.('nc_ac2')}
+                className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+              >
+                <span>Abrir módulo de NC</span>
+                <ArrowUpRight size={13} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {ncPendency.eficaciaAlerts.slice(0, 6).map(alerta => (
+                <button
+                  key={alerta.id}
+                  type="button"
+                  onClick={() => {
+                    try {
+                      sessionStorage.setItem('capri_ncac2_active_record_id', alerta.id);
+                      sessionStorage.setItem('capri_ncac2_tratamento_record_id', alerta.id);
+                    } catch {}
+                    setView?.('nc_ac2');
+                  }}
+                  className="text-left p-2.5 rounded-xl bg-slate-900/75 hover:bg-slate-900 border border-slate-800 hover:border-amber-500/50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-amber-300 shrink-0">
+                        {alerta.numRegistro}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-100 truncate">
+                        {alerta.titulo}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Limite vigente: <strong className="text-slate-200">{alerta.prazoLimiteAtualBr}</strong> • {alerta.departamento}
+                    </p>
+                  </div>
+
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${
+                      alerta.isVencido
+                        ? 'bg-rose-500/20 text-rose-200 border-rose-500/40'
+                        : 'bg-amber-500/20 text-amber-200 border-amber-500/40'
+                    }`}
+                  >
+                    {alerta.isVencido && <AlertTriangle size={11} />}
+                    <span>
+                      {alerta.isVencido
+                        ? `Vencida há ${Math.abs(alerta.diasRestantes)}d`
+                        : alerta.diasRestantes === 0
+                          ? 'Vence hoje'
+                          : `${alerta.diasRestantes}d restante(s)`}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Barra de Seção: ACESSO RÁPIDO + Busca */}
         <div className="space-y-4">

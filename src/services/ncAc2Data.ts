@@ -240,6 +240,192 @@ export function validateEficaciaInitialDays(dias: number): { valid: boolean; err
   return { valid: true };
 }
 
+export interface NcAc2EficaciaAlertItem {
+  id: string;
+  numRegistro: string;
+  titulo: string;
+  departamento: string;
+  prazoLimiteAtualYmd: string;
+  prazoLimiteAtualBr: string;
+  diasRestantes: number;
+  isVencido: boolean;
+  isProximo: boolean;
+  alertaSupervisao: boolean;
+}
+
+/**
+ * Retorna ocorrências na etapa de Verificação da Eficácia que estão vencidas ou próximas do vencimento.
+ * Por padrão considera vencidas (diasRestantes < 0) ou com até 5 dias restantes.
+ */
+export function getNcEficaciaAlerts(
+  records: NcAc2Record[],
+  hojeStr: string = getLocalDateStr(),
+  maxDiasAlerta: number = 5
+): NcAc2EficaciaAlertItem[] {
+  if (!Array.isArray(records) || records.length === 0) return [];
+
+  const items: NcAc2EficaciaAlertItem[] = [];
+  for (const r of records) {
+    if (!r || isNcAc2TestRecord(r)) continue;
+    if (!isRecordInEficaciaStage(r)) continue;
+
+    const info = getEficaciaDeadlineInfo(r, hojeStr);
+    if (!info.isVencido && !info.isProximo && info.diasRestantes > maxDiasAlerta) {
+      continue;
+    }
+
+    const parts = info.prazoLimiteAtualYmd.split('-');
+    const prazoLimiteAtualBr =
+      parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : info.prazoLimiteAtualYmd;
+
+    items.push({
+      id: r.id,
+      numRegistro: r.numRegistro || r.id,
+      titulo: r.titulo || r.descricaoDesvio || 'Sem título',
+      departamento: r.setorDestino || r.departamento || 'Não informado',
+      prazoLimiteAtualYmd: info.prazoLimiteAtualYmd,
+      prazoLimiteAtualBr,
+      diasRestantes: info.diasRestantes,
+      isVencido: info.isVencido,
+      isProximo: info.isProximo || info.diasRestantes <= maxDiasAlerta,
+      alertaSupervisao: info.alertaSupervisao
+    });
+  }
+
+  return items.sort((a, b) => a.diasRestantes - b.diasRestantes);
+}
+
+export function extractSuggestedEficaciaEmails(record: Partial<NcAc2Record> | undefined): string {
+  if (!record) return '';
+  const candidates = [
+    (record as any).responsavelEmail,
+    (record as any).emailResponsavel,
+    (record as any).opened_by_user_id,
+    (record as any).eficacia?.responsavelEmail,
+    (record as any).eficacia?.emailNotificacao
+  ];
+  const valid = new Set<string>();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  for (const c of candidates) {
+    if (typeof c !== 'string') continue;
+    const parts = c.split(/[;,]+/).map(p => p.trim().toLowerCase()).filter(Boolean);
+    for (const p of parts) {
+      if (emailRegex.test(p)) valid.add(p);
+    }
+  }
+  return Array.from(valid).join(', ');
+}
+
+export interface EficaciaEmailNotificationPayload {
+  recipients: string;
+  subject: string;
+  body: string;
+  mailtoHref: string;
+  outlookWebUrl: string;
+  copyText: string;
+}
+
+const MAX_OUTLOOK_WEB_URL_LENGTH = 1950;
+
+/**
+ * Monta assunto, corpo, link mailto: e URL de composição do Outlook Web
+ * codificados para notificação humana da Verificação da Eficácia.
+ */
+export function buildEficaciaNotificationEmail(params: {
+  record: Pick<NcAc2Record, 'id' | 'numRegistro' | 'titulo' | 'descricaoDesvio' | 'departamento' | 'setorDestino' | 'responsavelEtapaAtual' | 'responsavelInicial'>;
+  deadlineInfo: Pick<NcAc2EficaciaDeadlineInfo, 'prazoLimiteAtualYmd' | 'diasRestantes' | 'isVencido'>;
+  recipients?: string;
+  systemUrl?: string;
+  customSubject?: string;
+  customBody?: string;
+  outlookWebHost?: 'office' | 'live';
+}): EficaciaEmailNotificationPayload {
+  const {
+    record,
+    deadlineInfo,
+    recipients = '',
+    systemUrl = '',
+    customSubject,
+    customBody,
+    outlookWebHost = 'office'
+  } = params;
+  const parts = String(deadlineInfo.prazoLimiteAtualYmd || '').split('-');
+  const prazoBr = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : deadlineInfo.prazoLimiteAtualYmd;
+  const num = (record.numRegistro || record.id || 'NC').trim();
+  const titulo = (record.titulo || record.descricaoDesvio || 'Sem título').trim();
+  const setor = (record.setorDestino || record.departamento || 'Não informado').trim();
+  const responsavel = String(record.responsavelEtapaAtual || record.responsavelInicial || 'Responsável').trim();
+
+  const situacaoPrazo = deadlineInfo.isVencido
+    ? `VENCIDO há ${Math.abs(deadlineInfo.diasRestantes)} dia(s)`
+    : deadlineInfo.diasRestantes === 0
+      ? 'VENCE HOJE (0 dias restantes)'
+      : `${deadlineInfo.diasRestantes} dia(s) restante(s)`;
+
+  const cleanBaseUrl = systemUrl.replace(/#.*$/, '').replace(/\/+$/, '');
+  const linkSistema = cleanBaseUrl ? `${cleanBaseUrl}/#/nc_ac2` : '#/nc_ac2';
+
+  const subject =
+    customSubject !== undefined
+      ? customSubject
+      : `[Caprinexus] Verificação da Eficácia - ${num} (Limite: ${prazoBr})`;
+
+  const defaultBodyLines = [
+    `Olá, ${responsavel}.`,
+    '',
+    `Lembrete sobre o prazo da Verificação da Eficácia no Caprinexus:`,
+    `- Ocorrência: ${num} - ${titulo}`,
+    `- Setor: ${setor}`,
+    `- Limite vigente: ${prazoBr} (${situacaoPrazo})`,
+    `- Acesso ao sistema: ${linkSistema}`,
+    '',
+    'Por favor, realize a verificação da eficácia dentro do prazo vigente.'
+  ];
+
+  const body = customBody !== undefined ? customBody : defaultBodyLines.join('\n');
+
+  const cleanRecipients = recipients
+    .split(/[;,]+/)
+    .map(r => r.trim())
+    .filter(Boolean)
+    .join(',');
+
+  const mailtoTarget = cleanRecipients
+    .split(',')
+    .filter(Boolean)
+    .map(email => encodeURIComponent(email))
+    .join(',');
+
+  const mailtoHref = `mailto:${mailtoTarget}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const copyText = `Assunto: ${subject}\n${cleanRecipients ? `Para: ${cleanRecipients}\n` : ''}\n${body}`;
+
+  const outlookBase =
+    outlookWebHost === 'live'
+      ? 'https://outlook.live.com/mail/0/deeplink/compose'
+      : 'https://outlook.office.com/mail/deeplink/compose';
+  const toQuery = cleanRecipients ? `to=${encodeURIComponent(cleanRecipients)}&` : '';
+  const prefixUrl = `${outlookBase}?${toQuery}subject=${encodeURIComponent(subject)}&body=`;
+  const remainingBudget = Math.max(120, MAX_OUTLOOK_WEB_URL_LENGTH - prefixUrl.length);
+  let encodedBody = encodeURIComponent(body);
+  if (encodedBody.length > remainingBudget) {
+    let trimmedBody = body;
+    while (trimmedBody.length > 0 && encodeURIComponent(`${trimmedBody}...`).length > remainingBudget) {
+      trimmedBody = trimmedBody.slice(0, Math.max(0, trimmedBody.length - 25));
+    }
+    encodedBody = encodeURIComponent(`${trimmedBody}...`);
+  }
+  const outlookWebUrl = `${prefixUrl}${encodedBody}`;
+
+  return {
+    recipients: cleanRecipients,
+    subject,
+    body,
+    mailtoHref,
+    outlookWebUrl,
+    copyText
+  };
+}
+
 /**
  * Define ou atualiza o prazo inicial (1 a 15 dias) da Verificação da Eficácia.
  */

@@ -82,7 +82,9 @@ import {
   Paperclip,
   Settings,
   MoreVertical,
-  RotateCcw
+  RotateCcw,
+  Mail,
+  Copy
 } from 'lucide-react';
 import {
   addNcAc2Log,
@@ -112,6 +114,8 @@ import {
   formatNcAc2DisplayId,
   isRecordInEficaciaStage,
   getEficaciaDeadlineInfo,
+  buildEficaciaNotificationEmail,
+  extractSuggestedEficaciaEmails,
   applyEficaciaInitialDeadline,
   applyEficaciaProrrogacao
 } from '../../../services/ncAc2Data';
@@ -1007,6 +1011,52 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
   // Estados locais para Controle de Prazo da Verificação da Eficácia (1..15d + prorrogação até +15d)
   const eficaciaDeadlineInfo = useMemo(() => getEficaciaDeadlineInfo(record), [record, slaTick]);
+  const [showEficaciaEmailModal, setShowEficaciaEmailModal] = useState(false);
+  const [eficaciaEmailTo, setEficaciaEmailTo] = useState('');
+  const [eficaciaEmailSubject, setEficaciaEmailSubject] = useState('');
+  const [eficaciaEmailBody, setEficaciaEmailBody] = useState('');
+  const [eficaciaEmailCopied, setEficaciaEmailCopied] = useState(false);
+  const [eficaciaOutlookHost, setEficaciaOutlookHost] = useState<'office' | 'live'>('office');
+
+  const handleOpenEficaciaEmailModal = () => {
+    const suggestedTo = extractSuggestedEficaciaEmails(record);
+    const originUrl = typeof window !== 'undefined' ? window.location.origin : '';
+    const built = buildEficaciaNotificationEmail({
+      record,
+      deadlineInfo: eficaciaDeadlineInfo,
+      recipients: suggestedTo,
+      systemUrl: originUrl
+    });
+    setEficaciaEmailTo(built.recipients);
+    setEficaciaEmailSubject(built.subject);
+    setEficaciaEmailBody(built.body);
+    setEficaciaEmailCopied(false);
+    setShowEficaciaEmailModal(true);
+  };
+
+  const eficaciaEmailPreview = useMemo(
+    () =>
+      buildEficaciaNotificationEmail({
+        record,
+        deadlineInfo: eficaciaDeadlineInfo,
+        recipients: eficaciaEmailTo,
+        systemUrl: typeof window !== 'undefined' ? window.location.origin : '',
+        customSubject: eficaciaEmailSubject,
+        customBody: eficaciaEmailBody,
+        outlookWebHost: eficaciaOutlookHost
+      }),
+    [record, eficaciaDeadlineInfo, eficaciaEmailTo, eficaciaEmailSubject, eficaciaEmailBody, eficaciaOutlookHost]
+  );
+
+  const handleCopyEficaciaEmailMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(eficaciaEmailPreview.copyText);
+      setEficaciaEmailCopied(true);
+      setTimeout(() => setEficaciaEmailCopied(false), 2500);
+    } catch {
+      showMsg('Não foi possível copiar automaticamente. Selecione o texto manualmente.', 'erro');
+    }
+  };
   const [eficaciaDiasInput, setEficaciaDiasInput] = useState<string>(String(eficaciaDeadlineInfo.prazoDiasInicial));
   const [prorrogacaoDiasInput, setProrrogacaoDiasInput] = useState<string>('5');
   const [prorrogacaoJustificativa, setProrrogacaoJustificativa] = useState<string>('');
@@ -6120,11 +6170,134 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                     {' '}({eficaciaDeadlineInfo.isVencido ? `vencido há ${Math.abs(eficaciaDeadlineInfo.diasRestantes)} dia(s)` : `${eficaciaDeadlineInfo.diasRestantes} dia(s) restante(s)`}).
                   </p>
                 </div>
-                {eficaciaDeadlineInfo.alertaSupervisao && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/50 animate-pulse">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    Alerta de Supervisão {eficaciaDeadlineInfo.isProrrogado ? `(+${eficaciaDeadlineInfo.diasProrrogadosTotal}d prorrogados)` : '(15d iniciais ultrapassados)'}
-                  </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenEficaciaEmailModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                    title="Abrir lembrete por e-mail ou copiar mensagem da verificação da eficácia"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Notificar por e-mail</span>
+                  </button>
+                  {eficaciaDeadlineInfo.alertaSupervisao && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/50 animate-pulse">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      Alerta de Supervisão {eficaciaDeadlineInfo.isProrrogado ? `(+${eficaciaDeadlineInfo.diasProrrogadosTotal}d prorrogados)` : '(15d iniciais ultrapassados)'}
+                    </span>
+                  )}
+                </div>
+
+                {showEficaciaEmailModal && (
+                  <div
+                    className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs"
+                    onClick={() => setShowEficaciaEmailModal(false)}
+                  >
+                    <div
+                      className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-5 space-y-4"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                        <div className="flex items-center gap-2">
+                          <Mail className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                            Notificar Verificação da Eficácia ({record.numRegistro})
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowEficaciaEmailModal(false)}
+                          aria-label="Fechar popup de e-mail"
+                          className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-3 text-xs">
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Destinatário(s) (separados por vírgula)
+                          </label>
+                          <input
+                            type="text"
+                            value={eficaciaEmailTo}
+                            onChange={(e) => setEficaciaEmailTo(e.target.value)}
+                            placeholder="ex.: qualidade@capricorniocoffees.com.br, gestor@capricorniocoffees.com.br"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Assunto
+                          </label>
+                          <input
+                            type="text"
+                            value={eficaciaEmailSubject}
+                            onChange={(e) => setEficaciaEmailSubject(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Mensagem
+                          </label>
+                          <textarea
+                            rows={7}
+                            value={eficaciaEmailBody}
+                            onChange={(e) => setEficaciaEmailBody(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono text-[11px]"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Ambiente webmail:
+                          </span>
+                          <select
+                            value={eficaciaOutlookHost}
+                            onChange={(e) => setEficaciaOutlookHost(e.target.value as 'office' | 'live')}
+                            aria-label="Selecionar provedor Outlook Web"
+                            className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                          >
+                            <option value="office">Outlook Corporativo (outlook.office.com)</option>
+                            <option value="live">Outlook Pessoal (outlook.live.com)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <a
+                          href={eficaciaEmailPreview.mailtoHref}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 underline underline-offset-2"
+                        >
+                          App padrão (mailto:)
+                        </a>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCopyEficaciaEmailMessage}
+                            className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {eficaciaEmailCopied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{eficaciaEmailCopied ? 'Mensagem copiada!' : 'Copiar mensagem'}</span>
+                          </button>
+
+                          <a
+                            href={eficaciaEmailPreview.outlookWebUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>Abrir no Outlook Web</span>
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
 

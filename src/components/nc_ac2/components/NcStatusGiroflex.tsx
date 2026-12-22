@@ -5,9 +5,13 @@ import {
   isNcAc2RecordOverdue,
   isNcAc2TestRecord,
   loadStoredNcAc2Records,
+  saveStoredNcAc2Records,
   isRecordInEficaciaStage,
-  getEficaciaDeadlineInfo
+  getEficaciaDeadlineInfo,
+  getNcEficaciaAlerts,
+  NcAc2EficaciaAlertItem
 } from '../../../services/ncAc2Data';
+import { fetchCollectionFromTurso } from '../../../services/tursoService';
 
 export type NcGiroflexColor = 'emerald' | 'amber' | 'orange' | 'red' | 'closed' | 'cancelled';
 
@@ -29,6 +33,7 @@ export interface NcPendencySummary {
   emAndamento: number;
   abertas: number;
   worstColor: NcGiroflexColor | null;
+  eficaciaAlerts: NcAc2EficaciaAlertItem[];
 }
 
 function normalizeStr(val?: string): string {
@@ -188,6 +193,7 @@ export function summarizeNcPendencies(records: NcAc2Record[]): NcPendencySummary
   let emAndamento = 0;
   let abertas = 0;
   let worstRank = 0;
+  const eficaciaAlerts = getNcEficaciaAlerts(records);
 
   for (const rec of records) {
     if (isNcAc2TestRecord(rec)) continue;
@@ -222,23 +228,43 @@ export function summarizeNcPendencies(records: NcAc2Record[]): NcPendencySummary
     proximas,
     emAndamento,
     abertas,
-    worstColor
+    worstColor,
+    eficaciaAlerts
   };
 }
 
 export function useNcPendencySummary(enabled: boolean = true): NcPendencySummary {
   const [summary, setSummary] = useState<NcPendencySummary>(() =>
-    enabled ? summarizeNcPendencies(loadStoredNcAc2Records()) : { total: 0, vencidas: 0, proximas: 0, emAndamento: 0, abertas: 0, worstColor: null }
+    enabled
+      ? summarizeNcPendencies(loadStoredNcAc2Records())
+      : { total: 0, vencidas: 0, proximas: 0, emAndamento: 0, abertas: 0, worstColor: null, eficaciaAlerts: [] }
   );
 
   useEffect(() => {
     if (!enabled) return;
-    const refresh = () => setSummary(summarizeNcPendencies(loadStoredNcAc2Records()));
+    let active = true;
+    const refresh = () => {
+      if (!active) return;
+      setSummary(summarizeNcPendencies(loadStoredNcAc2Records()));
+    };
     refresh();
+
+    if (loadStoredNcAc2Records().length === 0) {
+      fetchCollectionFromTurso<NcAc2Record>('nc_ac2_records')
+        .then(remote => {
+          if (active && Array.isArray(remote) && remote.length > 0) {
+            saveStoredNcAc2Records(remote);
+            setSummary(summarizeNcPendencies(remote));
+          }
+        })
+        .catch(() => {});
+    }
+
     window.addEventListener('nc_ac2_records_updated', refresh);
     window.addEventListener('storage', refresh);
     window.addEventListener('capri_manual_sync', refresh);
     return () => {
+      active = false;
       window.removeEventListener('nc_ac2_records_updated', refresh);
       window.removeEventListener('storage', refresh);
       window.removeEventListener('capri_manual_sync', refresh);
