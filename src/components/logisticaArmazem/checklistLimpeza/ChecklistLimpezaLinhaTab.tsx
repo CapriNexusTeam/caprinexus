@@ -1487,7 +1487,13 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                         </div>
 
                         {/* AÇÕES DA ETAPA (RESPONSIVIDADE E BOTÕES TÁTEIS) */}
-                        <div className="self-stretch sm:self-center shrink-0 w-full sm:w-auto pt-3 sm:pt-0 border-t border-slate-200/60 dark:border-slate-800/60 sm:border-t-0">
+                        <div
+                          className={`self-stretch ${
+                            etapaDef.tipo === 'check' && !isBloqueada
+                              ? 'sm:self-end sm:pb-0.5'
+                              : 'sm:self-center'
+                          } shrink-0 w-full sm:w-auto pt-3 sm:pt-0 border-t border-slate-200/60 dark:border-slate-800/60 sm:border-t-0`}
+                        >
                           {/* ESTADO BLOQUEADO: BOTÃO DESABILITADO */}
                           {isBloqueada && (
                             <div className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400 text-xs font-bold cursor-not-allowed">
@@ -1553,7 +1559,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                     type="button"
                                     disabled={isConcluindoEtapa === etapaDef.numero}
                                     onClick={() => handleConcluirEtapa(etapaDef.numero)}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 text-center disabled:opacity-70"
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 text-center sm:whitespace-nowrap disabled:opacity-70"
                                   >
                                     <CheckCircle2 size={16} className="shrink-0" />
                                     <span>{isConcluindoEtapa === etapaDef.numero ? 'Confirmando...' : 'Confirmar e Concluir'}</span>
