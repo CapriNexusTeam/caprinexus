@@ -10,7 +10,8 @@ import {
   ChecklistLimpezaLinha,
   ETAPAS_LIMPEZA_CONFIG,
   getEtapasLimpezaConfigPorLinha,
-  getFotosEtapa
+  getFotosEtapa,
+  normalizarLinhaOperacao
 } from './types';
 import {
   ChecklistLimpezaService,
@@ -127,7 +128,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
       doc.setFontSize(8);
       doc.setTextColor(148, 163, 184); // slate-400
       doc.text(
-        'Caprinexus • Sistema de Gestão Operacional de Armazém • Limpeza da Linha de Rebenefício',
+        `Caprinexus • Sistema de Gestão Operacional de Armazém • Limpeza da Linha (${checklist.linha || 'Armazém'})`,
         margin,
         pageHeight - 6
       );
@@ -419,10 +420,14 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
         tempoEtapaInfo?.tempoGastoMs !== undefined
           ? ` • Tempo gasto: ${formatarDuracaoLimpeza(tempoEtapaInfo.tempoGastoMs, 'tabela')}`
           : '';
-      const modoConfirmacaoStr =
-        !etapaDef.fotoObrigatoria && fotos.length === 0
-          ? ' • Confirmação por flag (sem foto)'
-          : '';
+      const isRecebimentoEtapa5SemFoto =
+        normalizarLinhaOperacao(checklist.linha) === 'Recebimento' &&
+        etapaDef.numero === 5 &&
+        !etapaDef.fotoObrigatoria &&
+        fotos.length === 0;
+      const modoConfirmacaoStr = isRecebimentoEtapa5SemFoto
+        ? ' • Confirmação por flag (sem foto)'
+        : '';
       const dataConclusaoStr = reg?.dataHoraConclusao
         ? ` em ${formatarDataHoraBR(reg.dataHoraConclusao)}`
         : '';

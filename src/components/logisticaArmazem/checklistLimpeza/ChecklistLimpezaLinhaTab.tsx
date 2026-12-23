@@ -1211,6 +1211,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   isProcessandoFotoEtapa?.etapa === etapaDef.numero;
                 const inputCameraId = `camera-input-${checklistAtivo.id}-etapa-${etapaDef.numero}`;
                 const refCameraKey = `${checklistAtivo.id}-${etapaDef.numero}`;
+                const isLinhaRecebimento = normalizarLinhaOperacao(checklistAtivo.linha) === 'Recebimento';
+                const isEtapa5RecebimentoFlag = isLinhaRecebimento && etapaDef.numero === 5 && !etapaDef.fotoObrigatoria;
                 const tempoEtapaInfo = temposChecklistAtivo?.etapas.find(t => t.numero === etapaDef.numero);
 
                 return (
@@ -1307,7 +1309,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                   </span>
                                 )}
 
-                                {etapaDef.tipo === 'check' && !etapaDef.fotoObrigatoria && (
+                                {isEtapa5RecebimentoFlag && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
                                     <CheckCircle2 size={11} className="text-teal-600 dark:text-teal-400" /> Confirmação por Flag
                                   </span>
@@ -1494,11 +1496,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </div>
                           )}
 
-                          {/* ETAPAS TIPO CHECK (FLAG SEM FOTO OBRIGATÓRIA): CONFIRMAÇÃO SIMPLES E COMPATIBILIDADE COM FOTOS HISTÓRICAS */}
+                          {/* ETAPAS TIPO CHECK: COMPORTAMENTO ORIGINAL EM REBENEFÍCIO/EXPEDIÇÃO E FLAG EXPLÍCITA NA ETAPA 5 DE RECEBIMENTO */}
                           {etapaDef.tipo === 'check' && !isBloqueada && (
                             <div className="flex flex-col gap-2.5 w-full sm:w-auto">
-                              {/* Preserva visualização de fotos históricas caso um checklist antigo já possua anexo nesta etapa */}
-                              {fotosEtapa.length > 0 && (
+                              {/* Preserva visualização de fotos históricas caso um checklist antigo de Recebimento já possua anexo na Etapa 5 */}
+                              {isLinhaRecebimento && fotosEtapa.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-2 pt-1">
                                   {fotosEtapa.map((f, idx) => (
                                     <button
@@ -1524,30 +1526,32 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 </div>
                               )}
 
-                              <label
-                                htmlFor={`flag-etapa-${checklistAtivo.id}-${etapaDef.numero}`}
-                                className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold select-none transition cursor-pointer ${
-                                  isConcluida
-                                    ? 'border-emerald-300 bg-emerald-50/80 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                    : 'border-slate-300 bg-white text-slate-700 hover:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-                                } ${isConcluindoEtapa === etapaDef.numero ? 'opacity-60 pointer-events-none' : ''}`}
-                              >
-                                <input
-                                  id={`flag-etapa-${checklistAtivo.id}-${etapaDef.numero}`}
-                                  type="checkbox"
-                                  checked={isConcluida}
-                                  disabled={isConcluindoEtapa === etapaDef.numero}
-                                  onChange={() => {
-                                    if (isConcluida) {
-                                      handleReabrirEtapa(etapaDef.numero);
-                                    } else {
-                                      void handleConcluirEtapa(etapaDef.numero);
-                                    }
-                                  }}
-                                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
-                                />
-                                <span>{isConcluida ? 'Etapa confirmada (sem exigência de foto)' : 'Marcar etapa como concluída'}</span>
-                              </label>
+                              {isEtapa5RecebimentoFlag && (
+                                <label
+                                  htmlFor={`flag-etapa-${checklistAtivo.id}-${etapaDef.numero}`}
+                                  className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold select-none transition cursor-pointer ${
+                                    isConcluida
+                                      ? 'border-emerald-300 bg-emerald-50/80 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                      : 'border-slate-300 bg-white text-slate-700 hover:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                  } ${isConcluindoEtapa === etapaDef.numero ? 'opacity-60 pointer-events-none' : ''}`}
+                                >
+                                  <input
+                                    id={`flag-etapa-${checklistAtivo.id}-${etapaDef.numero}`}
+                                    type="checkbox"
+                                    checked={isConcluida}
+                                    disabled={isConcluindoEtapa === etapaDef.numero}
+                                    onChange={() => {
+                                      if (isConcluida) {
+                                        handleReabrirEtapa(etapaDef.numero);
+                                      } else {
+                                        void handleConcluirEtapa(etapaDef.numero);
+                                      }
+                                    }}
+                                    className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+                                  />
+                                  <span>{isConcluida ? 'Etapa confirmada (sem exigência de foto)' : 'Marcar etapa como concluída'}</span>
+                                </label>
+                              )}
 
                               <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                                 {isConcluida ? (
@@ -3138,7 +3142,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             )}
                             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                               {reg?.concluida
-                                ? (!et.fotoObrigatoria && fotos.length === 0 ? 'Concluída (Flag)' : 'Concluída')
+                                ? (normalizarLinhaOperacao(checklistModalDetalhes.linha) === 'Recebimento' && et.numero === 5 && fotos.length === 0
+                                    ? 'Concluída (Flag)'
+                                    : 'Concluída')
                                 : 'Pendente'}
                             </span>
                           </div>

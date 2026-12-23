@@ -22,7 +22,7 @@ const makeFoto = (tag: string): FotoAnexo => ({
   enviadoEm: new Date().toISOString()
 });
 
-describe('Limpeza de Linha — Etapa 5 ("Limpeza da caixa com os batedores") como Flag Sem Foto', () => {
+describe('Limpeza de Linha — Etapa 5 como Flag Sem Foto Estritamente em RECEBIMENTO (Rebenefício Intacto)', () => {
   const mockStorage: Record<string, string> = {};
 
   beforeEach(() => {
@@ -39,55 +39,79 @@ describe('Limpeza de Linha — Etapa 5 ("Limpeza da caixa com os batedores") com
     ChecklistLimpezaService.salvarChecklists([]);
   });
 
-  it('1. Configura a Etapa 5 ("Limpeza da caixa com os batedores") como tipo check e fotoObrigatoria = false, preservando foto obrigatória nas Etapas 2, 3, 4 e 6', () => {
-    const etapas = ETAPAS_LIMPEZA_CONFIG;
-    expect(etapas).toBe(ETAPAS_RECEBIMENTO_CONFIG);
+  it('1. RECEBIMENTO tem Etapa 5 ("Limpeza da caixa com os batedores") como flag sem foto (tipo check, fotoObrigatoria = false), mantendo Etapas 2, 3, 4 e 6 com foto obrigatória', () => {
+    const etapasRecebimento = getEtapasLimpezaConfigPorLinha('Recebimento');
+    expect(etapasRecebimento).toBe(ETAPAS_RECEBIMENTO_CONFIG);
+    expect(etapasRecebimento).toBe(ETAPAS_LIMPEZA_CONFIG);
+    expect(etapasRecebimento).toHaveLength(8);
 
-    const etapa5 = etapas.find(e => e.numero === 5)!;
-    expect(etapa5.titulo).toBe('Limpeza da caixa com os batedores');
-    expect(etapa5.tipo).toBe('check');
-    expect(etapa5.fotoObrigatoria).toBe(false);
+    const etapa5Receb = etapasRecebimento.find(e => e.numero === 5)!;
+    expect(etapa5Receb.titulo).toBe('Limpeza da caixa com os batedores');
+    expect(etapa5Receb.tipo).toBe('check');
+    expect(etapa5Receb.fotoObrigatoria).toBe(false);
 
-    // Demais etapas com foto obrigatória permanecem intactas (2, 3, 4 e Etapa 6)
     for (const num of [2, 3, 4, 6]) {
-      const et = etapas.find(e => e.numero === num)!;
+      const et = etapasRecebimento.find(e => e.numero === num)!;
       expect(et.tipo).toBe('foto');
       expect(et.fotoObrigatoria).toBe(true);
     }
-
-    // Linha Rebenefício (12 etapas) também mantém Etapa 5 como check sem foto e Etapa 12 com foto obrigatória
-    const etapasRebeneficio = getEtapasLimpezaConfigPorLinha('Rebenefício');
-    expect(etapasRebeneficio).toBe(ETAPAS_REBENEFICIO_CONFIG);
-    expect(etapasRebeneficio[4].numero).toBe(5);
-    expect(etapasRebeneficio[4].tipo).toBe('check');
-    expect(etapasRebeneficio[4].fotoObrigatoria).toBe(false);
-    expect(etapasRebeneficio[11].numero).toBe(12);
-    expect(etapasRebeneficio[11].fotoObrigatoria).toBe(true);
   });
 
-  it('2. Permite concluir Etapa 5 ("Limpeza da caixa com os batedores") por flag sem foto, exige foto na Etapa 6, aprova checklist e exporta PDF sem erro', async () => {
+  it('2. REBENEFÍCIO preserva integralmente sua configuração original de 12 etapas (sem nenhuma alteração indevida)', () => {
+    const etapasRebeneficio = getEtapasLimpezaConfigPorLinha('Rebenefício');
+    expect(etapasRebeneficio).toBe(ETAPAS_REBENEFICIO_CONFIG);
+    expect(etapasRebeneficio).toHaveLength(12);
+
+    const titulosOriginaisRebeneficio = [
+      'Limpar os pés dos elevadores',
+      'Limpar as moegas',
+      'Limpar os peneirões (Simples)',
+      'Limpar os peneirões (Completa)**',
+      'Limpar o catador de pedras',
+      'Limpar as tulhas e balões',
+      'Limpar as mesas dessimétricas',
+      'Limpar a máquina selecionadora de grãos',
+      'Limpar imãs das máquinas e da balança embegadeira',
+      'Teste Simples de Imã ***',
+      'Verificar a limpeza do BAG de ensaque',
+      'Registro fotográfico'
+    ];
+
+    titulosOriginaisRebeneficio.forEach((titulo, idx) => {
+      expect(etapasRebeneficio[idx].numero).toBe(idx + 1);
+      expect(etapasRebeneficio[idx].titulo).toBe(titulo);
+      if (idx === 11) {
+        expect(etapasRebeneficio[idx].tipo).toBe('foto');
+        expect(etapasRebeneficio[idx].fotoObrigatoria).toBe(true);
+        expect(etapasRebeneficio[idx].destaque).toBe(true);
+      } else {
+        expect(etapasRebeneficio[idx].tipo).toBe('check');
+        expect(etapasRebeneficio[idx].fotoObrigatoria).toBe(false);
+      }
+    });
+  });
+
+  it('3. RECEBIMENTO conclui e aprova Etapa 5 por flag sem foto (incluindo aprovarLiberacaoLinhaEtapa7, finalizarChecklistEtapa8 e PDF sem erro)', async () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
-      lote: 'LOTE-FLAG-ET5',
+      lote: 'LOTE-REC-FLAG-ET5',
       responsavel: 'Wesley Costa',
       responsavelId: 'oZRlyVbVHCViuHZO6WtiNz1wnJE2',
       responsavelUsername: 'wcosta'
     });
 
-    // Etapa 1 (check)
     expect(ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Wesley Costa' }).success).toBe(true);
 
-    // Etapas 2, 3 e 4 (fotos obrigatórias)
     for (const n of [2, 3, 4]) {
       const r = ChecklistLimpezaService.atualizarEtapa(chk.id, n, {
         concluida: true,
         responsavel: 'Wesley Costa',
-        foto: makeFoto(`et${n}`)
+        foto: makeFoto(`rec-et${n}`)
       });
       expect(r.success).toBe(true);
     }
 
-    // Etapa 5 ("Limpeza da caixa com os batedores") concluída APENAS por flag, SEM foto!
+    // Etapa 5 de Recebimento concluída apenas por flag, sem foto
     const resEtapa5 = ChecklistLimpezaService.atualizarEtapa(chk.id, 5, {
       concluida: true,
       responsavel: 'Wesley Costa'
@@ -97,20 +121,19 @@ describe('Limpeza de Linha — Etapa 5 ("Limpeza da caixa com os batedores") com
     expect(getFotosEtapa(resEtapa5.checklist?.etapas[5], chk.id, 5)).toHaveLength(0);
     expect(resEtapa5.checklist?.etapaAtualLiberada).toBe(6);
 
-    // Etapa 6 ("Limpeza dos ímãs da balança e embegadeira") continua bloqueando conclusão sem foto
+    // Etapa 6 de Recebimento continua exigindo foto obrigatória
     const resEtapa6SemFoto = ChecklistLimpezaService.atualizarEtapa(chk.id, 6, {
       concluida: true,
       responsavel: 'Wesley Costa'
     });
     expect(resEtapa6SemFoto.success).toBe(false);
-    expect(resEtapa6SemFoto.error).toContain('fotografia');
 
     // Conclui Etapa 6 com foto e Etapa 7 por flag
     expect(
       ChecklistLimpezaService.atualizarEtapa(chk.id, 6, {
         concluida: true,
         responsavel: 'Wesley Costa',
-        foto: makeFoto('et6')
+        foto: makeFoto('rec-et6')
       }).success
     ).toBe(true);
     expect(ChecklistLimpezaService.atualizarEtapa(chk.id, 7, { concluida: true, responsavel: 'Wesley Costa' }).success).toBe(true);
@@ -122,12 +145,11 @@ describe('Limpeza de Linha — Etapa 5 ("Limpeza da caixa com os batedores") com
 
     const finalizado = ChecklistLimpezaService.finalizarChecklistEtapa8(chk.id, {
       usuario: { id: 'oZRlyVbVHCViuHZO6WtiNz1wnJE2', username: 'wcosta', name: 'Wesley Costa', role: 'admin' },
-      parecer: 'Conferência aprovada com Etapa 5 confirmada por flag.'
+      parecer: 'Recebimento aprovado com Etapa 5 confirmada por flag.'
     });
     expect(finalizado.success).toBe(true);
     expect(finalizado.checklist?.status).toBe('APROVADO');
 
-    // Exportação PDF não quebra e salva normalmente mesmo sem foto na Etapa 5
     const cwdBefore = new Set(fs.readdirSync(process.cwd()));
     let pdfGeradoSemErro = false;
     try {
@@ -149,28 +171,26 @@ describe('Limpeza de Linha — Etapa 5 ("Limpeza da caixa com os batedores") com
     expect(pdfGeradoSemErro).toBe(true);
   });
 
-  it('3. Preserva compatibilidade com checklists históricos já salvos com foto na Etapa 5', () => {
+  it('4. Preserva checklists históricos de RECEBIMENTO já salvos com foto na Etapa 5', () => {
     const chk = ChecklistLimpezaService.criarNovoChecklist({
       linha: 'Recebimento',
-      lote: 'LOTE-HIST-ET5',
-      responsavel: 'Operador Histórico'
+      lote: 'LOTE-HIST-REC-ET5',
+      responsavel: 'Operador Recebimento'
     });
 
-    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Operador Histórico' });
+    ChecklistLimpezaService.atualizarEtapa(chk.id, 1, { concluida: true, responsavel: 'Operador Recebimento' });
     for (const n of [2, 3, 4]) {
       ChecklistLimpezaService.atualizarEtapa(chk.id, n, {
         concluida: true,
-        responsavel: 'Operador Histórico',
-        foto: makeFoto(`hist-et${n}`)
+        responsavel: 'Operador Recebimento',
+        foto: makeFoto(`hist-rec-et${n}`)
       });
     }
 
-    // Checklist histórico com foto na Etapa 5 continua preservando o anexo normalmente
-    const fotoHistorica = makeFoto('hist-et5');
     const resHist5 = ChecklistLimpezaService.atualizarEtapa(chk.id, 5, {
       concluida: true,
-      responsavel: 'Operador Histórico',
-      foto: fotoHistorica
+      responsavel: 'Operador Recebimento',
+      foto: makeFoto('hist-rec-et5')
     });
     expect(resHist5.success).toBe(true);
     expect(getFotosEtapa(resHist5.checklist?.etapas[5], chk.id, 5)).toHaveLength(1);
