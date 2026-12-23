@@ -139,34 +139,48 @@ export function getModuleLabel(moduleId: string): string {
  * para o mapa granular `UserPermissions` legado, garantindo retrocompatibilidade total com
  * qualquer componente que ainda consulte `user.permissions[moduleId]`.
  */
+export const CAPABILITY_PARENT_MODULE: Record<string, string> = {
+  rdv_validar_pagamento: 'rdv',
+  he_aprovar: 'horas_extras',
+  despesas_viagem_viajante: 'despesas_viagem',
+  despesas_aprovar: 'despesas_viagem',
+  aprovador_etapa8_limpeza: 'logistica_armazem',
+  nc_master_edit: 'nc_ac2'
+};
+
 export function convertAllowedModulesToPermissions(
   allowedModules: string[],
   specialCapabilities: string[] = []
 ): UserPermissions {
   const perms: UserPermissions = {};
+  const canonicalSet = new Set<string>();
 
   allowedModules.forEach(modId => {
     const canonicalId = normalizeNavigationId(modId);
+    if (!canonicalId) return;
+    canonicalSet.add(canonicalId);
     perms[canonicalId] = ['view', 'create', 'edit'];
-    perms[modId] = ['view', 'create', 'edit'];
+    if (modId !== canonicalId) {
+      perms[modId] = ['view', 'create', 'edit'];
+    }
   });
 
-  // Capacidades especiais mapeadas para ações reconhecidas
-  if (specialCapabilities.includes('rdv_validar_pagamento') || allowedModules.includes('rdv')) {
+  // Capacidades especiais mapeadas para ações reconhecidas (sem ressuscitar módulos desmarcados nem poluir :subtab:)
+  if (specialCapabilities.includes('rdv_validar_pagamento') && canonicalSet.has('rdv')) {
     if (!perms['rdv']) perms['rdv'] = ['view'];
-    if (specialCapabilities.includes('rdv_validar_pagamento') && !perms['rdv'].includes('validate')) {
+    if (!perms['rdv'].includes('validate')) {
       perms['rdv'].push('validate');
     }
   }
 
-  if (specialCapabilities.includes('he_aprovar')) {
+  if (specialCapabilities.includes('he_aprovar') && canonicalSet.has('horas_extras')) {
     if (!perms['horas_extras']) perms['horas_extras'] = ['view'];
     if (!perms['horas_extras'].includes('validate')) {
       perms['horas_extras'].push('validate');
     }
   }
 
-  if (specialCapabilities.includes('despesas_viagem_viajante')) {
+  if (specialCapabilities.includes('despesas_viagem_viajante') && canonicalSet.has('despesas_viagem')) {
     if (!perms['despesas_viagem']) perms['despesas_viagem'] = ['view'];
     ['view', 'create', 'edit'].forEach(act => {
       if (!perms['despesas_viagem'].includes(act as any)) {
@@ -175,7 +189,7 @@ export function convertAllowedModulesToPermissions(
     });
   }
 
-  if (specialCapabilities.includes('despesas_aprovar')) {
+  if (specialCapabilities.includes('despesas_aprovar') && canonicalSet.has('despesas_viagem')) {
     if (!perms['despesas_viagem']) perms['despesas_viagem'] = ['view'];
     if (!perms['despesas_viagem'].includes('approve' as any)) {
       perms['despesas_viagem'].push('approve' as any);
@@ -183,17 +197,23 @@ export function convertAllowedModulesToPermissions(
   }
 
   if (specialCapabilities.includes('aprovador_etapa8_limpeza')) {
-    if (!perms['logistica_armazem']) perms['logistica_armazem'] = ['view'];
-    perms['logistica_armazem:subtab:limpeza_linha:aprovador_etapa8_limpeza'] = ['view'];
     perms['aprovador_etapa8_limpeza'] = ['view'];
+    if (canonicalSet.has('logistica_armazem')) {
+      if (!perms['logistica_armazem']) perms['logistica_armazem'] = ['view', 'create', 'edit'];
+      if (!perms['logistica_armazem'].includes('aprovador_etapa8_limpeza' as any)) {
+        perms['logistica_armazem'].push('aprovador_etapa8_limpeza' as any);
+      }
+    }
   }
 
   if (specialCapabilities.includes('nc_master_edit')) {
-    if (!perms['nc_ac2']) perms['nc_ac2'] = ['view', 'create', 'edit'];
-    if (!perms['nc_ac2'].includes('nc_master_edit' as any)) {
-      perms['nc_ac2'].push('nc_master_edit' as any);
-    }
     perms['nc_master_edit'] = ['view'];
+    if (canonicalSet.has('nc_ac2')) {
+      if (!perms['nc_ac2']) perms['nc_ac2'] = ['view', 'create', 'edit'];
+      if (!perms['nc_ac2'].includes('nc_master_edit' as any)) {
+        perms['nc_ac2'].push('nc_master_edit' as any);
+      }
+    }
   }
 
   // Se tem qualquer almoxarifado filho, garante acesso ao portal pai 'almoxarifado'
@@ -316,13 +336,13 @@ export function extractAllowedModulesFromUser(user: AppUser | null | undefined):
       });
     }
 
-    if (user.rdvAccess?.financeiro) {
+    if (user.rdvAccess?.financeiro && (!hasExplicitAllowedModules || modulesSet.has('rdv'))) {
       capsSet.add('rdv_validar_pagamento');
     }
   }
 
-  // 4. Se possui capacidade financeira/validador de RDV, o nó operacional rdv deve estar acessível
-  if (capsSet.has('rdv_validar_pagamento') || user.rdvAccess?.financeiro) {
+  // 4. Legado: se não houver allowedModules explícito e possuir capacidade financeira de RDV, libera rdv
+  if (!hasExplicitAllowedModules && (capsSet.has('rdv_validar_pagamento') || user.rdvAccess?.financeiro)) {
     modulesSet.add('rdv');
   }
 
@@ -542,19 +562,38 @@ function normalizeFetchedUser(u: any): AppUser {
   };
 
   const permObj = parseJsonValue<Record<string, string[]>>(u?.permissions, {});
-  const permKeys = Object.keys(permObj).filter(k => Array.isArray(permObj[k]) && permObj[k].length > 0);
+  const permKeys = Object.keys(permObj).filter(
+    k =>
+      Array.isArray(permObj[k]) &&
+      permObj[k].length > 0 &&
+      !k.includes(':subtab:') &&
+      !k.includes(':__subtabs_configured__')
+  );
+  const hasExplicitAllowed =
+    Array.isArray(u?.allowedModules) ||
+    (typeof u?.allowedModules === 'string' && u.allowedModules.trim().startsWith('['));
+  const hasExplicitModules =
+    Array.isArray(u?.modules) ||
+    (typeof u?.modules === 'string' && u.modules.trim().startsWith('['));
+
   const parsedAllowed = parseJsonValue<string[]>(u?.allowedModules, []);
   const parsedModules = parseJsonValue<string[]>(u?.modules, []);
-  const rawModules = parsedAllowed.length > 0 ? parsedAllowed : parsedModules;
   const parsedCaps = parseJsonValue<string[]>(u?.specialCapabilities, []);
-  const mergedModules = Array.from(new Set([...rawModules, ...permKeys]));
+
+  // REGRA DE OURO: Se allowedModules (ou modules) veio explicitamente como array (mesmo []),
+  // jamais ressuscita chaves legadas de permissions.
+  const resolvedModules = hasExplicitAllowed
+    ? Array.from(new Set(parsedAllowed.map(m => String(m || '').trim()).filter(Boolean)))
+    : hasExplicitModules
+      ? Array.from(new Set(parsedModules.map(m => String(m || '').trim()).filter(Boolean)))
+      : Array.from(new Set(permKeys));
 
   return {
     ...u,
     username: String(u?.username || '').trim().toLowerCase().replace(/^@+/, ''),
     status: normalizedStatus,
     permissions: permObj,
-    allowedModules: mergedModules,
+    allowedModules: resolvedModules,
     specialCapabilities: parsedCaps,
     useCustomPermissions: u?.useCustomPermissions !== undefined ? Boolean(u.useCustomPermissions) : true
   };
@@ -708,7 +747,7 @@ export async function saveUserAccess(
     useCustomPermissions: true,
     rdvAccess: {
       viajante: normalizedModules.includes('rdv'),
-      financeiro: normalizedCapabilities.includes('rdv_validar_pagamento') || normalizedModules.includes('rdv')
+      financeiro: normalizedCapabilities.includes('rdv_validar_pagamento')
     },
     updatedAt: new Date().toISOString()
   };
@@ -782,17 +821,26 @@ export async function saveUserAccess(
     apiJson = {};
   }
   if (!apiRes.ok || !apiJson?.success) {
+    if (apiRes.status === 401) {
+      throw new Error(
+        apiJson?.error ||
+        'Sessão de segurança expirada ou sem token assinado (401). Saia e entre novamente no sistema para salvar permissões.'
+      );
+    }
     const fallbackText = apiRawText && !apiRawText.trim().startsWith('<') ? apiRawText.trim().slice(0, 220) : '';
     throw new Error(apiJson?.error || fallbackText || `Falha ao salvar permissões no servidor (HTTP ${apiRes.status}).`);
   }
 
-  const readBackUser: AppUser | null = apiJson.user
+  const normalizedServerUser = apiJson.user ? normalizeFetchedUser(apiJson.user) : null;
+  const readBackUser: AppUser | null = normalizedServerUser
     ? ({
-        ...apiJson.user,
-        id: userId,
-        allowedModules: normalizedModules,
-        specialCapabilities: normalizedCapabilities,
-        permissions: granularPermissions,
+        ...normalizedServerUser,
+        id: normalizedServerUser.id || userId,
+        allowedModules: getOperationalModules(normalizedServerUser.allowedModules || normalizedModules),
+        specialCapabilities: Array.isArray(normalizedServerUser.specialCapabilities)
+          ? normalizedServerUser.specialCapabilities
+          : normalizedCapabilities,
+        permissions: normalizedServerUser.permissions || granularPermissions,
         useCustomPermissions: true
       } as AppUser)
     : null;
@@ -869,19 +917,6 @@ export async function saveUserAccess(
         updates: payload
       });
     } catch (_) { }
-
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('capri_permissions_updated', {
-        detail: {
-          userId,
-          allowedModules: normalizedModules,
-          specialCapabilities: normalizedCapabilities,
-          permissions: granularPermissions,
-          useCustomPermissions: true,
-          updates: payload
-        }
-      }));
-    }
 
     return {
       success: true,

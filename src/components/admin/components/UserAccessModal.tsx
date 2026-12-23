@@ -26,7 +26,8 @@ import {
   NON_OPERATIONAL_MODULE_IDS,
   getOperationalModules,
   effectiveAccess,
-  extractLegacyUnmappedModules
+  extractLegacyUnmappedModules,
+  CAPABILITY_PARENT_MODULE
 } from '../../../rbac';
 
 interface UserAccessModalProps {
@@ -181,11 +182,32 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
         nextSet.add(normalizeNavigationId(moduleItem.parentId));
       }
     } else {
+      const removedModuleIds = new Set<string>([normId]);
       nextSet.delete(normId);
       // Se for pai, remove os filhos
       if (children.length > 0) {
-        children.forEach(c => nextSet.delete(normalizeNavigationId(c.id)));
+        children.forEach(c => {
+          const childNorm = normalizeNavigationId(c.id);
+          nextSet.delete(childNorm);
+          removedModuleIds.add(childNorm);
+        });
       }
+      // Ao desmarcar um módulo, desmarca capacidades dependentes desse módulo para evitar ressurreição
+      setSelectedCaps(prevCaps => {
+        const nextCaps = new Set(prevCaps);
+        for (const [capId, parentMod] of Object.entries(CAPABILITY_PARENT_MODULE)) {
+          if (removedModuleIds.has(parentMod)) {
+            nextCaps.delete(capId);
+          }
+        }
+        return nextCaps;
+      });
+      setLegacyModules(prevLegacy =>
+        prevLegacy.filter(leg => {
+          const root = normalizeNavigationId(String(leg || '').split(':')[0]);
+          return !removedModuleIds.has(root);
+        })
+      );
     }
 
     setSelectedModules(nextSet);
@@ -199,6 +221,14 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
       nextSet.delete(capId);
     } else {
       nextSet.add(capId);
+      const parentModule = CAPABILITY_PARENT_MODULE[capId];
+      if (parentModule) {
+        setSelectedModules(prevMods => {
+          const updatedMods = new Set(prevMods);
+          updatedMods.add(normalizeNavigationId(parentModule));
+          return updatedMods;
+        });
+      }
     }
     setSelectedCaps(nextSet);
   };
@@ -208,6 +238,7 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
     if (isAdmin) return;
     const groupItems = NAVIGATION_CONFIG.filter(item => item.group === groupKey && item.permissionNode);
     const nextSet = new Set(selectedModules);
+    const removedModuleIds = new Set<string>();
 
     groupItems.forEach(item => {
       const norm = normalizeNavigationId(item.id);
@@ -215,8 +246,21 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
         nextSet.add(norm);
       } else {
         nextSet.delete(norm);
+        removedModuleIds.add(norm);
       }
     });
+
+    if (!shouldSelect && removedModuleIds.size > 0) {
+      setSelectedCaps(prevCaps => {
+        const nextCaps = new Set(prevCaps);
+        for (const [capId, parentMod] of Object.entries(CAPABILITY_PARENT_MODULE)) {
+          if (removedModuleIds.has(parentMod)) {
+            nextCaps.delete(capId);
+          }
+        }
+        return nextCaps;
+      });
+    }
 
     setSelectedModules(nextSet);
   };
@@ -248,14 +292,9 @@ export const UserAccessModal: React.FC<UserAccessModalProps> = ({
 
     try {
       const capsArray = Array.from(selectedCaps);
-      const extraModulesForCaps: string[] = [];
-      if (capsArray.includes('despesas_viagem_viajante') || capsArray.includes('despesas_aprovar')) {
-        extraModulesForCaps.push('despesas_viagem');
-      }
       const allowedArray = Array.from(new Set([
         ...getOperationalModules(Array.from(selectedModules)),
-        ...Array.from(selectedModules).map(m => normalizeNavigationId(m)).filter(Boolean),
-        ...extraModulesForCaps
+        ...Array.from(selectedModules).map(m => normalizeNavigationId(m)).filter(Boolean)
       ]));
       const cleanUsername = String(user.username || '').trim().replace(/^@+/, '').toLowerCase();
 

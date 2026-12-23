@@ -1,4 +1,4 @@
-import { canUserApproveEtapa8Limpeza, hasSubTabPermission } from '../../../rbac';
+import { canAccessLimpezaLinha, canUserApproveEtapa8Limpeza } from '../../../rbac';
 import {
   compressImageDataUrlForTurso,
   fetchCollectionFromTurso,
@@ -468,20 +468,15 @@ export class ChecklistLimpezaService {
   static canUserAccessChecklistModule(user?: {
     id?: string;
     username?: string;
+    email?: string;
     role?: string;
     isMaster?: boolean;
+    allowedModules?: string[];
+    specialCapabilities?: string[];
     permissions?: Record<string, any>;
   } | null): boolean {
     if (!user) return false;
-    if (user.role === 'admin' || (user as any).isMaster) return true;
-    const perms = user.permissions || {};
-    if (
-      (Array.isArray(perms['logistica_armazem:subtab:limpeza_linha']) && perms['logistica_armazem:subtab:limpeza_linha'].length > 0) ||
-      (Array.isArray(perms['limpeza_linha']) && perms['limpeza_linha'].length > 0)
-    ) {
-      return true;
-    }
-    return hasSubTabPermission(user as any, 'logistica_armazem', 'limpeza_linha');
+    return canAccessLimpezaLinha(user as any);
   }
 
   /**

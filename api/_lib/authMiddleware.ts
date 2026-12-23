@@ -380,10 +380,17 @@ export async function authenticateAndLoadUser(
       Boolean(usersRow?.is_admin) ||
       Boolean(rawExtra.isAdmin);
 
-    const allowedModules = parseJsonField<string[]>(
-      capriRow?.allowed_modules ?? usersRow?.allowed_modules,
-      rawExtra.allowedModules || []
-    );
+    const capriIsNewer = String(capriRow?.updated_at || '') >= String(usersRow?.updated_at || '');
+    const primaryPermSource = capriIsNewer
+      ? (capriRow?.permissions ?? usersRow?.permissions_json ?? usersRow?.permissions)
+      : (usersRow?.permissions_json ?? usersRow?.permissions ?? capriRow?.permissions);
+    const hasCapriAllowedCol =
+      capriRow?.allowed_modules !== undefined &&
+      capriRow?.allowed_modules !== null &&
+      String(capriRow.allowed_modules).trim() !== '';
+    const allowedModules = hasCapriAllowedCol
+      ? parseJsonField<string[]>(capriRow.allowed_modules, rawExtra.allowedModules || [])
+      : parseJsonField<string[]>(usersRow?.allowed_modules, rawExtra.allowedModules || []);
     const specialCapabilities = Array.from(
       new Set(
         [
@@ -399,7 +406,7 @@ export async function authenticateAndLoadUser(
       )
     );
     const permissions = parseJsonField<Record<string, string[]>>(
-      capriRow?.permissions ?? usersRow?.permissions_json ?? usersRow?.permissions,
+      primaryPermSource,
       rawExtra.permissions || {}
     );
     const rdvAccess = parseJsonField<Record<string, boolean>>(

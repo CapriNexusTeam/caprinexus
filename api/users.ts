@@ -44,14 +44,32 @@ function sanitizeUserRow(row: any) {
     row?.permissions_json ?? row?.permissions ?? cleanRaw.permissions,
     {}
   );
-  const rawAllowedModules = parseJsonSafe<string[]>(
-    row?.allowed_modules ?? cleanRaw.allowedModules ?? cleanRaw.modules,
-    []
-  );
+  const hasExplicitAllowedCol =
+    row?.allowed_modules !== undefined &&
+    row?.allowed_modules !== null &&
+    String(row.allowed_modules).trim() !== '';
+  const hasExplicitRawAllowed = Array.isArray(cleanRaw.allowedModules);
+  const hasExplicitAllowed = hasExplicitAllowedCol || hasExplicitRawAllowed;
+
+  const rawAllowedModules = hasExplicitAllowedCol
+    ? parseJsonSafe<string[]>(row.allowed_modules, [])
+    : hasExplicitRawAllowed
+      ? (cleanRaw.allowedModules as string[])
+      : parseJsonSafe<string[]>(cleanRaw.modules, []);
+
   const permKeys = Object.keys(permissions || {}).filter(
-    k => Array.isArray(permissions[k]) && permissions[k].length > 0
+    k =>
+      Array.isArray(permissions[k]) &&
+      permissions[k].length > 0 &&
+      !k.includes(':subtab:') &&
+      !k.includes(':__subtabs_configured__')
   );
-  const allowedModules = Array.from(new Set([...rawAllowedModules, ...permKeys]));
+
+  // REGRA DE OURO: quando allowed_modules / allowedModules existe explicitamente (mesmo []),
+  // ele é a fonte única da verdade e nunca deve ressuscitar módulos removidos a partir de permissions.
+  const allowedModules = hasExplicitAllowed
+    ? Array.from(new Set(rawAllowedModules.map(m => String(m || '').trim()).filter(Boolean)))
+    : Array.from(new Set([...rawAllowedModules, ...permKeys].map(m => String(m || '').trim()).filter(Boolean)));
   const specialCapabilities = Array.from(new Set(
     parseJsonSafe<string[]>(
       row?.special_capabilities ??
@@ -103,6 +121,7 @@ function sanitizeUserRow(row: any) {
     status: normalizedStatus,
     isMaster: Boolean(cleanRaw.isMaster),
     isAdmin: Boolean(cleanRaw.isAdmin),
+    useCustomPermissions: hasExplicitAllowed || Boolean(row?.use_custom_permissions ?? cleanRaw.useCustomPermissions ?? true),
     permissions,
     allowedModules,
     modules: allowedModules,
@@ -186,11 +205,22 @@ export default async function handler(req: any, res: any) {
         const uid = String((ur as any).id || '').trim().toLowerCase();
         const uuname = String((ur as any).username || '').trim().toLowerCase().replace(/^@+/, '');
         const capriMatch = (uid && capriByKey.get(uid)) || (uuname && capriByKey.get(`u:${uuname}`)) || null;
-        const combined = capriMatch
-          ? (String(capriMatch.updated_at || '') >= String((ur as any).updated_at || '')
-              ? { ...ur, ...capriMatch }
-              : { ...capriMatch, ...ur })
-          : ur;
+        let combined: any = ur;
+        if (capriMatch) {
+          const capriNewer = String(capriMatch.updated_at || '') >= String((ur as any).updated_at || '');
+          if (capriNewer) {
+            combined = { ...ur, ...capriMatch };
+          } else {
+            const urRaw = parseJsonSafe<Record<string, any>>((ur as any).raw_data, {});
+            combined = {
+              ...capriMatch,
+              ...ur,
+              allowed_modules: Array.isArray(urRaw.allowedModules)
+                ? JSON.stringify(urRaw.allowedModules)
+                : capriMatch.allowed_modules
+            };
+          }
+        }
         mergedRows.push(sanitizeUserRow(combined));
         if (uid) seen.add(uid);
         if (uuname) seen.add(`u:${uuname}`);
@@ -306,29 +336,27 @@ export default async function handler(req: any, res: any) {
         ) || null;
       }
 
-      if (!existingUserRow && !existingCapriRow) {
-        try {
-          const docsRs = await client.execute({
-            sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users'`,
-            args: []
-          });
-          const normTarget = normalizeAuthText(targetUsername);
-          for (const row of docsRs.rows || []) {
-            const parsed = parseJsonSafe<Record<string, any>>((row as any).raw_data, {});
-            const docId = String((row as any).doc_id || parsed.id || '').trim();
-            const docUsername = normalizeAuthText(parsed.username || '').replace(/^@+/, '');
-            const docEmail = String(parsed.email || '').trim().toLowerCase();
-            if (
-              (targetId && (docId === targetId || String(parsed.id || '').trim() === targetId)) ||
-              (normTarget && docUsername === normTarget) ||
-              (targetEmail && docEmail === targetEmail)
-            ) {
-              existingDocRow = { doc_id: docId, parsed };
-              break;
-            }
+      try {
+        const docsRs = await client.execute({
+          sql: `SELECT doc_id, raw_data FROM capri_collection_docs WHERE collection_name = 'users'`,
+          args: []
+        });
+        const normTarget = normalizeAuthText(targetUsername);
+        for (const row of docsRs.rows || []) {
+          const parsed = parseJsonSafe<Record<string, any>>((row as any).raw_data, {});
+          const docId = String((row as any).doc_id || parsed.id || '').trim();
+          const docUsername = normalizeAuthText(parsed.username || '').replace(/^@+/, '');
+          const docEmail = String(parsed.email || '').trim().toLowerCase();
+          if (
+            (targetId && (docId === targetId || String(parsed.id || '').trim() === targetId)) ||
+            (normTarget && docUsername === normTarget) ||
+            (targetEmail && docEmail === targetEmail)
+          ) {
+            existingDocRow = { doc_id: String((row as any).doc_id || docId), parsed };
+            break;
           }
-        } catch { }
-      }
+        }
+      } catch { }
 
       if (!existingUserRow && !existingCapriRow && !existingDocRow) {
         return res.status(404).json({
@@ -343,12 +371,12 @@ export default async function handler(req: any, res: any) {
         existingUserRow?.username || existingCapriRow?.username || existingDocRow?.parsed?.username || targetUsername || resolvedUserId
       ).trim().toLowerCase().replace(/^@+/, '');
 
-      const existingRaw = existingDocRow
-        ? existingDocRow.parsed
-        : parseJsonSafe<Record<string, any>>(
+      const existingRaw = (existingCapriRow || existingUserRow)
+        ? parseJsonSafe<Record<string, any>>(
             existingCapriRow?.raw_data ?? existingUserRow?.raw_data,
-            {}
-          );
+            existingDocRow?.parsed || {}
+          )
+        : (existingDocRow?.parsed || {});
       const isTargetMasterAccount =
         resolvedUserId === 'master_developments_admin' ||
         resolvedUsername === 'developments' ||
@@ -390,17 +418,11 @@ export default async function handler(req: any, res: any) {
       const nextName = String(body.name ?? baseRow?.name ?? resolvedUsername).trim();
       const nextEmail = String(body.email ?? baseRow?.email ?? `${resolvedUsername}@caprinexus.local`).trim().toLowerCase();
 
-      const nextPerms = body.permissions !== undefined
-        ? body.permissions
-        : parseJsonSafe<Record<string, string[]>>(
-            existingCapriRow?.permissions ?? existingUserRow?.permissions_json ?? existingRaw.permissions,
-            {}
-          );
       const nextAllowed = Array.isArray(body.allowedModules)
-        ? body.allowedModules
+        ? Array.from(new Set(body.allowedModules.map((m: any) => String(m || '').trim()).filter(Boolean)))
         : parseJsonSafe<string[]>(
             existingCapriRow?.allowed_modules ?? existingRaw.allowedModules,
-            Object.keys(nextPerms || {})
+            []
           );
       const rawCapsInput =
         body.specialCapabilities ??
@@ -423,6 +445,28 @@ export default async function handler(req: any, res: any) {
           .map((c: any) => String(c || '').trim())
           .filter(Boolean)
       ));
+      const rawNextPerms = body.permissions !== undefined
+        ? body.permissions
+        : parseJsonSafe<Record<string, string[]>>(
+            existingCapriRow?.permissions ?? existingUserRow?.permissions_json ?? existingRaw.permissions,
+            {}
+          );
+      const nextPerms: Record<string, string[]> = {};
+      if (rawNextPerms && typeof rawNextPerms === 'object') {
+        const allowedLookup = new Set(nextAllowed);
+        const capsLookup = new Set(nextCaps);
+        for (const [k, v] of Object.entries(rawNextPerms)) {
+          if (!Array.isArray(v) || v.length === 0) continue;
+          if (body.permissions !== undefined || !Array.isArray(body.allowedModules)) {
+            nextPerms[k] = v;
+          } else {
+            const rootKey = k.split(':')[0];
+            if (allowedLookup.has(k) || allowedLookup.has(rootKey) || capsLookup.has(k)) {
+              nextPerms[k] = v;
+            }
+          }
+        }
+      }
       const nextRdv = body.rdvAccess && typeof body.rdvAccess === 'object'
         ? body.rdvAccess
         : parseJsonSafe<Record<string, boolean>>(
@@ -459,9 +503,28 @@ export default async function handler(req: any, res: any) {
       const rawJson = JSON.stringify(mergedRaw);
 
       let totalAffected = 0;
+      const capsJson = JSON.stringify(nextCaps || []);
+      const preservedPassword = String(
+        existingCapriRow?.password_plain ||
+        existingUserRow?.password_hash ||
+        existingDocRow?.parsed?.passwordHash ||
+        existingDocRow?.parsed?.password_hash ||
+        existingDocRow?.parsed?.password ||
+        existingDocRow?.parsed?.password_plain ||
+        ''
+      );
+      const preservedForcePwd = Number(
+        existingCapriRow?.force_password_change ??
+        (existingDocRow?.parsed?.forcePasswordChange ? 1 : 0)
+      );
+      const preservedCreatedAt = String(
+        existingCapriRow?.created_at ||
+        existingUserRow?.created_at ||
+        existingDocRow?.parsed?.createdAt ||
+        nowIso
+      );
 
       if (existingUserRow) {
-        const capsJson = JSON.stringify(nextCaps || []);
         const uRes = await client.execute({
           sql: `
             UPDATE users
@@ -476,84 +539,7 @@ export default async function handler(req: any, res: any) {
           ]
         });
         totalAffected += Number(uRes.rowsAffected || 0);
-      }
-
-      if (existingCapriRow) {
-        const capsJson = JSON.stringify(nextCaps || []);
-        const cRes = await client.execute({
-          sql: `
-            UPDATE capri_users
-            SET email = ?, name = ?, display_name = ?, role = ?, status = ?,
-                use_custom_permissions = 1, allowed_modules = ?, special_capabilities = ?, approvals = ?,
-                permissions = ?, rdv_access = ?, raw_data = ?, updated_at = ?
-            WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
-          `,
-          args: [
-            nextEmail, nextName, nextName, nextRole, nextStatus,
-            JSON.stringify(nextAllowed || []), capsJson, capsJson,
-            JSON.stringify(nextPerms || {}), JSON.stringify(nextRdv || {}), rawJson, nowIso,
-            resolvedCapriId, resolvedUsername
-          ]
-        });
-        totalAffected += Number(cRes.rowsAffected || 0);
-      }
-
-      if (existingDocRow && !existingUserRow && !existingCapriRow) {
-        const capsJson = JSON.stringify(nextCaps || []);
-        const docPassword = String(
-          existingDocRow.parsed.passwordHash ||
-          existingDocRow.parsed.password_hash ||
-          existingDocRow.parsed.password ||
-          existingDocRow.parsed.password_plain ||
-          ''
-        );
-        const forcePwdChange = existingDocRow.parsed.forcePasswordChange ? 1 : 0;
-
-        try {
-          const cUpsert = await client.execute({
-            sql: `
-              INSERT INTO capri_users (
-                id, username, email, name, display_name, role, status,
-                password_plain, force_password_change, use_custom_permissions,
-                allowed_modules, special_capabilities, permissions, rdv_access,
-                raw_data, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-              ON CONFLICT(id) DO UPDATE SET
-                email = excluded.email,
-                name = excluded.name,
-                display_name = excluded.display_name,
-                role = excluded.role,
-                status = excluded.status,
-                use_custom_permissions = 1,
-                allowed_modules = excluded.allowed_modules,
-                special_capabilities = excluded.special_capabilities,
-                permissions = excluded.permissions,
-                rdv_access = excluded.rdv_access,
-                raw_data = excluded.raw_data,
-                updated_at = excluded.updated_at
-            `,
-            args: [
-              resolvedCapriId,
-              resolvedUsername,
-              nextEmail,
-              nextName,
-              nextName,
-              nextRole,
-              nextStatus,
-              docPassword,
-              forcePwdChange,
-              JSON.stringify(nextAllowed || []),
-              capsJson,
-              JSON.stringify(nextPerms || {}),
-              JSON.stringify(nextRdv || {}),
-              rawJson,
-              String(existingDocRow.parsed.createdAt || nowIso),
-              nowIso
-            ]
-          });
-          totalAffected += Number(cUpsert.rowsAffected || 1);
-        } catch { }
-
+      } else {
         try {
           const uUpsert = await client.execute({
             sql: `
@@ -582,28 +568,89 @@ export default async function handler(req: any, res: any) {
               JSON.stringify(nextPerms || {}),
               capsJson,
               capsJson,
-              docPassword,
+              preservedPassword,
               rawJson,
-              String(existingDocRow.parsed.createdAt || nowIso),
+              preservedCreatedAt,
               nowIso
             ]
           });
           totalAffected += Number(uUpsert.rowsAffected || 1);
         } catch { }
+      }
 
+      if (existingCapriRow) {
+        const cRes = await client.execute({
+          sql: `
+            UPDATE capri_users
+            SET email = ?, name = ?, display_name = ?, role = ?, status = ?,
+                use_custom_permissions = 1, allowed_modules = ?, special_capabilities = ?, approvals = ?,
+                permissions = ?, rdv_access = ?, raw_data = ?, updated_at = ?
+            WHERE id = ? OR LOWER(REPLACE(TRIM(username), '@', '')) = ?
+          `,
+          args: [
+            nextEmail, nextName, nextName, nextRole, nextStatus,
+            JSON.stringify(nextAllowed || []), capsJson, capsJson,
+            JSON.stringify(nextPerms || {}), JSON.stringify(nextRdv || {}), rawJson, nowIso,
+            resolvedCapriId, resolvedUsername
+          ]
+        });
+        totalAffected += Number(cRes.rowsAffected || 0);
+      } else {
         try {
-          await client.execute({
-            sql: `UPDATE capri_collection_docs SET raw_data = ?, updated_at = ? WHERE collection_name = 'users' AND doc_id = ?`,
-            args: [rawJson, nowIso, existingDocRow.doc_id]
+          const cUpsert = await client.execute({
+            sql: `
+              INSERT INTO capri_users (
+                id, username, email, name, display_name, role, status,
+                password_plain, force_password_change, use_custom_permissions,
+                allowed_modules, special_capabilities, approvals, permissions, rdv_access,
+                raw_data, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                email = excluded.email,
+                name = excluded.name,
+                display_name = excluded.display_name,
+                role = excluded.role,
+                status = excluded.status,
+                use_custom_permissions = 1,
+                allowed_modules = excluded.allowed_modules,
+                special_capabilities = excluded.special_capabilities,
+                approvals = excluded.approvals,
+                permissions = excluded.permissions,
+                rdv_access = excluded.rdv_access,
+                raw_data = excluded.raw_data,
+                updated_at = excluded.updated_at
+            `,
+            args: [
+              resolvedCapriId,
+              resolvedUsername,
+              nextEmail,
+              nextName,
+              nextName,
+              nextRole,
+              nextStatus,
+              preservedPassword,
+              preservedForcePwd,
+              JSON.stringify(nextAllowed || []),
+              capsJson,
+              capsJson,
+              JSON.stringify(nextPerms || {}),
+              JSON.stringify(nextRdv || {}),
+              rawJson,
+              preservedCreatedAt,
+              nowIso
+            ]
           });
-          totalAffected += 1;
+          totalAffected += Number(cUpsert.rowsAffected || 1);
         } catch { }
-      } else if (existingDocRow) {
+      }
+
+      if (existingDocRow) {
         try {
-          await client.execute({
+          const dRes = await client.execute({
             sql: `UPDATE capri_collection_docs SET raw_data = ?, updated_at = ? WHERE collection_name = 'users' AND doc_id = ?`,
             args: [rawJson, nowIso, existingDocRow.doc_id]
           });
+          totalAffected += Number(dRes.rowsAffected || 0);
         } catch { }
       }
 

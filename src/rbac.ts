@@ -1351,8 +1351,14 @@ export function getSubTabConfiguredMarkerKey(moduleId: string): string {
   return `${moduleId}:__subtabs_configured__`;
 }
 
+const RESTRICTED_CAPABILITY_SUBTAB_SUFFIXES = [
+  ':aprovador_etapa8_limpeza'
+];
+
 /**
  * Verifica se o módulo possui configuração explícita de subabas no objeto `permissions`.
+ * Ignora subchaves exclusivas de capacidades especiais (ex: `:aprovador_etapa8_limpeza`)
+ * para que conceder uma capacidade de aprovação nunca bloqueie as subabas normais do módulo.
  */
 export function hasExplicitSubTabConfig(permissions: Record<string, any> | undefined | null, moduleId: string): boolean {
   if (!permissions || typeof permissions !== 'object') return false;
@@ -1361,7 +1367,12 @@ export function hasExplicitSubTabConfig(permissions: Record<string, any> | undef
     return true;
   }
   const prefix = `${moduleId}:subtab:`;
-  return Object.keys(permissions).some(k => k.startsWith(prefix));
+  return Object.keys(permissions).some(k => {
+    if (!k.startsWith(prefix)) return false;
+    if (RESTRICTED_CAPABILITY_SUBTAB_SUFFIXES.some(suffix => k.endsWith(suffix))) return false;
+    const acts = permissions[k];
+    return Array.isArray(acts) && acts.length > 0;
+  });
 }
 
 /**
@@ -1853,7 +1864,7 @@ export function hasSubTabPermission(
   }
 
   const user = userOrRole;
-  if (user.role === 'admin' || isMasterAdmin(user)) return true;
+  if (isAdminOrMaster(user)) return true;
 
   // Primeiro verifica se o usuário tem acesso base ao módulo
   if (!hasPermission(user, moduleId as View)) {
@@ -1872,7 +1883,13 @@ export function hasSubTabPermission(
     return true;
   }
 
-  // 2. Caso tenha sido passado apenas o ID final de uma sub-subaba aninhada (ex: 'pneu_1' dentro de 'pneus:pneu_1'), procura nas folhas
+  // 2. Caso exista sub-subaba/capacidade filha ativa sob esta subaba (ex: 'limpeza_linha:aprovador_etapa8_limpeza'), a subaba pai está liberada
+  const childPrefix = `${directKey}:`;
+  if (Object.keys(perms).some(k => k.startsWith(childPrefix) && Array.isArray(perms[k]) && perms[k].length > 0)) {
+    return true;
+  }
+
+  // 3. Caso tenha sido passado apenas o ID final de uma sub-subaba aninhada (ex: 'pneu_1' dentro de 'pneus:pneu_1'), procura nas folhas
   const suffix = `:${subTabIdOrPath}`;
   const prefix = `${moduleId}:subtab:`;
   const matchedNestedKey = Object.keys(perms).find(
@@ -2023,6 +2040,31 @@ export function canUserApproveEtapa8Limpeza(user: AppUser | null | undefined): b
   }
 
   return false;
+}
+
+/**
+ * Verifica se o usuário possui acesso operacional ao Checklist de Limpeza da Linha.
+ * Qualquer usuário com `logistica_armazem` (sem bloqueio explícito da subaba `limpeza_linha`),
+ * permissão direta `limpeza_linha` ou perfil Admin/Master acessa integralmente o checklist.
+ */
+export function canAccessLimpezaLinha(user: AppUser | null | undefined): boolean {
+  if (!user) return false;
+  if (isAdminOrMaster(user)) return true;
+
+  const perms = user.permissions || {};
+  if (
+    (Array.isArray(perms['logistica_armazem:subtab:limpeza_linha']) && perms['logistica_armazem:subtab:limpeza_linha'].length > 0) ||
+    (Array.isArray(perms['limpeza_linha']) && perms['limpeza_linha'].length > 0)
+  ) {
+    return true;
+  }
+
+  const rawAllowed = Array.isArray((user as any).allowedModules) ? (user as any).allowedModules : [];
+  if (rawAllowed.includes('limpeza_linha')) {
+    return true;
+  }
+
+  return hasSubTabPermission(user, 'logistica_armazem', 'limpeza_linha');
 }
 
 /**

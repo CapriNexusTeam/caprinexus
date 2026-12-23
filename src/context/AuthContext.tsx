@@ -206,7 +206,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return undefined;
         };
 
-        const rawMods = data.allowedModules !== undefined ? data.allowedModules : (prev as any).allowedModules;
+        const hasExplicitIncomingMods =
+          data.allowedModules !== undefined &&
+          (Array.isArray(data.allowedModules) ||
+            (typeof data.allowedModules === 'string' && data.allowedModules.trim().startsWith('[')));
+        const hasExplicitPrevMods = Array.isArray((prev as any).allowedModules);
+        const rawMods = hasExplicitIncomingMods ? data.allowedModules : (prev as any).allowedModules;
         const mergedCandidate = { ...prev, ...data };
         const isMasterOrAdmin = isMasterAdmin(mergedCandidate) || isAdminOrMaster(mergedCandidate);
         const masterAccess = isMasterOrAdmin ? effectiveAccess(mergedCandidate) : null;
@@ -217,13 +222,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : ((prev as any).specialCapabilities || []);
         const parsedIncomingPerms = parseRecordSafe(data.permissions);
         const permKeys = parsedIncomingPerms
-          ? Object.keys(parsedIncomingPerms).filter(k => Array.isArray(parsedIncomingPerms[k]) && parsedIncomingPerms[k].length > 0)
+          ? Object.keys(parsedIncomingPerms).filter(
+              k =>
+                Array.isArray(parsedIncomingPerms[k]) &&
+                parsedIncomingPerms[k].length > 0 &&
+                !k.includes(':subtab:') &&
+                !k.includes(':__subtabs_configured__')
+            )
           : [];
         const newAllowedModules = masterAccess
           ? masterAccess.allowedModules
-          : getOperationalModules(
-              Array.from(new Set([...parseArraySafe(rawMods, []), ...permKeys]))
-            );
+          : hasExplicitIncomingMods || hasExplicitPrevMods
+            ? getOperationalModules(parseArraySafe(rawMods, []))
+            : getOperationalModules(Array.from(new Set([...parseArraySafe(rawMods, []), ...permKeys])));
         const resolvedPermissions =
           masterAccess || newAllowedModules.length > 0 || data.allowedModules !== undefined
             ? convertAllowedModulesToPermissions(newAllowedModules, newSpecialCapabilities)
@@ -393,6 +404,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const cleanId = identifier.trim().toLowerCase().replace(/^@+/, '');
 
     let hadNetworkOrServerFailure = false;
+    let serverErrorDetail = '';
     let foundExistingUserInDbOrAuth = false;
     let wrongPasswordDetected = false;
 
@@ -410,6 +422,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       if (tursoLoginRes.ok) {
         const tursoLoginJson = await tursoLoginRes.json().catch(() => null);
+        if (!tursoLoginJson || typeof tursoLoginJson !== 'object') {
+          hadNetworkOrServerFailure = true;
+          serverErrorDetail = 'Resposta inválida da API de autenticação (/api/user-access).';
+        }
         if (tursoLoginJson?.code === 'INACTIVE_OR_PENDING') {
           throw new Error('Seu cadastro está inativo ou pendente de liberação pelo administrador.');
         }
@@ -469,6 +485,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           saveStoredAccounts(accounts);
           return;
         }
+      } else {
+        hadNetworkOrServerFailure = true;
+        const errPayload = await tursoLoginRes.json().catch(() => null);
+        serverErrorDetail =
+          errPayload?.error ||
+          `Servidor de autenticação indisponível (HTTP ${tursoLoginRes.status}). Verifique se /api/user-access está ativo.`;
       }
     } catch (err: any) {
       if (
@@ -477,9 +499,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ) {
         throw err;
       }
+      hadNetworkOrServerFailure = true;
       const msg = String(err?.message || '');
       if (msg.includes('network') || msg.includes('Failed to fetch') || msg.includes('timeout')) {
-        hadNetworkOrServerFailure = true;
+        serverErrorDetail = 'Falha de conexão com a API de autenticação (/api/user-access).';
       }
     }
 
@@ -532,7 +555,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 6. Separação rigorosa de erros:
     // A) Falha de conexão, erro de rede ou timeout
     if (hadNetworkOrServerFailure) {
-      throw new Error('O servidor demorou para responder. Verifique sua conexão e tente novamente.');
+      throw new Error(serverErrorDetail || 'O servidor demorou para responder. Verifique sua conexão e tente novamente.');
     }
 
     // B) Credencial incorreta (usuário existe ou credencial foi rejeitada por senha)
