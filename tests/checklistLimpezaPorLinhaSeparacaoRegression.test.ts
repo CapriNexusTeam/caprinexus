@@ -64,7 +64,8 @@ describe('Checklist Limpeza da Linha — Separação e Isolamento por Linha Sele
 
     assert.strictEqual(etapas[4].numero, 5);
     assert.strictEqual(etapas[4].titulo, 'Limpeza da caixa com os batedores');
-    assert.strictEqual(etapas[4].tipo, 'foto');
+    assert.strictEqual(etapas[4].tipo, 'check');
+    assert.strictEqual(etapas[4].fotoObrigatoria, false);
 
     assert.strictEqual(etapas[5].numero, 6);
     assert.strictEqual(etapas[5].titulo, 'Limpeza dos ímãs da balança e embegadeira');

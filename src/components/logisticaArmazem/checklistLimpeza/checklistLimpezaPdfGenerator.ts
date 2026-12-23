@@ -411,7 +411,7 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
     currentY += splitDesc.length * 3.5 + 2;
 
     // Informações de conclusão / responsável / tempo gasto
-    if (isConcluida && reg?.dataHoraConclusao) {
+    if (isConcluida) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(16, 185, 129); // emerald-600
@@ -419,8 +419,15 @@ export async function gerarRelatorioLimpezaLinhaPDF(checklist: ChecklistLimpezaL
         tempoEtapaInfo?.tempoGastoMs !== undefined
           ? ` • Tempo gasto: ${formatarDuracaoLimpeza(tempoEtapaInfo.tempoGastoMs, 'tabela')}`
           : '';
+      const modoConfirmacaoStr =
+        !etapaDef.fotoObrigatoria && fotos.length === 0
+          ? ' • Confirmação por flag (sem foto)'
+          : '';
+      const dataConclusaoStr = reg?.dataHoraConclusao
+        ? ` em ${formatarDataHoraBR(reg.dataHoraConclusao)}`
+        : '';
       doc.text(
-        `✓ Concluída por ${reg.responsavel || checklist.responsavelLimpeza} em ${formatarDataHoraBR(reg.dataHoraConclusao)}${tempoStr}`,
+        `✓ Concluída por ${reg?.responsavel || checklist.responsavelLimpeza}${dataConclusaoStr}${tempoStr}${modoConfirmacaoStr}`,
         margin + 2,
         currentY + 2
       );

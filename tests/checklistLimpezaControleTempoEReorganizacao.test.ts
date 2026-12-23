@@ -72,7 +72,8 @@ describe('Checklist Limpeza da Linha — Controle de Tempo, Reorganização e Fl
 
     assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].numero, 5);
     assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].titulo, 'Limpeza da caixa com os batedores');
-    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].fotoObrigatoria, true);
+    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].tipo, 'check');
+    assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[4].fotoObrigatoria, false);
 
     assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[5].numero, 6);
     assert.strictEqual(ETAPAS_LIMPEZA_CONFIG[5].titulo, 'Limpeza dos ímãs da balança e embegadeira');

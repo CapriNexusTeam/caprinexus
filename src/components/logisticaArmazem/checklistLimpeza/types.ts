@@ -282,9 +282,8 @@ export const ETAPAS_RECEBIMENTO_CONFIG: EtapaLimpezaDef[] = [
     numero: 5,
     titulo: 'Limpeza da caixa com os batedores',
     descricao: 'Limpar a caixa com os batedores e recolher todo o resíduo e película removido durante o processo.',
-    tipo: 'foto',
-    fotoObrigatoria: true,
-    orientacaoFoto: 'Foto nítida do resíduo removido durante a limpeza da caixa de batedores'
+    tipo: 'check',
+    fotoObrigatoria: false
   },
   {
     numero: 6,

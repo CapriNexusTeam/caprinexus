@@ -514,7 +514,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
   const handleAvancarProximaEtapa = (etapaNumeroAtual: number) => {
     const proxima = etapaNumeroAtual + 1;
-    if (proxima <= 8) {
+    if (proxima <= totalEtapas) {
       const el = document.getElementById(`etapa-card-${proxima}`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1307,6 +1307,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                   </span>
                                 )}
 
+                                {etapaDef.tipo === 'check' && !etapaDef.fotoObrigatoria && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+                                    <CheckCircle2 size={11} className="text-teal-600 dark:text-teal-400" /> Confirmação por Flag
+                                  </span>
+                                )}
+
                                 {etapaDef.destaque && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
                                     Obrigatório
@@ -1488,40 +1494,95 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </div>
                           )}
 
-                          {/* ETAPAS TIPO CHECK (1 e 7): CHECK SIMPLES COM NAVEGAÇÃO */}
+                          {/* ETAPAS TIPO CHECK (FLAG SEM FOTO OBRIGATÓRIA): CONFIRMAÇÃO SIMPLES E COMPATIBILIDADE COM FOTOS HISTÓRICAS */}
                           {etapaDef.tipo === 'check' && !isBloqueada && (
-                            <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-                              {isConcluida ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReabrirEtapa(etapaDef.numero)}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all sm:whitespace-nowrap"
-                                    title={`Reabrir etapa ${etapaDef.numero}`}
-                                  >
-                                    <RotateCcw size={14} className="shrink-0" />
-                                    <span>Reabrir</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 sm:whitespace-nowrap"
-                                    title="Avançar para a próxima etapa"
-                                  >
-                                    <span>Próxima Etapa</span>
-                                    <ChevronRight size={17} className="shrink-0" />
-                                  </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleConcluirEtapa(etapaDef.numero)}
-                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 text-center"
-                                >
-                                  <CheckCircle2 size={16} className="shrink-0" />
-                                  <span>Confirmar e Concluir</span>
-                                </button>
+                            <div className="flex flex-col gap-2.5 w-full sm:w-auto">
+                              {/* Preserva visualização de fotos históricas caso um checklist antigo já possua anexo nesta etapa */}
+                              {fotosEtapa.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  {fotosEtapa.map((f, idx) => (
+                                    <button
+                                      key={f.id || idx}
+                                      type="button"
+                                      onClick={() =>
+                                        setFotoVisualizando({
+                                          url: f.url,
+                                          titulo: `${etapaDef.numero}. ${etapaDef.titulo} (Foto ${idx + 1})`,
+                                          dataHora: f.enviadoEm
+                                        })
+                                      }
+                                      className="relative group w-12 h-12 sm:w-14 sm:h-14 aspect-square rounded-xl overflow-hidden border-2 border-teal-500/80 dark:border-teal-400/80 bg-slate-100 dark:bg-slate-800 shadow-2xs shrink-0 cursor-pointer block hover:ring-2 hover:ring-teal-400 transition"
+                                      title="Clique para abrir e ampliar a foto registrada"
+                                    >
+                                      <img
+                                        src={f.url}
+                                        alt={`${etapaDef.titulo} - Foto ${idx + 1}`}
+                                        className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                                      />
+                                    </button>
+                                  ))}
+                                </div>
                               )}
+
+                              <label
+                                htmlFor={`flag-etapa-${checklistAtivo.id}-${etapaDef.numero}`}
+                                className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold select-none transition cursor-pointer ${
+                                  isConcluida
+                                    ? 'border-emerald-300 bg-emerald-50/80 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                    : 'border-slate-300 bg-white text-slate-700 hover:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                } ${isConcluindoEtapa === etapaDef.numero ? 'opacity-60 pointer-events-none' : ''}`}
+                              >
+                                <input
+                                  id={`flag-etapa-${checklistAtivo.id}-${etapaDef.numero}`}
+                                  type="checkbox"
+                                  checked={isConcluida}
+                                  disabled={isConcluindoEtapa === etapaDef.numero}
+                                  onChange={() => {
+                                    if (isConcluida) {
+                                      handleReabrirEtapa(etapaDef.numero);
+                                    } else {
+                                      void handleConcluirEtapa(etapaDef.numero);
+                                    }
+                                  }}
+                                  className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+                                />
+                                <span>{isConcluida ? 'Etapa confirmada (sem exigência de foto)' : 'Marcar etapa como concluída'}</span>
+                              </label>
+
+                              <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+                                {isConcluida ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleReabrirEtapa(etapaDef.numero)}
+                                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer shadow-xs active:scale-95 transition-all sm:whitespace-nowrap"
+                                      title={`Reabrir etapa ${etapaDef.numero}`}
+                                    >
+                                      <RotateCcw size={14} className="shrink-0" />
+                                      <span>Reabrir</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAvancarProximaEtapa(etapaDef.numero)}
+                                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 sm:whitespace-nowrap"
+                                      title="Avançar para a próxima etapa"
+                                    >
+                                      <span>Próxima Etapa</span>
+                                      <ChevronRight size={17} className="shrink-0" />
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isConcluindoEtapa === etapaDef.numero}
+                                    onClick={() => handleConcluirEtapa(etapaDef.numero)}
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2 px-4 sm:px-5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20 hover:bg-teal-500 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 text-center disabled:opacity-70"
+                                  >
+                                    <CheckCircle2 size={16} className="shrink-0" />
+                                    <span>{isConcluindoEtapa === etapaDef.numero ? 'Confirmando...' : 'Confirmar e Concluir'}</span>
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           )}
 
@@ -3076,7 +3137,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               </span>
                             )}
                             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                              {reg?.concluida ? 'Concluída' : 'Pendente'}
+                              {reg?.concluida
+                                ? (!et.fotoObrigatoria && fotos.length === 0 ? 'Concluída (Flag)' : 'Concluída')
+                                : 'Pendente'}
                             </span>
                           </div>
                         </div>
