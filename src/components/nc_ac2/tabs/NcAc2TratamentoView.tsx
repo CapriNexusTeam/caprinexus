@@ -1141,20 +1141,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
     }
   };
 
-  // Estados locais para edição rápida de Investigação
+  // Estados locais para edição rápida de Investigação (apenas 5 Porquês para novos preenchimentos e edições; preserva histórico encerrado em 3 Porquês)
   const [profundidadePorques, setProfundidadePorques] = useState<3 | 5>(() => {
-    if (cincoPorques.metodoEscolhido === 3 || cincoPorques.metodoEscolhido === 5) {
-      return cincoPorques.metodoEscolhido;
+    if (
+      record.status === 'ENCERRADA' &&
+      (cincoPorques.metodoEscolhido === 3 ||
+        (cincoPorques as any).metodo === 3 ||
+        (cincoPorques as any).profundidade === 3) &&
+      !cincoPorques.r4?.trim() &&
+      !cincoPorques.r5?.trim()
+    ) {
+      return 3;
     }
-    if ((cincoPorques as any).metodo === 3 || (cincoPorques as any).metodo === 5) {
-      return (cincoPorques as any).metodo;
-    }
-    if ((cincoPorques as any).profundidade === 3 || (cincoPorques as any).profundidade === 5) {
-      return (cincoPorques as any).profundidade;
-    }
-    if (record.nivel === 'INTERMEDIÁRIA') return 3;
-    if (record.nivel === 'CRÍTICA') return 5;
-    return (cincoPorques.r4 || cincoPorques.r5) ? 5 : 3;
+    return 5;
   });
   const [causaInvestigadaTemp, setCausaInvestigadaTemp] = useState(cincoPorques.causaInvestigada || '');
   const [categoriaInvestigadaTemp, setCategoriaInvestigadaTemp] = useState(cincoPorques.categoriaInvestigada || 'Método');
@@ -5074,7 +5073,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
                 <div className="flex items-center space-x-3 shrink-0">
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                    {profundidadePorques === 3 ? 'Opção 3 Porquês' : 'Opção 5 Porquês'}
+                    {profundidadePorques === 3 ? 'Registro Histórico (3 Porquês)' : 'Método 5 Porquês'}
                   </span>
                   <ChevronDown className={`w-5 h-5 text-slate-400 transform transition-transform ${isPorquesOpen ? 'rotate-180' : ''}`} />
                 </div>
@@ -5082,55 +5081,19 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
               {isPorquesOpen && (
                 <div className="p-4 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-4 animate-fade-in">
-                  {/* 2 opções de porquês bem destacadas e claras */}
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                        Escolha a metodologia dos Porquês (2 opções disponíveis):
+                  {/* Metodologia oficial: apenas 5 Porquês */}
+                  <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100">
+                        {profundidadePorques === 3 ? 'Metodologia Registrada: 3 Porquês (Histórico)' : 'Metodologia: 5 Porquês'}
                       </span>
-                      <span className="text-[11px] text-slate-500">Selecione para alternar</span>
+                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        {profundidadePorques === 3 ? 'Legado' : 'Padrão Oficial'}
+                      </span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setProfundidadePorques(3)}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${profundidadePorques === 3
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
-                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs sm:text-sm">1ª Opção: 3 Porquês</span>
-                          <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${profundidadePorques === 3 ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                            }`}>
-                            Padrão Intermediário
-                          </span>
-                        </div>
-                        <p className={`text-[11px] mt-1 ${profundidadePorques === 3 ? 'text-emerald-50' : 'text-slate-500'}`}>
-                          Direto e objetivo: causa direta, condição causadora e falha de padrão/processo.
-                        </p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setProfundidadePorques(5)}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${profundidadePorques === 5
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400'
-                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600 hover:border-emerald-500'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs sm:text-sm">2ª Opção: 5 Porquês</span>
-                          <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${profundidadePorques === 5 ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                            }`}>
-                            Aprofundado / Crítico
-                          </span>
-                        </div>
-                        <p className={`text-[11px] mt-1 ${profundidadePorques === 5 ? 'text-emerald-50' : 'text-slate-500'}`}>
-                          Investigação aprofundada: identifica causas sistêmicas, gestão e prevenção global.
-                        </p>
-                      </button>
-                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Investigação aprofundada em 5 níveis para identificar causas sistêmicas e prevenção global.
+                    </p>
                   </div>
 
                   {causaInvestigadaTemp && (
