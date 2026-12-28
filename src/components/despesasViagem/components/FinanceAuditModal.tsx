@@ -199,7 +199,7 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
   const [newEstablishment, setNewEstablishment] = useState<string>('');
   const [newDate, setNewDate] = useState<string>(rdv.departureDate || new Date().toISOString().split('T')[0]);
   const [newCategory, setNewCategory] = useState<ExpenseCategory>('Alimentação');
-  const [newPaymentMethod, setNewPaymentMethod] = useState<PaymentMethod>('Cartão Pessoal');
+  const [newPaymentMethod, setNewPaymentMethod] = useState<PaymentMethod>('Recurso Próprio');
   const [newCurrency, setNewCurrency] = useState<string>('BRL');
   const [newOriginalAmount, setNewOriginalAmount] = useState<string>('');
   const [newExchangeRate, setNewExchangeRate] = useState<string>('1.0000');
@@ -534,6 +534,16 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
         title: 'Valor inválido',
         description: 'O valor total da despesa deve ser maior que zero.'
       });
+      return;
+    }
+
+    if (newCategory === 'Outros' && !newNotes.trim()) {
+      toast({
+        type: 'warning',
+        title: 'Justificativa obrigatória',
+        description: 'Preencha o campo Observações / Justificativa ao selecionar a categoria Outros.'
+      });
+      document.getElementById('finance-new-expense-notes')?.focus();
       return;
     }
 
@@ -2134,14 +2144,14 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         onChange={e => setNewPaymentMethod(e.target.value as PaymentMethod)}
                         className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                       >
-                        <option value="Recurso Próprio">Recurso Próprio (Reembolsável)</option>
-                        <option value="Cartão Pessoal">Cartão Pessoal (Reembolsável)</option>
-                        <option value="VISA final 5945">VISA final 5945</option>
-                        <option value="AMEX final 69">AMEX final 69</option>
-                        <option value="VISA final 5947">VISA final 5947</option>
-                        <option value="Faturado CNPJ">Faturado CNPJ</option>
-                        <option value="PIX">PIX</option>
-                        <option value="Dinheiro">Dinheiro</option>
+                        {PAYMENT_METHOD_OPTIONS.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                        {!PAYMENT_METHOD_OPTIONS.some(o => o.value === newPaymentMethod) && (
+                          <option value={newPaymentMethod}>
+                            {LEGACY_PAYMENT_METHOD_LABELS[newPaymentMethod] || newPaymentMethod}
+                          </option>
+                        )}
                       </select>
                     </div>
                     <div>
@@ -2153,16 +2163,9 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                         onChange={e => setNewCategory(e.target.value as ExpenseCategory)}
                         className="w-full h-9 text-xs px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
                       >
-                        <option value="Alimentação">Alimentação</option>
-                        <option value="Hospedagem">Hospedagem</option>
-                        <option value="Transporte">Transporte</option>
-                        <option value="Combustível">Combustível</option>
-                        <option value="Pedágios">Pedágios</option>
-                        <option value="Estacionamento">Estacionamento</option>
-                        <option value="Passagens">Passagens</option>
-                        <option value="Despesas operacionais">Despesas operacionais</option>
-                        <option value="Outras despesas">Outras despesas</option>
-                        <option value="Outros">Outros</option>
+                        {EXPENSE_CATEGORY_OPTIONS.map(cat => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
                       </select>
                     </div>
                     <div>
@@ -2223,15 +2226,28 @@ export const FinanceAuditModal: React.FC<FinanceAuditModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Observações
+                    <label
+                      htmlFor="finance-new-expense-notes"
+                      className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Observações / Justificativa {newCategory === 'Outros' && <span className="text-rose-500 font-bold">* (Obrigatória para Outros)</span>}
                     </label>
                     <textarea
+                      id="finance-new-expense-notes"
                       rows={2}
+                      required={newCategory === 'Outros'}
                       value={newNotes}
                       onChange={e => setNewNotes(e.target.value)}
-                      placeholder="Ex: Lançamento complementar identificado na conciliação."
-                      className="w-full text-xs p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                      placeholder={
+                        newCategory === 'Outros'
+                          ? 'Obrigatório: descreva o motivo/justificativa desta despesa em Outros.'
+                          : 'Ex: Lançamento complementar identificado na conciliação.'
+                      }
+                      className={`w-full text-xs p-3 rounded-xl border bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500 ${
+                        newCategory === 'Outros' && !newNotes.trim()
+                          ? 'border-amber-400 dark:border-amber-600'
+                          : 'border-slate-300 dark:border-slate-700'
+                      }`}
                     />
                   </div>
                 </div>

@@ -29,6 +29,10 @@ import {
   Expense,
   ExpenseCategory,
   PaymentMethod,
+  EXPENSE_CATEGORY_OPTIONS,
+  PAYMENT_METHOD_OPTIONS,
+  LEGACY_PAYMENT_METHOD_LABELS,
+  normalizeExpenseCategory,
   ExtractedReceiptData,
   ExpenseItem,
   RDVReport,
@@ -153,7 +157,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   const [subtotal, setSubtotal] = useState<string>('');
   const [taxAmount, setTaxAmount] = useState<string>('');
   const [category, setCategory] = useState<ExpenseCategory>('Alimentação');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cartão Pessoal');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Recurso Próprio');
   const [isFiscalDocument, setIsFiscalDocument] = useState<boolean>(true);
   const [fiscalKey, setFiscalKey] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
@@ -280,7 +284,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setSubtotal('');
     setTaxAmount('');
     setCategory('Alimentação');
-    setPaymentMethod('Cartão Pessoal');
+    setPaymentMethod('Recurso Próprio');
     setIsFiscalDocument(true);
     setFiscalKey('');
     setNotes('');
@@ -520,7 +524,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       }
       setSubtotal(result.subtotal ? (result.currency === 'JPY' ? Math.round(result.subtotal).toString() : result.subtotal.toFixed(2)) : '');
       setTaxAmount(result.taxAmount ? (result.currency === 'JPY' ? Math.round(result.taxAmount).toString() : result.taxAmount.toFixed(2)) : '');
-      setCategory(result.category || 'Alimentação');
+      setCategory(normalizeExpenseCategory(result.category || 'Alimentação'));
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod);
       setIsFiscalDocument(result.isFiscalDocument);
       setFiscalKey(result.fiscalKey || '');
@@ -624,6 +628,15 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     }
     if ((isForeign ? parsedOriginalAmount : numAmount) <= 0) {
       toast({ type: 'warning', title: 'Valor inválido', description: 'O valor da despesa deve ser maior que zero.' });
+      return;
+    }
+    if (category === 'Outros' && !notes.trim()) {
+      toast({
+        type: 'warning',
+        title: 'Justificativa obrigatória',
+        description: 'Preencha o campo Observações / Justificativa ao selecionar a categoria Outros.'
+      });
+      document.getElementById('scanner-expense-notes')?.focus();
       return;
     }
 
@@ -1483,13 +1496,12 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           onChange={e => setCategory(e.target.value as ExpenseCategory)}
                           className="w-full min-w-0 text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100"
                         >
-                          <option value="Alimentação" className="bg-slate-900 text-slate-200">Alimentação</option>
-                          <option value="Hospedagem" className="bg-slate-900 text-slate-200">Hospedagem</option>
-                          <option value="Transporte" className="bg-slate-900 text-slate-200">Transporte / Táxi / Uber</option>
-                          <option value="Combustível" className="bg-slate-900 text-slate-200">Combustível</option>
-                          <option value="Pedágio" className="bg-slate-900 text-slate-200">Pedágio</option>
-                          <option value="Estacionamento" className="bg-slate-900 text-slate-200">Estacionamento</option>
-                          <option value="Outros" className="bg-slate-900 text-slate-200">Outros</option>
+                          {EXPENSE_CATEGORY_OPTIONS.map(cat => (
+                            <option key={cat} value={cat} className="bg-slate-900 text-slate-200">{cat}</option>
+                          ))}
+                          {!EXPENSE_CATEGORY_OPTIONS.includes(category) && (
+                            <option value={category} className="bg-slate-900 text-slate-200">{category} (Histórico)</option>
+                          )}
                         </select>
                       </div>
 
@@ -1570,16 +1582,16 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                           onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
                           className="w-full min-w-0 text-sm px-3 py-2.5 rounded-xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-[#a32247] bg-slate-800 text-slate-100"
                         >
-                          <option value="Cartão Pessoal" className="bg-slate-900 text-slate-200">Cartão Pessoal (Reembolsável)</option>
-                          <option value="Cartão Corporativo — VISA final 5945" className="bg-slate-900 text-slate-200">Cartão Corporativo — VISA final 5945</option>
-                          <option value="Cartão Corporativo — AMEX final 69" className="bg-slate-900 text-slate-200">Cartão Corporativo — AMEX final 69</option>
-                          {paymentMethod === 'Cartão Corporativo' && (
-                            <option value="Cartão Corporativo" className="bg-slate-900 text-slate-200">Cartão Corporativo (Histórico)</option>
+                          {PAYMENT_METHOD_OPTIONS.map(opt => (
+                            <option key={opt.value} value={opt.value} className="bg-slate-900 text-slate-200">
+                              {opt.label}
+                            </option>
+                          ))}
+                          {!PAYMENT_METHOD_OPTIONS.some(o => o.value === paymentMethod) && (
+                            <option value={paymentMethod} className="bg-slate-900 text-slate-200">
+                              {LEGACY_PAYMENT_METHOD_LABELS[paymentMethod] || paymentMethod}
+                            </option>
                           )}
-                          <option value="PIX" className="bg-slate-900 text-slate-200">PIX</option>
-                          <option value="Dinheiro" className="bg-slate-900 text-slate-200">Dinheiro em Espécie</option>
-                          <option value="Faturado pela Empresa" className="bg-slate-900 text-slate-200">Faturado Direto</option>
-                          <option value="Outro" className="bg-slate-900 text-slate-200">Outro</option>
                         </select>
                       </div>
 
@@ -1773,15 +1785,23 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
                     {/* Notes & Justification */}
                     <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
-                        Observações / Justificativa da Despesa
+                      <label htmlFor="scanner-expense-notes" className="block text-xs font-semibold text-slate-300 mb-1">
+                        Observações / Justificativa da Despesa {category === 'Outros' && <span className="text-amber-400 font-bold">* (Obrigatória para Outros)</span>}
                       </label>
                       <textarea
+                        id="scanner-expense-notes"
                         rows={2}
+                        required={category === 'Outros'}
                         value={notes}
                         onChange={e => setNotes(e.target.value)}
-                        placeholder="Ex: Almoço executivo durante reunião técnica de projeto."
-                        className="w-full min-w-0 text-xs px-3 py-2 rounded-xl border border-slate-800 bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247]"
+                        placeholder={
+                          category === 'Outros'
+                            ? 'Obrigatório: descreva o motivo/justificativa desta despesa em Outros.'
+                            : 'Ex: Almoço executivo durante reunião técnica de projeto.'
+                        }
+                        className={`w-full min-w-0 text-xs px-3 py-2 rounded-xl border bg-slate-800 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#a32247] ${
+                          category === 'Outros' && !notes.trim() ? 'border-amber-500/70' : 'border-slate-800'
+                        }`}
                       />
                     </div>
 
