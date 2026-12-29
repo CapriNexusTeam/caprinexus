@@ -547,7 +547,7 @@ html.theme-solid,
 html.theme-solid body,
 html.theme-solid #root,
 html.theme-solid main:not(.is-welcome-main) {
-  background-color: #f1f5f9 !important;
+  background-color: #F5F7F6 !important;
 }
 
 html.theme-solid.dark,
@@ -802,6 +802,130 @@ html.theme-solid main.is-welcome-main {
   animation-play-state: paused;
   box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.32), 0 0 14px 3px rgba(244, 63, 94, 0.45);
   border-color: rgba(244, 63, 94, 0.95);
+}
+
+/* ==========================================================================
+   TEMA CLARO SERENO (NÉVOA MINERAL + AREIA SÁLVIA + ARDÓSIA ESCURA)
+   Escopo estrito em html:not(.dark):not(.retro) — Tema Escuro (#0B1120) intacto
+   ========================================================================== */
+html:not(.dark):not(.retro),
+html:not(.dark):not(.retro) body,
+html:not(.dark):not(.retro) #root {
+  background-color: #F5F7F6;
+  color: #1C2826;
+}
+
+html:not(.dark):not(.retro) main:not(.is-welcome-main) {
+  background-color: #F5F7F6;
+}
+
+/* Superfícies secundárias (Areia Sálvia) e bordas sutis */
+html:not(.dark):not(.retro) .bg-slate-50,
+html:not(.dark):not(.retro) .bg-slate-100 {
+  background-color: #EBF0EE !important;
+}
+
+html:not(.dark):not(.retro) .bg-white {
+  background-color: #FFFFFF !important;
+}
+
+html:not(.dark):not(.retro) .border-slate-200,
+html:not(.dark):not(.retro) .border-slate-200\/80,
+html:not(.dark):not(.retro) .border-slate-300 {
+  border-color: #DCE3E0 !important;
+}
+
+/* Tipografia ergonômica sem preto duro */
+html:not(.dark):not(.retro) .text-slate-900,
+html:not(.dark):not(.retro) .text-slate-800 {
+  color: #1C2826 !important;
+}
+
+html:not(.dark):not(.retro) .text-slate-700,
+html:not(.dark):not(.retro) .text-slate-600,
+html:not(.dark):not(.retro) .text-slate-500 {
+  color: #526360 !important;
+}
+
+/* Tabelas: cabeçalho e hover em Areia Sálvia (#EBF0EE) */
+html:not(.dark):not(.retro) table thead th {
+  background-color: #EBF0EE !important;
+  color: #1C2826 !important;
+  border-color: #DCE3E0 !important;
+}
+
+html:not(.dark):not(.retro) table tbody tr:hover {
+  background-color: #EBF0EE !important;
+}
+
+/* Inputs, Selects e Textareas no Tema Claro */
+html:not(.dark):not(.retro) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html:not(.dark):not(.retro) select,
+html:not(.dark):not(.retro) textarea {
+  background-color: #FFFFFF;
+  border-color: #DCE3E0;
+  color: #1C2826;
+}
+
+html:not(.dark):not(.retro) input::placeholder,
+html:not(.dark):not(.retro) textarea::placeholder {
+  color: #526360;
+  opacity: 0.78;
+}
+
+html:not(.dark):not(.retro) input:focus,
+html:not(.dark):not(.retro) select:focus,
+html:not(.dark):not(.retro) textarea:focus {
+  border-color: #1E6B5B !important;
+  outline-color: #1E6B5B !important;
+}
+
+/* Acento informativo / links e seleção */
+html:not(.dark):not(.retro) ::selection {
+  background: #1E6B5B !important;
+  color: #FFFFFF !important;
+}
+
+/* Badges de status suaves no Tema Claro */
+html:not(.dark):not(.retro) .bg-emerald-100,
+html:not(.dark):not(.retro) .bg-emerald-50,
+html:not(.dark):not(.retro) .bg-emerald-500\/15 {
+  background-color: #E6F4ED !important;
+  color: #247A52 !important;
+}
+
+html:not(.dark):not(.retro) .bg-amber-100,
+html:not(.dark):not(.retro) .bg-amber-50,
+html:not(.dark):not(.retro) .bg-amber-500\/15 {
+  background-color: #FDF3E7 !important;
+  color: #B4691E !important;
+}
+
+html:not(.dark):not(.retro) .bg-rose-100,
+html:not(.dark):not(.retro) .bg-rose-50,
+html:not(.dark):not(.retro) .bg-rose-500\/15,
+html:not(.dark):not(.retro) .bg-red-100,
+html:not(.dark):not(.retro) .bg-red-50 {
+  background-color: #FDECEB !important;
+  color: #B8423E !important;
+}
+
+/* Ação primária serena (Verde-Petróleo Calmo #1E6B5B) em botões primários azuis/índigo */
+html:not(.dark):not(.retro) button.bg-blue-600,
+html:not(.dark):not(.retro) button.bg-indigo-600 {
+  background-color: #1E6B5B !important;
+  color: #FFFFFF !important;
+}
+
+html:not(.dark):not(.retro) button.bg-blue-600:hover,
+html:not(.dark):not(.retro) button.bg-indigo-600:hover {
+  background-color: #175447 !important;
+}
+
+/* Links informativos em Azul Ardósia Sereno (#2E628C) */
+html:not(.dark):not(.retro) a.text-blue-600,
+html:not(.dark):not(.retro) button.text-blue-600 {
+  color: #2E628C !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

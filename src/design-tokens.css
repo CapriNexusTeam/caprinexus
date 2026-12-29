@@ -53,36 +53,47 @@
   --text-3xl: 1.875rem;  /* 30px */
   --text-4xl: 2.25rem;   /* 36px */
 
-  /* --- Enterprise Neutral Light Scale & Theme Background Tokens --- */
+  /* --- Serene Mineral Light Scale & Theme Background Tokens --- */
   --theme-bg-image: url('/TALOS.png');
-  --theme-bg-overlay: rgba(248, 250, 252, 0.76);
-  --theme-bg-gradient: radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.60) 0%, rgba(241, 245, 249, 0.84) 80%, rgba(226, 232, 240, 0.95) 100%);
+  --theme-bg-overlay: rgba(245, 247, 246, 0.86);
+  --theme-bg-gradient: radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.55) 0%, rgba(245, 247, 246, 0.88) 80%, rgba(235, 240, 238, 0.96) 100%);
   --theme-bg-opacity: 0.72;
-  --theme-bg-brightness: 1.06;
-  --theme-bg-contrast: 1.22;
-  --theme-bg-saturation: 0.90;
+  --theme-bg-brightness: 1.04;
+  --theme-bg-contrast: 1.15;
+  --theme-bg-saturation: 0.85;
   --theme-bg-blend-mode: multiply;
-  --theme-page-bg: #f8fafc;
-  --theme-surface: rgba(255, 255, 255, 0.88);
-  --theme-surface-elevated: rgba(255, 255, 255, 0.96);
-  --theme-surface-subtle: rgba(241, 245, 249, 0.70);
-  --theme-surface-glass: rgba(255, 255, 255, 0.75);
-  --theme-border: rgba(226, 232, 240, 0.85);
-  --theme-border-subtle: rgba(226, 232, 240, 0.60);
-  --theme-border-strong: rgba(203, 213, 225, 0.90);
-  --theme-text-primary: #0f172a;
-  --theme-text-secondary: #475569;
-  --theme-text-muted: #64748b;
-  --theme-accent-glow: rgba(14, 165, 233, 0.10);
+  --theme-page-bg: #F5F7F6;
+  --theme-surface: #FFFFFF;
+  --theme-surface-elevated: #FFFFFF;
+  --theme-surface-subtle: #EBF0EE;
+  --theme-surface-glass: rgba(255, 255, 255, 0.92);
+  --theme-border: #DCE3E0;
+  --theme-border-subtle: #DCE3E0;
+  --theme-border-strong: #C7D2CE;
+  --theme-text-primary: #1C2826;
+  --theme-text-secondary: #526360;
+  --theme-text-muted: #526360;
+  --theme-accent-glow: rgba(30, 107, 91, 0.10);
 
-  --color-canvas-bg: var(--theme-page-bg);
-  --color-surface-card: #ffffff;
-  --color-surface-subtle: #f1f5f9;
-  --color-border-subtle: #e2e8f0;
-  --color-border-strong: #cbd5e1;
-  --color-text-primary: var(--theme-text-primary);
-  --color-text-secondary: var(--theme-text-secondary);
-  --color-text-muted: var(--theme-text-muted);
+  --color-canvas-bg: #F5F7F6;
+  --color-surface-card: #FFFFFF;
+  --color-surface-subtle: #EBF0EE;
+  --color-border-subtle: #DCE3E0;
+  --color-border-strong: #C7D2CE;
+  --color-text-primary: #1C2826;
+  --color-text-secondary: #526360;
+  --color-text-muted: #526360;
+
+  /* --- Serene Light Action & Status Tokens --- */
+  --color-action-primary: #1E6B5B;
+  --color-action-primary-hover: #175447;
+  --color-action-info: #2E628C;
+  --color-badge-success-bg: #E6F4ED;
+  --color-badge-success-text: #247A52;
+  --color-badge-warning-bg: #FDF3E7;
+  --color-badge-warning-text: #B4691E;
+  --color-badge-error-bg: #FDECEB;
+  --color-badge-error-text: #B8423E;
 
   /* --- Shadows --- */
   --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.05);

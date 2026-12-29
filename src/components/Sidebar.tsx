@@ -426,6 +426,7 @@ export const MENU_ITEMS_CONFIG: MenuItemConfig[] = [
 
   // Manutenção e Qualidade (ordem homologada)
   { view: 'almoxarifado', label: 'Almoxarifado', icon: <Boxes size={18} />, group: 'manutencao' },
+  { view: 'compras_suprimentos', label: 'Compras e Suprimentos', icon: <ShoppingCart size={18} />, group: 'manutencao' },
   { view: 'ordens_servico', label: 'Ordem de Serviço', icon: <Wrench size={18} />, group: 'manutencao' },
   { view: 'inventario_patrimonial', label: 'Registro Patrimonial', icon: <Building2 size={18} />, group: 'manutencao' },
   { view: 'fog', label: 'Termonebulização', icon: <Bug size={18} />, group: 'manutencao' },

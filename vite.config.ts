@@ -1,5 +1,5 @@
-import path from 'path';
-import fs from 'fs';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'url';
@@ -63,8 +63,114 @@ function talosVersionPlugin(): Plugin {
       }
     },
     configureServer(server) {
-      // Mock/handler local para a serverless function /api/ocr em ambiente de desenvolvimento Vite
+      // Carrega variáveis de .env.local e api/.env.local em desenvolvimento caso não estejam em process.env
+      for (const envFileName of ['.env.local', path.join('api', '.env.local')]) {
+        try {
+          const envPath = path.resolve(__dirname, envFileName);
+          if (fs.existsSync(envPath)) {
+            const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed || trimmed.startsWith('#')) continue;
+              const eqIdx = trimmed.indexOf('=');
+              if (eqIdx <= 0) continue;
+              const k = trimmed.slice(0, eqIdx).trim();
+              let v = trimmed.slice(eqIdx + 1).trim();
+              if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+                v = v.slice(1, -1);
+              }
+              if (!process.env[k]) process.env[k] = v;
+            }
+          }
+        } catch (_) { }
+      }
+
+      const readRequestBody = (req: any): Promise<any> =>
+        new Promise(resolve => {
+          if (req.method === 'GET' || req.method === 'HEAD' || req.readableEnded) {
+            resolve(req.body ?? {});
+            return;
+          }
+          let bodyData = '';
+          req.on('data', (chunk: Buffer | string) => {
+            bodyData += chunk;
+          });
+          req.on('end', () => {
+            try {
+              resolve(bodyData ? JSON.parse(bodyData) : {});
+            } catch {
+              resolve(bodyData);
+            }
+          });
+          req.on('error', () => resolve({}));
+        });
+
+      const dispatchApiModule = async (req: any, res: any, next: any, modulePath: string) => {
+        try {
+          const parsedBody = await readRequestBody(req);
+          const mod = await server.ssrLoadModule(modulePath);
+          const handler = mod.default;
+          const urlObj = new URL(req.url!, 'http://localhost:3000');
+          const query: Record<string, string> = {};
+          urlObj.searchParams.forEach((v, k) => { query[k] = v; });
+          const mockReq = {
+            ...req,
+            method: req.method,
+            headers: req.headers,
+            query,
+            body: parsedBody
+          };
+          const mockRes = {
+            statusCode: 200,
+            setHeader(name: string, value: string) {
+              res.setHeader(name, value);
+              return this;
+            },
+            status(code: number) {
+              this.statusCode = code;
+              res.statusCode = code;
+              return this;
+            },
+            json(data: any) {
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify(data));
+              return this;
+            },
+            end(data?: any) {
+              res.end(data);
+              return this;
+            }
+          };
+          await handler(mockReq, mockRes);
+        } catch (handlerErr) {
+          console.warn(`[vite.config.ts ${modulePath}] Falha ao despachar requisição local:`, handlerErr);
+          if (!res.writableEnded) next();
+        }
+      };
+
+      // Mock/handler local para as serverless functions /api/* em ambiente de desenvolvimento Vite
       server.middlewares.use(async (req, res, next) => {
+        const cleanPath = (req.url || '').split('?')[0];
+        if (cleanPath === '/api/user-access') {
+          await dispatchApiModule(req, res, next, '/api/user-access.ts');
+          return;
+        }
+        if (cleanPath === '/api/users') {
+          await dispatchApiModule(req, res, next, '/api/users.ts');
+          return;
+        }
+        if (cleanPath === '/api/despesas-viagem') {
+          await dispatchApiModule(req, res, next, '/api/despesas-viagem.ts');
+          return;
+        }
+        if (cleanPath === '/api/compras-base') {
+          await dispatchApiModule(req, res, next, '/api/compras-base.ts');
+          return;
+        }
+        if (cleanPath === '/api/compras-workflow') {
+          await dispatchApiModule(req, res, next, '/api/compras-workflow.ts');
+          return;
+        }
         if (req.url && (req.url === '/api/ocr' || req.url.startsWith('/api/ocr?'))) {
           try {
             const { default: ocrHandler } = await server.ssrLoadModule('/api/ocr.ts');
@@ -254,6 +360,16 @@ export default defineConfig({
         '**/scratch/**',
       ],
     },
+  },
+  preview: {
+    port: 3000,
+    host: '0.0.0.0',
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true
+      }
+    }
   },
   define: {
     __TALOS_BUILD_ID__: JSON.stringify(BUILD_ID),

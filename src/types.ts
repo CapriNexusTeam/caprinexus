@@ -65,7 +65,8 @@ export type View =
   | 'notifications'
   | 'em_revisao'
   | 'despesas_viagem'
-  | 'rdv';
+  | 'rdv'
+  | 'compras_suprimentos';
 
 // --- NEW TICKET TYPES FOR REDESIGN ---
 export type TicketStatus = 'ABERTO' | 'EM_ANDAMENTO' | 'AGUARDANDO' | 'PENDENTE_VALIDACAO' | 'FINALIZADA';

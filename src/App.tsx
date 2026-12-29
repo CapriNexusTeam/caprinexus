@@ -28,6 +28,7 @@ const WelcomeView = lazyRetry(() => import('./components/WelcomeView'), 'Welcome
 const BoletimView = lazyRetry(() => import('./components/BoletimView'), 'BoletimView');
 const NcAc2View = lazyRetry(() => import('./components/NcAc2View'), 'NcAc2View');
 const AlmoxarifadoModuleView = lazyRetry(() => import('./components/almoxarifado/AlmoxarifadoModuleView').then(m => ({ default: m.AlmoxarifadoModuleView })), 'AlmoxarifadoModuleView');
+const ComprasSuprimentosModuleView = lazyRetry(() => import('./components/comprasSuprimentos/ComprasSuprimentosModuleView').then(m => ({ default: m.ComprasSuprimentosModuleView })), 'ComprasSuprimentosModuleView');
 const GlpModuleView = lazyRetry(() => import('./components/glp/GlpModuleView').then(m => ({ default: m.GlpModuleView })), 'GlpModuleView');
 const FogModuleView = lazyRetry(() => import('./components/fog/FogModuleView').then(m => ({ default: m.FogModuleView })), 'FogModuleView');
 const HorasExtrasModuleView = lazyRetry(() => import('./components/horasExtras/HorasExtrasModuleView').then(m => ({ default: m.HorasExtrasModuleView })), 'HorasExtrasModuleView');
@@ -366,6 +367,7 @@ const App: React.FC = () => {
         <Route path="/nc_ac" element={<Navigate to="/nc_ac2" replace />} />
         <Route path="/nc_ac2" element={<ProtectedRoute requiredView="nc_ac2"><NcAc2View currentUser={user} goBack={goBack} canGoBack={canGoBack} logAction={logAction} addNotification={addNotification} /></ProtectedRoute>} />
         <Route path="/almoxarifado" element={<ProtectedRoute requiredView="almoxarifado"><AlmoxarifadoModuleView /></ProtectedRoute>} />
+        <Route path="/compras_suprimentos" element={<ProtectedRoute requiredView="compras_suprimentos"><ComprasSuprimentosModuleView /></ProtectedRoute>} />
         <Route path="/consumo_glp" element={<ProtectedRoute requiredView="consumo_glp"><GlpModuleView /></ProtectedRoute>} />
         <Route path="/fog" element={<ProtectedRoute requiredView="fog"><FogModuleView /></ProtectedRoute>} />
         <Route path="/horas_extras" element={<ProtectedRoute requiredView="horas_extras"><HorasExtrasModuleView /></ProtectedRoute>} />
