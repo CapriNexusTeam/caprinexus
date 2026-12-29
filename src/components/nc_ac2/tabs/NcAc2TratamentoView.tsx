@@ -15,6 +15,7 @@ import {
   NcAc2FmeaItem,
   NCAC2_SETORES_HOMOLOGADOS,
   NcAc2CincoPorques,
+  NcAc2IshikawaData,
   NcAc2RetificacaoItem,
   NcAc2EvidenciaItem,
   NcAc2Reuniao,
@@ -609,16 +610,58 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   }, [timelineEntries, filtroHistorico]);
 
 
-  // Causas 6M cadastradas
-  const ishikawa = record.ishikawa || {
-    metodo: [],
-    maquina: [],
-    maoDeObra: [],
-    material: [],
-    medicao: [],
-    meioAmbiente: [],
-    causaRaizConclusiva: ''
-  };
+  // Causas 6M cadastradas (estado local isolado para impedir perda durante digitação ou sync em segundo plano)
+  const [ishikawaTemp, setIshikawaTemp] = useState<NcAc2IshikawaData>(() => ({
+    metodo: record.ishikawa?.metodo || [],
+    maquina: record.ishikawa?.maquina || [],
+    maoDeObra: record.ishikawa?.maoDeObra || [],
+    material: record.ishikawa?.material || [],
+    medicao: record.ishikawa?.medicao || [],
+    meioAmbiente: record.ishikawa?.meioAmbiente || [],
+    causaRaizConclusiva: record.ishikawa?.causaRaizConclusiva || '',
+    causasConfirmadas: record.ishikawa?.causasConfirmadas || [],
+    causaRaizConfirmadaEm: record.ishikawa?.causaRaizConfirmadaEm,
+    categoriaPrincipal: record.ishikawa?.categoriaPrincipal
+  }));
+
+  const [novasCausas6MTemp, setNovasCausas6MTemp] = useState<
+    Record<'metodo' | 'maquina' | 'maoDeObra' | 'material' | 'medicao' | 'meioAmbiente', string>
+  >({
+    metodo: '',
+    maquina: '',
+    maoDeObra: '',
+    material: '',
+    medicao: '',
+    meioAmbiente: ''
+  });
+
+  const isEditing6MRef = useRef(false);
+
+  useEffect(() => {
+    setIshikawaTemp({
+      metodo: record.ishikawa?.metodo || [],
+      maquina: record.ishikawa?.maquina || [],
+      maoDeObra: record.ishikawa?.maoDeObra || [],
+      material: record.ishikawa?.material || [],
+      medicao: record.ishikawa?.medicao || [],
+      meioAmbiente: record.ishikawa?.meioAmbiente || [],
+      causaRaizConclusiva: record.ishikawa?.causaRaizConclusiva || '',
+      causasConfirmadas: record.ishikawa?.causasConfirmadas || [],
+      causaRaizConfirmadaEm: record.ishikawa?.causaRaizConfirmadaEm,
+      categoriaPrincipal: record.ishikawa?.categoriaPrincipal
+    });
+    setNovasCausas6MTemp({
+      metodo: '',
+      maquina: '',
+      maoDeObra: '',
+      material: '',
+      medicao: '',
+      meioAmbiente: ''
+    });
+    isEditing6MRef.current = false;
+  }, [record.id]);
+
+  const ishikawa = ishikawaTemp;
 
   const cincoPorques = record.cincoPorques || {
     p1: '', r1: '',
@@ -1651,6 +1694,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
           responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
           prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
           proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
+          ishikawa: ishikawaTemp,
           cincoPorques: {
             ...cincoPorques,
             causaInvestigada: causaInvestigadaTemp,
@@ -1682,7 +1726,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   }, [
     statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
     etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, etapa1ImpactoCusto, setorEmitenteTemp, setorDestinoTemp,
-    gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
+    gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, ishikawaTemp, cincoPorques,
     causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
     hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
   ]);
@@ -1715,6 +1759,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
         responsavelEtapaAtual: responsavelConducaoTemp.trim() || record.responsavelEtapaAtual,
         prazoEtapaAtual: prazoEtapaTemp || record.prazoEtapaAtual,
         proximaEntrega: proximaEntregaTemp.trim() || record.proximaEntrega,
+        ishikawa: ishikawaTemp,
         cincoPorques: {
           ...cincoPorques,
           causaInvestigada: causaInvestigadaTemp,
@@ -1741,7 +1786,7 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
   }, [
     statusAtual, record, etapa1Titulo, etapa1Descricao, etapa1Origem, etapa1OrigemEmpresa,
     etapa1Local, etapa1Lote, etapa1Quantidade, etapa1Contencao, etapa1ImpactoCusto, setorEmitenteTemp, setorDestinoTemp,
-    gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, cincoPorques,
+    gravidadeTemp, responsavelConducaoTemp, prazoEtapaTemp, proximaEntregaTemp, ishikawaTemp, cincoPorques,
     causaInvestigadaTemp, categoriaInvestigadaTemp, p1, r1, p2, r2, p3, r3, p4, r4, p5, r5,
     hipoteseCausaTemp, profundidadePorques, eficaciaParecer, eficaciaEvidencia, problemaVoltou, onSaveRecord
   ]);
@@ -2183,27 +2228,39 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
       showMsg(`Causa "${causa}" transferida diretamente para a análise de Porquês.`);
     };
 
-    // Adicionar causa a uma categoria do 6M
+    // Adicionar causa a uma categoria do 6M (isolado contra race de autosave/sync)
     const handleAddCausa6M = (categoriaKey: 'metodo' | 'maquina' | 'maoDeObra' | 'material' | 'medicao' | 'meioAmbiente', causaTexto: string) => {
-      if (!causaTexto.trim()) return;
-      const listaAtual = ishikawa[categoriaKey] || [];
-      const updatedIshikawa = {
-        ...ishikawa,
-        [categoriaKey]: [...listaAtual, causaTexto.trim()]
+      const clean = causaTexto.trim();
+      if (!clean) return;
+      if (autosaveTimeoutRef.current) clearTimeout(autosaveTimeoutRef.current);
+
+      const listaAtual = ishikawaTemp[categoriaKey] || [];
+      if (listaAtual.some(item => item.trim().toLowerCase() === clean.toLowerCase())) {
+        setNovasCausas6MTemp(prev => ({ ...prev, [categoriaKey]: '' }));
+        return;
+      }
+
+      const updatedIshikawa: NcAc2IshikawaData = {
+        ...ishikawaTemp,
+        [categoriaKey]: [...listaAtual, clean]
       };
+      setIshikawaTemp(updatedIshikawa);
+      setNovasCausas6MTemp(prev => ({ ...prev, [categoriaKey]: '' }));
+
       const updated: NcAc2Record = {
         ...record,
         ishikawa: updatedIshikawa,
         status: record.status === 'ABERTA' ? 'EM INVESTIGAÇÃO' : record.status,
         atualizadoEm: new Date().toISOString(),
-        atualizadoPor: currentUserName
+        atualizadoPor: currentUserName,
+        updatedBy: currentUserName
       };
       onSaveRecord(updated);
       limparRascunhoAberturaSeDestaNc();
       addNcAc2Log(
         'Causa Adicionada',
         `Nova causa registrada em ${categoriaKey} na NC ${record.numRegistro}`,
-        `Causa: "${causaTexto.trim()}"`,
+        `Causa: "${clean}"`,
         currentUserName,
         record.id
       );
@@ -2212,16 +2269,20 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
 
     // Remover causa do 6M
     const handleRemoveCausa6M = (categoriaKey: 'metodo' | 'maquina' | 'maoDeObra' | 'material' | 'medicao' | 'meioAmbiente', index: number) => {
-      const listaAtual = ishikawa[categoriaKey] || [];
+      if (autosaveTimeoutRef.current) clearTimeout(autosaveTimeoutRef.current);
+      const listaAtual = ishikawaTemp[categoriaKey] || [];
       const updatedLista = listaAtual.filter((_, i) => i !== index);
+      const updatedIshikawa: NcAc2IshikawaData = {
+        ...ishikawaTemp,
+        [categoriaKey]: updatedLista
+      };
+      setIshikawaTemp(updatedIshikawa);
       const updated: NcAc2Record = {
         ...record,
-        ishikawa: {
-          ...ishikawa,
-          [categoriaKey]: updatedLista
-        },
+        ishikawa: updatedIshikawa,
         atualizadoEm: new Date().toISOString(),
-        atualizadoPor: currentUserName
+        atualizadoPor: currentUserName,
+        updatedBy: currentUserName
       };
       onSaveRecord(updated);
     };
@@ -4997,30 +5058,46 @@ export const NcAc2TratamentoView: React.FC<NcAc2TratamentoViewProps> = ({
                             );
                           })}
 
-                          {/* Adicionar nova causa rápida */}
+                          {/* Adicionar nova causa rápida (controlado + commit automático onBlur) */}
                           {statusAtual !== 'ENCERRADA' ? (
                             <div className="flex items-center space-x-1.5 pt-1">
                               <input
                                 id={`input_${k}`}
                                 type="text"
+                                value={novasCausas6MTemp[k] || ''}
+                                onFocus={() => {
+                                  isEditing6MRef.current = true;
+                                }}
+                                onChange={(e) => {
+                                  isEditing6MRef.current = true;
+                                  const val = e.target.value;
+                                  setNovasCausas6MTemp(prev => ({ ...prev, [k]: val }));
+                                }}
+                                onBlur={() => {
+                                  isEditing6MRef.current = false;
+                                  const val = novasCausas6MTemp[k] || '';
+                                  if (val.trim()) {
+                                    handleAddCausa6M(k, val);
+                                  }
+                                }}
                                 placeholder={`+ Causa em ${cat.label}`}
                                 className="w-full p-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
-                                    const val = (e.target as HTMLInputElement).value;
-                                    if (val) {
+                                    e.preventDefault();
+                                    const val = novasCausas6MTemp[k] || '';
+                                    if (val.trim()) {
                                       handleAddCausa6M(k, val);
-                                      (e.target as HTMLInputElement).value = '';
                                     }
                                   }
                                 }}
                               />
                               <button
+                                type="button"
                                 onClick={() => {
-                                  const el = document.getElementById(`input_${k}`) as HTMLInputElement;
-                                  if (el && el.value) {
-                                    handleAddCausa6M(k, el.value);
-                                    el.value = '';
+                                  const val = novasCausas6MTemp[k] || '';
+                                  if (val.trim()) {
+                                    handleAddCausa6M(k, val);
                                   }
                                 }}
                                 className="p-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-emerald-600 hover:text-white transition-colors"

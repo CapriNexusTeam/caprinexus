@@ -422,7 +422,8 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             }
             const cloudTime = new Date(cloudRec.atualizadoEm || cloudRec.criadoEm || 0).getTime();
             const localTime = new Date(r.atualizadoEm || r.criadoEm || 0).getTime();
-            if (localTime > cloudTime && r.updatedBy === currentUserName) {
+            const isLocalAuthor = r.updatedBy === currentUserName || r.atualizadoPor === currentUserName;
+            if (localTime > cloudTime && isLocalAuthor) {
               // Modificação local recente não enviada
               map.set(r.id, r);
             }
@@ -631,6 +632,12 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
         };
       }
     }
+
+    // Garante marcação de autoria local para proteger edições em andamento contra sync em segundo plano
+    finalRecord = {
+      ...finalRecord,
+      updatedBy: finalRecord.updatedBy || finalRecord.atualizadoPor || currentUserName
+    };
 
     // Preservação estrita da data de abertura e SLA em alterações administrativas de autoria ("Aberto por")
     if (existing && (savedRecord.opened_by_user_id !== existing.opened_by_user_id || savedRecord.opened_by_name !== existing.opened_by_name)) {

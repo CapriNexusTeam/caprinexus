@@ -329,9 +329,16 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
     }
     const text = (textToAdd !== undefined ? textToAdd : newCauseInputs[category]).trim();
     if (!text) return;
+    const listaAtual = ishikawaState[category] || [];
+    if (listaAtual.some(item => item.trim().toLowerCase() === text.toLowerCase())) {
+      if (textToAdd === undefined) {
+        setNewCauseInputs(prev => ({ ...prev, [category]: '' }));
+      }
+      return;
+    }
     const updatedIshikawa: NcAc2IshikawaData = {
       ...ishikawaState,
-      [category]: [...(ishikawaState[category] || []), text]
+      [category]: [...listaAtual, text]
     };
     setIshikawaState(updatedIshikawa);
     if (textToAdd === undefined) {
@@ -1808,6 +1815,11 @@ export const NcAc2AnalisesTab: React.FC<NcAc2AnalisesTabProps> = ({
                       placeholder={`Nova causa confirmada em ${cat.label}...`}
                       value={newCauseInputs[cat.key]}
                       onChange={(e) => setNewCauseInputs(prev => ({ ...prev, [cat.key]: e.target.value }))}
+                      onBlur={() => {
+                        if (activeRecord?.status !== 'ENCERRADA' && (newCauseInputs[cat.key] || '').trim()) {
+                          handleAddCause(cat.key);
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
