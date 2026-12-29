@@ -12,6 +12,17 @@ import { installStorageQuotaGuard, purgeDisposableStorage } from './services/sto
 // Garante proteção de cota do localStorage antes de qualquer outro módulo
 installStorageQuotaGuard();
 
+// Remove parâmetro de cache-busting ?_v= da URL após o carregamento sem quebrar a rota hash
+if (typeof window !== 'undefined') {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('_v')) {
+      url.searchParams.delete('_v');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  } catch (_) {}
+}
+
 import { preloadAllModuleImages } from './services/imagePreloader';
 
 // Preload all background images into browser cache on startup
