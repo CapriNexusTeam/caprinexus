@@ -77,6 +77,7 @@ import { NcAc2LogTab } from './tabs/NcAc2LogTab';
 import { NcAc2NovaOcorrenciaModal } from './components/NcAc2NovaOcorrenciaModal';
 import { NcAc2NotificacoesPopover } from './components/NcAc2NotificacoesPopover';
 import { NcAc2DossieModal } from './components/NcAc2DossieModal';
+import { NcAc2RelatorioDiretoriaModal } from './components/NcAc2RelatorioDiretoriaModal';
 
 import {
   LayoutDashboard,
@@ -322,6 +323,9 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
 
   // Modal de Nova Ocorrência
   const [isNovaOcorrenciaModalOpen, setIsNovaOcorrenciaModalOpen] = useState(false);
+
+  // Modal Relatório Diretoria (PDF 1 Página)
+  const [isRelatorioDiretoriaOpen, setIsRelatorioDiretoriaOpen] = useState(false);
 
   // Modal do Dossiê 8D
   const [isDossieModalOpen, setIsDossieModalOpen] = useState(false);
@@ -968,7 +972,15 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
           icon={<ClipboardCheck className="w-8 h-8 text-white" />}
           backgroundImage="/nc_ac_bg.jpg?v=1"
           actions={
-            <div className="flex items-center space-x-2.5 sm:space-x-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsRelatorioDiretoriaOpen(true)}
+                className="h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer backdrop-blur-sm"
+              >
+                <FileText className="w-4 h-4" />
+                <span>Relatório Diretoria (PDF 1 Página)</span>
+              </button>
               {/* Popover de Notificações Específicas */}
               <NcAc2NotificacoesPopover
                 records={records}
@@ -1205,6 +1217,13 @@ export const NcAc2ModuleView: React.FC<NcAc2ModuleViewProps> = ({ currentUser })
             />
           )}
         </div>
+
+        {/* Modal Relatório Executivo Diretoria (PDF 1 Página) */}
+        <NcAc2RelatorioDiretoriaModal
+          isOpen={isRelatorioDiretoriaOpen}
+          onClose={() => setIsRelatorioDiretoriaOpen(false)}
+          records={records}
+        />
 
         {/* Modal de Abertura de Nova Ocorrência */}
         <NcAc2NovaOcorrenciaModal
