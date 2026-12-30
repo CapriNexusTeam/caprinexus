@@ -2709,7 +2709,7 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
 
           {/* Nota descritiva */}
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
-            Fotos ajustadas e compactadas automaticamente para manter a qualidade. Elas ficam armazenadas por 20 dias e depois são excluídas.
+            Fotos ajustadas e compactadas automaticamente para manter a qualidade. Elas permanecem armazenadas no registro até exclusão manual.
           </div>
 
           {/* Zona de Adicionar Fotos */}

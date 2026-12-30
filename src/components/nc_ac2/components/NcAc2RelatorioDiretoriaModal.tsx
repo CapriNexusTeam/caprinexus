@@ -169,7 +169,7 @@ export const NcAc2RelatorioDiretoriaModal: React.FC<NcAc2RelatorioDiretoriaModal
                 Relatório Diretoria (PDF 1 Página)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                A4 Paisagem • KPIs, 3 gráficos em alta resolução e tabela de Prioridades de Ação
+                A4 Retrato • KPIs, 3 gráficos em alta resolução e tabela de Prioridades de Ação
               </p>
             </div>
           </div>
@@ -320,11 +320,11 @@ export const NcAc2RelatorioDiretoriaModal: React.FC<NcAc2RelatorioDiretoriaModal
           {/* 3. Resumo dos KPIs Recalculados */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             {[
-              { label: 'Total de NCs', val: summary.total, cls: 'text-slate-900 dark:text-white border-slate-200 dark:border-slate-800' },
+              { label: 'Total NCs (Ano)', val: summary.total, cls: 'text-slate-900 dark:text-white border-slate-200 dark:border-slate-800' },
               { label: 'Abertas no período', val: summary.abertasNoPeriodo, cls: 'text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800' },
               { label: 'Alta / Crítica', val: summary.altaCritica, cls: 'text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/60' },
-              { label: 'Atrasadas', val: summary.atrasadas, cls: 'text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/60' },
-              { label: 'Aguardando Eficácia', val: summary.aguardandoEficacia, cls: 'text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900/60' },
+              { label: 'Atrasadas (Geral)', val: summary.atrasadas, cls: 'text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/60' },
+              { label: 'Aguard. Eficácia (Geral)', val: summary.aguardandoEficacia, cls: 'text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-900/60' },
               { label: 'Encerradas', val: summary.encerradas, cls: 'text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/60' }
             ].map(k => (
               <div
@@ -366,11 +366,11 @@ export const NcAc2RelatorioDiretoriaModal: React.FC<NcAc2RelatorioDiretoriaModal
               </div>
             </div>
 
-            {selectedIds.length > 7 && (
+            {selectedIds.length > 8 && (
               <div className="rounded-xl border border-amber-400/50 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
                 <span>
-                  Você selecionou {selectedIds.length} linhas. Acima de 7 linhas o texto será compactado automaticamente para manter <strong>1 única página A4 paisagem</strong>.
+                  Você selecionou {selectedIds.length} linhas. Acima de 8 linhas o texto será compactado automaticamente para manter <strong>1 única página A4 retrato</strong>.
                 </span>
               </div>
             )}
@@ -468,7 +468,7 @@ export const NcAc2RelatorioDiretoriaModal: React.FC<NcAc2RelatorioDiretoriaModal
         {/* Rodapé */}
         <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Formato: A4 Paisagem • Garantia matemática de 1 página
+            Formato: A4 Retrato • Garantia matemática de 1 página
           </span>
           <div className="flex items-center gap-2">
             <button
