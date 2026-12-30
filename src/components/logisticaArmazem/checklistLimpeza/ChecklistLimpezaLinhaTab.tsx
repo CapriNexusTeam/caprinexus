@@ -1390,61 +1390,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               </div>
                             )}
 
-                            {/* Campo de Observações Técnicas da Etapa */}
-                            {!isBloqueada && etapaDef.tipo !== 'check_aprovacao' && (
-                              <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
-                                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                                  <label
-                                    htmlFor={`obs-etapa-${etapaDef.numero}`}
-                                    className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
-                                  >
-                                    <FileText size={13} className="text-teal-600 dark:text-teal-400 shrink-0" />
-                                    <span>
-                                      {etapaDef.numero === 6
-                                        ? 'Observações Técnicas da Limpeza dos Ímãs'
-                                        : `Observações da Etapa ${etapaDef.numero}`}
-                                    </span>
-                                  </label>
-                                  {observacoesEtapas[etapaDef.numero]?.trim() !== (reg?.observacoes || '').trim() && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSalvarObservacaoEtapa(etapaDef.numero)}
-                                      disabled={salvandoObsEtapa === etapaDef.numero}
-                                      className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer py-0.5"
-                                      title="Salvar apenas o texto digitado"
-                                    >
-                                      {salvandoObsEtapa === etapaDef.numero ? (
-                                        <>
-                                          <RefreshCw size={11} className="animate-spin" />
-                                          <span>Salvando...</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Check size={11} />
-                                          <span>Salvar Anotação</span>
-                                        </>
-                                      )}
-                                    </button>
-                                  )}
-                                </div>
-                                <textarea
-                                  id={`obs-etapa-${etapaDef.numero}`}
-                                  value={observacoesEtapas[etapaDef.numero] ?? ''}
-                                  onChange={e => {
-                                    const val = e.target.value;
-                                    setObservacoesEtapas(prev => ({ ...prev, [etapaDef.numero]: val }));
-                                  }}
-                                  placeholder={
-                                    etapaDef.numero === 6
-                                      ? 'Descreva as condições dos ímãs da balança e embegadeira, remoção de partículas ferrosas ou anotações técnicas...'
-                                      : `Anotações e observações da etapa ${etapaDef.numero}...`
-                                  }
-                                  className="w-full text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 transition"
-                                  rows={2}
-                                />
-                              </div>
-                            )}
-
                             {/* APROVAÇÃO FINAL E LIBERAÇÃO OFICIAL DA LINHA */}
                             {(etapaDef.tipo === 'check_aprovacao' || (etapaDef.numero === totalEtapas && isConcluida)) && (
                               <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
@@ -1500,21 +1445,74 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* AÇÕES DA ETAPA (RESPONSIVIDADE E BOTÕES TÁTEIS) */}
-                        <div
-                          className={`self-stretch ${
-                            etapaDef.tipo === 'check' && !isBloqueada
-                              ? 'sm:self-end sm:pb-0.5'
-                              : 'sm:self-center'
-                          } shrink-0 w-full sm:w-auto pt-3 sm:pt-0 border-t border-slate-200/60 dark:border-slate-800/60 sm:border-t-0`}
-                        >
-                          {/* ESTADO BLOQUEADO: BOTÃO DESABILITADO */}
-                          {isBloqueada && (
+                        {/* ESTADO BLOQUEADO NO TOPO */}
+                        {isBloqueada && (
+                          <div className="shrink-0 w-full sm:w-auto sm:self-center">
                             <div className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400 text-xs font-bold cursor-not-allowed">
                               <Lock size={14} className="shrink-0" />
                               <span>Bloqueada</span>
                             </div>
-                          )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* RODAPÉ DA ETAPA: DIVISÓRIA 100% + OBSERVAÇÕES E BOTÕES ALINHADOS PELA BASE */}
+                      {!isBloqueada && etapaDef.tipo !== 'check_aprovacao' && (
+                        <div className="mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-slate-800/80 sm:pl-[50px]">
+                          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                                <label
+                                  htmlFor={`obs-etapa-${etapaDef.numero}`}
+                                  className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                                >
+                                  <FileText size={13} className="text-teal-600 dark:text-teal-400 shrink-0" />
+                                  <span>
+                                    {etapaDef.numero === 6
+                                      ? 'Observações Técnicas da Limpeza dos Ímãs'
+                                      : `Observações da Etapa ${etapaDef.numero}`}
+                                  </span>
+                                </label>
+                                {observacoesEtapas[etapaDef.numero]?.trim() !== (reg?.observacoes || '').trim() && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSalvarObservacaoEtapa(etapaDef.numero)}
+                                    disabled={salvandoObsEtapa === etapaDef.numero}
+                                    className="text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer py-0.5"
+                                    title="Salvar apenas o texto digitado"
+                                  >
+                                    {salvandoObsEtapa === etapaDef.numero ? (
+                                      <>
+                                        <RefreshCw size={11} className="animate-spin" />
+                                        <span>Salvando...</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Check size={11} />
+                                        <span>Salvar Anotação</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                              <textarea
+                                id={`obs-etapa-${etapaDef.numero}`}
+                                value={observacoesEtapas[etapaDef.numero] ?? ''}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setObservacoesEtapas(prev => ({ ...prev, [etapaDef.numero]: val }));
+                                }}
+                                placeholder={
+                                  etapaDef.numero === 6
+                                    ? 'Descreva as condições dos ímãs da balança e embegadeira, remoção de partículas ferrosas ou anotações técnicas...'
+                                    : `Anotações e observações da etapa ${etapaDef.numero}...`
+                                }
+                                className="w-full text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 transition block"
+                                rows={2}
+                              />
+                            </div>
+
+                            <div className="shrink-0 w-full lg:w-auto">
 
                           {/* ETAPAS TIPO CHECK: CONFIRMAÇÃO DIRETA VIA BOTÃO (E PRESERVAÇÃO DE FOTOS HISTÓRICAS EM RECEBIMENTO) */}
                           {etapaDef.tipo === 'check' && !isBloqueada && (
@@ -1814,8 +1812,10 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </div>
                             );
                           })()}
+                            </div>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
 
                     {/* BANNER OFICIAL: LINHA APROVADA E LIBERADA */}
