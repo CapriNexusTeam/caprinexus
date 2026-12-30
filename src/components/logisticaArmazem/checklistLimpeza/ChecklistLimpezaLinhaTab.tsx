@@ -48,8 +48,6 @@ import {
   Trash2,
   Lightbulb,
   ArrowLeft,
-  Truck,
-  Cpu,
   Send,
   Check,
   RotateCcw,
@@ -2107,7 +2105,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
           </>
         ) : (
-          /* PAINEL OPERACIONAL DAS 3 LINHAS HOMOLOGADAS */
+          /* PAINEL OPERACIONAL DA LINHA DE EXPEDIÇÃO */
           <div className="space-y-5 sm:space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0">
@@ -2116,7 +2114,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   <span>Linhas de Operação do Armazém</span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                  Acompanhe a situação operacional individual de cada uma das três linhas e inicie a limpeza quando necessário.
+                  Acompanhe a situação operacional da linha de expedição e inicie a limpeza quando necessário.
                 </p>
               </div>
 
@@ -2133,39 +2131,19 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </button>
             </div>
 
-            {/* CARDS DAS 3 LINHAS HOMOLOGADAS: RECEBIMENTO, REBENEFÍCIO, EXPEDIÇÃO */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {(['Recebimento', 'Rebenefício', 'Expedição'] as LinhaOperacaoArmazem[]).map(linhaKey => {
+            {/* CARD DA LINHA HOMOLOGADA VISÍVEL: EXPEDIÇÃO */}
+            <div className="grid grid-cols-1 gap-4 max-w-2xl">
+              {(['Expedição'] as LinhaOperacaoArmazem[]).map(linhaKey => {
                 const infoLinha = statusLinhas[linhaKey];
                 const chkAtivoLinha = infoLinha?.checklistAtivo;
                 const ultFinalizadoLinha = infoLinha?.ultimoFinalizado;
                 const prog = chkAtivoLinha ? ChecklistLimpezaService.calcularProgresso(chkAtivoLinha) : null;
 
-                const getLinhaMeta = () => {
-                  switch (linhaKey) {
-                    case 'Recebimento':
-                      return {
-                        icone: <Truck size={22} className="text-blue-500" />,
-                        fundoIcone: 'bg-blue-100 dark:bg-blue-950/60',
-                        descricao: 'Moega de recebimento e fluxo inicial de grãos.'
-                      };
-                    case 'Rebenefício':
-                      return {
-                        icone: <Cpu size={22} className="text-teal-500" />,
-                        fundoIcone: 'bg-teal-100 dark:bg-teal-950/60',
-                        descricao: 'Pré-limpeza, peneiras, descascador, catador e maquinação.'
-                      };
-                    case 'Expedição':
-                    default:
-                      return {
-                        icone: <Send size={22} className="text-emerald-500" />,
-                        fundoIcone: 'bg-emerald-100 dark:bg-emerald-950/60',
-                        descricao: 'Balança de precisão, embegadeira e esteiras de carregamento.'
-                      };
-                  }
+                const meta = {
+                  icone: <Send size={22} className="text-emerald-500" />,
+                  fundoIcone: 'bg-emerald-100 dark:bg-emerald-950/60',
+                  descricao: 'Balança de precisão, embegadeira e esteiras de carregamento.'
                 };
-
-                const meta = getLinhaMeta();
 
                 return (
                   <div
