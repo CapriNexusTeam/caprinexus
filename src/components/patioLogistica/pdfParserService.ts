@@ -96,7 +96,10 @@ export function normalizeEasy(value: any): string {
  */
 export function vehiclePlate(value: any, _context?: string): string {
   if (!value) return '';
-  const str = String(value).toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const str = String(value)
+    .toUpperCase()
+    .replace(/([^A-Z0-9]|^)([A-Z]{3})\s+([0-9][A-Z][0-9]{2}|[0-9]{4})(?![A-Z0-9])/g, '$1$2$3')
+    .replace(/[^A-Z0-9-\s]/g, ' ');
   // Padrão Mercosul: 3 letras, 1 dígito, 1 letra, 2 dígitos (ex: QUO3H96, ABC1D23)
   // Padrão Antigo: 3 letras, 4 dígitos com ou sem hífen (ex: DSL0862, EYR8471, ABC1234)
   const match = str.match(/\b([A-Z]{3}-?[0-9][A-Z][0-9]{2}|[A-Z]{3}-?[0-9]{4})\b/);
@@ -140,6 +143,97 @@ export function extractAllPlates(text: string): string[] {
 /**
  * Extração de lacres marítimos e de segurança
  */
+export function extractOicCode(text: string): string {
+  if (!text) return '';
+  const labels = [
+    'OIC / ICO',
+    'ICO / OIC',
+    'CERTIFICADO OIC',
+    'REF. OIC',
+    'REF OIC',
+    'OIC Nº',
+    'OIC NO',
+    'O.I.C.',
+    'ORDEM DE INSTRUÇÃO',
+    'ORDEM DE INSTRUCAO',
+    'OIC',
+    'ICO'
+  ];
+  const escaped = labels
+    .sort((a, b) => b.length - a.length)
+    .map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  const sameLineRegex = new RegExp(
+    `(?:^|[^A-Z0-9À-ÿ])(?:${escaped})(?![A-Z0-9À-ÿ])\\s*[:#=\\-]?\\s*([^\\n\\r]{1,120})`,
+    'i'
+  );
+  let candidate = text.match(sameLineRegex)?.[1]?.replace(/\s+/g, ' ').trim() || '';
+
+  // Suporta rótulo em uma linha e o código OIC na linha seguinte
+  if (!candidate || !/\d/.test(candidate)) {
+    const lines = String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const lineOnlyRegex = new RegExp(`^(?:${escaped})\\s*[:#=\\-]?\\s*$`, 'i');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (lineOnlyRegex.test(lines[i]) && lines[i + 1]) {
+        candidate = lines[i + 1].slice(0, 120).replace(/\s+/g, ' ').trim();
+        break;
+      }
+    }
+  }
+
+  if (!candidate) return '';
+  const clean = candidate.replace(/\s+(?:NAVIO|BOOKING|DATA|CONTAINER|LACRE|CAVALO|CARRETA|DESTINO).*$/i, '').trim();
+  const codeMatch =
+    clean.match(/(?:OIC[\s\-/]*)?(\d{2,4}[\/.\-]\d{2,6}[\/.\-]\d{2,4})/i) ||
+    clean.match(/([A-Z0-9][A-Z0-9\/.\-]{2,23})/i);
+  if (!codeMatch) return '';
+  const token = (codeMatch[1] || codeMatch[0]).toUpperCase();
+  if (!/\d/.test(token)) return '';
+  if (/^(?:ICO|OIC|CERTIFICADO|REF|N[º°O]?)$/i.test(token)) return '';
+  return token;
+}
+
+export function extractFinalSealCode(text: string, temporarySeal?: string): string {
+  if (!text) return '';
+  const excluded = (temporarySeal || '').trim().toUpperCase();
+  const isValidSeal = (token: string): boolean => {
+    if (!/\d/.test(token)) return false;
+    if (vehiclePlate(token)) return false;
+    if (/^\d{13,}$/.test(token.replace(/[-_]/g, ''))) return false;
+    if (excluded && token === excluded) return false;
+    if (/^(?:TEMP|PROV)/i.test(token)) return false;
+    return true;
+  };
+  const pickToken = (raw: string): string => {
+    if (!raw) return '';
+    const compact = String(raw).trim().toUpperCase().replace(/([A-Z]{1,4})\s+(\d{4,10})/g, '$1$2');
+    const tokens = compact.match(/[A-Z0-9][A-Z0-9\-_]{2,24}/g) || [];
+    return tokens.find(isValidSeal) || '';
+  };
+
+  // 1. Prioridade estrita para rótulos explícitos de Lacre Definitivo / Oficial
+  const explicitRaw = labeledPdfValue(text, [
+    'FINAL SEAL / LACRE DEFINITIVO',
+    'LACRE DEFINITIVO / FINAL SEAL',
+    'FINAL SEAL',
+    'LACRE DEFINITIVO',
+    'LACRE FINAL',
+    'LACRE OFICIAL',
+    'LACRE ARMADOR',
+    'LACRE SIF'
+  ]);
+  const explicitSeal = pickToken(explicitRaw);
+  if (explicitSeal) return explicitSeal;
+
+  // 2. Fallback para LACRE genérico, ignorando linhas de Lacre Provisório e chaves de NF
+  const genericMatch = text.match(/(?<!provis[oó]rio\s*:?\s*)(?<!prov\.?\s*:?\s*)(?<!temp\.?\s*:?\s*)(?:^|[^A-Z0-9])(?:lacre|seal)\s*[:#=\-]\s*([A-Za-z0-9\-_]{3,24})/i);
+  if (genericMatch?.[1]) {
+    const candidate = pickToken(genericMatch[1]);
+    if (candidate) return candidate;
+  }
+  return '';
+}
+
 export function sealCode(value: any): string {
   if (!value) return '';
   const str = String(value).trim().toUpperCase();
@@ -925,7 +1019,7 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
     'TEMPORARY SEAL / LACRE PROVISÓRIO', 'TEMPORARY SEAL', 'LACRE PROVISÓRIO', 'LACRE PROVISORIO', 'LACRE TEMP', 'SEAL TEMP'
   ]));
   let finalSeal = sealCode(labeledPdfValue(text, [
-    'FINAL SEAL / LACRE DEFINITIVO', 'FINAL SEAL', 'LACRE DEFINITIVO', 'LACRE OFICIAL', 'LACRE ARMADOR', 'LACRE SIF', 'LACRE'
+    'FINAL SEAL / LACRE DEFINITIVO', 'LACRE DEFINITIVO / FINAL SEAL', 'FINAL SEAL', 'LACRE DEFINITIVO', 'LACRE FINAL', 'LACRE OFICIAL', 'LACRE ARMADOR', 'LACRE SIF'
   ]));
   if (!finalSeal) {
     finalSeal = sealCode(text.match(/(?<!provis[oó]rio\s)(?<!prov\.\s)\b(?:lacre|seal)\b\s*[:#=\-]\s*([A-Za-z0-9\-]+)/i)?.[1] || '');
@@ -970,7 +1064,7 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
   const driver = firstPdfMatch(text, [
     'DRIVER / MOTORISTA', 'MOTORISTA / DRIVER', 'MOTORISTA', 'DRIVER', 'CONDUTOR', 'NOME DO MOTORISTA'
   ]);
-  const oic = firstPdfMatch(text, ['OIC / ICO', 'OIC', 'CERTIFICADO OIC', 'ICO']);
+  const oic = extractOicCode(text);
 
   // Movimentação e Data
   const movementRaw = firstPdfMatch(text, [
@@ -1003,6 +1097,7 @@ export function parsePdfRecord(name: string, text: string): PdfExtractedRecord {
   if (!booking) camposNaoReconhecidos.push('Booking');
   if (!vessel) camposNaoReconhecidos.push('Navio');
   if (!finalSeal) camposNaoReconhecidos.push('Lacre Definitivo');
+  if (!oic) camposNaoReconhecidos.push('OIC');
   if (!quantity) camposNaoReconhecidos.push('Quantidade');
   if (!netWeight) camposNaoReconhecidos.push('Peso Líquido');
 

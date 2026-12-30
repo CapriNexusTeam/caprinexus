@@ -307,4 +307,29 @@ describe('Auditoria e Correção da Inversão Carreta e Bi-Trem — Documentaç�
     expect(grupos[0].totalQuantity).toBe(320);
     expect(grupos[0].totalNetWeight).toBe(19200);
   });
+
+  it('TESTE 11 — Extração de Lacre Definitivo, OIC (quebra de linha) e Carreta sem confundir com Cavalo ou Lacre Provisório', () => {
+    const textoPdf = `
+      CAPRICORNIO COFFEES S/A
+      CHAVE DE ACESSO: 35261012345678000190550010001234561234567890
+      CONTRATO: CTR-2026-088
+      Ref. OIC
+      002/1984/2026
+      LACRE PROVISÓRIO: PROV-11122
+      LACRE DEFINITIVO: FJ-998877
+      CAVALO MECÂNICO: BRA2E19
+      PLACA DA CARRETA: ABC-1234
+      CONTAINER: MSCU 784512-3
+      QTD: 320 SACAS
+      PESO LÍQUIDO: 19.200,00 KG
+    `;
+
+    const parsed = parsePdfRecord('Embarque_OIC_Lacre_Carreta.pdf', textoPdf);
+
+    expect(parsed.temporarySeal).toBe('PROV-11122');
+    expect(parsed.finalSeal).toBe('FJ-998877');
+    expect(parsed.oic).toBe('002/1984/2026');
+    expect(parsed.truck).toBe('BRA2E19');
+    expect(parsed.trailer).toBe('ABC1234');
+  });
 });

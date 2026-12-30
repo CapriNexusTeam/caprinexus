@@ -345,8 +345,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     if (!file) return;
 
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const isSupportedImage =
+      file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name);
 
-    if (!file.type.startsWith('image/') && !isPdf) {
+    if (!isSupportedImage && !isPdf) {
       toast({
         type: 'error',
         title: 'Formato não suportado',
@@ -467,10 +469,10 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         hintCurrency
       });
 
-      // Populate extracted fields
-      setEstablishment(result.establishment || '');
-      setCnpj(result.cnpj || result.taxId || '');
-      setTaxId(result.taxId || result.cnpj || '');
+      // Populate extracted fields without erasing values already entered manually by the user
+      setEstablishment(prev => result.establishment || prev);
+      setCnpj(prev => result.cnpj || result.taxId || prev);
+      setTaxId(prev => result.taxId || result.cnpj || prev);
       const isForeign = Boolean(result.currency && result.currency !== 'BRL');
       const effRate = result.exchangeRate || CurrencyService.getExchangeRate(result.currency || '').rate;
       const rawOrig = (result.originalAmount && result.originalAmount > 0)
@@ -492,42 +494,44 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
             }
           }).catch(() => {});
         }
-      } else {
-        setCurrency('');
       }
       if (rawOrig && rawOrig > 0) {
         setOriginalAmount(result.currency === 'JPY' ? Math.round(rawOrig).toString() : rawOrig.toFixed(2));
-      } else {
-        setOriginalAmount('');
       }
-      setExchangeRate(effRate.toFixed(4));
+      if (result.currency && result.currency !== 'BRL') {
+        setExchangeRate(effRate.toFixed(4));
+      }
       if (result.exchangeRateDate) {
         setExchangeRateDate(result.exchangeRateDate);
       }
       if (result.detectedLanguage) setDetectedLanguage(result.detectedLanguage);
-      setReceiptNumber(result.receiptNumber || '');
-      setSeries(result.series || '');
-      setAddress(result.address || '');
-      setDate(result.date || '');
-      setTime(result.time || '12:00');
+      setReceiptNumber(prev => result.receiptNumber || prev);
+      setSeries(prev => result.series || prev);
+      setAddress(prev => result.address || prev);
+      setDate(prev => result.date || prev);
+      setTime(prev => result.time || prev || '12:00');
 
       if (isForeign) {
         const converted = (result.convertedAmountBrl && result.convertedAmountBrl > 0)
           ? result.convertedAmountBrl
           : (rawOrig && rawOrig > 0 ? Number((rawOrig * effRate).toFixed(2)) : undefined);
-        setTotalAmount(converted ? converted.toFixed(2) : '');
+        if (converted && converted > 0) setTotalAmount(converted.toFixed(2));
       } else {
         const brlTotal = (result.totalAmount && result.totalAmount > 0)
           ? result.totalAmount
           : (rawOrig && rawOrig > 0 ? rawOrig : 0);
-        setTotalAmount(brlTotal > 0 ? brlTotal.toFixed(2) : '');
+        if (brlTotal > 0) setTotalAmount(brlTotal.toFixed(2));
       }
-      setSubtotal(result.subtotal ? (result.currency === 'JPY' ? Math.round(result.subtotal).toString() : result.subtotal.toFixed(2)) : '');
-      setTaxAmount(result.taxAmount ? (result.currency === 'JPY' ? Math.round(result.taxAmount).toString() : result.taxAmount.toFixed(2)) : '');
-      setCategory(normalizeExpenseCategory(result.category || 'Alimentação'));
+      if (result.subtotal) {
+        setSubtotal(result.currency === 'JPY' ? Math.round(result.subtotal).toString() : result.subtotal.toFixed(2));
+      }
+      if (result.taxAmount) {
+        setTaxAmount(result.currency === 'JPY' ? Math.round(result.taxAmount).toString() : result.taxAmount.toFixed(2));
+      }
+      if (result.category) setCategory(normalizeExpenseCategory(result.category));
       if (result.paymentMethod) setPaymentMethod(result.paymentMethod);
       setIsFiscalDocument(result.isFiscalDocument);
-      setFiscalKey(result.fiscalKey || '');
+      setFiscalKey(prev => result.fiscalKey || prev);
       setItems(result.items || []);
       setConfidence(result.confidence || { overall: 0.95 });
       setExtractedRawNotes(result.notes || result.extractedText || '');
@@ -942,10 +946,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsCropSelectionMode(prev => !prev)}
+                        aria-pressed={isCropSelectionMode}
                         title="Selecionar área para leitura manual (Marca-texto OCR)"
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer mr-1 ${
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer mr-1 ${
                           isCropSelectionMode
-                            ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30 ring-1 ring-rose-400'
+                            ? 'bg-rose-600 text-white'
                             : 'bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700'
                         }`}
                       >
@@ -985,15 +990,6 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                         }`}
                       >
                         <Sliders className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsCropSelectionMode(true)}
-                        title="Selecionar área da nota fiscal com marca-texto"
-                        className="px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 text-rose-300 border border-rose-500/50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <Crop className="w-3.5 h-3.5 text-rose-400" />
-                        <span className="hidden sm:inline">Selecionar Área</span>
                       </button>
                       <button
                         type="button"

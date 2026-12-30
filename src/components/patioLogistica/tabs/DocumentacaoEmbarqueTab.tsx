@@ -661,15 +661,18 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
       setPdfsVinculados(listaAtualizada);
       recalcularTotaisPdfsVinculados(listaAtualizada);
 
-      // Atualiza campos cadastrais com dados do novo PDF
-      if (record.contract) setContract(record.contract);
-      if (record.reference) setReference(record.reference);
-      if (record.booking) setBooking(record.booking);
-      if (record.vessel) setVessel(record.vessel);
-      if (record.container) setContainer(record.container);
-      if (record.truck) setTruck(record.truck);
-      if (record.trailer) setTrailer(record.trailer);
-      if (record.biTrem) setBiTrem(record.biTrem);
+      // Atualiza campos cadastrais com dados do novo PDF sem apagar valores manuais
+      if (record.contract) setContract(prev => prev.trim() ? prev : record.contract);
+      if (record.reference) setReference(prev => prev.trim() ? prev : record.reference);
+      if (record.oic) setOic(prev => prev.trim() ? prev : record.oic);
+      if (record.temporarySeal) setTemporarySeal(prev => prev.trim() ? prev : record.temporarySeal);
+      if (record.finalSeal) setFinalSeal(prev => prev.trim() ? prev : record.finalSeal);
+      if (record.booking) setBooking(prev => prev.trim() ? prev : record.booking);
+      if (record.vessel) setVessel(prev => prev.trim() ? prev : record.vessel);
+      if (record.container) setContainer(prev => prev.trim() ? prev : record.container);
+      if (record.truck) setTruck(prev => prev.trim() ? prev : record.truck);
+      if (record.trailer) setTrailer(prev => prev.trim() ? prev : record.trailer);
+      if (record.biTrem) setBiTrem(prev => prev.trim() ? prev : record.biTrem || '');
 
       mostrarToast(`🔄 PDF substituído por "${file.name}". Pesos e dados recalculados com sucesso!`);
     } catch (err) {
@@ -732,26 +735,26 @@ const DocumentacaoEmbarqueTabComponent: React.FC<DocumentacaoEmbarqueTabProps> =
     setPdfCarregando(false);
     setPdfProgressoTexto(`✓ ${todos.length} PDF(s) carregado(s) e interpretado(s) com sucesso!`);
 
-    // PREENCHIMENTO AUTOMÁTICO IMEDIATO NO FORMULÁRIO:
+    // PREENCHIMENTO AUTOMÁTICO IMEDIATO NO FORMULÁRIO (sem sobrescrever preenchimento manual existente):
     if (novosRegistros.length === 1) {
       const rec = novosRegistros[0];
-      if (rec.contract) setContract(rec.contract);
-      if (rec.reference) setReference(rec.reference);
-      if (rec.booking) setBooking(rec.booking);
-      if (rec.vessel) setVessel(rec.vessel);
-      if (rec.destination) setDestination(rec.destination);
-      if (rec.oic) setOic(rec.oic);
-      if (rec.container) setContainer(rec.container);
-      if (rec.temporarySeal) setTemporarySeal(rec.temporarySeal);
-      if (rec.finalSeal) setFinalSeal(rec.finalSeal);
-      if (rec.truck) setTruck(rec.truck);
-      if (rec.trailer) setTrailer(rec.trailer);
-      if (rec.biTrem) setBiTrem(rec.biTrem);
-      if (rec.quantity) setQuantity(rec.quantity);
-      if (rec.netWeight) setNetWeight(rec.netWeight);
-      if (rec.carrier) setCarrier(rec.carrier);
-      if (rec.driver) setDriver(rec.driver);
-      if (rec.date) setDate(rec.date);
+      if (rec.contract) setContract(prev => prev.trim() ? prev : rec.contract);
+      if (rec.reference) setReference(prev => prev.trim() ? prev : rec.reference);
+      if (rec.booking) setBooking(prev => prev.trim() ? prev : rec.booking);
+      if (rec.vessel) setVessel(prev => prev.trim() ? prev : rec.vessel);
+      if (rec.destination) setDestination(prev => prev.trim() ? prev : rec.destination);
+      if (rec.oic) setOic(prev => prev.trim() ? prev : rec.oic);
+      if (rec.container) setContainer(prev => prev.trim() ? prev : rec.container);
+      if (rec.temporarySeal) setTemporarySeal(prev => prev.trim() ? prev : rec.temporarySeal);
+      if (rec.finalSeal) setFinalSeal(prev => prev.trim() ? prev : rec.finalSeal);
+      if (rec.truck) setTruck(prev => prev.trim() ? prev : rec.truck);
+      if (rec.trailer) setTrailer(prev => prev.trim() ? prev : rec.trailer);
+      if (rec.biTrem) setBiTrem(prev => prev.trim() ? prev : rec.biTrem || '');
+      if (rec.quantity) setQuantity(prev => Number(prev) > 0 ? prev : rec.quantity!);
+      if (rec.netWeight) setNetWeight(prev => Number(prev) > 0 ? prev : rec.netWeight!);
+      if (rec.carrier) setCarrier(prev => prev.trim() ? prev : rec.carrier);
+      if (rec.driver) setDriver(prev => prev.trim() ? prev : rec.driver);
+      if (rec.date) setDate(prev => prev.trim() ? prev : rec.date);
       if (rec.movementType) setMovementType(rec.movementType);
 
       setPdfVinculadoNome(rec.name);
