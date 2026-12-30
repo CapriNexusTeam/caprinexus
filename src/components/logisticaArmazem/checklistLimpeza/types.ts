@@ -15,6 +15,7 @@ export interface EtapaLimpezaDef {
   descricao: string;
   tipo: EtapaLimpezaTipo;
   fotoObrigatoria: boolean;
+  maxFotos?: number;
   orientacaoFoto?: string;
   destaque?: boolean;
 }
@@ -314,15 +315,18 @@ export const ETAPAS_REBENEFICIO_CONFIG: EtapaLimpezaDef[] = [
     numero: 1,
     titulo: 'Limpar os pés dos elevadores',
     descricao: 'Executar a limpeza detalhada dos pés dos elevadores de canecas da linha de rebenefício, eliminando resíduos e poeira.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    maxFotos: 20,
+    orientacaoFoto: 'Fotos dos pés dos elevadores após a limpeza (até 20 fotos)'
   },
   {
     numero: 2,
     titulo: 'Limpar as moegas',
     descricao: 'Realizar a limpeza e aspiração das moegas da linha de rebenefício para desobstrução completa.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto das moegas da linha de rebenefício após a limpeza'
   },
   {
     numero: 3,
@@ -370,8 +374,9 @@ export const ETAPAS_REBENEFICIO_CONFIG: EtapaLimpezaDef[] = [
     numero: 9,
     titulo: 'Limpar imãs das máquinas e da balança embegadeira',
     descricao: 'Limpar e descontaminar os ímãs de retenção das máquinas e da balança embegadeira.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto dos ímãs das máquinas e da balança embegadeira limpos'
   },
   {
     numero: 10,
@@ -386,15 +391,6 @@ export const ETAPAS_REBENEFICIO_CONFIG: EtapaLimpezaDef[] = [
     descricao: 'Conferir minuciosamente as condições de limpeza e integridade do BAG de ensaque antes do enchimento.',
     tipo: 'check',
     fotoObrigatoria: false
-  },
-  {
-    numero: 12,
-    titulo: 'Registro fotográfico',
-    descricao: 'Registro fotográfico obrigatório com envio de evidência fotográfica comprovando a limpeza concluída da linha de rebenefício.',
-    tipo: 'foto',
-    fotoObrigatoria: true,
-    orientacaoFoto: 'Foto comprovando a conclusão e conformidade da limpeza da linha de rebenefício',
-    destaque: true
   }
 ];
 
@@ -403,15 +399,17 @@ export const ETAPAS_EXPEDICAO_CONFIG: EtapaLimpezaDef[] = [
     numero: 1,
     titulo: 'Limpar os pés dos elevadores',
     descricao: 'Executar a limpeza detalhada dos pés dos elevadores de canecas da expedição, retirando resíduos.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto dos pés dos elevadores da expedição após a limpeza'
   },
   {
     numero: 2,
     titulo: 'Limpar as moegas',
     descricao: 'Realizar a limpeza e aspiração das moegas da área de expedição.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto das moegas da expedição após a limpeza'
   },
   {
     numero: 3,
@@ -424,8 +422,9 @@ export const ETAPAS_EXPEDICAO_CONFIG: EtapaLimpezaDef[] = [
     numero: 4,
     titulo: 'Limpar imãs do maquinário e da balança embegadeira',
     descricao: 'Limpar e descontaminar os ímãs do maquinário e da balança embegadeira de expedição.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto dos ímãs do maquinário e da balança embegadeira limpos'
   },
   {
     numero: 5,
@@ -452,8 +451,9 @@ export const ETAPAS_EXPEDICAO_CONFIG: EtapaLimpezaDef[] = [
     numero: 8,
     titulo: 'Varrer o chão',
     descricao: 'Varrer completamente o piso de toda a área de expedição e pátio de movimentação.',
-    tipo: 'check',
-    fotoObrigatoria: false
+    tipo: 'foto',
+    fotoObrigatoria: true,
+    orientacaoFoto: 'Foto do piso varrido da área de expedição'
   },
   {
     numero: 9,
@@ -468,15 +468,6 @@ export const ETAPAS_EXPEDICAO_CONFIG: EtapaLimpezaDef[] = [
     descricao: 'Inspecionar a limpeza e condições do BAG de ensaque na expedição quando aplicável à operação.',
     tipo: 'check',
     fotoObrigatoria: false
-  },
-  {
-    numero: 11,
-    titulo: 'Registro fotográfico',
-    descricao: 'Registro fotográfico obrigatório com envio de evidência fotográfica comprovando a limpeza concluída da expedição.',
-    tipo: 'foto',
-    fotoObrigatoria: true,
-    orientacaoFoto: 'Foto comprovando a conclusão e conformidade da limpeza da área de expedição',
-    destaque: true
   }
 ];
 
@@ -506,8 +497,8 @@ export function normalizarLinhaOperacao(linha?: string): LinhaOperacaoArmazem {
 /**
  * Retorna as etapas específicas correspondentes a cada linha do armazém:
  * - Recebimento: 8 etapas com aprovação final
- * - Rebenefício: 12 etapas com registro fotográfico obrigatório e em destaque no item 12
- * - Expedição: 11 etapas com registro fotográfico obrigatório e em destaque no item 11
+ * - Rebenefício: 11 etapas com registro fotográfico nas etapas 1 (até 20 fotos), 2 e 9
+ * - Expedição: 10 etapas com registro fotográfico nas etapas 1, 2, 4 e 8
  */
 export function getEtapasLimpezaConfigPorLinha(linha?: string): EtapaLimpezaDef[] {
   const norm = normalizarLinhaOperacao(linha);

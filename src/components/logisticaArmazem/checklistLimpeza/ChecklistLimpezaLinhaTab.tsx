@@ -53,7 +53,8 @@ import {
   Send,
   Check,
   RotateCcw,
-  FileText
+  FileText,
+  Image as ImageIcon
 } from 'lucide-react';
 
 export const ChecklistLimpezaLinhaTab: React.FC = () => {
@@ -126,6 +127,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
 
   // File input refs isolados por checklist e etapa para acionamento direto da Câmera do dispositivo
   const cameraInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const galleryInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const selectedChecklistIdRef = useRef<string | null>(selectedChecklistId);
   selectedChecklistIdRef.current = selectedChecklistId;
 
@@ -680,6 +682,18 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     if (!checklistAlvoInicial) return;
     const responsavelFallback = checklistAlvoInicial.responsavelLimpeza;
     setErroOperacao(null);
+
+    const checklistAtualAntesUpload = ChecklistLimpezaService.getChecklistById(checklistIdAlvo) || checklistAlvoInicial;
+    const etapaDefAlvo = getEtapasLimpezaConfigPorLinha(checklistAtualAntesUpload.linha).find(e => e.numero === numero);
+    const regAtualAntesUpload = getRegistroEtapa(checklistAtualAntesUpload.etapas, numero);
+    const fotosAtuaisEtapa = getFotosEtapa(regAtualAntesUpload, checklistIdAlvo, numero);
+
+    if (etapaDefAlvo?.maxFotos && fotosAtuaisEtapa.length >= etapaDefAlvo.maxFotos) {
+      setErroOperacao(
+        `Limite máximo de ${etapaDefAlvo.maxFotos} fotos atingido na Etapa ${numero} (${etapaDefAlvo.titulo}).`
+      );
+      return;
+    }
 
     const isImage = file.type
       ? file.type.startsWith('image/')
@@ -1376,8 +1390,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                               </div>
                             )}
 
-                            {/* Campo de Observações Técnicas da Etapa (Etapas 1 a 7) */}
-                            {!isBloqueada && etapaDef.numero !== 8 && (
+                            {/* Campo de Observações Técnicas da Etapa */}
+                            {!isBloqueada && etapaDef.tipo !== 'check_aprovacao' && (
                               <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60">
                                 <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
                                   <label
@@ -1569,8 +1583,12 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                             </div>
                           )}
 
-                          {/* ETAPAS 2 A 6: CAPTURA FOTOGRÁFICA PELA CÂMERA E CONCLUSÃO */}
-                          {isEtapaFoto && !isBloqueada && (
+                          {/* ETAPAS COM CAPTURA FOTOGRÁFICA (CÂMERA E GALERIA) E CONCLUSÃO */}
+                          {isEtapaFoto && !isBloqueada && (() => {
+                            const maxFotosEtapa = etapaDef.maxFotos;
+                            const limiteAtingido = Boolean(maxFotosEtapa && fotosEtapa.length >= maxFotosEtapa);
+                            const inputGalleryId = `gallery-input-${checklistAtivo.id}-etapa-${etapaDef.numero}`;
+                            return (
                             <div className="flex flex-col gap-3 w-full sm:w-auto">
                               {/* Input exclusivo de Câmera direta isolado por checklist e etapa */}
                               <input
@@ -1590,6 +1608,50 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 className="sr-only"
                                 aria-label={`Tirar foto da etapa ${etapaDef.numero}`}
                               />
+
+                              {/* Input de Galeria (upload de imagem sem forçar câmera) */}
+                              <input
+                                id={inputGalleryId}
+                                type="file"
+                                accept="image/*"
+                                multiple={Boolean(maxFotosEtapa && maxFotosEtapa > 1)}
+                                ref={el => {
+                                  galleryInputRefs.current[refCameraKey] = el;
+                                }}
+                                onChange={async e => {
+                                  const files = Array.from(e.target.files || []);
+                                  const idChecklistEvento = checklistAtivo.id;
+                                  e.target.value = '';
+                                  for (const file of files) {
+                                    await handleUploadFotoEtapa(idChecklistEvento, etapaDef.numero, file);
+                                  }
+                                }}
+                                className="sr-only"
+                                aria-label={`Selecionar imagem da galeria na etapa ${etapaDef.numero}`}
+                              />
+
+                              {maxFotosEtapa && (
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                                  <span className="text-slate-600 dark:text-slate-300">
+                                    Registros dos pés de elevadores
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full font-mono border ${
+                                      limiteAtingido
+                                        ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700'
+                                        : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                                    }`}
+                                  >
+                                    {fotosEtapa.length} / {maxFotosEtapa}
+                                  </span>
+                                </div>
+                              )}
+
+                              {limiteAtingido && (
+                                <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                                  Limite máximo de {maxFotosEtapa} fotos atingido nesta etapa. Remova uma foto para adicionar outra.
+                                </p>
+                              )}
 
                               {/* Miniaturas das Fotos Anexadas */}
                               {fotosEtapa.length > 0 && (
@@ -1644,33 +1706,60 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 </p>
                               )}
 
-                              {/* Botão Tirar Foto pela Câmera e Botão de Ação */}
+                              {/* Botões Câmera, Galeria e Ação */}
                               <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                                 <label
-                                  htmlFor={inputCameraId}
+                                  htmlFor={limiteAtingido ? undefined : inputCameraId}
                                   role="button"
-                                  tabIndex={0}
+                                  tabIndex={limiteAtingido ? -1 : 0}
+                                  aria-disabled={limiteAtingido || enviandoFotoEtapaAtual}
                                   onClick={(e) => {
-                                    if (enviandoFotoEtapaAtual) {
+                                    if (enviandoFotoEtapaAtual || limiteAtingido) {
                                       e.preventDefault();
                                     }
                                   }}
                                   onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
+                                    if ((e.key === 'Enter' || e.key === ' ') && !limiteAtingido && !enviandoFotoEtapaAtual) {
                                       e.preventDefault();
                                       cameraInputRefs.current[refCameraKey]?.click();
                                     }
                                   }}
-                                  className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none sm:whitespace-nowrap transition-all text-center ${enviandoFotoEtapaAtual ? 'opacity-50 pointer-events-none' : ''
-                                    }`}
-                                  title="Tirar foto diretamente com a câmera do dispositivo"
+                                  className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none sm:whitespace-nowrap transition-all text-center ${
+                                    enviandoFotoEtapaAtual || limiteAtingido ? 'opacity-50 pointer-events-none' : ''
+                                  }`}
+                                  title={limiteAtingido ? `Limite de ${maxFotosEtapa} fotos atingido` : 'Tirar foto diretamente com a câmera do dispositivo'}
                                 >
                                   {enviandoFotoEtapaAtual ? (
                                     <RefreshCw size={15} className="animate-spin shrink-0" />
                                   ) : (
                                     <Camera size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />
                                   )}
-                                  <span>{enviandoFotoEtapaAtual ? 'Salvando no Servidor...' : 'Tirar Foto'}</span>
+                                  <span>{enviandoFotoEtapaAtual ? 'Salvando...' : 'Tirar Foto'}</span>
+                                </label>
+
+                                <label
+                                  htmlFor={limiteAtingido ? undefined : inputGalleryId}
+                                  role="button"
+                                  tabIndex={limiteAtingido ? -1 : 0}
+                                  aria-disabled={limiteAtingido || enviandoFotoEtapaAtual}
+                                  onClick={(e) => {
+                                    if (enviandoFotoEtapaAtual || limiteAtingido) {
+                                      e.preventDefault();
+                                    }
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if ((e.key === 'Enter' || e.key === ' ') && !limiteAtingido && !enviandoFotoEtapaAtual) {
+                                      e.preventDefault();
+                                      galleryInputRefs.current[refCameraKey]?.click();
+                                    }
+                                  }}
+                                  className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-xs active:scale-95 select-none sm:whitespace-nowrap transition-all text-center ${
+                                    enviandoFotoEtapaAtual || limiteAtingido ? 'opacity-50 pointer-events-none' : ''
+                                  }`}
+                                  title={limiteAtingido ? `Limite de ${maxFotosEtapa} fotos atingido` : 'Enviar imagem da galeria do dispositivo'}
+                                >
+                                  <ImageIcon size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />
+                                  <span>Galeria</span>
                                 </label>
 
                                 {isConcluida && fotosEtapa.length > 0 ? (
@@ -1723,7 +1812,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                                 )}
                               </div>
                             </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>
