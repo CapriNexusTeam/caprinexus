@@ -20,8 +20,6 @@ import {
   formatarDuracaoLimpeza
 } from './checklistLimpezaService';
 import { otimizarFotoMobile } from './fotoOptimizer';
-import { NovaModuloSugestaoModal } from '../../common/moduleExtras/NovaModuloSugestaoModal';
-import { ModuloSugestao } from '../../common/moduleExtras/types';
 import {
   Sparkles,
   ClipboardCheck,
@@ -46,7 +44,6 @@ import {
   UserCheck,
   FileDown,
   Trash2,
-  Lightbulb,
   ArrowLeft,
   Send,
   Check,
@@ -90,7 +87,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   const [isHistoricoModalOpen, setIsHistoricoModalOpen] = useState(false);
   const [isSeletorModalOpen, setIsSeletorModalOpen] = useState(false);
   const [fotoVisualizando, setFotoVisualizando] = useState<{ url: string; titulo: string; dataHora?: string } | null>(null);
-  const [isSugestaoModalOpen, setIsSugestaoModalOpen] = useState(false);
   const [isGerandoPdf, setIsGerandoPdf] = useState(false);
   const [isProcessandoFotoEtapa, setIsProcessandoFotoEtapa] = useState<{ checklistId: string; etapa: number } | null>(null);
   const [isConcluindoEtapa, setIsConcluindoEtapa] = useState<number | null>(null);
@@ -206,6 +202,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
   }, [checklistAtivo?.linha]);
 
   const totalEtapas = etapasConfig.length;
+  const totalEtapasExibicao = checklistAtivo
+    ? totalEtapas
+    : getEtapasLimpezaConfigPorLinha('Expedição').length;
 
   // Isolamento rigoroso ao alternar ou criar checklists: limpa qualquer estado transiente de fotos/inputs anteriores
   useEffect(() => {
@@ -587,24 +586,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
     setTimeout(() => setSucessoOperacao(null), 3000);
   };
 
-  const handleSalvarSugestao = async (novaSug: Omit<ModuloSugestao, 'id'> & { id?: string }) => {
-    try {
-      const key = 'capri_limpeza_linha_sugestoes_v1';
-      const salvas = JSON.parse(localStorage.getItem(key) || '[]');
-      const itemCompleto: ModuloSugestao = {
-        ...novaSug,
-        id: novaSug.id || ('sug-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6))
-      };
-      salvas.unshift(itemCompleto);
-      localStorage.setItem(key, JSON.stringify(salvas));
-      setSucessoOperacao('Sugestão enviada com sucesso! Agradecemos sua colaboração.');
-      setTimeout(() => setSucessoOperacao(null), 4000);
-    } catch (e) {
-      console.error('Erro ao salvar sugestão:', e);
-      setErroOperacao('Erro ao gravar sugestão. Tente novamente.');
-    }
-  };
-
   const [ultimoChecklistFinalizado, setUltimoChecklistFinalizado] = useState<ChecklistLimpezaLinha | null>(null);
 
   const handleAbrirAprovacaoFinalEtapa8 = () => {
@@ -901,11 +882,11 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   Checklist de Limpeza da Linha
                 </h2>
                 <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border border-teal-300 dark:border-teal-800 shrink-0">
-                  Fluxo Sequencial (8 Etapas)
+                  Fluxo Sequencial ({totalEtapasExibicao} Etapas)
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-snug">
-                Moega, pé de elevador, batedores, ímãs e conferência técnica final da Etapa 8.
+                Pés dos elevadores, moegas, tulhas, ímãs, varrição e conferência técnica final da Etapa {totalEtapasExibicao}.
               </p>
             </div>
           </div>
@@ -922,7 +903,7 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               <span className="truncate">Registros ({checklists.length})</span>
             </button>
 
-            {/* Botão de Relatório em PDF */}
+            {/* Botão de Relatório em PDF (quando checklist ativo estiver aberto) */}
             {checklistAtivo && (
               <button
                 type="button"
@@ -936,28 +917,47 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               </button>
             )}
 
-            {/* Botão de Sugestão */}
+            {/* CTA Primária Única: Iniciar Checklist */}
             <button
               type="button"
-              onClick={() => setIsSugestaoModalOpen(true)}
-              className="w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-2.5 sm:px-4 rounded-xl border border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/40 text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 text-center"
-              title="Enviar sugestão de melhoria para o Checklist de Limpeza da Linha"
-            >
-              <Lightbulb size={16} className="text-amber-500 shrink-0" />
-              <span>Sugestão</span>
-            </button>
-
-            {/* Botão de Novo Checklist */}
-            <button
-              type="button"
-              onClick={() => setIsNovoModalOpen(true)}
-              className={`${!checklistAtivo ? 'col-span-2 sm:col-span-1' : ''
+              onClick={() => {
+                setNovoLinha('Expedição');
+                setIsNovoModalOpen(true);
+              }}
+              className={`${checklistAtivo ? 'col-span-2 sm:col-span-1' : ''
                 } w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-3 sm:px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95 text-center`}
             >
               <Plus size={16} className="shrink-0" />
-              <span className="truncate">Novo Checklist</span>
+              <span className="truncate">Iniciar Checklist</span>
             </button>
           </div>
+        </div>
+
+        {/* NAVEGAÇÃO INTEGRADA ENTRE SUB-ABAS: EM ANDAMENTO VS SALVOS E FINALIZADOS */}
+        <div className="mt-3.5 pt-3 border-t border-teal-200/70 dark:border-slate-800 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAbaAtiva('EM_ANDAMENTO')}
+            className={`w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] py-2 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer active:scale-95 text-center leading-tight ${abaAtiva === 'EM_ANDAMENTO'
+                ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/20'
+                : 'bg-white/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
+              }`}
+          >
+            <Layers size={15} className="shrink-0" />
+            <span className="truncate">Em Andamento ({checklistsEmAndamento.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaAtiva('FINALIZADOS')}
+            className={`w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[40px] py-2 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer active:scale-95 text-center leading-tight ${abaAtiva === 'FINALIZADOS'
+                ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/20'
+                : 'bg-white/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
+              }`}
+          >
+            <CheckCircle2 size={15} className="shrink-0" />
+            <span className="truncate">Salvos e Finalizados ({checklistsFinalizados.length})</span>
+          </button>
         </div>
       </div>
 
@@ -981,41 +981,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           </button>
         </div>
       )}
-
-      {/* NAVEGAÇÃO ENTRE SUB-ABAS: LINHAS E EM ANDAMENTO VS SALVOS E FINALIZADOS */}
-      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-        <button
-          type="button"
-          onClick={() => {
-            setAbaAtiva('EM_ANDAMENTO');
-          }}
-          className={`w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] py-2 px-2 sm:px-5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 text-center leading-tight ${abaAtiva === 'EM_ANDAMENTO'
-              ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20'
-              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
-            }`}
-        >
-          <Layers size={16} className="shrink-0" />
-          <span className="truncate">
-            <span className="hidden sm:inline">Linhas e </span>Em Andamento ({checklistsEmAndamento.length})
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setAbaAtiva('FINALIZADOS');
-          }}
-          className={`w-full sm:w-auto min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] py-2 px-2 sm:px-5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer shadow-xs active:scale-95 text-center leading-tight ${abaAtiva === 'FINALIZADOS'
-              ? 'bg-teal-600 text-white shadow-md shadow-teal-600/20'
-              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 border border-slate-200 dark:border-slate-700'
-            }`}
-        >
-          <CheckCircle2 size={16} className="shrink-0" />
-          <span className="truncate">
-            <span className="hidden sm:inline">Salvos e </span>Finalizados ({checklistsFinalizados.length})
-          </span>
-        </button>
-      </div>
 
       {abaAtiva === 'EM_ANDAMENTO' ? (
         checklistAtivo ? (
@@ -2106,29 +2071,15 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
           </>
         ) : (
           /* PAINEL OPERACIONAL DA LINHA DE EXPEDIÇÃO */
-          <div className="space-y-5 sm:space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-sm sm:text-base font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Layers size={18} className="text-teal-600 shrink-0" />
-                  <span>Linhas de Operação do Armazém</span>
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5 leading-snug">
-                  Acompanhe a situação operacional da linha de expedição e inicie a limpeza quando necessário.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setNovoLinha(LINHAS_ARMAZEM_PRESET[0]);
-                  setIsNovoModalOpen(true);
-                }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow-md shadow-teal-600/20 cursor-pointer transition-all active:scale-95 shrink-0"
-              >
-                <Plus size={16} className="shrink-0" />
-                <span>Iniciar Novo Checklist</span>
-              </button>
+          <div className="space-y-4">
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-black uppercase text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Layers size={18} className="text-teal-600 shrink-0" />
+                <span>Linhas de Operação do Armazém</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                Acompanhe a situação operacional da linha de expedição e inicie a limpeza quando necessário.
+              </p>
             </div>
 
             {/* CARD DA LINHA HOMOLOGADA VISÍVEL: EXPEDIÇÃO */}
@@ -2206,7 +2157,9 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                           <div className="space-y-1 pt-1">
                             <div className="flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-400">
                               <span>Progresso:</span>
-                              <span className="font-mono">{prog?.concluidas}/{prog?.total || 8} etapas</span>
+                              <span className="font-mono text-teal-700 dark:text-teal-300">
+                                {prog?.concluidas} de {prog?.total || 10} etapas ({prog?.porcentagem || 0}%)
+                              </span>
                             </div>
                             <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
                               <div
@@ -2286,15 +2239,20 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
               })}
             </div>
 
-            {/* LISTAGEM DE CHECKLISTS ATIVOS EM ANDAMENTO (SE HOUVER) */}
-            {checklistsEmAndamento.length > 0 && (
-              <div className="p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3 overflow-hidden">
-                <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                  <Clock size={15} className="text-teal-600 shrink-0" />
-                  <span>Checklists Ativos em Execução ({checklistsEmAndamento.length})</span>
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {checklistsEmAndamento.map(chk => {
+            {/* LISTAGEM DE OUTROS CHECKLISTS ATIVOS EM ANDAMENTO (EVITA DUPLICAR O CARD PRINCIPAL DE EXPEDIÇÃO) */}
+            {(() => {
+              const idPrincipalExpedicao = statusLinhas['Expedição']?.checklistAtivo?.id;
+              const outrosEmAndamento = checklistsEmAndamento.filter(c => c.id !== idPrincipalExpedicao);
+              if (outrosEmAndamento.length === 0) return null;
+
+              return (
+                <div className="p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs space-y-3 overflow-hidden">
+                  <h4 className="text-xs font-black uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                    <Clock size={15} className="text-teal-600 shrink-0" />
+                    <span>Outros Checklists Ativos em Execução ({outrosEmAndamento.length})</span>
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {outrosEmAndamento.map(chk => {
                     const prog = ChecklistLimpezaService.calcularProgresso(chk);
                     return (
                       <div
@@ -2374,7 +2332,8 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
                   })}
                 </div>
               </div>
-            )}
+              );
+            })()}
           </div>
         )
       ) : (
@@ -3044,25 +3003,6 @@ export const ChecklistLimpezaLinhaTab: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
-
-      {/* MODAL DE NOVA SUGESTÃO */}
-      {isSugestaoModalOpen && (
-        <NovaModuloSugestaoModal
-          isOpen={isSugestaoModalOpen}
-          onClose={() => setIsSugestaoModalOpen(false)}
-          onSave={handleSalvarSugestao}
-          ondeSeAplicaPresets={[
-            'Etapa 1 — Verificação Inicial da Limpeza',
-            'Etapa 2 — Limpeza Externa da Moega (Recebimento)',
-            'Etapas 3 a 6 — Limpeza Interna, Elevador, Batedores e Ímãs',
-            'Etapa 7 — Organização dos Materiais e Utensílios',
-            'Etapa 8 — Aprovação Final e Liberação',
-            'Relatório em PDF',
-            'Geral do Checklist'
-          ]}
-          areaName="Limpeza da Linha"
-        />
       )}
 
       {/* MODAL: DETALHES COMPLETOS DO CHECKLIST SALVO / FINALIZADO */}
